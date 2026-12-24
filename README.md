@@ -21,7 +21,7 @@ cd lio-sam-offline
 ./install-local.sh        # no root needed; puts LIO-SAM Viewer on your desktop
 ```
 
-Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording and lidar, then **Run**.
+Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`, `.db3` or `.bag`) and lidar, then **Run**.
 
 ## Milestones
 
@@ -31,6 +31,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording a
 | ✅ | **Survey report**: errors at control and check points, landmarks used, misclosure | [Survey report](docs/guide/report.md) |
 | ✅ | **Export slices**: only chosen elevations, or all but those | [Files and export](docs/guide/files.md) |
 | ✅ | **IMU mounting picture**: see how the IMU sits on a car or backpack while you set its rotation | [Sensors](docs/guide/sensors.md#see-it-in-the-viewer) |
+| ✅ | **ROS 1 and ROS 2 recordings**: `.bag`, `.db3` and `.mcap`, whole or split | [Recordings](docs/guide/recordings.md) |
 | ⬜ | **RIEGL scanners** | [Why not yet](plugins/sensors/riegl/README.md) |
 
 ✅ done, ⬜ to do. The full list is in [TODO.md](TODO.md).
@@ -41,7 +42,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording a
 |---|---|---|
 | [Install](docs/guide/install.md) | [The viewer: 2D and 3D](docs/guide/viewer.md) | [All settings](docs/guide/settings.md) |
 | [Quick start](docs/guide/quick-start.md) | [Editing the path](docs/guide/editing.md) | [Command line](docs/guide/command-line.md) |
-| [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) | [Files and export](docs/guide/files.md) |
+| [Recordings](docs/guide/recordings.md) · [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) | [Files and export](docs/guide/files.md) |
 | [Troubleshooting](docs/guide/troubleshooting.md) | [Georeferencing and LAS](docs/guide/georeference.md) | [Development](docs/guide/development.md) |
 | | [Survey report](docs/guide/report.md) | |
 
@@ -49,7 +50,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording a
 
 | | |
 |---|---|
-| **Reads** | ROS 2 `.mcap` recordings from Velodyne, Ouster and Livox. [RIEGL is not supported yet](plugins/sensors/riegl/README.md) |
+| **Reads** | [ROS 1 and ROS 2 recordings](docs/guide/recordings.md) (`.bag`, `.db3`, `.mcap`; also split or compressed) from Velodyne, Ouster and Livox. [RIEGL is not supported yet](plugins/sensors/riegl/README.md) |
 | **Maps** | Combines lidar and IMU, and corrects drift where the path returns to a place |
 | **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check |
 | **Places** | Puts the map in any of some 5,000 coordinate systems with GPS, in metres or US survey feet |

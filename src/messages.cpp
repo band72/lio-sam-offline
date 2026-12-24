@@ -49,8 +49,8 @@ struct Field {
 
 }  // namespace
 
-ImuSample decodeImu(const std::byte* data, std::size_t size) {
-  Cdr in(data, size);
+ImuSample decodeImu(const std::byte* data, std::size_t size, Encoding encoding) {
+  Cdr in(data, size, encoding);
   ImuSample m;
   m.stampNs = in.headerStamp();
   const double x = in.get<double>(), y = in.get<double>(), z = in.get<double>(), w = in.get<double>();
@@ -62,8 +62,8 @@ ImuSample decodeImu(const std::byte* data, std::size_t size) {
   return m;
 }
 
-LidarScan decodePointCloud2(const std::byte* data, std::size_t size) {
-  Cdr in(data, size);
+LidarScan decodePointCloud2(const std::byte* data, std::size_t size, Encoding encoding) {
+  Cdr in(data, size, encoding);
   LidarScan scan;
   scan.stampNs = in.headerStamp();
   const auto height = in.get<std::uint32_t>(), width = in.get<std::uint32_t>();
@@ -127,8 +127,8 @@ LidarScan decodePointCloud2(const std::byte* data, std::size_t size) {
   return scan;
 }
 
-GnssFix decodeNavSatFix(const std::byte* data, std::size_t size) {
-  Cdr in(data, size);
+GnssFix decodeNavSatFix(const std::byte* data, std::size_t size, Encoding encoding) {
+  Cdr in(data, size, encoding);
   GnssFix fix;
   fix.stampNs = in.headerStamp();
   fix.status = in.get<std::int8_t>();

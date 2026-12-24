@@ -1,6 +1,6 @@
 # Sensors
 
-[Guide](README.md) · Before: [Quick start](quick-start.md) · Next: [Settings](settings.md)
+[Guide](README.md) · Before: [Recordings](recordings.md) · Next: [Settings](settings.md)
 
 ## Supported models
 

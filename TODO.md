@@ -90,7 +90,9 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [ ] Dense map builder (from `densify_map.py`)
 - [x] CLI: `georeference`, `report` and `export`
 - [ ] CLI: `densify`
-- [ ] More inputs: ROS 1 `.bag`, ROS 2 sqlite3, and the Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
+- [x] ROS 1 `.bag` and ROS 2 `.db3`, compressed and split recordings ([guide](docs/guide/recordings.md))
+- [ ] Check `.db3` and split recordings from a real recorder; so far only the campus recording converted
+- [ ] The Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
 
 ## Later
 - [x] Install for one user, with a desktop icon (`install-local.sh`)

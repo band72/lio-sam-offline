@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(lio_sam_offline VERSION 0.1.0 LANGUAGES C CXX)
+project(lio_sam_offline VERSION 0.2.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
@@ -18,6 +18,8 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(LZ4 REQUIRED IMPORTED_TARGET liblz4)
 pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
 find_package(PROJ REQUIRED)
+find_package(SQLite3 REQUIRED)
+find_package(BZip2 REQUIRED)
 
 # MCAP C++ library (header-only), releases/cpp/v2.2.0
 include(FetchContent)
@@ -48,7 +50,7 @@ const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
 ]])
 
 add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/report.cpp
-  src/bag_reader.cpp src/bag_summary.cpp
+  src/bag_reader.cpp src/bag_mcap.cpp src/bag_ros1.cpp src/bag_sqlite.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
   plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp
@@ -59,7 +61,7 @@ target_include_directories(lio_sam PUBLIC src/include)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
 target_link_libraries(lio_sam
   PUBLIC Eigen3::Eigen OpenMP::OpenMP_CXX gtsam ${PCL_LIBRARIES} ${OpenCV_LIBS}
-  PRIVATE PROJ::proj yaml-cpp::yaml-cpp PkgConfig::LZ4 PkgConfig::ZSTD)
+  PRIVATE PROJ::proj yaml-cpp::yaml-cpp PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)
 target_include_directories(lio_sam SYSTEM PUBLIC ${PCL_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS})
 target_compile_options(lio_sam PRIVATE -Wall -Wextra -Werror)
 set_source_files_properties(src/mcap_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
@@ -80,7 +82,7 @@ if(BUILD_TESTING)
     tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
     tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
-  target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD)
+  target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)
   target_compile_options(lio_sam_tests PRIVATE -Wall -Wextra -Werror)
   gtest_discover_tests(lio_sam_tests)
 

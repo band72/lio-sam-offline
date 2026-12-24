@@ -24,7 +24,7 @@ struct Sensor {
 
   // Message types of its own, besides PointCloud2.
   std::vector<std::string> messageTypes;
-  LidarScan (*decode)(const std::byte* data, std::size_t size);
+  LidarScan (*decode)(const std::byte* data, std::size_t size, Encoding encoding);
 };
 
 const Sensor& velodyne();
@@ -34,7 +34,8 @@ const std::vector<const Sensor*>& allSensors();
 
 // Reads a lidar message of any known type. Throws std::runtime_error if it cannot.
 bool isLidarType(const std::string& messageType);
-LidarScan decodeLidar(const std::string& messageType, const std::byte* data, std::size_t size);
+LidarScan decodeLidar(const std::string& messageType, const std::byte* data, std::size_t size,
+                      Encoding encoding = Encoding::Ros2);
 
 // Throws std::runtime_error if the scan cannot be from the sensor in the settings.
 void checkSensor(const LidarScan& scan, const Config& config);

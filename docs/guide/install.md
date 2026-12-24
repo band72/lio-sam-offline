@@ -8,7 +8,7 @@ You need Ubuntu 24.04 (x86_64). ROS is not needed.
 
 ```bash
 sudo apt install build-essential cmake git libgtsam-dev libpcl-dev libopencv-dev libeigen3-dev \
-                 libyaml-cpp-dev liblz4-dev libzstd-dev libgtest-dev pkg-config \
+                 libyaml-cpp-dev liblz4-dev libzstd-dev libsqlite3-dev libbz2-dev libgtest-dev pkg-config \
                  libproj-dev libmetis-dev libtbb-dev libsuitesparse-dev \
                  qtbase5-dev libvtk9-qt-dev
 ```

@@ -17,10 +17,11 @@ bool isLidarType(const std::string& type) {
   });
 }
 
-LidarScan decodeLidar(const std::string& type, const std::byte* data, std::size_t size) {
+LidarScan decodeLidar(const std::string& type, const std::byte* data, std::size_t size, Encoding encoding) {
   for (const auto* s : allSensors())
-    if (std::find(s->messageTypes.begin(), s->messageTypes.end(), type) != s->messageTypes.end()) return s->decode(data, size);
-  return decodePointCloud2(data, size);
+    if (std::find(s->messageTypes.begin(), s->messageTypes.end(), type) != s->messageTypes.end())
+      return s->decode(data, size, encoding);
+  return decodePointCloud2(data, size, encoding);
 }
 
 void checkSensor(const LidarScan& scan, const Config& config) {
