@@ -50,10 +50,10 @@ inline void readLines(const std::string& path, const std::function<void(std::siz
 }
 
 // Replaces `path` only once the new content is completely written.
-inline void writeFile(const std::string& path, const std::string& text) {
+inline void writeFile(const std::string& path, const std::function<void(std::ostream&)>& write) {
   const std::string partial = path + ".partial" + std::to_string(getpid());
   std::ofstream out(partial, std::ios::binary);
-  out << text;
+  write(out);
   out.close();
   std::error_code error;
   if (out) {
@@ -63,6 +63,9 @@ inline void writeFile(const std::string& path, const std::string& text) {
   std::error_code ignored;
   std::filesystem::remove(partial, ignored);
   throw std::runtime_error(path + ": " + (error ? error.message() : "could not be written"));
+}
+inline void writeFile(const std::string& path, const std::string& text) {
+  writeFile(path, [&](std::ostream& out) { out << text; });
 }
 
 }  // namespace lio_sam_offline

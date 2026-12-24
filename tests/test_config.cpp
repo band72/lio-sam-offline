@@ -19,7 +19,7 @@ static Config load(const std::string& body) {
 
 TEST(Config, HonoursVelodyneSensor) { EXPECT_EQ(load("    sensor: velodyne\n").sensor, SensorType::Velodyne); }
 TEST(Config, HonoursOusterSensor) { EXPECT_EQ(load("    sensor: ouster\n").sensor, SensorType::Ouster); }
-TEST(Config, RejectsUnknownSensor) { EXPECT_THROW(load("    sensor: livox\n"), std::runtime_error); }
+TEST(Config, RejectsUnknownSensor) { EXPECT_THROW(load("    sensor: sonar\n"), std::runtime_error); }
 TEST(Config, RequiresSensor) { EXPECT_THROW(load("    N_SCAN: 16\n"), std::runtime_error); }
 
 TEST(Config, ReadsValuesAndKeepsDefaultsForTheRest) {
@@ -57,3 +57,45 @@ TEST(Config, ReportsUnknownKeysButNotUnusedUpstreamOnes) {
 }
 
 TEST(Config, MissingFileFails) { EXPECT_THROW(loadConfig("/nonexistent.yaml"), std::runtime_error); }
+
+TEST(Config, SavedSettingsReadBackTheSame) {
+  const auto path = (std::filesystem::temp_directory_path() / ("lio_saved_" + std::to_string(getpid()) + ".yaml")).string();
+  Config c = load("    sensor: velodyne\n    imuAccNoise: 0.0001234567\n    mappingProcessInterval: 0.0\n    numberOfCores: 7\n");
+  c.extrinsicRot << 0, -1, 0, 1, 0, 0, 0, 0, 1;
+  c.extrinsicTrans = {0.1, 0.2, 0.3};
+  c.loopClosureEnableFlag = false;
+  c.imuTopic = "/imu: odd # name";
+  saveConfig(c, path);
+  const Config r = loadConfig(path);
+  saveConfig(r, path + "2");
+  const auto text = [](const std::string& p) {
+    std::ifstream in(p);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  EXPECT_EQ(text(path), text(path + "2"));
+  EXPECT_EQ(r.imuAccNoise, c.imuAccNoise);
+  EXPECT_EQ(r.sensor, SensorType::Velodyne);
+  EXPECT_EQ(r.extrinsicRot, c.extrinsicRot);
+  EXPECT_EQ(r.extrinsicTrans, c.extrinsicTrans);
+  EXPECT_FALSE(r.loopClosureEnableFlag);
+  EXPECT_EQ(r.numberOfCores, 7);
+  EXPECT_EQ(r.imuTopic, c.imuTopic);
+  EXPECT_TRUE(r.unknownKeys.empty());
+  std::filesystem::remove(path);
+  std::filesystem::remove(path + "2");
+}
+
+TEST(Config, NamesASettingThatCannotWork) {
+  Config c;
+  EXPECT_NO_THROW(checkConfig(c));
+  c.lidarMaxRange = 1;
+  try {
+    checkConfig(c);
+    FAIL() << "no error";
+  } catch (const std::runtime_error& e) {
+    EXPECT_NE(std::string(e.what()).find("lidarMaxRange"), std::string::npos);
+  }
+  c = {};
+  c.mappingSurfLeafSize = 0;
+  EXPECT_THROW(checkConfig(c), std::runtime_error);
+}

@@ -59,14 +59,22 @@ std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan) {
   std::vector<float> range(std::size_t(rings) * columns, -1.0f);  // -1: empty cell
   MapCloud image;
   image.resize(range.size());
+  std::vector<int> filled(rings, 0);  // Livox: points so far on each line
+  const bool spinning = config_.sensor != SensorType::Livox;
   std::optional<Eigen::Affine3f> toStart;
   for (const auto& p : scan.points) {
     const float distance = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
     if (!(distance >= config_.lidarMinRange && distance <= config_.lidarMaxRange)) continue;
     if (p.ring >= rings || p.ring % config_.downsampleRate != 0) continue;
-    const float degrees = std::atan2(p.x, p.y) * 180 / M_PI;
-    int column = -std::round((degrees - 90.0) / degreesPerColumn) + columns / 2;
-    if (column >= columns) column -= columns;
+    int column;
+    if (spinning) {
+      const float degrees = std::atan2(p.x, p.y) * 180 / M_PI;
+      column = -std::round((degrees - 90.0) / degreesPerColumn) + columns / 2;
+      if (column >= columns) column -= columns;
+    } else {
+      // A Livox beam draws a curve that crosses itself, so direction does not order its points. Time does.
+      column = filled[p.ring]++;
+    }
     if (column < 0 || column >= columns) continue;
     const std::size_t cell = std::size_t(p.ring) * columns + column;
     if (range[cell] >= 0) continue;  // the first point in a cell wins

@@ -1,5 +1,4 @@
 # apps/
 
-lio-sam-offline command-line tool (process / export / densify).
-
-So far `info` (summarize a bag) and `process` (build a map); see [../TODO.md](../TODO.md).
+The `lio-sam-offline` command line. How to use it: [docs/guide/command-line.md](../docs/guide/command-line.md).
+Still to come: `densify`; see [../TODO.md](../TODO.md).

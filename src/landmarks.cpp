@@ -13,8 +13,8 @@
 namespace lio_sam_offline {
 namespace {
 
-constexpr const char* kHeader = "name,x,y,z,survey_x,survey_y,survey_z,error,keyframe,local_x,local_y,local_z";
-constexpr std::size_t kColumns = 12;
+constexpr const char* kHeader = "name,x,y,z,survey_x,survey_y,survey_z,error,keyframe,local_x,local_y,local_z,use";
+constexpr std::size_t kColumns = 13;  // 12 in older files, without `use`
 
 double number(const std::string& text) {
   std::size_t used = 0;
@@ -31,20 +31,37 @@ Eigen::Vector3d numbers(const std::vector<std::string>& cells, std::size_t first
   return {number(cells.at(first)), number(cells.at(first + 1)), number(cells.at(first + 2))};
 }
 
-// One surveyed point: name,x,y,z
+// Reads x,y,z where z may be missing.
+void readSurveyed(const std::vector<std::string>& cells, std::size_t first, Landmark& l) {
+  l.hasHeight = cells.size() > first + 2 && !cells[first + 2].empty();
+  l.surveyed = {number(cells.at(first)), number(cells.at(first + 1)), l.hasHeight ? number(cells[first + 2]) : 0};
+}
+
+bool isCheck(const std::string& use) {
+  if (use == "check") return true;
+  if (use.empty() || use == "control") return false;
+  throw std::runtime_error("'" + use + "' is not 'control' or 'check'");
+}
+
+// One surveyed point: name,x,y,z or name,x,y or name,x,y,z,use
 void readPoint(const std::vector<std::string>& cells, std::vector<Landmark>& out) {
-  if (cells.size() != 4) throw std::runtime_error("expected name,x,y,z");
+  if (cells.size() < 3 || cells.size() > 5) throw std::runtime_error("expected name,x,y,z or name,x,y");
   for (const auto& l : out)
     if (l.name == cells[0]) throw std::runtime_error("'" + cells[0] + "' appears twice");
-  out.push_back({cells[0], {}, numbers(cells, 1)});
+  Landmark l{cells[0], {}, {}};
+  readSurveyed(cells, 1, l);
+  if (cells.size() == 5) l.check = isCheck(cells[4]);
+  out.push_back(l);
 }
 
 // One line from writeLandmarks()
 void readSighting(const std::vector<std::string>& cells, std::vector<Landmark>& out) {
-  if (cells.size() != kColumns) throw std::runtime_error("expected " + std::to_string(kColumns) + " columns");
+  if (cells.size() != kColumns && cells.size() != kColumns - 1)
+    throw std::runtime_error("expected " + std::to_string(kColumns) + " columns");
   auto l = std::find_if(out.begin(), out.end(), [&](const Landmark& o) { return o.name == cells[0]; });
   if (l == out.end()) l = out.insert(l, {cells[0], {}, {}});
-  if (!cells[4].empty()) l->surveyed = numbers(cells, 4);
+  if (!cells[4].empty()) readSurveyed(cells, 4, *l);
+  if (cells.size() == kColumns) l->check = isCheck(cells[12]);
   if (cells[8].empty()) return;
   const double keyframe = number(cells[8]);
   if (keyframe < 0 || keyframe != std::floor(keyframe)) throw std::runtime_error("bad keyframe number");
@@ -68,11 +85,19 @@ Sighting sightingOf(const Map& map, std::size_t point) {
 
 Eigen::Vector3d positionOf(const Map& map, const Sighting& s) { return map.trajectory.at(s.keyframe).transform() * s.local; }
 
-std::optional<double> surveyError(const Map& map, const Landmark& l) {
+std::optional<Eigen::Vector3d> surveyOffset(const Map& map, const Landmark& l) {
   if (!map.origin || !l.surveyed || l.seen.empty()) return std::nullopt;
   Eigen::Vector3d mean = Eigen::Vector3d::Zero();
   for (const auto& s : l.seen) mean += positionOf(map, s) / double(l.seen.size());
-  return (mean + *map.origin - *l.surveyed).norm();
+  Eigen::Vector3d off = mean + *map.origin - *l.surveyed;
+  if (!l.hasHeight) off.z() = 0;
+  return off;
+}
+
+std::optional<double> surveyError(const Map& map, const Landmark& l) {
+  const auto off = surveyOffset(map, l);
+  if (!off) return std::nullopt;
+  return off->norm();
 }
 
 void checkLandmarkName(const std::string& name) {
@@ -87,7 +112,7 @@ std::vector<Landmark> readLandmarks(const std::string& path) {
   readLines(path, [&](std::size_t lineNumber, const std::string& line) {
     const auto cells = splitCells(line);
     if (lineNumber == 1) {
-      ours = line == kHeader;
+      ours = line == kHeader || line + ",use" == kHeader;
       std::string first = cells[0];
       std::transform(first.begin(), first.end(), first.begin(), [](unsigned char c) { return std::tolower(c); });
       if (first == "name") return;
@@ -111,11 +136,12 @@ void writeLandmarks(const Map& map, const std::string& path) {
     } else {
       text += ",,,";
     }
-    text += l.surveyed ? format(",%.4f,%.4f,%.4f", l.surveyed->x(), l.surveyed->y(), l.surveyed->z()) : ",,,";
+    text += l.surveyed ? format(",%.4f,%.4f,", l.surveyed->x(), l.surveyed->y()) : ",,,";
+    if (l.surveyed && l.hasHeight) text += format("%.4f", l.surveyed->z());
     const auto error = surveyError(map, l);
     text += error ? format(",%.4f", *error) : ",";
     text += s ? "," + std::to_string(s->keyframe) + format(",%.4f,%.4f,%.4f", s->local.x(), s->local.y(), s->local.z()) : ",,,,";
-    text += "\n";
+    text += l.check ? ",check\n" : ",control\n";
   };
   for (const auto& l : map.landmarks) {
     if (l.seen.empty()) row(l, nullptr);
@@ -129,10 +155,40 @@ void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& 
     if (!f.surveyed) continue;
     const auto l = std::find_if(landmarks.begin(), landmarks.end(), [&](const Landmark& o) { return o.name == f.name; });
     if (l == landmarks.end())
-      landmarks.push_back({f.name, {}, f.surveyed});
+      landmarks.push_back({f.name, {}, f.surveyed, f.hasHeight, f.check});
     else
-      l->surveyed = f.surveyed;
+      l->surveyed = f.surveyed, l->hasHeight = f.hasHeight, l->check = f.check;
   }
+}
+
+std::vector<Landmark> carryLandmarks(const Map& from, const Map& to) {
+  constexpr double kReach = 0.5;  // seconds beyond either end of the path
+  const auto& path = to.trajectory;
+  std::vector<Landmark> out;
+  bool any = false;
+  for (Landmark l : from.landmarks) {
+    std::vector<Sighting> seen;
+    for (const auto& s : l.seen) {
+      const double t = from.trajectory.at(s.keyframe).time;
+      if (path.empty() || t < path.front().time - kReach || t > path.back().time + kReach) continue;
+      const auto next =
+          std::lower_bound(path.begin(), path.end(), t, [](const TrajectoryPoint& p, double at) { return p.time < at; });
+      const std::size_t b = std::min(std::size_t(next - path.begin()), path.size() - 1), a = b == 0 ? 0 : b - 1;
+      // Where the sensor was at that moment, between two of the new positions.
+      const double span = path[b].time - path[a].time, part = span > 0 ? std::clamp((t - path[a].time) / span, 0.0, 1.0) : 0;
+      const Eigen::Isometry3d before = path[a].transform(), after = path[b].transform();
+      Eigen::Isometry3d at = Eigen::Isometry3d::Identity();
+      at.linear() = Eigen::Quaterniond(before.linear()).slerp(part, Eigen::Quaterniond(after.linear())).toRotationMatrix();
+      at.translation() = before.translation() + part * (after.translation() - before.translation());
+      const std::size_t k = part < 0.5 ? a : b;
+      seen.push_back({k, path[k].transform().inverse() * at * s.local});
+      any = true;
+    }
+    l.seen = std::move(seen);
+    out.push_back(std::move(l));
+  }
+  if (!any) out.clear();
+  return out;
 }
 
 }  // namespace lio_sam_offline

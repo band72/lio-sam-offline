@@ -1,0 +1,30 @@
+# Velodyne VLP-16 (Puck)
+# velodyne_driver topics. Velodynes have no IMU for mapping, so set the topic and mounting of yours.
+/**:
+  ros__parameters:
+    sensor: velodyne
+    pointCloudTopic: "/velodyne_points"
+    imuTopic: "/imu/data"
+    N_SCAN: 16
+    Horizon_SCAN: 1800
+    lidarMinRange: 1.0
+    lidarMaxRange: 1000.0
+
+    # A separate IMU: measure how it is mounted, and take its noise from its data sheet.
+    imuAccNoise: 0.01
+    imuGyrNoise: 0.001
+    imuAccBiasN: 0.0002
+    imuGyrBiasN: 0.00003
+    imuRPYWeight: 0.01
+    extrinsicTrans: [0.0, 0.0, 0.0]
+    extrinsicRot: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    extrinsicRPY: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+
+    # Mapping, for outdoor surveys. Indoors, halve the three leaf sizes.
+    edgeFeatureMinValidNum: 10
+    surfFeatureMinValidNum: 100
+    odometrySurfLeafSize: 0.4
+    mappingCornerLeafSize: 0.2
+    mappingSurfLeafSize: 0.4
+    mappingProcessInterval: 0.0
+    surroundingkeyframeAddingDistThreshold: 1.0

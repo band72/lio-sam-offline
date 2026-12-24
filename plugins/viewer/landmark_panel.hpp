@@ -5,6 +5,7 @@
 #include "lio_sam_offline/adjustment.hpp"
 
 class QLabel;
+class QListWidget;
 class QPushButton;
 class QTableWidget;
 
@@ -17,28 +18,36 @@ class LandmarkPanel : public QWidget {
   explicit LandmarkPanel(QWidget* parent = nullptr);
 
   void show(const Map& map, const std::vector<LandmarkError>& errors);
+  void showAdvice(const std::vector<Advice>& advice);
   void setState(bool usable, bool canAdjust, bool canReset, const QString& hint);
   bool placing() const;  // clicking the map should place a landmark
   void stopPlacing();
 
  signals:
+  void placingToggled(bool on);
+  void placeRequested(int keyframe);  // look at this part of the path
   void importRequested();
   void editRequested(int landmark);
   void removeRequested(int landmark);
+  void checkToggled(int landmark, bool check);
   void adjustRequested();
   void resetRequested();
 
  private:
   int selected() const;
+  void selectionChanged();
   QTableWidget* table_;
-  QPushButton *place_, *import_, *edit_, *remove_, *adjust_, *reset_;
+  QPushButton *place_, *import_, *edit_, *remove_, *check_, *adjust_, *reset_;
   QLabel* hint_;
+  QListWidget* advice_;
   bool usable_ = false;
+  std::vector<bool> checks_;  // one per row
 };
 
 struct LandmarkEntry {
   QString name;
   std::optional<Eigen::Vector3d> surveyed;
+  bool hasHeight = true;
 };
 // Asks for a name and optional surveyed coordinates. Nothing if cancelled. With `fixedName`, only
 // the coordinates can be changed.

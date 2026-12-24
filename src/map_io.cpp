@@ -8,10 +8,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <stdexcept>
 
+#include "lio_sam_offline/coordinates.hpp"
 #include "text_file.hpp"
 
 namespace lio_sam_offline {
@@ -101,18 +103,23 @@ void saveTrajectory(const std::vector<TrajectoryPoint>& trajectory, const std::s
   if (pcl::PCDWriter().writeBinary(path, out) < 0) throw std::runtime_error(path + ": could not be written");
 }
 
-// Empty if the counts do not describe this map, for example because its cloud was replaced.
-std::vector<KeyframeSize> readSizes(const fs::path& path, const Map& map) {
+// Leaves the map as it is if the file does not describe it, for example because its cloud was replaced.
+void readKeyframes(const fs::path& path, Map& map) {
   std::vector<KeyframeSize> sizes;
+  std::vector<std::int64_t> times;
   std::size_t total = 0;
   readLines(path.string(), [&](std::size_t n, const std::string& line) {
     if (n == 1) return;
     const auto cells = splitCells(line);
     sizes.push_back({std::uint32_t(std::stoul(cells.at(0))), std::uint32_t(std::stoul(cells.at(1)))});
     total += std::size_t{sizes.back().corners} + sizes.back().surfaces;
+    if (cells.size() > 2) times.push_back(std::stoll(cells[2]));  // missing in older maps
   });
-  if (total != map.cloud->size() || sizes.size() != map.trajectory.size()) return {};
-  return sizes;
+  if (total != map.cloud->size() || sizes.size() != map.trajectory.size()) return;
+  map.sizes = std::move(sizes);
+  if (times.size() != map.trajectory.size()) return;
+  for (std::size_t k = 0; k < times.size(); ++k)
+    if (std::abs(double(times[k]) * 1e-9 - map.trajectory[k].time) < 1e-3) map.trajectory[k].timeNs = times[k];
 }
 
 }  // namespace
@@ -126,12 +133,17 @@ Map openMap(const std::string& path) {
   if (!folder) return map;
   bool hasAttitude = false;
   if (fs::exists(poses)) map.trajectory = readTrajectory(poses, hasAttitude);
-  if (hasAttitude && fs::exists(dir / "keyframes.csv")) map.sizes = readSizes(dir / "keyframes.csv", map);
+  if (hasAttitude && fs::exists(dir / "keyframes.csv")) readKeyframes(dir / "keyframes.csv", map);
   if (fs::exists(dir / "origin.csv"))
     readLines((dir / "origin.csv").string(), [&](std::size_t n, const std::string& line) {
       const auto cells = splitCells(line);
       if (n == 2) map.origin = {std::stod(cells.at(0)), std::stod(cells.at(1)), std::stod(cells.at(2))};
+      if (n == 2 && cells.size() > 3) map.epsg = std::stoi(cells[3]);
     });
+  if (!map.sizes.empty() && fs::exists(dir / "unadjusted.pcd")) {
+    auto before = readTrajectory(dir / "unadjusted.pcd", hasAttitude);
+    if (hasAttitude && before.size() == map.trajectory.size()) map.unadjusted = std::move(before);
+  }
   if (!map.sizes.empty() && fs::exists(dir / "landmarks.csv")) {
     map.landmarks = readLandmarks((dir / "landmarks.csv").string());
     for (const auto& l : map.landmarks)
@@ -176,6 +188,11 @@ void checkOutputFolder(const std::string& dir) {
     throw std::runtime_error(dir + ": cannot write in " + existing.string());
 }
 
+Eigen::Vector3d chooseOrigin(const Eigen::Vector3d& near) {
+  if (near.cwiseAbs().maxCoeff() < 10000) return Eigen::Vector3d::Zero();
+  return (near / 100).array().round() * 100 + 0.0;  // not -0
+}
+
 Eigen::Isometry3d TrajectoryPoint::transform() const {
   using Eigen::AngleAxisd, Eigen::Vector3d;
   return Eigen::Translation3d(position) * AngleAxisd(rollPitchYaw.z(), Vector3d::UnitZ()) *
@@ -189,12 +206,21 @@ void saveMap(const Map& map, const std::string& dir) {
   const auto at = [&](const char* name) { return (fs::path(dir) / name).string(); };
   if (!map.trajectory.empty()) saveTrajectory(map.trajectory, at("transformations.pcd"));
   if (!map.sizes.empty()) {
-    std::string text = "corners,surfaces\n";
-    for (const auto& s : map.sizes) text += std::to_string(s.corners) + "," + std::to_string(s.surfaces) + "\n";
+    const bool timed = map.trajectory.size() == map.sizes.size() &&
+                       std::all_of(map.trajectory.begin(), map.trajectory.end(), [](const auto& p) { return p.timeNs != 0; });
+    std::string text = timed ? "corners,surfaces,time_ns\n" : "corners,surfaces\n";
+    for (std::size_t k = 0; k < map.sizes.size(); ++k) {
+      text += std::to_string(map.sizes[k].corners) + "," + std::to_string(map.sizes[k].surfaces);
+      if (timed) text += "," + std::to_string(map.trajectory[k].timeNs);
+      text += "\n";
+    }
     writeFile(at("keyframes.csv"), text);
   }
   if (map.origin)
-    writeFile(at("origin.csv"), "x,y,z\n" + format("%.4f,%.4f,%.4f\n", map.origin->x(), map.origin->y(), map.origin->z()));
+    writeFile(at("origin.csv"), (map.epsg ? "x,y,z,epsg\n" : "x,y,z\n") +
+                                    format("%.4f,%.4f,%.4f", map.origin->x(), map.origin->y(), map.origin->z()) +
+                                    (map.epsg ? "," + std::to_string(map.epsg) : "") + "\n");
+  if (!map.unadjusted.empty()) saveTrajectory(map.unadjusted, at("unadjusted.pcd"));
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
 }
@@ -202,10 +228,17 @@ void saveMap(const Map& map, const std::string& dir) {
 void exportTrajectory(const Map& map, const std::string& path) {
   if (map.trajectory.empty()) throw std::runtime_error("this map has no trajectory to export");
   const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
-  std::string text = "time,x,y,z,roll,pitch,yaw\n";
-  for (const auto& t : map.trajectory) {
+  std::vector<Eigen::Vector3d> places;
+  if (map.epsg != 0) {
+    for (const auto& t : map.trajectory) places.push_back(t.position + origin);
+    places = fromGrid(places, map.epsg);
+  }
+  std::string text = std::string("time,x,y,z,roll,pitch,yaw") + (places.empty() ? "\n" : ",latitude,longitude\n");
+  for (std::size_t i = 0; i < map.trajectory.size(); ++i) {
+    const auto& t = map.trajectory[i];
     const Eigen::Vector3d p = t.position + origin, &a = t.rollPitchYaw;
-    text += format("%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f\n", t.time, p.x(), p.y(), p.z(), a.x(), a.y(), a.z());
+    text += format("%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f", t.time, p.x(), p.y(), p.z(), a.x(), a.y(), a.z());
+    text += places.empty() ? "\n" : format(",%.9f,%.9f\n", places[i].x(), places[i].y());
   }
   writeFile(path, text);
 }

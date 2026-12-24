@@ -1,0 +1,37 @@
+#pragma once
+#include <QWidget>
+
+#include "lio_sam_offline/path_edit.hpp"
+
+class QDoubleSpinBox;
+class QLabel;
+class QPushButton;
+
+namespace lio_sam_offline {
+
+// Buttons and numbers for editing a stretch of the path. Shows what it is given and reports what was asked for.
+class PathPanel : public QWidget {
+  Q_OBJECT
+ public:
+  explicit PathPanel(QWidget* parent = nullptr);
+
+  bool selecting() const;  // clicking the path should choose the ends of a stretch
+  void stopSelecting();
+  void setState(bool usable, bool selected, bool flat, const QString& info);
+  void showChange(const PathChange& change);
+  PathChange change() const;
+  double fade() const;  // metres
+
+ signals:
+  void selectingToggled(bool on);
+  void moveRequested();
+  void deleteRequested();
+  void clearRequested();
+
+ private:
+  QPushButton *select_, *clear_, *move_, *delete_;
+  QDoubleSpinBox *shift_[3], *turn_[3], *fade_;
+  QLabel* info_;
+};
+
+}  // namespace lio_sam_offline

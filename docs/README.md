@@ -1,5 +1,4 @@
 # docs/
 
-Architecture notes (ROS topic → function-call mapping) and user guide.
-
-Placeholder; see [../TODO.md](../TODO.md).
+- [guide/](guide/README.md): how to install and use the programs
+- [superpowers/](superpowers/): design documents and plans

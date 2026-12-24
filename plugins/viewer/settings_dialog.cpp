@@ -1,0 +1,252 @@
+#include "settings_dialog.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QLocale>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QVBoxLayout>
+#include <climits>
+#include <cmath>
+#include <stdexcept>
+#include <type_traits>
+
+#include "sensors.hpp"
+
+namespace lio_sam_offline {
+namespace {
+
+// Text rather than a spin box: these run from 0.00001 to 1000, and rounding one would change the map.
+template <class T>
+QString exact(T value) {
+  return QLocale::c().toString(double(value), 'g', std::is_same_v<T, float> ? 7 : 15).remove(',');
+}
+
+double number(const QString& text, const QString& key) {
+  bool ok = false;
+  const double value = QLocale::c().toDouble(text.trimmed(), &ok);
+  if (!ok || !std::isfinite(value)) throw std::runtime_error((key + ": not a number").toStdString());
+  return value;
+}
+
+}  // namespace
+
+SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QWidget* parent) : QDialog(parent), base_(current) {
+  setWindowTitle("SLAM settings");
+  auto* column = new QVBoxLayout(this);
+  auto* tabs = new QTabWidget;
+  column->addWidget(tabs);
+
+  QFormLayout* form = nullptr;
+  const auto page = [&](const QString& title) {
+    auto* w = new QWidget;
+    form = new QFormLayout(w);
+    tabs->addTab(w, title);
+  };
+  const auto add = [&](QWidget* field, const char* key, const QString& label, const QString& tip) {
+    field->setObjectName(key);
+    field->setToolTip(tip + "\nIn the settings file: " + key);
+    form->addRow(label, field);
+  };
+  const auto text = [&](std::string Config::*at, const char* key, const QString& label, const QString& tip) {
+    auto* f = new QLineEdit;
+    add(f, key, label, tip);
+    fill_.push_back([=](const Config& c) { f->setText(QString::fromStdString(c.*at)); });
+    read_.push_back([=](Config& c) { c.*at = f->text().trimmed().toStdString(); });
+    connect(f, &QLineEdit::textChanged, this, &SettingsDialog::check);
+  };
+  const auto whole = [&](int Config::*at, const char* key, const QString& label, const QString& tip) {
+    auto* f = new QSpinBox;
+    f->setRange(0, INT_MAX);
+    add(f, key, label, tip);
+    fill_.push_back([=](const Config& c) { f->setValue(c.*at); });
+    read_.push_back([=](Config& c) { c.*at = f->value(); });
+    connect(f, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsDialog::check);
+  };
+  const auto real = [&](auto Config::*at, const char* key, const QString& label, const QString& tip) {
+    auto* f = new QLineEdit;
+    add(f, key, label, tip);
+    fill_.push_back([=](const Config& c) { f->setText(exact(c.*at)); });
+    read_.push_back([=](Config& c) {
+      // Untouched text gives back exactly the value it was made from.
+      if (f->text() != exact(c.*at)) c.*at = static_cast<std::decay_t<decltype(c.*at)>>(number(f->text(), key));
+    });
+    connect(f, &QLineEdit::textChanged, this, &SettingsDialog::check);
+  };
+  const auto yes = [&](bool Config::*at, const char* key, const QString& label, const QString& tip) {
+    auto* f = new QCheckBox;
+    add(f, key, label, tip);
+    fill_.push_back([=](const Config& c) { f->setChecked(c.*at); });
+    read_.push_back([=](Config& c) { c.*at = f->isChecked(); });
+    connect(f, &QCheckBox::toggled, this, &SettingsDialog::check);
+  };
+  const auto matrix = [&](auto Config::*at, const char* key, const QString& label, const QString& tip) {
+    auto* f = new QLineEdit;
+    add(f, key, label, tip);
+    const auto shown = [at](const Config& c) {
+      QStringList cells;
+      const auto& m = c.*at;
+      for (int i = 0; i < m.size(); ++i) cells << exact(double(m(i / m.cols(), i % m.cols())));
+      return cells.join(", ");
+    };
+    fill_.push_back([=](const Config& c) { f->setText(shown(c)), f->setCursorPosition(0); });
+    read_.push_back([=](Config& c) {
+      if (f->text() == shown(c)) return;
+      auto& m = c.*at;
+      const QStringList cells = f->text().split(',');
+      if (cells.size() != m.size())
+        throw std::runtime_error(std::string(key) + ": needs " + std::to_string(m.size()) + " numbers separated by commas");
+      for (int i = 0; i < m.size(); ++i) m(i / m.cols(), i % m.cols()) = number(cells[i], key);
+    });
+    connect(f, &QLineEdit::textChanged, this, &SettingsDialog::check);
+  };
+#define AT(name) &Config::name, #name
+
+  page("Mapping");
+  real(AT(surroundingkeyframeAddingDistThreshold), "New keyframe every (m)",
+       "Smaller gives a denser map, but takes longer and makes larger files. 1 suits most surveys.");
+  real(AT(surroundingkeyframeAddingAngleThreshold), "… or after turning (rad)",
+       "A new keyframe is also added after this much turning.");
+  real(AT(odometrySurfLeafSize), "Scan surface spacing (m)",
+       "Surface points in each scan are thinned to this. Try 0.4 outdoors, 0.2 indoors.");
+  real(AT(mappingCornerLeafSize), "Edge spacing (m)",
+       "Edge points are thinned to this for matching. Try 0.2 outdoors, 0.1 indoors.");
+  real(AT(mappingSurfLeafSize), "Surface spacing (m)",
+       "Surface points are thinned to this for matching. Try 0.4 outdoors, 0.2 indoors.");
+  real(AT(surroundingKeyframeSearchRadius), "Match against map within (m)",
+       "Each scan is matched against keyframes within this distance.");
+  real(AT(surroundingKeyframeDensity), "Spacing of those keyframes (m)",
+       "Nearby keyframes are thinned to this. Larger is faster.");
+  real(AT(mappingProcessInterval), "Least time between scans (s)",
+       "0 uses every scan. Larger skips scans, which is faster but less accurate.");
+  whole(AT(numberOfCores), "Processor cores", "More is faster. The map is the same for any number.");
+
+  page("Loop closure");
+  yes(AT(loopClosureEnableFlag), "Correct drift where the path returns",
+      "Recognise places seen before and correct the path between.");
+  real(AT(historyKeyframeSearchRadius), "Search within (m)", "How far off the path may have drifted and still be recognised.");
+  real(AT(historyKeyframeSearchTimeDiff), "Only places seen before (s)", "Ignore places seen more recently than this.");
+  whole(AT(historyKeyframeSearchNum), "Keyframes to compare, each side", "How much of the older map a scan is compared with.");
+  real(AT(historyKeyframeFitnessScore), "Largest mismatch (m²)", "Smaller accepts only closer matches.");
+  real(AT(loopClosureFrequency), "Searches per second of recording", "How often to look for a known place.");
+
+  page("Lidar");
+  auto* make = new QComboBox;
+  for (const auto* s : allSensors()) {
+    QString name = s->name;
+    name[0] = name[0].toUpper();
+    make->addItem(name, int(s->type));
+  }
+  add(make, "sensor", "Make",
+      "The make that recorded the bag. For a model's usual settings, import the bag again and choose it.");
+  fill_.push_back([=](const Config& c) { make->setCurrentIndex(make->findData(int(c.sensor))); });
+  read_.push_back([=](Config& c) { c.sensor = static_cast<SensorType>(make->currentData().toInt()); });
+  connect(make, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SettingsDialog::check);
+  text(AT(pointCloudTopic), "Topic", "The recording's lidar topic.");
+  whole(AT(N_SCAN), "Rings", "Number of laser rings: 16, 32, 64 or 128. Livox: lines, 4 or 6.");
+  whole(AT(Horizon_SCAN), "Points per ring",
+        "Velodyne: 1800. Ouster: 512, 1024 or 2048. Livox: the most points per line in one scan.");
+  whole(AT(downsampleRate), "Use every n-th ring", "1 uses all of them.");
+  real(AT(lidarMinRange), "Nearest point (m)", "Drops points closer than this, such as the vehicle or operator.");
+  real(AT(lidarMaxRange), "Farthest point (m)", "Drops points farther than this.");
+  real(AT(edgeThreshold), "Edge threshold", "Points rougher than this count as edges.");
+  real(AT(surfThreshold), "Surface threshold", "Points smoother than this count as surfaces.");
+  whole(AT(edgeFeatureMinValidNum), "Fewest edge points", "A scan with fewer is not matched to the map.");
+  whole(AT(surfFeatureMinValidNum), "Fewest surface points", "A scan with fewer is not matched to the map.");
+
+  page("IMU");
+  text(AT(imuTopic), "Topic", "The recording's IMU topic.");
+  yes(AT(imuHasOrientation), "IMU measures orientation",
+      "Off for IMUs without a compass, such as those built into Ouster and Livox: roll and pitch then come from gravity "
+      "and the gyroscope. Keep the scanner still for the first second.");
+  yes(AT(imuAccelerationInG), "Acceleration is in g", "On for the IMUs built into Livox. Others report m/s².");
+  real(AT(imuAccNoise), "Accelerometer noise", "From the IMU's data sheet or calibration.");
+  real(AT(imuGyrNoise), "Gyroscope noise", "From the IMU's data sheet or calibration.");
+  real(AT(imuAccBiasN), "Accelerometer bias drift", "From the IMU's data sheet or calibration.");
+  real(AT(imuGyrBiasN), "Gyroscope bias drift", "From the IMU's data sheet or calibration.");
+  real(AT(imuGravity), "Gravity (m/s²)", "Local gravity.");
+  real(AT(imuRPYWeight), "Trust in IMU roll and pitch", "0 ignores the IMU's own roll and pitch; 1 uses only them.");
+  yes(AT(useImuHeadingInitialization), "Start with the IMU's heading", "Needs an IMU with a compass.");
+  matrix(AT(extrinsicTrans), "IMU position from lidar (m)", "x, y, z");
+  matrix(AT(extrinsicRot), "IMU rotation to lidar", "A 3 by 3 rotation matrix, row by row.");
+  matrix(AT(extrinsicRPY), "IMU attitude rotation", "The same for the IMU's own roll, pitch and yaw.");
+
+  page("Limits");
+  real(AT(z_tollerance), "Height limit (m)", "Keeps the path within this of its starting height. 1000 means no limit.");
+  real(AT(rotation_tollerance), "Tilt limit (rad)", "Keeps roll and pitch within this. 1000 means no limit.");
+#undef AT
+
+  problem_ = new QLabel;
+  problem_->setObjectName("problem");
+  problem_->setWordWrap(true);
+  column->addWidget(problem_);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  auto* restore = buttons->addButton("Restore", QDialogButtonBox::ResetRole);
+  restore->setObjectName("restore");
+  restore->setToolTip("Go back to the settings the bag was imported with");
+  auto* open = buttons->addButton("Load…", QDialogButtonBox::ActionRole);
+  auto* save = buttons->addButton("Save as…", QDialogButtonBox::ActionRole);
+  save->setObjectName("saveSettings");
+  column->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  connect(restore, &QPushButton::clicked, this, [this, imported] { show(imported); });
+  connect(open, &QPushButton::clicked, this, &SettingsDialog::load);
+  connect(save, &QPushButton::clicked, this, &SettingsDialog::save);
+  show(current);
+}
+
+Config SettingsDialog::config() const {
+  Config c = base_;
+  for (const auto& read : read_) read(c);
+  checkConfig(c);
+  return c;
+}
+
+void SettingsDialog::show(const Config& config) {
+  base_ = config;
+  for (const auto& fill : fill_) fill(config);
+  check();
+}
+
+void SettingsDialog::check() {
+  QString problem;
+  try {
+    config();
+  } catch (const std::exception& e) {
+    problem = QString::fromUtf8(e.what());
+  }
+  problem_->setText(problem);
+  findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->setEnabled(problem.isEmpty());
+  if (auto* save = findChild<QPushButton*>("saveSettings")) save->setEnabled(problem.isEmpty());
+}
+
+void SettingsDialog::load() {
+  const auto path = QFileDialog::getOpenFileName(this, "Load settings", {}, "Settings (*.yaml *.yml)");
+  if (path.isEmpty()) return;
+  try {
+    show(loadConfig(path.toStdString()));
+  } catch (const std::exception& e) {
+    problem_->setText(QString::fromUtf8(e.what()));
+  }
+}
+
+void SettingsDialog::save() {
+  QFileDialog dialog(this, "Save settings", "params.yaml", "Settings (*.yaml)");
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setDefaultSuffix("yaml");
+  if (dialog.exec() != QDialog::Accepted) return;
+  try {
+    saveConfig(config(), dialog.selectedFiles().first().toStdString());
+  } catch (const std::exception& e) {
+    problem_->setText(QString::fromUtf8(e.what()));
+  }
+}
+
+}  // namespace lio_sam_offline

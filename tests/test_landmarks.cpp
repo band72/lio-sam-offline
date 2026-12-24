@@ -95,7 +95,7 @@ TEST_F(Landmarks, ReadsSurveyedPoints) {
 }
 TEST_F(Landmarks, BadCsvNamesTheLine) {
   for (const char* csv :
-       {"A,1,2,3\nB,1,x,3\n", "A,1,2,3\nB,1,2\n", "A,1,2,3\nB,1,2,nan\n", "A,1,2,3\nA,4,5,6\n", "A,1,2,3\n,1,2,3\n"}) {
+       {"A,1,2,3\nB,1,x,3\n", "A,1,2,3\nB,1\n", "A,1,2,3\nB,1,2,nan\n", "A,1,2,3\nA,4,5,6\n", "A,1,2,3\n,1,2,3\n"}) {
     try {
       parse(csv);
       FAIL() << "accepted: " << csv;
@@ -144,4 +144,33 @@ TEST_F(Landmarks, ExportsTrajectoryInFullCoordinates) {
   EXPECT_THROW(exportTrajectory(map, at("no/path.csv")), std::runtime_error);
   map.trajectory.clear();
   EXPECT_THROW(exportTrajectory(map, at("none.csv")), std::runtime_error);
+}
+
+TEST_F(Landmarks, HeightCanBeLeftOut) {
+  const std::string path = at("flat.csv");
+  std::ofstream(path) << "name,x,y,z\nA,1,2\nB,3,4,\nC,5,6,7\n";
+  auto l = readLandmarks(path);
+  ASSERT_EQ(l.size(), 3u);
+  EXPECT_FALSE(l[0].hasHeight);
+  EXPECT_FALSE(l[1].hasHeight);
+  EXPECT_TRUE(l[2].hasHeight);
+  EXPECT_EQ(l[1].surveyed->y(), 4);
+
+  map = makeMap({{0, {0, 0, 5}, {0, 0, 0}}, {1, {1, 0, 5}, {0, 0, 0}}}, {{0, 0, 0}}, {{0, 1, 0}});
+  map.origin = Eigen::Vector3d::Zero();
+  l[0].seen = {sightingOf(map, 0)};
+  map.landmarks = l;
+  EXPECT_NEAR(*surveyError(map, l[0]), std::sqrt(5.0), 1e-6);  // horizontal only
+  writeLandmarks(map, path);
+  const auto again = readLandmarks(path);
+  ASSERT_EQ(again.size(), 3u);
+  EXPECT_FALSE(again[0].hasHeight);
+  EXPECT_EQ(again[0].surveyed->x(), 1);
+  EXPECT_EQ(again[0].seen.size(), 1u);
+  EXPECT_TRUE(again[2].hasHeight);
+  EXPECT_EQ(again[2].surveyed->z(), 7);
+
+  auto have = again;
+  addSurveyed(have, {{"C", {}, Eigen::Vector3d(8, 9, 0), false}});
+  EXPECT_FALSE(have[2].hasHeight);
 }

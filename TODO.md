@@ -60,24 +60,40 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 ## Landmarks and path editing
 - [x] Landmarks: place, import, export; Adjust bends the path to them ([design](docs/superpowers/specs/2026-12-23-landmarks-adjust-design.md))
 - [x] Export the trajectory as CSV
-- [ ] Edit the path by hand: move, rotate or delete a stretch, with Undo
-- [ ] `adjust` on the command line
+- [x] Edit the path by hand in 2D or 3D: move, rotate or delete a stretch, with Undo ([design](docs/superpowers/specs/2026-12-24-2d-3d-editing-design.md))
+- [x] Recommend where control is missing and which point looks wrong
+- [x] `adjust` on the command line
+- [x] Check points, and adjusting or running again with the same landmarks
+- [x] Survey report ([guide](docs/guide/report.md))
+
+## Sensors
+- [x] One folder per make with its reader and settings ([plugins/sensors/](plugins/sensors/))
+- [x] Velodyne, Ouster and Livox; IMUs without orientation
+- [ ] Check Ouster and Livox on real recordings; so far only made-up data
+- [ ] IMU position for Livox HAP and Horizon
+- [ ] RIEGL. Needs a different method and a sample file ([why](plugins/sensors/riegl/README.md))
 
 ## Phase 5: Survey output
 Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if there is a reason to.
 
 - [ ] Save sensor calibration (Ouster clock offset, IMU-to-lidar rotation) in the run folder; `densify` needs it to read the raw bag
-- [ ] Georeferencing: fit the finished map to GNSS (from `georeference_map.py`)
-- [ ] Writers: LAS/LAZ (PLY is done), including in the viewer
+- [x] Georeferencing: fit the finished map to GNSS ([guide](docs/guide/georeference.md))
+- [ ] Heights above sea level, with a geoid model
+- [ ] Choose between several GPS topics in the viewer
+- [x] Write LAS 1.4, also in the viewer
+- [ ] Write LAZ
 - [ ] Dense map builder (from `densify_map.py`)
-- [ ] CLI: `export` and `densify`
+- [x] CLI: `georeference`, `report` and `export`
+- [ ] CLI: `densify`
 - [ ] More inputs: ROS 1 `.bag`, ROS 2 sqlite3, and the Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
 
 ## Later
+- [x] Install for one user, with a desktop icon (`install-local.sh`)
 - [ ] Packaging: `.deb` and/or AppImage
 - [ ] GPS factor inside the optimizer. It needs a NavSatFix-to-local conversion, which LIO-SAM-V2 leaves to an external node that it does not launch
 - [ ] `THIRD_PARTY_NOTICES.md` (GTSAM BSD, PCL BSD, OpenCV Apache-2.0, Eigen MPL2, PROJ MIT, LASzip Apache-2.0, Qt LGPL if used)
-- [ ] User guide and a migration note for LIO-SAM-V2 users
+- [x] [User guide](docs/guide/README.md)
+- [ ] Migration note for LIO-SAM-V2 users
 
 ## Out of scope
 - Windows and macOS

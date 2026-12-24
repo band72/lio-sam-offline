@@ -1,0 +1,316 @@
+// From a map to survey output: georeferencing, LAS, check points and the report.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "lio_sam_offline/coordinates.hpp"
+#include "lio_sam_offline/georeference.hpp"
+#include "lio_sam_offline/las.hpp"
+#include "lio_sam_offline/report.hpp"
+#include "map_maker.hpp"
+using namespace lio_sam_offline;
+using Eigen::Vector3d;
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr std::int64_t kStart = 1573567236701553001;
+const Vector3d kPost{2, 1, 0.5};  // seen by every keyframe
+const Vector3d kAntenna{0.3, -0.2, 1.1};
+
+template <class F>
+std::string refusal(F&& f) {
+  try {
+    f();
+  } catch (const std::runtime_error& e) {
+    return e.what();
+  }
+  return "";
+}
+
+// A 200 m drive with a bend, near Boston, with one GPS fix a second. The map's own axes are turned by 2 rad.
+struct Drive {
+  Eigen::Isometry3d onEarth = Eigen::Translation3d(330123.4, 4690345.6, 30.7) * Eigen::AngleAxisd(2.0, Vector3d::UnitZ());
+  Map map;
+  std::vector<GnssFix> fixes;
+  Drive() {
+    std::vector<TrajectoryPoint> path;
+    std::vector<Vector3d> antennas;
+    Eigen::Isometry3d p = Eigen::Isometry3d::Identity();
+    for (int i = 0; i < 200; ++i) {
+      const std::int64_t ns = kStart + i * 1000000000LL;
+      path.push_back({double(ns) * 1e-9, p.translation(), {0, 0, std::atan2(p(1, 0), p(0, 0))}, ns});
+      antennas.push_back(onEarth * p * kAntenna);
+      p = p * Eigen::Translation3d(1, 0, 0) * Eigen::AngleAxisd(i > 60 && i < 120 ? 0.03 : 0, Vector3d::UnitZ());
+    }
+    map = makeMap(path, {kPost}, {{0, 3, 0}, {5, 0, 1}});
+    for (std::size_t i = 0; i < path.size(); ++i) {
+      const Vector3d g = fromGrid({antennas[i]}, 32619)[0];
+      GnssFix f;
+      f.stampNs = path[i].timeNs, f.status = 0, f.latitude = g.x(), f.longitude = g.y(), f.altitude = g.z();
+      fixes.push_back(f);
+    }
+  }
+  double worst(const Map& m) const {
+    double w = 0;
+    for (std::size_t i = 0; i < map.trajectory.size(); ++i) {
+      const Eigen::Isometry3d want = onEarth * map.trajectory[i].transform();
+      w = std::max(w, (m.trajectory[i].position + *m.origin - want.translation()).norm());
+      w = std::max(w, (m.trajectory[i].transform().linear() - want.linear()).norm());
+    }
+    return w;
+  }
+  void mark(int keyframe, bool check = false) {
+    map.landmarks.push_back({"P" + std::to_string(keyframe),
+                             {sightingOf(map, keyframe)},
+                             Vector3d(onEarth * (map.trajectory[keyframe].transform() * kPost)),
+                             true,
+                             check});
+  }
+};
+
+class Folder {
+ public:
+  Folder() : dir_(fs::temp_directory_path() / ("lio-sam-survey-" + std::to_string(getpid()) + "-" + std::to_string(count_++))) {
+    fs::create_directories(dir_);
+  }
+  ~Folder() { fs::remove_all(dir_); }
+  std::string operator()(const char* name) const { return (dir_ / name).string(); }
+
+ private:
+  static inline int count_ = 0;
+  fs::path dir_;
+};
+std::string contents(const std::string& path) {
+  std::ostringstream out;
+  out << std::ifstream(path, std::ios::binary).rdbuf();
+  return out.str();
+}
+template <class T>
+T at(const std::string& bytes, std::size_t offset) {
+  T v;
+  std::memcpy(&v, bytes.data() + offset, sizeof v);
+  return v;
+}
+
+}  // namespace
+
+TEST(Coordinates, ConvertsBothWays) {
+  EXPECT_EQ(utmZone(42.35, -71.06), 32619);
+  EXPECT_EQ(utmZone(-33.9, 151.2), 32756);
+  EXPECT_EQ(utmZone(10, 180), 32601);
+  const Vector3d g = toGrid({{42.36, -71.06, 12}}, 32619)[0];
+  EXPECT_NEAR(g.x(), 330357.248, 0.001);  // from pyproj
+  EXPECT_NEAR(g.y(), 4691803.150, 0.001);
+  EXPECT_EQ(g.z(), 12);
+  EXPECT_LT((fromGrid({g}, 32619)[0] - Vector3d(42.36, -71.06, 12)).norm(), 1e-8);
+  EXPECT_EQ(crsName(32619), "WGS 84 / UTM zone 19N");
+}
+TEST(Coordinates, RefusesSystemsThatCannotWork) {
+  EXPECT_NE(refusal([] { crsName(4326); }).find("no eastings"), std::string::npos);
+  EXPECT_NE(refusal([] { crsName(2249); }).find("metres"), std::string::npos);  // Massachusetts, in feet
+  EXPECT_NE(refusal([] { crsName(999999); }).find("not a known"), std::string::npos);
+  EXPECT_NE(refusal([] { toGrid({{42.36, -71.06, 0}}, 25832); }).find("not made for this place"), std::string::npos);
+}
+
+TEST(Georeference, PutsTheMapInItsPlace) {
+  const Drive d;
+  const auto r = georeference(d.map, d.fixes, 0, kAntenna);
+  EXPECT_EQ(r.map.epsg, 32619);
+  EXPECT_LT(d.worst(r.map), 0.002);
+  EXPECT_LT(r.fit.horizontalMax, 0.002);
+  EXPECT_EQ(r.fit.used, 200u);
+  // The points moved along, and the input did not.
+  const Vector3d want = d.onEarth * (*d.map.cloud)[150].getVector3fMap().cast<double>();
+  EXPECT_LT(((*r.map.cloud)[150].getVector3fMap().cast<double>() + *r.map.origin - want).norm(), 0.002);
+  EXPECT_FALSE(d.map.origin);
+  // Doing it again changes nothing.
+  EXPECT_LT(d.worst(georeference(r.map, d.fixes, 0, kAntenna).map), 0.002);
+}
+TEST(Georeference, IgnoresBadFixes) {
+  Drive d;
+  for (int i = 20; i < 70; ++i) d.fixes[i].latitude += 0.0005, d.fixes[i].altitude += 80;  // a quarter, 55 m off
+  d.fixes[5].status = -1;
+  d.fixes[6].latitude = d.fixes[6].longitude = 0;
+  d.fixes[7].latitude = NAN;
+  const auto r = georeference(d.map, d.fixes, 0, kAntenna);
+  EXPECT_LT(d.worst(r.map), 0.02);
+  EXPECT_LE(r.fit.used, 152u);
+  EXPECT_GT(r.fit.horizontalMax, 50);  // but does not hide them
+}
+TEST(Georeference, SaysWhyItCannot) {
+  Drive d;
+  EXPECT_NE(refusal([&] { georeference(d.map, {}); }).find("no GPS fixes"), std::string::npos);
+  auto late = d.fixes;
+  for (auto& f : late) f.stampNs += 1000000000000;
+  EXPECT_NE(refusal([&] { georeference(d.map, late); }).find("same time"), std::string::npos);
+  Drive still;
+  for (auto& p : still.map.trajectory) p.position *= 0.001;
+  for (auto& f : still.fixes) f.latitude = d.fixes[0].latitude, f.longitude = d.fixes[0].longitude;
+  EXPECT_NE(refusal([&] { georeference(still.map, still.fixes); }).find("too short"), std::string::npos);
+  d.map.origin = Vector3d(1, 2, 3);  // from control points
+  EXPECT_NE(refusal([&] { georeference(d.map, d.fixes); }).find("control points"), std::string::npos);
+}
+TEST(Georeference, AdjustRefusesControlFromAnotherSystem) {
+  Drive d;
+  for (int k : {10, 100, 190}) d.mark(k);
+  Map m = georeference(d.map, d.fixes, 0, kAntenna).map;
+  const auto a = adjust(m);
+  EXPECT_LT(d.worst(a.map), 0.01);
+  EXPECT_EQ(a.map.epsg, 32619);
+  for (auto& l : m.landmarks) l.surveyed->x() += 200000;
+  EXPECT_NE(refusal([&] { adjust(m); }).find("another system"), std::string::npos);
+}
+
+TEST(Las, HoldsFullCoordinatesTimeAndSystem) {
+  const Drive d;
+  const Folder dir;
+  const Map m = georeference(d.map, d.fixes, 0, kAntenna).map;
+  exportMap(m, dir("map.LAS"));
+  const std::string las = contents(dir("map.LAS"));
+  ASSERT_GT(las.size(), 375u);
+  EXPECT_EQ(las.substr(0, 4), "LASF");
+  EXPECT_EQ(las[24] * 10 + las[25], 14);
+  const auto start = at<std::uint32_t>(las, 96);
+  EXPECT_EQ(at<std::uint64_t>(las, 247), m.cloud->size());
+  EXPECT_EQ(las.size(), start + 30 * m.cloud->size());
+  EXPECT_NE(las.substr(375, start - 375).find("UTM zone 19N"), std::string::npos);
+  Vector3d low = Vector3d::Constant(1e12), high = -low;
+  for (std::size_t i = 0; i < m.cloud->size(); ++i) {
+    Vector3d p;
+    for (int k = 0; k < 3; ++k)
+      p[k] = at<std::int32_t>(las, start + 30 * i + 4 * k) * at<double>(las, 131 + 8 * k) + at<double>(las, 155 + 8 * k);
+    ASSERT_LT((p - *m.origin - (*m.cloud)[i].getVector3fMap().cast<double>()).cwiseAbs().maxCoeff(), 0.00051);
+    low = low.cwiseMin(p), high = high.cwiseMax(p);
+  }
+  for (int k = 0; k < 3; ++k) {
+    EXPECT_NEAR(at<double>(las, 179 + 16 * k), high[k], 1e-6);
+    EXPECT_NEAR(at<double>(las, 187 + 16 * k), low[k], 1e-6);
+  }
+  // Point 203 is the second keyframe's second surface point: 200 corners, then two surfaces each.
+  EXPECT_NEAR(at<double>(las, start + 30 * 203 + 22), 1573567237.701553 - 315964800 + 18 - 1e9, 1e-5);
+}
+TEST(Las, WorksWithoutASystemAndRefusesOtherNames) {
+  const Drive d;
+  const Folder dir;
+  exportMap(d.map, dir("local.las"));
+  EXPECT_EQ(at<std::uint32_t>(contents(dir("local.las")), 96), 375u);
+  EXPECT_NE(refusal([&] { exportMap(d.map, dir("map.xyz")); }).find(".las"), std::string::npos);
+}
+
+TEST(Survey, FixingAMistakeAfterSavingLeavesNoTrace) {
+  Drive d;
+  for (int k : {5, 60, 110, 150, 195}) d.mark(k);
+  const Adjustment clean = adjust(d.map);
+  Map wrong = d.map;
+  wrong.landmarks[2].surveyed->x() += 3;
+  const Folder dir;
+  saveMap(adjust(wrong).map, dir("saved"));
+  Map again = openMap(dir("saved"));
+  EXPECT_EQ(again.unadjusted.size(), again.trajectory.size());
+  EXPECT_GT(d.worst(again), 0.5);
+  again.landmarks[2].surveyed = d.map.landmarks[2].surveyed;
+  const Map fixed = adjust(again).map;
+  for (std::size_t k = 0; k < fixed.trajectory.size(); ++k)
+    ASSERT_LT((fixed.trajectory[k].position + *fixed.origin - clean.map.trajectory[k].position - *clean.map.origin).norm(), 0.005)
+        << k;
+  // The points follow the path: this post is point 110.
+  EXPECT_LT((positionOf(fixed, fixed.landmarks[2].seen[0]) - (*fixed.cloud)[110].getVector3fMap().cast<double>()).norm(), 0.005);
+}
+TEST(Survey, CheckPointsDoNotSteerTheMap) {
+  Drive d;
+  for (int k : {5, 60, 150, 195}) d.mark(k);
+  const Map without = adjust(d.map).map;
+  d.mark(110, true);
+  d.map.landmarks.back().surveyed->x() += 0.4;
+  const Map with = adjust(d.map).map;
+  EXPECT_EQ(with.trajectory[110].position, without.trajectory[110].position);
+  EXPECT_NEAR(surveyOffset(with, with.landmarks.back())->x(), -0.4, 0.01);
+  const Accuracy check = accuracy(with, true), control = accuracy(with, false);
+  EXPECT_EQ(check.points, 1u);
+  EXPECT_NEAR(check.horizontal, 0.4, 0.01);
+  EXPECT_EQ(control.points, 4u);
+  EXPECT_LT(control.horizontal, 0.01);
+}
+TEST(Survey, KeepsCheckAndSystemInFiles) {
+  Drive d;
+  for (int k : {5, 60, 150}) d.mark(k, k == 60);
+  const Folder dir;
+  saveMap(georeference(d.map, d.fixes, 0, kAntenna).map, dir("m"));
+  const Map m = openMap(dir("m"));
+  EXPECT_EQ(m.epsg, 32619);
+  ASSERT_EQ(m.landmarks.size(), 3u);
+  EXPECT_TRUE(m.landmarks[1].check && !m.landmarks[0].check && !m.landmarks[2].check);
+  exportTrajectory(m, dir("t.csv"));
+  EXPECT_EQ(contents(dir("t.csv")).find("time,x,y,z,roll,pitch,yaw,latitude,longitude\n"), 0u);
+  std::ofstream(dir("c.csv")) << "A,1,2,3,check\nB,1,2,,control\nC,1,2,3\n";
+  const auto read = readLandmarks(dir("c.csv"));
+  EXPECT_TRUE(read[0].check && !read[1].check && !read[1].hasHeight && !read[2].check);
+  std::ofstream(dir("bad.csv")) << "A,1,2,3,maybe\n";
+  EXPECT_THROW(readLandmarks(dir("bad.csv")), std::runtime_error);
+  // From before check points existed.
+  std::ofstream(dir("old.csv"))
+      << "name,x,y,z,survey_x,survey_y,survey_z,error,keyframe,local_x,local_y,local_z\nA,1,2,3,4,5,6,7,8,1,2,3\n";
+  EXPECT_EQ(readLandmarks(dir("old.csv")).at(0).seen.at(0).keyframe, 8u);
+}
+TEST(Survey, LandmarksFollowToANewRun) {
+  Drive d;
+  for (int k : {6, 61, 151}) d.mark(k);
+  // The same drive with every third keyframe, in a map that points elsewhere.
+  const Eigen::Isometry3d turned = Eigen::Translation3d(5, 6, 7) * Eigen::AngleAxisd(-1, Vector3d::UnitZ());
+  std::vector<TrajectoryPoint> path;
+  for (std::size_t k = 0; k < 150; k += 3) {
+    auto p = d.map.trajectory[k];
+    p.position = turned * p.position, p.rollPitchYaw.z() -= 1;
+    path.push_back(p);
+  }
+  const Map next = makeMap(path, {kPost}, {{0, 3, 0}});
+  const auto carried = carryLandmarks(d.map, next);
+  ASSERT_EQ(carried.size(), 3u);
+  for (int i : {0, 1}) {
+    ASSERT_EQ(carried[i].seen.size(), 1u);
+    EXPECT_LT((positionOf(next, carried[i].seen[0]) - turned * positionOf(d.map, d.map.landmarks[i].seen[0])).norm(), 0.1) << i;
+  }
+  EXPECT_EQ(carried[0].seen[0].keyframe, 2u);
+  EXPECT_TRUE(carried[2].seen.empty() && carried[2].surveyed);  // the new run ended earlier
+  Map other = next;
+  for (auto& p : other.trajectory) p.time += 5000;
+  EXPECT_TRUE(carryLandmarks(d.map, other).empty());
+}
+
+TEST(Report, StatesErrorsAndIsSafeHtml) {
+  Drive d;
+  for (int k : {5, 60, 150, 195}) d.mark(k);
+  d.mark(110, true);
+  d.map.landmarks.back().surveyed->x() += 0.4;
+  d.map.landmarks.push_back({"far", {}, Vector3d(1, 2, 3)});
+  Map m = adjust(d.map).map;
+  m.epsg = 32619;
+  ReportDetails info;
+  info.project = "Dock <A> & \"B\"";
+  info.gps = compareWithGps(m, d.fixes, kAntenna);
+  EXPECT_FALSE(info.gps->fitted);
+  EXPECT_LT(info.gps->horizontalMax, 0.05);
+  const std::string html = surveyReport(m, info);
+  const auto has = [&](const char* text) { return html.find(text) != std::string::npos; };
+  EXPECT_TRUE(has("Dock &lt;A&gt; &amp; &quot;B&quot;") && !has("<A>"));
+  EXPECT_TRUE(has("WGS 84 / UTM zone 19N (EPSG:32619)"));
+  EXPECT_TRUE(has("2019-11-12 14:00:36 UTC (1573567236.701553001 s)"));
+  EXPECT_TRUE(has("Control points</h2>") && has("Check points</h2>") && has("-0.40"));
+  EXPECT_TRUE(has("not placed in the map, so not used: far"));
+  EXPECT_TRUE(has("at least 20 check points"));
+  EXPECT_TRUE(!has("nan") && !has("inf"));
+}
+TEST(Report, DoesNotClaimAccuracyItCannotKnow) {
+  Drive d;
+  EXPECT_NE(surveyReport(d.map, {}).find("accuracy cannot be stated"), std::string::npos);
+  d.mark(5), d.mark(150);
+  const std::string html = surveyReport(adjust(d.map).map, {});
+  EXPECT_NE(html.find("No independent check points"), std::string::npos);
+  EXPECT_EQ(html.find("NSSDA"), std::string::npos);
+  EXPECT_NE(html.find("its name was not given"), std::string::npos);
+}
