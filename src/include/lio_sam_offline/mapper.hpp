@@ -20,6 +20,7 @@ class Mapper {
   void finish();  // handles scans still waiting for IMU data
 
   const std::vector<Keyframe>& keyframes() const { return map_.keyframes(); }
+  const std::vector<Loop>& loops() const { return map_.loops(); }
   MapCloud globalMap() const { return map_.globalMap(); }
   std::size_t mapped() const { return mapped_; }
   std::size_t skipped() const { return skipped_; }  // for example, scans without IMU data around them

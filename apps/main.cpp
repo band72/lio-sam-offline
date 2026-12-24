@@ -60,8 +60,8 @@ int process(const std::string& bag, const Config& config, const std::string& out
   if (interrupted) std::fprintf(stderr, "interrupted: saving the map so far\n");
 
   saveMapFolder(out, mapper);
-  std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\ntime: %.1f s\nmap: %s\n", mapper.mapped(),
-              mapper.skipped(), mapper.keyframes().size(), elapsed(), out.c_str());
+  std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n", mapper.mapped(),
+              mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
   return interrupted ? 130 : 0;
 }
 

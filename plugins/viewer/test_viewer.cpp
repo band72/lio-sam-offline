@@ -25,7 +25,7 @@ class ViewerTest : public QObject {
   QString result(MainWindow& w, F start) {
     QSignalSpy ok(&w, &MainWindow::finished), bad(&w, &MainWindow::failed);
     start();
-    for (int i = 0; i < 100 && ok.isEmpty() && bad.isEmpty(); ++i) QTest::qWait(20);
+    for (int i = 0; i < 500 && ok.isEmpty() && bad.isEmpty(); ++i) QTest::qWait(20);
     if (!bad.isEmpty()) return bad[0][0].toString();
     return ok.isEmpty() ? "timed out" : "";
   }

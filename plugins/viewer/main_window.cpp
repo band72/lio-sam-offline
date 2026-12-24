@@ -37,7 +37,7 @@ struct MainWindow::Run {
   using Clock = std::chrono::steady_clock;
   const Clock::time_point begin = Clock::now();
   std::atomic<bool> stop{false};
-  std::atomic<std::size_t> read{0}, total{0};
+  std::atomic<std::size_t> read{0}, total{0}, loops{0};
   std::mutex mutex;  // for the preview
   MapCloud::Ptr cloud;
   std::vector<TrajectoryPoint> path;
@@ -293,14 +293,15 @@ void MainWindow::runMapping() {
       [state, bag = bagPath_.toStdString(), config = config_] {
         Mapper mapper(config);
         mapBag(bag, config, mapper, [&](const RunProgress& p) { return state->update(p); });
+        state->loops = mapper.loops().size();
         return toMap(mapper);
       },
       [this, state, name](Map map) {
         const bool stopped = state->stop;
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
-        statusBar()->showMessage(QString("%1 after %2 s. Use Save map folder to keep the map.")
-                                     .arg(stopped ? "Stopped" : "Finished").arg(seconds, 0, 'f', 0));
+        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed. Use Save map folder to keep the map.")
+                                     .arg(stopped ? "Stopped" : "Finished").arg(seconds, 0, 'f', 0).arg(state->loops.load()));
       });
 }
 

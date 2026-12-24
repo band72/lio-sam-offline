@@ -36,9 +36,14 @@ struct Differences {
   }
 };
 
+Config withoutLoops(Config c) {  // upstream's are switched off too: they depend on the clock
+  c.loopClosureEnableFlag = false;
+  return c;
+}
+
 struct Comparison {
   Comparison(const std::string& params)
-      : config(loadConfig(params)), projection(config), preintegration(config), map(config), upFront(params),
+      : config(withoutLoops(loadConfig(params))), projection(config), preintegration(config), map(config), upFront(params),
         upMap(params), upImu(params) {}
 
   Config config;

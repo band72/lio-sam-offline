@@ -16,6 +16,7 @@
 #include <unordered_map>
 
 #include "lio_sam_offline/imu.hpp"
+#include "lio_sam_offline/loop_closure.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -194,7 +195,10 @@ struct MapOptimization::Impl {
     MappingResult result;
     result.degenerate = degenerate;
     result.isKeyframe = first || movedEnough();
-    if (result.isKeyframe) addKeyframe(input.stampNs);
+    if (result.isKeyframe) {
+      addKeyframe(input.stampNs);
+      if (config.loopClosureEnableFlag) closeLoop(time);
+    }
     result.pose = pose;
 
     if (first) {
@@ -374,8 +378,7 @@ struct MapOptimization::Impl {
       const auto noise = Diagonal::Variances((gtsam::Vector(6) << 1e-2, 1e-2, kPi * kPi, 1e8, 1e8, 1e8).finished());
       factors.addPrior(gtsam::Key(0), now, noise);
     } else {
-      const auto noise = Diagonal::Variances((gtsam::Vector(6) << 1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-4).finished());
-      factors.add(gtsam::BetweenFactor<gtsam::Pose3>(id - 1, id, toGtsam(keyframes.back().pose).between(now), noise));
+      factors.add(gtsam::BetweenFactor<gtsam::Pose3>(id - 1, id, toGtsam(keyframes.back().pose).between(now), matchNoise));
     }
     values.insert(gtsam::Key(id), now);
     graph.update(factors, values);
@@ -389,15 +392,51 @@ struct MapOptimization::Impl {
     positions->push_back(p);
   }
 
+  // Looks for an earlier visit to this place and, if there was one, corrects the whole path.
+  void closeLoop(double time) {
+    if (lastLoopSearch && time - *lastLoopSearch < 1.0 / config.loopClosureFrequency) return;
+    lastLoopSearch = time;
+    const auto found = findLoop(keyframes, config);
+    if (!found) return;
+    const auto inMapFrame = [&](std::size_t i) {
+      const auto t = keyframes[i].pose.transform();
+      return transformed(t, *keyframes[i].corners) + transformed(t, *keyframes[i].surfaces);
+    };
+    MapCloud area;
+    for (const auto i : found->beforeArea) area += inMapFrame(i);
+    const auto fix = matchPlaces(inMapFrame(found->now), area, config);
+    if (!fix) return;
+
+    const gtsam::Pose3 now = toGtsam(Pose::from(*fix * keyframes[found->now].pose.transform()));
+    const gtsam::Pose3 before = toGtsam(keyframes[found->before].pose);
+    gtsam::NonlinearFactorGraph factors;
+    factors.add(gtsam::BetweenFactor<gtsam::Pose3>(found->now, found->before, now.between(before), matchNoise));
+    graph.update(factors);
+    for (int i = 0; i < 6; ++i) graph.update();
+    const gtsam::Values all = graph.calculateEstimate();
+    for (std::size_t i = 0; i < keyframes.size(); ++i) {
+      keyframes[i].pose = fromGtsam(all.at<gtsam::Pose3>(i));
+      auto& p = (*positions)[i];
+      p.x = keyframes[i].pose.x, p.y = keyframes[i].pose.y, p.z = keyframes[i].pose.z;
+    }
+    pose = keyframes.back().pose;
+    inMap.clear();
+    loops.push_back({found->now, found->before});
+  }
+
   Config config;
   pcl::VoxelGrid<Point> cornerGrid, surfaceGrid, poseGrid;
   gtsam::ISAM2 graph;
+  // Trust in one match between scans, whether of neighbours or of a revisited place: 1 mrad, 1 cm.
+  const gtsam::SharedNoiseModel matchNoise =
+      gtsam::noiseModel::Diagonal::Variances((gtsam::Vector(6) << 1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-4).finished());
 
   std::vector<Keyframe> keyframes;
+  std::vector<Loop> loops;
   MapCloud::Ptr positions{new MapCloud};  // keyframe positions, with the keyframe number as intensity
   std::unordered_map<int, std::pair<MapCloud, MapCloud>> inMap;  // keyframe features moved into the map
 
-  std::optional<double> lastTime;
+  std::optional<double> lastTime, lastLoopSearch;
   Pose pose;
   bool degenerate = false;
   Eigen::Affine3f incremental = Eigen::Affine3f::Identity(), lastImu = Eigen::Affine3f::Identity();
@@ -411,6 +450,7 @@ MapOptimization::MapOptimization(const Config& config) : impl_(std::make_unique<
 MapOptimization::~MapOptimization() = default;
 std::optional<MappingResult> MapOptimization::add(const MappingInput& input) { return impl_->add(input); }
 const std::vector<Keyframe>& MapOptimization::keyframes() const { return impl_->keyframes; }
+const std::vector<Loop>& MapOptimization::loops() const { return impl_->loops; }
 
 MapCloud MapOptimization::globalMap() const {
   MapCloud map;

@@ -28,7 +28,7 @@ FetchContent_MakeAvailable(mcap)
 
 add_library(lio_sam STATIC src/adjustment.cpp src/config.cpp src/messages.cpp src/bag_reader.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
-  src/imu_preintegration.cpp src/landmarks.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/mcap_impl.cpp)
+  src/imu_preintegration.cpp src/landmarks.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/mcap_impl.cpp)
 target_include_directories(lio_sam PUBLIC src/include)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
 target_link_libraries(lio_sam
@@ -37,6 +37,8 @@ target_link_libraries(lio_sam
 target_include_directories(lio_sam SYSTEM PUBLIC ${PCL_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS})
 target_compile_options(lio_sam PRIVATE -Wall -Wextra -Werror)
 set_source_files_properties(src/mcap_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
+# GCC 13 wrongly reports out-of-bounds reads inside the Eigen code that PCL's registration uses.
+set_source_files_properties(src/loop_closure.cpp PROPERTIES COMPILE_OPTIONS "-Wno-array-bounds")
 
 add_executable(lio-sam-offline apps/main.cpp)
 target_link_libraries(lio-sam-offline PRIVATE lio_sam)
@@ -47,7 +49,7 @@ if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
   add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_config.cpp tests/test_messages.cpp tests/test_bag_reader.cpp
-    tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_map_io.cpp
+    tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
     tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
   target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD)

@@ -7,8 +7,9 @@ A refactor of [LIO-SAM-V2](https://github.com/band72/LIO-SAM-V2) for post-proces
 single offline program for **Linux**. It reads recorded bags directly and writes maps, with no
 ROS 2, DDS or RViz at runtime.
 
-> **Status: early development.** It builds maps from ROS 2 `.mcap` bags, and the viewer can correct
-> drift with landmarks. Loop closure, LAS export and georeferencing are still to come.
+> **Status: early development.** It builds maps from ROS 2 `.mcap` bags and corrects drift where the
+> survey returns to a place (loop closure). The viewer can also correct drift with landmarks.
+> LAS export and georeferencing are still to come.
 > See [TODO.md](TODO.md).
 
 ## Target usage

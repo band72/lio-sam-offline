@@ -38,6 +38,11 @@ struct Keyframe {
   MapCloud::Ptr corners, surfaces;  // in the sensor frame
 };
 
+// Two keyframes recognised as the same place at different times.
+struct Loop {
+  std::size_t now, before;
+};
+
 // Matches each scan to the map built so far and extends the map with keyframes.
 class MapOptimization {
  public:
@@ -48,7 +53,9 @@ class MapOptimization {
   // with IMU data, and those closer together than mappingProcessInterval.
   std::optional<MappingResult> add(const MappingInput& input);
 
+  // Closing a loop corrects the poses of earlier keyframes.
   const std::vector<Keyframe>& keyframes() const;
+  const std::vector<Loop>& loops() const;
   MapCloud globalMap() const;  // every keyframe's features, in the map frame
 
  private:
