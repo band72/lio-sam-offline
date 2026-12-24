@@ -2,10 +2,13 @@
 #include <QCheckBox>
 #include <QLabel>
 #include <QSignalSpy>
+#include <QPushButton>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <fstream>
 
+#include "../../tests/map_maker.hpp"
 #include "main_window.hpp"
 using namespace lio_sam_offline;
 
@@ -26,6 +29,24 @@ class ViewerTest : public QObject {
   static bool enabled(MainWindow& w, const char* name) {
     auto* a = w.findChild<QAction*>(name);
     return a && a->isEnabled();
+  }
+  static bool pressable(MainWindow& w, const char* name) {
+    auto* b = w.findChild<QPushButton*>(name);
+    return b && b->isEnabled();
+  }
+  // A straight 100 m path that drifted 2 m sideways, saved as a map folder.
+  QString driftedFolder() {
+    static int n = 0;
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 100; ++i) path.push_back({double(i), {double(i), 0.0002 * i * i, 0}, {0, 0, 0}});
+    const QString folder = at(("drift" + std::to_string(n++)).c_str());
+    saveMap(makeMap(path, {{0, 1, 0}}, {{0, -1, 0}}), folder.toStdString());
+    return folder;
+  }
+  // Surveyed landmarks at the start, middle and end of the true, straight path.
+  void addThree(MainWindow& w) {
+    for (int k : {0, 50, 100})
+      QCOMPARE(result(w, [&] { w.addLandmark(k, "P" + QString::number(k), Eigen::Vector3d(k, 1, 0)); }), QString());
   }
   static QCheckBox* box(MainWindow& w, const char* name) { return w.findChild<QCheckBox*>(name); }
 
@@ -106,6 +127,121 @@ class ViewerTest : public QObject {
     MainWindow w;
     QVERIFY(result(w, [&] { w.importBagAt(at("no.mcap"), at("no.yaml")); }).contains("no.yaml"));
     QVERIFY(enabled(w, "import"));
+  }
+
+  void landmarksNeedAMapThatRecordsItsScans() {
+    MainWindow w;
+    QVERIFY(!pressable(w, "placeLandmark"));
+    QCOMPARE(result(w, [&] { w.openMapAt(dir_.path()); }), QString());
+    QVERIFY(!pressable(w, "placeLandmark"));
+    QVERIFY(w.findChild<QLabel*>("landmarkHint")->text().contains("rocess the bag again"));
+    QVERIFY(result(w, [&] { w.addLandmark(0, "A", {}); }).contains("process the bag again"));
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QVERIFY(pressable(w, "placeLandmark"));
+    QVERIFY(!pressable(w, "adjust"));
+  }
+
+  void adjustStraightensAndResetRestores() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    QCOMPARE(w.scene().pointCount(Layer::Landmarks), 3);
+    QCOMPARE(w.findChild<QTableWidget*>("landmarkTable")->rowCount(), 3);
+    QVERIFY(pressable(w, "adjust") && !pressable(w, "reset"));
+    QVERIFY(w.map().trajectory.back().position.y() > 1.9);
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(std::abs(w.map().trajectory.back().position.y()) < 0.1);
+    QVERIFY(std::abs(w.map().trajectory[25].position.y()) < 0.2);
+    QVERIFY(pressable(w, "reset"));
+    QCOMPARE(result(w, [&] { w.resetMap(); }), QString());
+    QVERIFY(w.map().trajectory.back().position.y() > 1.9);
+    QCOMPARE(int(w.map().landmarks.size()), 3);
+    QVERIFY(!pressable(w, "reset"));
+  }
+
+  void adjustExplainsWhatIsMissing() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(0, "A", Eigen::Vector3d(0, 1, 0)); }), QString());
+    QVERIFY(result(w, [&] { w.adjustMap(); }).contains("at least two"));
+    QVERIFY(w.map().trajectory.back().position.y() > 1.9);
+  }
+
+  void sameNameAddsASighting() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(0, "A", {}); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(9, "A", {}); }), QString());
+    QCOMPARE(int(w.map().landmarks.size()), 1);
+    QCOMPARE(int(w.map().landmarks[0].seen.size()), 2);
+    QVERIFY(!result(w, [&] { w.addLandmark(9, "a,b", {}); }).isEmpty());
+    QCOMPARE(result(w, [&] { w.removeLandmark(0); }), QString());
+    QVERIFY(w.map().landmarks.empty());
+  }
+
+  void importsSurveyedCoordinates() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(0, "A", {}); }), QString());
+    std::ofstream(at("survey.csv").toStdString()) << "name,x,y,z\nA,1,2,3\nB,4,5,6\n";
+    QCOMPARE(result(w, [&] { w.importLandmarksFrom(at("survey.csv")); }), QString());
+    QCOMPARE(int(w.map().landmarks.size()), 2);
+    QCOMPARE(w.map().landmarks[0].surveyed->y(), 2.0);
+    std::ofstream(at("bad.csv").toStdString()) << "A,1,2\n";
+    QVERIFY(result(w, [&] { w.importLandmarksFrom(at("bad.csv")); }).contains("line 1"));
+  }
+
+  void savesAndExports() {
+    MainWindow w;
+    QVERIFY(!enabled(w, "saveMap") && !enabled(w, "exportTrajectory") && !enabled(w, "exportLandmarks"));
+    const QString source = driftedFolder();
+    QCOMPARE(result(w, [&] { w.openMapAt(source); }), QString());
+    QVERIFY(enabled(w, "saveMap") && enabled(w, "exportTrajectory") && !enabled(w, "exportLandmarks"));
+    addThree(w);
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(enabled(w, "exportLandmarks"));
+    QCOMPARE(result(w, [&] { w.exportTrajectoryTo(at("path.csv")); }), QString());
+    QCOMPARE(result(w, [&] { w.exportLandmarksTo(at("marks.csv")); }), QString());
+    QVERIFY(QFile::exists(at("path.csv")) && QFile::exists(at("marks.csv")));
+    QVERIFY(result(w, [&] { w.saveMapTo(source); }).contains("already contains files"));
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("adjusted")); }), QString());
+    MainWindow again;
+    QCOMPARE(result(again, [&] { again.openMapAt(at("adjusted")); }), QString());
+    QCOMPARE(int(again.map().landmarks.size()), 3);
+    QVERIFY(std::abs(again.map().trajectory.back().position.y()) < 0.1);
+  }
+
+  void picksThePointUnderTheCursor() {
+    Scene scene;
+    scene.window()->SetSize(400, 400);
+    MapCloud::Ptr c(new MapCloud);
+    for (float x : {-1.f, 0.f, 1.f}) {
+      pcl::PointXYZI p;
+      p.x = x; p.y = p.z = p.intensity = 0;
+      c->push_back(p);
+    }
+    scene.setMap(c);
+    scene.frameAll();
+    QCOMPARE(int(scene.pick(200, 200).value_or(99)), 1);
+    QVERIFY(!scene.pick(200, 390));
+    QVERIFY(!scene.pick(230, 200));  // between points
+    scene.setVisible(Layer::Map, false);
+    QVERIFY(!scene.pick(200, 200));
+  }
+
+  void draggingIsNotAClick() {
+    Scene scene;
+    vtkNew<vtkRenderWindowInteractor> mouse;
+    mouse->SetRenderWindow(scene.window());
+    int clicks = 0;
+    scene.onClick([&](int x, int y) { clicks += x == 50 && y == 60; });
+    scene.watchClicks(mouse);
+    const auto press = [&](int x, int y) { mouse->SetEventPosition(x, y); mouse->InvokeEvent(vtkCommand::LeftButtonPressEvent); };
+    const auto release = [&](int x, int y) { mouse->SetEventPosition(x, y); mouse->InvokeEvent(vtkCommand::LeftButtonReleaseEvent); };
+    press(50, 60); release(50, 60);
+    QCOMPARE(clicks, 1);
+    press(10, 60); release(50, 60);
+    QCOMPARE(clicks, 1);
   }
 
   void closingWhileLoadingIsSafe() {

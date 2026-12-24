@@ -7,19 +7,47 @@
 #include <vtkFloatArray.h>
 #include <vtkIdTypeArray.h>
 #include <vtkInteractorStyleTrackballCamera.h>
+#include <vtkMatrix4x4.h>
+#include <vtkObjectFactory.h>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
+#include <vtkTextProperty.h>
 
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 
 namespace lio_sam_offline {
 namespace {
 
 vtkPolyDataMapper* mapperOf(vtkActor* actor) { return vtkPolyDataMapper::SafeDownCast(actor->GetMapper()); }
+
+// Turns the view like the standard style, and also reports clicks. While the button is down the
+// standard style keeps all events to itself, so an outside listener would miss the release.
+class ClickableStyle : public vtkInteractorStyleTrackballCamera {
+ public:
+  static ClickableStyle* New();
+  vtkTypeMacro(ClickableStyle, vtkInteractorStyleTrackballCamera);
+  std::function<void(int, int)> clicked;
+
+  void OnLeftButtonDown() override {
+    this->Interactor->GetEventPosition(pressed_);
+    Superclass::OnLeftButtonDown();
+  }
+  void OnLeftButtonUp() override {
+    int at[2];
+    this->Interactor->GetEventPosition(at);
+    Superclass::OnLeftButtonUp();
+    if (std::abs(at[0] - pressed_[0]) <= 3 && std::abs(at[1] - pressed_[1]) <= 3) clicked(at[0], at[1]);
+  }
+
+ private:
+  int pressed_[2] = {-100, -100};
+};
+vtkStandardNewMacro(ClickableStyle);
 
 }  // namespace
 
@@ -40,11 +68,21 @@ Scene::Scene() {
   actor(Layer::Path)->GetProperty()->SetLineWidth(3);
   actor(Layer::Gps)->GetProperty()->SetColor(1.0, 1.0, 1.0);
   actor(Layer::Gps)->GetProperty()->SetLineWidth(2);
+  actor(Layer::Landmarks)->GetProperty()->SetColor(1.0, 0.25, 0.6);
+  actor(Layer::Landmarks)->GetProperty()->SetPointSize(12);
+  actor(Layer::Landmarks)->GetProperty()->RenderPointsAsSpheresOn();
+}
+
+void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
+  vtkNew<ClickableStyle> style;
+  style->clicked = [this](int x, int y) {
+    if (onClick_) onClick_(x, y);
+  };
+  interactor->SetInteractorStyle(style);
 }
 
 void Scene::attach(vtkRenderWindowInteractor* interactor) {
-  vtkNew<vtkInteractorStyleTrackballCamera> style;
-  interactor->SetInteractorStyle(style);
+  watchClicks(interactor);
   vtkNew<vtkAxesActor> axes;
   axes_->SetOrientationMarker(axes);
   axes_->SetInteractor(interactor);
@@ -122,7 +160,56 @@ void Scene::setLine(Layer layer, const std::vector<TrajectoryPoint>& track) {
   mapperOf(actor(layer))->SetInputData(data);
 }
 
-void Scene::setVisible(Layer layer, bool visible) { actor(layer)->SetVisibility(visible); }
+void Scene::setLandmarks(const std::vector<std::pair<std::string, Eigen::Vector3d>>& landmarks) {
+  vtkNew<vtkPoints> points;
+  vtkNew<vtkCellArray> cells;
+  for (auto& n : names_) renderer_->RemoveActor(n);
+  names_.clear();
+  for (const auto& [name, at] : landmarks) {
+    const vtkIdType id = points->InsertNextPoint(at.data());
+    cells->InsertNextCell(1, &id);
+    vtkNew<vtkBillboardTextActor3D> text;
+    text->SetInput(name.c_str());
+    text->SetPosition(at.x(), at.y(), at.z());
+    text->SetDisplayOffset(9, 5);
+    text->GetTextProperty()->SetFontSize(16);
+    text->GetTextProperty()->SetColor(1, 1, 1);
+    text->GetTextProperty()->SetBackgroundColor(0.1, 0.11, 0.13);
+    text->GetTextProperty()->SetBackgroundOpacity(0.6);
+    text->SetVisibility(isVisible(Layer::Landmarks));
+    renderer_->AddActor(text);
+    names_.emplace_back(text);
+  }
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetVerts(cells);
+  mapperOf(actor(Layer::Landmarks))->SetInputData(data);
+}
+
+std::optional<std::size_t> Scene::pick(int x, int y) {
+  if (!cloud_ || !isVisible(Layer::Map)) return std::nullopt;
+  constexpr double kReach = 6;  // pixels
+  const int* size = window_->GetSize();
+  const double width = size[0], height = size[1];
+  Eigen::Matrix<double, 4, 4, Eigen::RowMajor> view;
+  vtkMatrix4x4::DeepCopy(view.data(), renderer_->GetActiveCamera()->GetCompositeProjectionTransformMatrix(width / height, -1, 1));
+  std::optional<std::size_t> best;
+  double nearest = 1;  // 1: the far end of the view
+  for (std::size_t i = 0; i < cloud_->size(); ++i) {
+    const auto& p = (*cloud_)[i];
+    const Eigen::Vector4d q = view * Eigen::Vector4d(p.x, p.y, p.z, 1);
+    if (q.w() <= 0) continue;
+    const double dx = (q.x() / q.w() + 1) * width / 2 - x, dy = (q.y() / q.w() + 1) * height / 2 - y, depth = q.z() / q.w();
+    if (dx * dx + dy * dy <= kReach * kReach && depth >= -1 && depth < nearest) nearest = depth, best = i;
+  }
+  return best;
+}
+
+void Scene::setVisible(Layer layer, bool visible) {
+  actor(layer)->SetVisibility(visible);
+  if (layer == Layer::Landmarks)
+    for (auto& n : names_) n->SetVisibility(visible);
+}
 
 vtkIdType Scene::pointCount(Layer layer) { return mapperOf(actor(layer))->GetInput()->GetNumberOfPoints(); }
 

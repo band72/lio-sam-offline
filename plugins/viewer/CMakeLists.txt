@@ -7,7 +7,7 @@ if(NOT Qt5_FOUND OR NOT VTK_FOUND)
 endif()
 
 set(CMAKE_AUTOMOC ON)
-add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp scene.cpp scene.hpp)
+add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp landmark_panel.cpp landmark_panel.hpp scene.cpp scene.hpp)
 target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt5::Widgets Qt5::Concurrent ${VTK_LIBRARIES})
 target_compile_options(lio_sam_viewer_ui PRIVATE -Wall -Wextra -Werror)

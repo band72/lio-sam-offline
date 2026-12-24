@@ -19,9 +19,9 @@ Goal: one ROS-free Linux command that turns a recorded bag into a repeatable sur
 ## Phase 1: Baseline
 The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Velodyne** data: its points have `ring` (uint16) and `time` fields. LIO-SAM-V2 never reads the `sensor:` setting and always assumes Ouster, so it cannot read this bag correctly as is.
 
-- [ ] In a separate working copy of LIO-SAM-V2 (not `upstream/`), make it honour `sensor:`; ideally send that fix upstream
-- [ ] Run it several times on the campus bag with the same config. Save the trajectory, keyframe poses and map point count from each run
-- [ ] Measure the run-to-run spread. LIO-SAM-V2 is not repeatable, so this spread sets the regression tolerance
+- [x] In a separate working copy of LIO-SAM-V2 (not `upstream/`), make it honour `sensor:`; ideally send that fix upstream
+- [x] Run it several times on the campus bag with the same config. Save the trajectory, keyframe poses and map point count from each run
+- [x] Measure the run-to-run spread. It is 7 to 15 m, too large to be a target, so GPS is used instead; see `tests/baseline/`
 - [ ] Do the same for the Ouster sample bags once they are located
 
 ## Phase 2: Skeleton
@@ -34,26 +34,32 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Viewer plugin (`plugins/viewer/`): import a bag, open and export PCD/PLY maps
 
 ## Phase 3: Core (`src/`), no loop closure yet
-- [ ] Split `utility.hpp`: its non-inline functions and globals fail to link once all stages share one library
-- [ ] Replace custom messages with plain structs, and TF2 with Eigen
+- [x] Split `utility.hpp`: its non-inline functions and globals fail to link once all stages share one library
+- [x] Replace custom messages with plain structs, and TF2 with Eigen
 - [x] `ImageProjection` (Velodyne and Ouster) and `FeatureExtraction`; checked against upstream's code on 999 campus scans (Velodyne)
 - [x] `MapOptimization`, without loop closure; from the same state, each step matches upstream's code to about 0.001 mm (200 campus scans; worst 5 mm, on a scan that does not converge). Over many scans tiny rounding differences grow to centimetres, so compare whole runs by trajectory error, not point by point
-- [ ] `ImuPreintegration`
-- [ ] Move the function-local `static` state into class members, so two runs in one process are independent
+- [x] `ImuPreintegration`
+- [x] Move the function-local `static` state into class members, so two runs in one process are independent
 - [x] Replace the `std::vector<bool>` match flags, which parallel loops write to (a data race), with `std::vector<uint8_t>`
-- [ ] Drive everything from bag time in one fixed order; process every scan, including the last two that LIO-SAM-V2 leaves queued
-- [ ] Write the map and trajectory as PCD with `std::filesystem`. Never delete an existing output folder
-- [ ] CLI: `process`, with progress output and non-zero exit codes on failure
-- [ ] Unit tests per stage
+- [x] Drive everything from bag time in one fixed order; process every scan, including the last two that LIO-SAM-V2 leaves queued
+- [x] Write the map and trajectory as PCD with `std::filesystem`. Never delete an existing output folder
+- [x] CLI: `process`, with progress output and non-zero exit codes on failure
+- [x] Unit tests per stage
 - [ ] Viewer: enable Run, with progress, a growing map and Cancel
 
-**Milestone:** the campus bag produces a PCD map that is identical on every run.
+**Milestone reached:** the campus bag produces a PCD map that is identical on every run, with 3 or 4 cores. It is 0.30 m from GPS (median), and takes 299 s for 408 s of data.
 
 ## Phase 4: Loop closure and validation
 - [ ] Trigger loop closure by bag time or keyframe count, not a wall-clock thread
-- [ ] Regression against the baseline: trajectory error (ATE and RPE) within the Phase 1 spread, plus path length and loop gap. Expect small differences, because LIO-SAM-V2 can drop scans
-- [ ] Determinism: identical maps across runs, including with different `numberOfCores`
-- [ ] Performance: faster than real time on the sample bags on a typical laptop
+- [ ] Automatic regression check on the campus bag: median GPS error below 0.35 m, and the same path as the last accepted result
+- [x] Determinism: identical maps across runs, including with different `numberOfCores`
+- [ ] Performance: faster than real time on a typical laptop. Reached on the 12-core workstation with 1 m keyframes, not with 0.1 m
+
+## Landmarks and path editing
+- [x] Landmarks: place, import, export; Adjust bends the path to them ([design](docs/superpowers/specs/2026-12-23-landmarks-adjust-design.md))
+- [x] Export the trajectory as CSV
+- [ ] Edit the path by hand: move, rotate or delete a stretch, with Undo
+- [ ] `adjust` on the command line
 
 ## Phase 5: Survey output
 Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if there is a reason to.
@@ -68,7 +74,6 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 ## Later
 - [ ] Packaging: `.deb` and/or AppImage
 - [ ] GPS factor inside the optimizer. It needs a NavSatFix-to-local conversion, which LIO-SAM-V2 leaves to an external node that it does not launch
-- [ ] Surveyed landmarks from a CSV file
 - [ ] `THIRD_PARTY_NOTICES.md` (GTSAM BSD, PCL BSD, OpenCV Apache-2.0, Eigen MPL2, PROJ MIT, LASzip Apache-2.0, Qt LGPL if used)
 - [ ] User guide and a migration note for LIO-SAM-V2 users
 

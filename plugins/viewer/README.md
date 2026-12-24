@@ -9,8 +9,25 @@ build/plugins/viewer/lio-sam-viewer [MAP]       # MAP: a map folder, or a .pcd/.
 
 - **Import bag:** choose a `.mcap` recording and its `params*.yaml`; shows a summary and the GPS track.
 - **Open map:** a map folder (`GlobalMap.pcd`, `transformations.pcd`) or a single PCD/PLY file.
-- **Export:** save the open map as PLY or PCD.
-- **Run:** disabled until the mapping algorithm is ported.
+- **Save map folder:** the map as shown, with its landmarks, in a new or empty folder.
+- **Export:** the map (PLY or PCD), the trajectory (CSV) or the landmarks (CSV).
+- **Run:** not available yet; use `lio-sam-offline process`.
+
+## Correcting drift with landmarks
+
+1. Click **Place landmark**, then click a point in the map. Give it a name and, if you have them, its surveyed
+   coordinates. **Import CSV** loads many at once (`name,x,y,z`); place each one under the same name.
+2. Click **Adjust map**. The path bends so that landmarks meet their surveyed coordinates, and the map follows.
+   The table shows each landmark's error before and after. **Reset** goes back.
+3. **Save map folder** and export. After Adjust, exported CSVs are in survey coordinates; map files are relative
+   to the origin in the folder's `origin.csv`.
+
+- Spread at least five landmarks along the path. Two or three are accepted, but can leave a long path no better.
+- The error after adjusting is always small, because the map was fitted to those landmarks. To judge accuracy,
+  leave a few surveyed points out and compare them yourself.
+- If drift shows one object twice, place a landmark on both copies with the same name. This works without surveyed
+  coordinates.
+- Maps made before this feature cannot take landmarks. Process the bag again.
 
 Mouse: left drag rotates, middle drag (or Shift + left) pans, wheel zooms.
 

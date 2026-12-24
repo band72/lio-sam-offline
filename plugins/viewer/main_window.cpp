@@ -4,6 +4,7 @@
 
 #include <QAction>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QDockWidget>
 #include <QFileDialog>
@@ -11,6 +12,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QMessageBox>
 #include <QProgressBar>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -20,6 +22,7 @@
 #include <QtConcurrent>
 #include <memory>
 
+#include "landmark_panel.hpp"
 #include "lio_sam_offline/gnss.hpp"
 
 namespace lio_sam_offline {
@@ -41,32 +44,38 @@ MainWindow::MainWindow() {
   };
   import_ = action("import", "Import bag…", &MainWindow::chooseBag);
   run_ = action("run", "Run", nullptr);
-  run_->setToolTip("Not available yet: the mapping algorithm has not been ported");
+  run_->setToolTip("Not available yet: use lio-sam-offline process");
   openFolder_ = action("openFolder", "Map folder…", &MainWindow::chooseMapFolder);
   openFile_ = action("openFile", "PCD or PLY file…", &MainWindow::chooseMapFile);
-  export_ = action("export", "Export…", &MainWindow::chooseExport);
+  save_ = action("saveMap", "Save map folder…", &MainWindow::chooseSave);
+  export_ = action("export", "Map…", &MainWindow::chooseExport);
+  exportTrajectory_ = action("exportTrajectory", "Trajectory…", &MainWindow::chooseTrajectoryExport);
+  exportLandmarks_ = action("exportLandmarks", "Landmarks…", &MainWindow::chooseLandmarkExport);
 
   auto* bar = addToolBar("Main");
   bar->setMovable(false);
   bar->addAction(import_);
   bar->addAction(run_);
-  auto* open = new QToolButton;
-  open->setText("Open map");
-  open->setPopupMode(QToolButton::InstantPopup);
-  auto* menu = new QMenu(open);
-  menu->addAction(openFolder_);
-  menu->addAction(openFile_);
-  open->setMenu(menu);
-  bar->addWidget(open);
-  bar->addAction(export_);
+  const auto menu = [&](const QString& text, std::initializer_list<QAction*> actions) {
+    auto* button = new QToolButton;
+    button->setText(text);
+    button->setPopupMode(QToolButton::InstantPopup);
+    auto* list = new QMenu(button);
+    for (auto* a : actions) list->addAction(a);
+    button->setMenu(list);
+    bar->addWidget(button);
+  };
+  menu("Open map", {openFolder_, openFile_});
+  bar->addAction(save_);
+  menu("Export", {export_, exportTrajectory_, exportLandmarks_});
 
   auto* panel = new QWidget;
   auto* column = new QVBoxLayout(panel);
   const auto heading = [&](const QString& text) { column->addWidget(new QLabel("<b>" + text + "</b>")); };
   heading("Layers");
-  const char* names[] = {"layerMap", "layerPath", "layerGps"};
-  const char* labels[] = {"Map", "Path", "GPS"};
-  for (int i = 0; i < 3; ++i) {
+  const char* names[] = {"layerMap", "layerPath", "layerGps", "layerLandmarks"};
+  const char* labels[] = {"Map", "Path", "GPS", "Landmarks"};
+  for (int i = 0; i < kLayers; ++i) {
     layers_[i] = new QCheckBox(labels[i]);
     layers_[i]->setObjectName(names[i]);
     layers_[i]->setChecked(true);
@@ -108,6 +117,20 @@ MainWindow::MainWindow() {
   dock->setWidget(panel);
   panel->setMinimumWidth(210);
   addDockWidget(Qt::LeftDockWidgetArea, dock);
+
+  landmarks_ = new LandmarkPanel;
+  auto* right = new QDockWidget("Landmarks");
+  right->setFeatures(QDockWidget::NoDockWidgetFeatures);
+  right->setWidget(landmarks_);
+  addDockWidget(Qt::RightDockWidgetArea, right);
+  resizeDocks({right}, {320}, Qt::Horizontal);
+  connect(landmarks_, &LandmarkPanel::importRequested, this, &MainWindow::chooseLandmarkImport);
+  connect(landmarks_, &LandmarkPanel::editRequested, this, &MainWindow::editLandmark);
+  connect(landmarks_, &LandmarkPanel::removeRequested, this, &MainWindow::removeLandmark);
+  connect(landmarks_, &LandmarkPanel::adjustRequested, this, &MainWindow::adjustMap);
+  connect(landmarks_, &LandmarkPanel::resetRequested, this, &MainWindow::resetMap);
+  // Leave VTK's event handling before opening a dialog.
+  scene_.onClick([this](int x, int y) { QMetaObject::invokeMethod(this, [=] { clicked(x, y); }, Qt::QueuedConnection); });
 
   progress_ = new QProgressBar;
   progress_->setRange(0, 0);  // busy indicator
@@ -159,13 +182,12 @@ void MainWindow::openMapAt(const QString& path) {
   inBackground<Map>(
       "Opening " + path + " …", [p = path.toStdString()] { return openMap(p); },
       [this, path](Map map) {
-        map_ = std::move(map);
-        scene_.setMap(map_.cloud);
-        scene_.setLine(Layer::Path, map_.trajectory);
-        showGps();
-        scene_.frameAll();
-        mapInfo_->setText(QLocale(QLocale::English).toString(qulonglong(map_.cloud->size())) + " points\n" +
-                          QString::number(map_.trajectory.size()) + " path positions\n" + QFileInfo(path).fileName());
+        original_ = map_ = std::move(map);
+        errors_.clear();
+        adjusted_ = unsaved_ = false;
+        landmarks_->stopPlacing();
+        title_ = QFileInfo(path).fileName();
+        showMap(title_);
         statusBar()->showMessage("Opened " + path);
       });
 }
@@ -205,6 +227,146 @@ void MainWindow::exportMapTo(const QString& path) {
       [this, path](bool) { statusBar()->showMessage("Exported " + path); });
 }
 
+void MainWindow::exportTrajectoryTo(const QString& path) {
+  inBackground<bool>(
+      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return exportTrajectory(map, p), true; },
+      [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+}
+
+void MainWindow::exportLandmarksTo(const QString& path) {
+  inBackground<bool>(
+      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return writeLandmarks(map, p), true; },
+      [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+}
+
+void MainWindow::saveMapTo(const QString& folder) {
+  inBackground<bool>(
+      "Saving " + folder + " …", [map = map_, p = folder.toStdString()] { return saveMap(map, p), true; },
+      [this, folder](bool) {
+        unsaved_ = false;
+        statusBar()->showMessage("Saved " + folder);
+      });
+}
+
+void MainWindow::changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change) {
+  if (busy_) return;
+  try {
+    if (map_.sizes.empty()) throw std::runtime_error("process the bag again to use landmarks: this map does not record its scans");
+    auto landmarks = map_.landmarks;
+    change(landmarks);
+    map_.landmarks = std::move(landmarks);
+  } catch (const std::exception& e) {
+    statusBar()->showMessage(e.what());
+    emit failed(e.what());
+    return;
+  }
+  errors_.clear();  // they described the previous landmarks
+  unsaved_ = true;
+  showLandmarks();
+  updateControls();
+  redraw();
+  emit finished();
+}
+
+void MainWindow::addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed) {
+  changeLandmarks([&](std::vector<Landmark>& all) {
+    const std::string n = name.trimmed().toStdString();
+    checkLandmarkName(n);
+    const Sighting seen = sightingOf(map_, point);
+    auto l = std::find_if(all.begin(), all.end(), [&](const Landmark& o) { return o.name == n; });
+    if (l == all.end()) l = all.insert(l, {n, {}, {}});
+    l->seen.push_back(seen);
+    if (surveyed) l->surveyed = surveyed;
+  });
+}
+
+void MainWindow::setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed) {
+  changeLandmarks([&](std::vector<Landmark>& all) { all.at(landmark).surveyed = surveyed; });
+}
+
+void MainWindow::removeLandmark(int landmark) {
+  changeLandmarks([&](std::vector<Landmark>& all) {
+    all.at(landmark);
+    all.erase(all.begin() + landmark);
+  });
+}
+
+void MainWindow::importLandmarksFrom(const QString& path) {
+  changeLandmarks([&](std::vector<Landmark>& all) { addSurveyed(all, readLandmarks(path.toStdString())); });
+}
+
+void MainWindow::adjustMap() {
+  Map input = original_;
+  input.landmarks = map_.landmarks;
+  inBackground<Adjustment>(
+      "Adjusting …", [input = std::move(input)] { return adjust(input); },
+      [this](Adjustment a) {
+        map_ = std::move(a.map);
+        errors_ = std::move(a.errors);
+        adjusted_ = unsaved_ = true;
+        showMap(title_ + " (adjusted)");
+        statusBar()->showMessage(QString("Adjusted: the path moved by up to %1 m").arg(a.largestMove, 0, 'f', 2));
+      });
+}
+
+void MainWindow::resetMap() {
+  if (busy_ || !adjusted_) return;
+  auto landmarks = std::move(map_.landmarks);
+  map_ = original_;
+  map_.landmarks = std::move(landmarks);
+  errors_.clear();
+  adjusted_ = false;
+  showMap(title_);
+  updateControls();
+  redraw();
+  statusBar()->showMessage("Showing the map as opened");
+  emit finished();
+}
+
+void MainWindow::showMap(const QString& title) {
+  scene_.setMap(map_.cloud);
+  scene_.setLine(Layer::Path, map_.trajectory);
+  showGps();
+  showLandmarks();
+  scene_.frameAll();
+  mapInfo_->setText(QLocale(QLocale::English).toString(qulonglong(map_.cloud->size())) + " points\n" +
+                    QString::number(map_.trajectory.size()) + " path positions\n" + title);
+}
+
+void MainWindow::showLandmarks() {
+  std::vector<std::pair<std::string, Eigen::Vector3d>> marks;
+  for (const auto& l : map_.landmarks)
+    for (const auto& s : l.seen) marks.emplace_back(l.name, positionOf(map_, s));
+  scene_.setLandmarks(marks);
+  landmarks_->show(map_, errors_);
+}
+
+void MainWindow::clicked(int x, int y) {
+  if (busy_ || !landmarks_->placing()) return;
+  // Mouse positions are in device pixels, as is the picture.
+  const auto point = scene_.pick(x, y);
+  if (!point) {
+    statusBar()->showMessage("No map point there: click directly on a point, or zoom in");
+    return;
+  }
+  const auto entry = askLandmark(this, map_.landmarks, nullptr);
+  if (!entry) return;
+  addLandmark(*point, entry->name, entry->surveyed);
+}
+
+void MainWindow::editLandmark(int landmark) {
+  if (const auto entry = askLandmark(this, map_.landmarks, &map_.landmarks.at(landmark))) setSurveyed(landmark, entry->surveyed);
+}
+
+bool MainWindow::mayDiscard() {
+  if (!unsaved_) return true;
+  return QMessageBox::question(this, "Unsaved changes",
+                               "The landmarks or adjustment have not been saved to a map folder. Discard them?",
+                               QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard;
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) { event->setAccepted(mayDiscard()); }
+
 void MainWindow::redraw() {
   // QWidget::update() would only repaint the previous image.
   if (view_->isVisible()) scene_.window()->Render();
@@ -229,15 +391,25 @@ void MainWindow::updateControls() {
   for (auto* a : {import_, openFolder_, openFile_}) a->setEnabled(!busy_);
   export_->setEnabled(!busy_ && map_.cloud);
   run_->setEnabled(false);
-  for (int i = 0; i < 3; ++i) layers_[i]->setEnabled(scene_.pointCount(static_cast<Layer>(i)) > 0);
+  const bool recorded = !map_.sizes.empty();
+  save_->setEnabled(!busy_ && map_.cloud);
+  exportTrajectory_->setEnabled(!busy_ && !map_.trajectory.empty());
+  exportLandmarks_->setEnabled(!busy_ && !map_.landmarks.empty());
+  landmarks_->setState(!busy_ && recorded, !map_.landmarks.empty(), adjusted_,
+                       map_.cloud && !recorded ? "This map does not record which scan each point came from. "
+                                                 "Process the bag again to use landmarks."
+                                               : "");
+  for (int i = 0; i < kLayers; ++i) layers_[i]->setEnabled(scene_.pointCount(static_cast<Layer>(i)) > 0);
 }
 
 void MainWindow::chooseMapFolder() {
+  if (!mayDiscard()) return;
   const auto path = QFileDialog::getExistingDirectory(this, "Open map folder");
   if (!path.isEmpty()) openMapAt(path);
 }
 
 void MainWindow::chooseMapFile() {
+  if (!mayDiscard()) return;
   const auto path = QFileDialog::getOpenFileName(this, "Open map file", {}, "Point clouds (*.pcd *.ply)");
   if (!path.isEmpty()) openMapAt(path);
 }
@@ -256,6 +428,37 @@ void MainWindow::chooseExport() {
   connect(&dialog, &QFileDialog::filterSelected, &dialog,
           [&](const QString& filter) { dialog.setDefaultSuffix(filter.startsWith("PCD") ? "pcd" : "ply"); });
   if (dialog.exec() == QDialog::Accepted) exportMapTo(dialog.selectedFiles().first());
+}
+
+namespace {
+
+QString askCsv(QWidget* parent, const QString& title, const QString& name) {
+  QFileDialog dialog(parent, title, name, "CSV (*.csv)");
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setDefaultSuffix("csv");
+  return dialog.exec() == QDialog::Accepted ? dialog.selectedFiles().first() : QString();
+}
+
+}  // namespace
+
+void MainWindow::chooseTrajectoryExport() {
+  const auto path = askCsv(this, "Export trajectory", "trajectory.csv");
+  if (!path.isEmpty()) exportTrajectoryTo(path);
+}
+
+void MainWindow::chooseLandmarkExport() {
+  const auto path = askCsv(this, "Export landmarks", "landmarks.csv");
+  if (!path.isEmpty()) exportLandmarksTo(path);
+}
+
+void MainWindow::chooseLandmarkImport() {
+  const auto path = QFileDialog::getOpenFileName(this, "Import surveyed coordinates (name,x,y,z)", {}, "CSV (*.csv *.txt)");
+  if (!path.isEmpty()) importLandmarksFrom(path);
+}
+
+void MainWindow::chooseSave() {
+  const auto path = QFileDialog::getExistingDirectory(this, "Save map: choose or create an empty folder");
+  if (!path.isEmpty()) saveMapTo(path);
 }
 
 }  // namespace lio_sam_offline

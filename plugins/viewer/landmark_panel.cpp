@@ -1,0 +1,163 @@
+#include "landmark_panel.hpp"
+
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QVBoxLayout>
+#include <cmath>
+
+namespace lio_sam_offline {
+
+LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
+  auto* column = new QVBoxLayout(this);
+  table_ = new QTableWidget(0, 4);
+  table_->setObjectName("landmarkTable");
+  table_->setHorizontalHeaderLabels({"Name", "Placed", "Error (m)", "Surveyed"});
+  table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  table_->setSelectionMode(QAbstractItemView::SingleSelection);
+  table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  table_->verticalHeader()->hide();
+  table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+  table_->horizontalHeader()->setStretchLastSection(true);
+  column->addWidget(table_);
+
+  const auto button = [this](const char* name, const QString& text, const QString& tip) {
+    auto* b = new QPushButton(text);
+    b->setObjectName(name);
+    b->setToolTip(tip);
+    return b;
+  };
+  place_ = button("placeLandmark", "Place landmark", "Then click a point in the map. Dragging still turns the view.");
+  place_->setCheckable(true);
+  import_ = button("importLandmarks", "Import CSV…", "Surveyed coordinates, one per line: name,x,y,z");
+  edit_ = button("editLandmark", "Edit…", "Change the surveyed coordinates");
+  remove_ = button("removeLandmark", "Remove", "Remove the selected landmark");
+  adjust_ = button("adjust", "Adjust map", "Bend the path so that landmarks meet their surveyed coordinates");
+  reset_ = button("reset", "Reset", "Go back to the map as opened. Landmarks are kept.");
+  auto* grid = new QGridLayout;
+  grid->addWidget(place_, 0, 0);
+  grid->addWidget(import_, 0, 1);
+  grid->addWidget(edit_, 1, 0);
+  grid->addWidget(remove_, 1, 1);
+  grid->addWidget(adjust_, 2, 0);
+  grid->addWidget(reset_, 2, 1);
+  column->addLayout(grid);
+  hint_ = new QLabel;
+  hint_->setObjectName("landmarkHint");
+  hint_->setWordWrap(true);
+  column->addWidget(hint_);
+  setMinimumWidth(280);
+
+  connect(import_, &QPushButton::clicked, this, &LandmarkPanel::importRequested);
+  connect(edit_, &QPushButton::clicked, this, [this] { emit editRequested(selected()); });
+  connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row) {
+    if (usable_) emit editRequested(row);
+  });
+  connect(remove_, &QPushButton::clicked, this, [this] { emit removeRequested(selected()); });
+  connect(adjust_, &QPushButton::clicked, this, &LandmarkPanel::adjustRequested);
+  connect(reset_, &QPushButton::clicked, this, &LandmarkPanel::resetRequested);
+  connect(table_, &QTableWidget::itemSelectionChanged, this, [this] {
+    for (auto* b : {edit_, remove_}) b->setEnabled(usable_ && selected() >= 0);
+  });
+}
+
+int LandmarkPanel::selected() const {
+  const auto rows = table_->selectionModel()->selectedRows();
+  return rows.isEmpty() ? -1 : rows.first().row();
+}
+
+void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& errors) {
+  table_->clearSelection();
+  table_->setRowCount(static_cast<int>(map.landmarks.size()));
+  for (int row = 0; row < table_->rowCount(); ++row) {
+    const auto& l = map.landmarks[row];
+    QString error;
+    if (const auto e = surveyError(map, l)) error = QString::number(*e, 'f', 3);
+    for (const auto& e : errors)
+      if (e.name == l.name) error = QString("%1 → %2").arg(e.before, 0, 'f', 2).arg(e.after, 0, 'f', 3);
+    const QString surveyed =
+        l.surveyed ? QString("%1, %2, %3").arg(l.surveyed->x(), 0, 'f', 3).arg(l.surveyed->y(), 0, 'f', 3).arg(l.surveyed->z(), 0, 'f', 3)
+                   : "–";
+    const QString placed = l.seen.empty() ? "no" : l.seen.size() == 1 ? "yes" : QString("%1 times").arg(l.seen.size());
+    const QString cells[] = {QString::fromStdString(l.name), placed, error, surveyed};
+    for (int c = 0; c < 4; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
+  }
+}
+
+void LandmarkPanel::setState(bool usable, bool canAdjust, bool canReset, const QString& hint) {
+  usable_ = usable;
+  for (auto* b : {place_, import_}) b->setEnabled(usable);
+  for (auto* b : {edit_, remove_}) b->setEnabled(usable && selected() >= 0);
+  adjust_->setEnabled(usable && canAdjust);
+  reset_->setEnabled(usable && canReset);
+  hint_->setText(!hint.isEmpty() ? hint
+                 : usable        ? "Place at least two landmarks with surveyed coordinates; five or more spread along "
+                                   "the path work best. Or place one landmark twice where drift shows it twice."
+                                 : "");
+}
+
+bool LandmarkPanel::placing() const { return place_->isEnabled() && place_->isChecked(); }
+void LandmarkPanel::stopPlacing() { place_->setChecked(false); }
+
+std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Landmark>& existing, const Landmark* fixedName) {
+  QDialog dialog(parent);
+  dialog.setWindowTitle(fixedName ? "Edit landmark" : "Place landmark");
+  auto* form = new QFormLayout(&dialog);
+  auto* name = new QComboBox;
+  name->setEditable(true);
+  name->addItem("");
+  for (const auto& l : existing) name->addItem(QString::fromStdString(l.name));
+  name->setToolTip("Choose an existing name if this is the same object seen again");
+  form->addRow("Name", name);
+  QLineEdit* fields[3];
+  const char* labels[] = {"Surveyed x (easting)", "Surveyed y (northing)", "Surveyed z (height)"};
+  for (int i = 0; i < 3; ++i) {
+    fields[i] = new QLineEdit;
+    fields[i]->setPlaceholderText("optional");
+    form->addRow(labels[i], fields[i]);
+  }
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  form->addRow(buttons);
+  const auto read = [&]() -> std::optional<LandmarkEntry> {  // nothing while the entry is incomplete
+    LandmarkEntry entry{name->currentText().trimmed(), {}};
+    try {
+      checkLandmarkName(entry.name.toStdString());
+    } catch (const std::exception&) {
+      return std::nullopt;
+    }
+    if (fields[0]->text().isEmpty() && fields[1]->text().isEmpty() && fields[2]->text().isEmpty()) return entry;
+    Eigen::Vector3d p;
+    for (int i = 0; i < 3; ++i) {
+      bool ok = false;
+      p[i] = fields[i]->text().trimmed().toDouble(&ok);
+      if (!ok || !std::isfinite(p[i])) return std::nullopt;
+    }
+    entry.surveyed = p;
+    return entry;
+  };
+  const auto fill = [&](const QString& chosen) {  // show what is already known about a landmark
+    for (const auto& l : existing)
+      if (l.surveyed && QString::fromStdString(l.name) == chosen.trimmed())
+        for (int i = 0; i < 3; ++i) fields[i]->setText(QString::number((*l.surveyed)[i], 'f', 4));
+  };
+  const auto check = [&] { buttons->button(QDialogButtonBox::Ok)->setEnabled(read().has_value()); };
+  QObject::connect(name, &QComboBox::currentTextChanged, &dialog, [&](const QString& t) { fill(t), check(); });
+  for (auto* f : fields) QObject::connect(f, &QLineEdit::textChanged, &dialog, check);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  if (fixedName) {
+    name->setCurrentText(QString::fromStdString(fixedName->name));
+    name->setEnabled(false);
+  }
+  check();
+  return dialog.exec() == QDialog::Accepted ? read() : std::nullopt;
+}
+
+}  // namespace lio_sam_offline

@@ -4,11 +4,11 @@
 
 A refactor of [LIO-SAM-V2](https://github.com/band72/LIO-SAM-V2) for post-processing. Its four SLAM nodes
 (IMU preintegration, image projection, feature extraction, map optimization) become one library driven by a
-single offline program for **Linux**. It will read ROS 1/ROS 2 bags directly and write PCD/PLY/LAS maps, with no
+single offline program for **Linux**. It reads recorded bags directly and writes maps, with no
 ROS 2, DDS or RViz at runtime.
 
-> **Status: early development.** It can read ROS 2 `.mcap` bags, and view and export
-> existing LIO-SAM maps, but cannot build maps yet.
+> **Status: early development.** It builds maps from ROS 2 `.mcap` bags, and the viewer can correct
+> drift with landmarks. Loop closure, LAS export and georeferencing are still to come.
 > See [TODO.md](TODO.md).
 
 ## Target usage
@@ -41,7 +41,7 @@ bag reader (ROS 2 / ROS 1)  →  time-ordered IMU + lidar stream
 | `upstream/` | Git submodule → `LIO-SAM-V2` (`ros2` branch). Reference for the algorithms; **not modified here**. |
 | `src/` | `liblio_sam`: SLAM core refactored out of the ROS nodes |
 | `apps/` | `lio-sam-offline` command-line tool |
-| `plugins/viewer/` | Optional desktop viewer: import, open and export |
+| `plugins/viewer/` | Optional desktop viewer: open, correct drift with landmarks, export |
 | `python/` | Ported processing tools: bag conversion, LAS export, georeferencing, densify |
 | `tests/` | Regression tests against LIO-SAM-V2 results on sample bags |
 | `docs/` | Architecture notes, user guide |
@@ -59,10 +59,15 @@ sudo apt install build-essential cmake libgtsam-dev libpcl-dev libopencv-dev lib
                  libyaml-cpp-dev liblz4-dev libzstd-dev libgtest-dev pkg-config
 cmake -S . -B build && cmake --build build -j4
 ctest --test-dir build
-build/lio-sam-offline info BAG --config PARAMS.yaml    # summarize a bag
+build/lio-sam-offline info BAG --config PARAMS.yaml                   # summarize a bag
+build/lio-sam-offline process BAG --config PARAMS.yaml --out FOLDER   # build a map
+build/plugins/viewer/lio-sam-viewer FOLDER                            # view, adjust, export
 ```
 
 The first configure downloads the MCAP library.
+
+LIO-SAM-V2's `params*.yaml` files work as they are, but some set `surroundingkeyframeAddingDistThreshold: 0.1`.
+Use `1.0`: on the campus sample it was as accurate, more than twice as fast, and gave a map seven times smaller.
 
 ## Platform
 
