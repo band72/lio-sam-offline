@@ -148,7 +148,7 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
     if (onClick_) onClick_(x, y);
   };
   style->touched = [this] { touched_ = true; };
-  style->flat = [this] { return flat_; };
+  style->flat = [this] { return view_ != View::Perspective; };
   style->grab = [this](int x, int y) { return grab(x, y); };
   style->dragged = [this](int x, int y, bool done) {
     const PathChange change = dragged(x, y);
@@ -364,21 +364,25 @@ double Scene::handleSize() {
 
 std::vector<Scene::Handle> Scene::handles() const {
   std::vector<Handle> out;
+  const int near = facing();  // only what lies across the view can be followed with the mouse
   for (int axis = 0; axis < 3; ++axis) {
     const Eigen::Vector3d along = Eigen::Vector3d::Unit(axis), a = Eigen::Vector3d::Unit((axis + 1) % 3),
                           b = Eigen::Vector3d::Unit((axis + 2) % 3);
-    if (!flat_ || axis < 2) {
-      const Eigen::Vector3d side = flat_ ? Eigen::Vector3d(Eigen::Vector3d::Unit(1 - axis)) : a;
+    if (axis != near) {
+      const Eigen::Vector3d side = near >= 0 ? Eigen::Vector3d(Eigen::Vector3d::Unit(3 - near - axis)) : a;
       const Eigen::Vector3d neck = along * 0.85;
       out.push_back({Handle::Shift, axis, {along * 0.2, along, neck + side * 0.07, along, neck - side * 0.07}});
     }
-    if (!flat_ || axis == 2) {
+    if (near < 0 || axis == near) {
       Handle ring{Handle::Turn, axis, {}};
       for (int i = 0; i <= 48; ++i) ring.outline.push_back(0.7 * (std::cos(i * M_PI / 24) * a + std::sin(i * M_PI / 24) * b));
       out.push_back(ring);
     }
   }
-  if (flat_) out.push_back({Handle::Plane, 2, {{-.1, -.1, 0}, {.1, -.1, 0}, {.1, .1, 0}, {-.1, .1, 0}, {-.1, -.1, 0}}});
+  if (near >= 0) {
+    const Eigen::Vector3d a = 0.1 * Eigen::Vector3d::Unit((near + 1) % 3), b = 0.1 * Eigen::Vector3d::Unit((near + 2) % 3);
+    out.push_back({Handle::Plane, near, {-a - b, a - b, a + b, b - a, -a - b}});
+  }
   return out;
 }
 
@@ -461,20 +465,39 @@ PathChange Scene::dragged(int x, int y) {
   return out;
 }
 
-void Scene::setFlat(bool flat) {
-  if (flat == flat_) return;
-  flat_ = flat;
+Eigen::Vector3d Scene::eyeDirection() const {
+  if (view_ == View::Top) return {0, 0, 1};
+  if (view_ == View::Perspective) return Eigen::Vector3d(0, -1, 1.2).normalized();
+  static const Eigen::Vector3d kSides[] = {{0, -1, 0}, {1, 0, 0}, {0, 1, 0}, {-1, 0, 0}};
+  return kSides[side_];
+}
+
+int Scene::facing() const { return view_ == View::Perspective ? -1 : view_ == View::Top ? 2 : side_ % 2 == 0 ? 1 : 0; }
+
+void Scene::setView(View view) {
+  if (view == view_ && view != View::Side) return;
   auto* camera = renderer_->GetActiveCamera();
   const Eigen::Vector3d middle(camera->GetFocalPoint());
   const double half = std::tan(camera->GetViewAngle() * M_PI / 360);
-  // The same width of ground stays in view.
-  const double distance = flat ? camera->GetDistance() : camera->GetParallelScale() / half;
-  const Eigen::Vector3d from = flat ? Eigen::Vector3d(0, 0, 1) : Eigen::Vector3d(0, -1, 1.2).normalized();
-  const Eigen::Vector3d eye = middle + from * distance;
-  camera->SetParallelProjection(flat);
-  if (flat) camera->SetParallelScale(distance * half);
+  // The same width of the map stays in view.
+  const double scale = view_ == View::Perspective ? camera->GetDistance() * half : camera->GetParallelScale();
+  side_ = view == View::Side && view_ == View::Side ? (side_ + 1) % 4 : 0;
+  view_ = view;
+  double distance = scale / half;
+  if (view != View::Perspective) {
+    // Without perspective the distance changes nothing, except that points behind the camera are not drawn.
+    double b[6];
+    renderer_->ComputeVisiblePropBounds(b);
+    if (b[0] <= b[1]) {
+      const Eigen::Vector3d low(b[0], b[2], b[4]), high(b[1], b[3], b[5]);
+      distance = std::max(distance, (high - low).norm() + (middle - (low + high) / 2).norm());
+    }
+  }
+  const Eigen::Vector3d eye = middle + eyeDirection() * distance;
+  camera->SetParallelProjection(view != View::Perspective);
+  camera->SetParallelScale(scale);
   camera->SetPosition(eye.data());
-  camera->SetViewUp(0, flat ? 1 : 0, flat ? 0 : 1);
+  camera->SetViewUp(0, isFlat() ? 1 : 0, isFlat() ? 0 : 1);
   renderer_->ResetCameraClippingRange();
   drawHandles();
 }
@@ -508,8 +531,8 @@ void Scene::frameAll() {
   touched_ = false;
   auto* camera = renderer_->GetActiveCamera();
   camera->SetFocalPoint(0, 0, 0);
-  camera->SetPosition(0, flat_ ? 0 : -1, flat_ ? 1 : 1.2);
-  camera->SetViewUp(0, flat_ ? 1 : 0, flat_ ? 0 : 1);
+  camera->SetPosition(eyeDirection().eval().data());
+  camera->SetViewUp(0, isFlat() ? 1 : 0, isFlat() ? 0 : 1);
   renderer_->ResetCamera();
   camera->Zoom(1.4);
 }

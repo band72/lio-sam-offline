@@ -1,5 +1,7 @@
 # lio-sam-offline
 
+![The viewer building a map of a campus: trees and buildings coloured by height, with the path in orange](docs/images/viewer.png)
+
 **Turns a recorded lidar and IMU survey into a 3D map, on Linux, without ROS.**
 
 Build the map in a desktop viewer or on the command line, correct it with control points or by hand, and export it. Based on

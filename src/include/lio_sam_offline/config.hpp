@@ -32,6 +32,7 @@ struct Config {
   float surroundingkeyframeAddingDistThreshold = 1.0f, surroundingkeyframeAddingAngleThreshold = 0.2f;
   float surroundingKeyframeDensity = 2.0f, surroundingKeyframeSearchRadius = 50.0f;
   bool loopClosureEnableFlag = true;
+  bool loopClosureForce = false;  // not in LIO-SAM-V2: the recording ends where it started, so join the two
   float loopClosureFrequency = 1.0f;
   int surroundingKeyframeSize = 50;
   float historyKeyframeSearchRadius = 15.0f, historyKeyframeSearchTimeDiff = 30.0f;

@@ -117,7 +117,7 @@ static Config readConfig(const std::string& path, const std::function<YAML::Node
   READ(z_tollerance); READ(rotation_tollerance); READ(numberOfCores); READ(mappingProcessInterval);
   READ(surroundingkeyframeAddingDistThreshold); READ(surroundingkeyframeAddingAngleThreshold);
   READ(surroundingKeyframeDensity); READ(surroundingKeyframeSearchRadius);
-  READ(loopClosureEnableFlag); READ(loopClosureFrequency); READ(surroundingKeyframeSize);
+  READ(loopClosureEnableFlag); READ(loopClosureForce); READ(loopClosureFrequency); READ(surroundingKeyframeSize);
   READ(historyKeyframeSearchRadius); READ(historyKeyframeSearchTimeDiff); READ(historyKeyframeSearchNum);
   READ(historyKeyframeFitnessScore);
 #undef READ
@@ -198,7 +198,7 @@ void saveConfig(const Config& c, const std::string& path) {
   WRITE(z_tollerance); WRITE(rotation_tollerance); WRITE(numberOfCores); WRITE(mappingProcessInterval);
   WRITE(surroundingkeyframeAddingDistThreshold); WRITE(surroundingkeyframeAddingAngleThreshold);
   WRITE(surroundingKeyframeDensity); WRITE(surroundingKeyframeSearchRadius);
-  WRITE(loopClosureEnableFlag); WRITE(loopClosureFrequency); WRITE(surroundingKeyframeSize);
+  WRITE(loopClosureEnableFlag); WRITE(loopClosureForce); WRITE(loopClosureFrequency); WRITE(surroundingKeyframeSize);
   WRITE(historyKeyframeSearchRadius); WRITE(historyKeyframeSearchTimeDiff); WRITE(historyKeyframeSearchNum);
   WRITE(historyKeyframeFitnessScore);
 #undef WRITE

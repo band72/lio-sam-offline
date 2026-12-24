@@ -3,6 +3,7 @@
 #include <Eigen/Geometry>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "lio_sam_offline/config.hpp"
@@ -43,6 +44,13 @@ struct Loop {
   std::size_t now, before;
 };
 
+// What became of loopClosureForce.
+struct ForcedClosure {
+  enum How { NotAsked, TooShort, AlreadyClosed, ClearMatch, WeakMatch, PositionOnly } how = NotAsked;
+  double moved = 0;  // metres the end of the path moved
+};
+std::string describe(const ForcedClosure& closure);  // one sentence; empty if not asked
+
 // Matches each scan to the map built so far and extends the map with keyframes.
 class MapOptimization {
  public:
@@ -52,6 +60,10 @@ class MapOptimization {
   // Scans must arrive in time order. Returns nothing for scans it skips: those before the first
   // with IMU data, and those closer together than mappingProcessInterval.
   std::optional<MappingResult> add(const MappingInput& input);
+
+  // Ties the end of the path to its start, taking for granted that they are the same place. Uses the scans if they
+  // match at all, or else puts the last position on the first. Does nothing if a loop already joins them.
+  ForcedClosure forceClosure();
 
   // Closing a loop corrects the poses of earlier keyframes.
   const std::vector<Keyframe>& keyframes() const;

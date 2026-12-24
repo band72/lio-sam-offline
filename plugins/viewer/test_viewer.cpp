@@ -11,6 +11,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
+#include <QToolButton>
 #include <QtTest>
 #include <fstream>
 
@@ -21,6 +22,7 @@
 #include "main_window.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
+#include "export_dialog.hpp"
 using namespace lio_sam_offline;
 
 class ViewerTest : public QObject {
@@ -161,6 +163,37 @@ class ViewerTest : public QObject {
     QCOMPARE(int(openMap(at("out.ply").toStdString()).cloud->size()), 5);
   }
 
+  void exportsChosenElevations() {
+    MapCloud steps;
+    for (int i = 0; i < 100; ++i) {
+      pcl::PointXYZI p;
+      p.x = float(i), p.y = 0, p.z = float(i % 10) + 0.5f, p.intensity = 1;
+      steps.push_back(p);
+    }
+    exportCloud(steps, at("steps.pcd").toStdString());
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(at("steps.pcd")); }), QString());
+    ExportDialog d(w.map());
+    auto* ok = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+    auto* only = d.findChild<QCheckBox*>("onlyZ");
+    auto *low = d.findChild<QDoubleSpinBox*>("onlyZLow"), *high = d.findChild<QDoubleSpinBox*>("onlyZHigh");
+    QVERIFY(!d.filter().only && !d.filter().without && ok->isEnabled() && !low->isEnabled());
+    only->setChecked(true);
+    QVERIFY(low->isEnabled() && ok->isEnabled());
+    QCOMPARE(pointsLeft(w.map(), d.filter()), w.map().cloud->size());  // starts with everything
+    const auto all = elevationsOf(w.map());
+    QVERIFY(all.high > all.low);
+    high->setValue((all.low + all.high) / 2);
+    const auto left = pointsLeft(w.map(), d.filter());
+    QVERIFY(left > 0 && left < w.map().cloud->size() && ok->isEnabled());
+    QCOMPARE(result(w, [&] { w.exportMapTo(at("low.ply"), d.filter()); }), QString());
+    QCOMPARE(openMap(at("low.ply").toStdString()).cloud->size(), left);
+    low->setValue(high->value() + 1);
+    QVERIFY(!ok->isEnabled());
+    only->setChecked(false);
+    d.findChild<QCheckBox*>("withoutZ")->setChecked(true);
+    QVERIFY(d.filter().without && !ok->isEnabled());  // would leave nothing
+  }
   void badExportReportsError() {
     MainWindow w;
     QCOMPARE(result(w, [&] { w.openMapAt(dir_.path()); }), QString());
@@ -470,6 +503,52 @@ class ViewerTest : public QObject {
     QVERIFY(last.shift.z() > 0 && last.shift.x() == 0 && last.turn.isZero());
   }
 
+  void topSideAndPerspective() {
+    MainWindow w;
+    w.resize(1200, 800);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    const auto button = [&](const char* name) { return w.findChild<QToolButton*>(name); };
+    auto* bar = w.findChild<QWidget*>("viewBar");
+    QVERIFY(bar->isVisible() && bar->y() < 20);
+    QVERIFY(std::abs(bar->geometry().center().x() - bar->parentWidget()->width() / 2) <= 1);
+    QVERIFY(button("viewPerspective")->isChecked());
+    Scene& s = w.scene();
+    s.window()->SetSize(1200, 800);  // stays 0 where there is no OpenGL, as on the CI machine
+    const auto along = [&](const Eigen::Vector3d& axis) -> Eigen::Vector2d {  // on screen
+      const Eigen::Vector3d at = w.map().trajectory[50].position;
+      return (s.toPixels(at + axis) - s.toPixels(at)).normalized();
+    };
+    const Eigen::Vector3d x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
+    const Eigen::Vector2d right(1, 0), up(0, 1);
+
+    button("viewTop")->click();
+    QVERIFY(s.isFlat() && w.findChild<QAction*>("view2d")->isChecked());
+    QVERIFY(along(x).isApprox(right, 1e-6) && along(y).isApprox(up, 1e-6));
+
+    button("viewSide")->click();
+    QVERIFY(!s.isFlat() && w.findChild<QAction*>("view3d")->isChecked() && button("viewSide")->isChecked());
+    QVERIFY(along(x).isApprox(right, 1e-6) && along(z).isApprox(up, 1e-6));
+    button("viewSide")->click();  // the next side
+    QVERIFY(along(y).isApprox(right, 1e-6) && along(z).isApprox(up, 1e-6));
+    for (int i = 0; i < 3; ++i) button("viewSide")->click();
+    QVERIFY(along(x).isApprox(right, 1e-6));  // all the way round
+
+    // Raising a stretch with its handle, seen from the side.
+    w.selectStretch(40, 60);
+    const double before = w.map().trajectory[50].position.z();
+    const Eigen::Vector3d centre = middleOf(w.map(), *w.selection());
+    const Eigen::Vector2d top = s.toPixels(centre + s.handleSize() * 0.6 * z);
+    QCOMPARE(result(w, [&] { drag(s.window()->GetInteractor(), top, top + Eigen::Vector2d(0, 40)); }), QString());
+    QVERIFY(w.map().trajectory[50].position.z() > before + 0.1);
+    QVERIFY(std::abs(w.map().trajectory[50].position.x() - 50) < 1e-9);
+
+    w.findChild<QAction*>("view3d")->trigger();
+    QVERIFY(s.view() == View::Perspective && button("viewPerspective")->isChecked());
+    w.findChild<QAction*>("view2d")->trigger();
+    QVERIFY(button("viewTop")->isChecked());
+  }
+
   void settingsFormChangesOnlyWhatIsEdited() {
     Config c;
     c.imuAccNoise = 0.0001234567f;
@@ -489,9 +568,10 @@ class ViewerTest : public QObject {
     spacing->setText("0.25");
     d.findChild<QLineEdit*>("extrinsicTrans")->setText("1, 2, 3.5");
     d.findChild<QCheckBox*>("loopClosureEnableFlag")->setChecked(false);
+    d.findChild<QCheckBox*>("loopClosureForce")->setChecked(true);
     QCOMPARE(d.config().mappingSurfLeafSize, 0.25f);
     QCOMPARE(d.config().extrinsicTrans.z(), 3.5);
-    QVERIFY(!d.config().loopClosureEnableFlag && ok->isEnabled());
+    QVERIFY(!d.config().loopClosureEnableFlag && d.config().loopClosureForce && ok->isEnabled());
     for (const char* wrong : {"0", "-1", "abc", ""}) {
       spacing->setText(wrong);
       QVERIFY(!ok->isEnabled());

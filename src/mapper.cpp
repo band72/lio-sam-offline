@@ -30,10 +30,11 @@ void Mapper::addScan(LidarScan scan) {
   processReady();
 }
 
-void Mapper::finish() {
+void Mapper::finish(bool complete) {
   processReady();
   skipped_ += waiting_.size();
   waiting_.clear();
+  if (complete && config_.loopClosureForce) forced_ = map_.forceClosure();
 }
 
 void Mapper::processReady() {
@@ -79,11 +80,13 @@ void mapBag(const std::string& bag, const Config& config, Mapper& mapper,
     progress.stampNs = scan.stampNs;
     if (onProgress && !onProgress(progress)) throw Stop{};
   };
+  bool complete = true;
   try {
     readBag(bag, handlers);
   } catch (const Stop&) {
+    complete = false;
   }
-  mapper.finish();
+  mapper.finish(complete);
 }
 
 Map toMap(const Mapper& mapper) {

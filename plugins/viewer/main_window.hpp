@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 
+#include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/bag_summary.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "lio_sam_offline/adjustment.hpp"
@@ -15,6 +16,7 @@ class QDoubleSpinBox;
 class QLabel;
 class QProgressBar;
 class QTimer;
+class QToolButton;
 class QVTKOpenGLNativeWidget;
 
 namespace lio_sam_offline {
@@ -37,8 +39,8 @@ class MainWindow : public QMainWindow {
   void stopMapping();  // ends the run early, keeping the map so far
   // Puts the map in its place on Earth with the imported bag's GPS. `epsg` 0: the UTM zone. See georeference().
   void georeferenceMap(int epsg, const Eigen::Vector3d& antenna);
-  void exportMapTo(const QString& path);                                   // .las, .ply or .pcd
-  void exportReportTo(const QString& path, const ReportDetails& details);  // what is known here is filled in
+  void exportMapTo(const QString& path, const ElevationFilter& filter = {});  // .las, .ply or .pcd
+  void exportReportTo(const QString& path, const ReportDetails& details);     // what is known here is filled in
   void nameSystem(int epsg);  // of control point coordinates; for files, it moves nothing
   void exportTrajectoryTo(const QString& path);
   void exportLandmarksTo(const QString& path);
@@ -54,7 +56,8 @@ class MainWindow : public QMainWindow {
   void adjustMap();                               // starts from the map before the last adjustment, with any path edits
   void resetMap();                                // back to the map as opened, keeping the landmarks
 
-  void setFlat(bool flat);  // 2D or 3D; also what editPath() may change
+  void setView(View view);  // Top is 2D, which also limits what editPath() may change
+  void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
   void selectStretch(std::size_t a, std::size_t b);
   void clearSelection();
   std::optional<Stretch> selection() const { return selection_; }
@@ -76,6 +79,7 @@ class MainWindow : public QMainWindow {
   void progressed(int scansRead, int scansTotal);
 
  protected:
+  bool eventFilter(QObject* object, QEvent* event) override;
   void closeEvent(QCloseEvent* event) override;
 
   void keyPressEvent(QKeyEvent* event) override;
@@ -129,6 +133,8 @@ class MainWindow : public QMainWindow {
   QVTKOpenGLNativeWidget* view_;
   QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *save_, *undoAction_,
       *georeference_, *report_, *settings_, *view2d_, *view3d_;
+  QWidget* viewBar_;             // over the top middle of the map
+  QToolButton* viewButtons_[3];  // in the order of View
   PathPanel* path_;
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;

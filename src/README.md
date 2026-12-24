@@ -18,3 +18,8 @@ older part of the map. A good match corrects the whole path. It differs from LIO
   `historyKeyframeFitnessScore` still applies, but only to the part both visits saw.
 
 Set `loopClosureEnableFlag: false` to turn it off.
+
+`loopClosureForce: true` (not in LIO-SAM-V2) joins the end of the path to its start once the recording has been read.
+Scans from the last 5 m are matched to the first 25 m, both from where they seem to be and from the start itself, and
+55% overlap is enough. If none match, the last position is put on the first. The link is much firmer than the steps
+along the path, because a single link with the same noise as `n` steps would leave 1/(n + 1) of the gap open.

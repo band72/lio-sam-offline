@@ -1,9 +1,11 @@
 #include "main_window.hpp"
+#include "export_dialog.hpp"
 
 #include <QVTKOpenGLNativeWidget.h>
 
 #include <QAction>
 #include <QActionGroup>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -13,6 +15,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QFrame>
 #include <QFutureWatcher>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -57,7 +60,8 @@ struct MainWindow::Run {
   std::atomic<bool> stop{false};
   std::atomic<std::size_t> read{0}, total{0}, loops{0};
   std::atomic<std::int64_t> stampNs{0};
-  std::mutex mutex;  // for the preview
+  ForcedClosure forced;  // read once the run has ended
+  std::mutex mutex;      // for the preview
   MapCloud::Ptr cloud;
   std::vector<TrajectoryPoint> path;
 
@@ -93,6 +97,36 @@ MainWindow::MainWindow() {
   view_->setRenderWindow(scene_.window());
   scene_.attach(view_->interactor());
   setCentralWidget(view_);
+
+  viewBar_ = new QFrame(view_);
+  viewBar_->setObjectName("viewBar");
+  viewBar_->setStyleSheet(
+      "#viewBar{background:rgba(30,33,38,215);border:1px solid #555;border-radius:6px}"
+      "QToolButton{color:#ddd;background:transparent;border:0;border-radius:4px;padding:5px 14px}"
+      "QToolButton:hover{background:#444a54}QToolButton:checked{color:white;background:#2f6fb5}");
+  auto* row = new QHBoxLayout(viewBar_);
+  row->setContentsMargins(3, 3, 3, 3);
+  row->setSpacing(2);
+  auto* one = new QButtonGroup(this);
+  const auto button = [&](View view, const char* name, const QString& text, const QString& tip) {
+    auto* b = viewButtons_[int(view)] = new QToolButton;
+    b->setObjectName(name);
+    b->setText(text);
+    b->setToolTip(tip);
+    b->setCheckable(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    one->addButton(b);
+    row->addWidget(b);
+    connect(b, &QToolButton::clicked, this, [this, view] {
+      choseView_ = true;
+      setView(view);
+    });
+  };
+  button(View::Top, "viewTop", "Top", "Straight down, with north or the map's y axis up. The same as 2D.");
+  button(View::Side, "viewSide", "Side", "Level, to see heights. Click again for the next side.");
+  button(View::Perspective, "viewPerspective", "Perspective", "Free view that can be turned. The same as 3D.");
+  viewButtons_[int(View::Perspective)]->setChecked(true);
+  view_->installEventFilter(this);
 
   const auto action = [this](const char* name, const QString& text, void (MainWindow::*slot)()) {
     auto* a = new QAction(text, this);
@@ -445,6 +479,7 @@ void MainWindow::runMapping() {
         Mapper mapper(config);
         mapBag(bag, config, mapper, [&](const RunProgress& p) { return state->update(p); });
         state->loops = mapper.loops().size();
+        state->forced = mapper.forcedClosure();
         return toMap(mapper);
       },
       [this, state, name](Map map) {
@@ -453,11 +488,12 @@ void MainWindow::runMapping() {
         const bool carried = !map.landmarks.empty();
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
-        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%4 Use Save map folder to keep the map.")
+        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%5%4 Use Save map folder to keep the map.")
                                      .arg(stopped ? "Stopped" : "Finished")
                                      .arg(seconds, 0, 'f', 0)
                                      .arg(state->loops.load())
-                                     .arg(carried ? " Landmarks kept: Adjust map uses them again." : ""));
+                                     .arg(carried ? " Landmarks kept: Adjust map uses them again." : "")
+                                     .arg(state->forced.how ? " " + QString::fromStdString(describe(state->forced)) : ""));
       });
 }
 
@@ -501,11 +537,20 @@ void MainWindow::showProgress() {
   emit progressed(read, total);
 }
 
-void MainWindow::exportMapTo(const QString& path) {
+void MainWindow::exportMapTo(const QString& path, const ElevationFilter& filter) {
   if (!map_.cloud) return;
-  inBackground<bool>(
-      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return exportMap(map, p), true; },
-      [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+  inBackground<std::size_t>(
+      "Exporting " + path + " …",
+      [map = map_, filter, p = path.toStdString()] {
+        const Map clipped = clip(map, filter);
+        exportMap(clipped, p);
+        return clipped.cloud->size();
+      },
+      [this, path](std::size_t points) {
+        const QLocale l;
+        statusBar()->showMessage("Exported " + path + ": " + l.toString(qulonglong(points)) + " of " +
+                                 l.toString(qulonglong(map_.cloud->size())) + " points");
+      });
 }
 
 void MainWindow::exportReportTo(const QString& path, const ReportDetails& details) {
@@ -734,9 +779,18 @@ void MainWindow::undo() {
   emit finished();
 }
 
-void MainWindow::setFlat(bool flat) {
-  (flat ? view2d_ : view3d_)->setChecked(true);
-  scene_.setFlat(flat);
+bool MainWindow::eventFilter(QObject* object, QEvent* event) {
+  if (object == view_ && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
+    viewBar_->adjustSize();
+    viewBar_->move((view_->width() - viewBar_->width()) / 2, 8);
+  }
+  return QMainWindow::eventFilter(object, event);
+}
+
+void MainWindow::setView(View view) {
+  (view == View::Top ? view2d_ : view3d_)->setChecked(true);
+  viewButtons_[int(view)]->setChecked(true);
+  scene_.setView(view);
   showSlice();
   showSelection();
   updateControls();
@@ -1036,7 +1090,9 @@ void MainWindow::chooseExport() {
           [&](const QString& filter) { dialog.setDefaultSuffix(filter.left(3).toLower()); });
   if (dialog.exec() != QDialog::Accepted) return;
   const auto path = dialog.selectedFiles().first();
-  if (!path.endsWith(".las", Qt::CaseInsensitive) || askSystem()) exportMapTo(path);
+  if (path.endsWith(".las", Qt::CaseInsensitive) && !askSystem()) return;
+  ExportDialog elevations(map_, this);
+  if (elevations.exec() == QDialog::Accepted) exportMapTo(path, elevations.filter());
 }
 
 bool MainWindow::askSystem() {
