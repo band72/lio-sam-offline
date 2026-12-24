@@ -29,16 +29,19 @@ class LandmarkPanel : public QWidget {
   void importRequested();
   void editRequested(int landmark);
   void removeRequested(int landmark);
+  void checkToggled(int landmark, bool check);
   void adjustRequested();
   void resetRequested();
 
  private:
   int selected() const;
+  void selectionChanged();
   QTableWidget* table_;
-  QPushButton *place_, *import_, *edit_, *remove_, *adjust_, *reset_;
+  QPushButton *place_, *import_, *edit_, *remove_, *check_, *adjust_, *reset_;
   QLabel* hint_;
   QListWidget* advice_;
   bool usable_ = false;
+  std::vector<bool> checks_;  // one per row
 };
 
 struct LandmarkEntry {

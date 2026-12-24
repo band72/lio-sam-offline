@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "lio_sam_offline/bag_summary.hpp"
+#include "lio_sam_offline/report.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "scene.hpp"
 
@@ -34,7 +35,11 @@ class MainWindow : public QMainWindow {
   void importBagFrom(const QString& bag, const QString& model);
   void runMapping();   // maps the imported bag; the result is shown but not saved
   void stopMapping();  // ends the run early, keeping the map so far
-  void exportMapTo(const QString& path);
+  // Puts the map in its place on Earth with the imported bag's GPS. `epsg` 0: the UTM zone. See georeference().
+  void georeferenceMap(int epsg, const Eigen::Vector3d& antenna);
+  void exportMapTo(const QString& path);                                   // .las, .ply or .pcd
+  void exportReportTo(const QString& path, const ReportDetails& details);  // what is known here is filled in
+  void nameSystem(int epsg);  // of control point coordinates; for files, it moves nothing
   void exportTrajectoryTo(const QString& path);
   void exportLandmarksTo(const QString& path);
   void saveMapTo(const QString& folder);
@@ -43,6 +48,7 @@ class MainWindow : public QMainWindow {
   // Without `hasHeight`, only x and y of `surveyed` count.
   void addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
   void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
+  void setCheck(int landmark, bool check);  // Adjust ignores check points
   void removeLandmark(int landmark);
   void importLandmarksFrom(const QString& path);  // surveyed coordinates from CSV
   void adjustMap();                               // starts from the map before the last adjustment, with any path edits
@@ -96,13 +102,16 @@ class MainWindow : public QMainWindow {
   void chooseMapFile();
   void chooseBag();
   void chooseExport();
+  void chooseGeoreference();
+  void chooseReport();
+  bool askSystem();  // false if cancelled
   void chooseTrajectoryExport();
   void chooseLandmarkExport();
   void chooseSave();
   void chooseLandmarkImport();
   void clicked(int x, int y);
   void editLandmark(int landmark);
-  bool mayDiscard();  // asks if landmarks or an adjustment would be lost
+  bool mayDiscard(bool landmarksStay = false);  // asks if landmarks or an adjustment would be lost
   void showMap(bool frame);
   void showLandmarks();
   void setMap(Map map, const QString& title, bool unsaved);
@@ -119,7 +128,7 @@ class MainWindow : public QMainWindow {
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
   QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *save_, *undoAction_,
-      *settings_, *view2d_, *view3d_;
+      *georeference_, *report_, *settings_, *view2d_, *view3d_;
   PathPanel* path_;
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;
@@ -139,6 +148,8 @@ class MainWindow : public QMainWindow {
   QString title_;
   std::vector<LandmarkError> errors_;  // from the last adjustment
   bool adjusted_ = false, unsaved_ = false;
+  Eigen::Vector3d antenna_ = Eigen::Vector3d::Zero();
+  ReportDetails details_;  // as last typed
   std::optional<BagSummary> bag_;
   QString bagPath_;
   Config config_, imported_;  // for the next run, and as read from the settings file

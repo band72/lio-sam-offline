@@ -84,6 +84,7 @@ std::vector<float> heightsAbovePath(const Map& map) {
 Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade) {
   Map out = map;
   out.trajectory = movedPath(map, stretch, change, fade);
+  out.unadjusted.clear();  // Adjust starts from the edited path
   std::vector<Eigen::Isometry3d> moves;
   for (std::size_t k = 0; k < out.trajectory.size(); ++k)
     moves.push_back(out.trajectory[k].transform() * map.trajectory[k].transform().inverse());
@@ -111,6 +112,7 @@ Map deleteStretch(const Map& map, const Stretch& s) {
   const auto cut = [&](auto& list) { list.erase(list.begin() + long(first), list.begin() + long(first + count)); };
   cut(out.trajectory);
   cut(out.sizes);
+  if (!out.unadjusted.empty()) cut(out.unadjusted);
   for (auto& l : out.landmarks) {
     l.seen.erase(std::remove_if(l.seen.begin(), l.seen.end(), [&](const Sighting& x) { return gone(x.keyframe); }), l.seen.end());
     for (auto& x : l.seen)

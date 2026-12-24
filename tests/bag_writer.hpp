@@ -8,8 +8,9 @@
 
 namespace lio_sam_offline {
 
-// Topics /points and /imu. Each scan is logged when it ends, as a real driver would.
-inline void writeBag(const std::string& path, const std::vector<LidarScan>& scans, const std::vector<ImuSample>& imu) {
+// Topics /points, /imu and, if there are fixes, /fix. Each scan is logged when it ends, as a real driver would.
+inline void writeBag(const std::string& path, const std::vector<LidarScan>& scans, const std::vector<ImuSample>& imu,
+                     const std::vector<GnssFix>& fixes = {}) {
   mcap::McapWriter w;
   if (!w.open(path, mcap::McapWriterOptions("ros2")).ok()) throw std::runtime_error("cannot write " + path);
   mcap::Schema imuType("sensor_msgs/msg/Imu", "ros2msg", ""), cloudType("sensor_msgs/msg/PointCloud2", "ros2msg", "");
@@ -58,6 +59,16 @@ inline void writeBag(const std::string& path, const std::vector<LidarScan>& scan
     c.put<std::uint8_t>(0).put<std::uint32_t>(22).put<std::uint32_t>(data.size());
     c.put<std::uint32_t>(data.size()).raw(data.data(), data.size()).put<std::uint8_t>(1);
     put(cloudTopic, s.stampNs + 100000000, c.bytes);
+  }
+  mcap::Schema fixType("sensor_msgs/msg/NavSatFix", "ros2msg", "");
+  if (!fixes.empty()) w.addSchema(fixType);
+  mcap::Channel fixTopic("/fix", "cdr", fixType.id);
+  if (!fixes.empty()) w.addChannel(fixTopic);
+  for (const auto& f : fixes) {
+    CdrWriter c;
+    header(c, f.stampNs);
+    c.put<std::int8_t>(std::int8_t(f.status)).put<std::uint16_t>(1).put(f.latitude).put(f.longitude).put(f.altitude);
+    put(fixTopic, f.stampNs, c.bytes);
   }
   w.close();
 }

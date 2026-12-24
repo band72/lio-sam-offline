@@ -15,9 +15,11 @@ constexpr std::size_t kMostGaps = 3;
 
 std::vector<Advice> coverageAdvice(const Map& map) {
   std::vector<std::pair<std::size_t, std::string>> control;  // keyframe and name
-  std::size_t placed = 0, heights = 0;
+  std::size_t placed = 0, heights = 0, checks = 0;
   for (const auto& l : map.landmarks) {
     if (!l.surveyed || l.seen.empty()) continue;
+    checks += l.check;
+    if (l.check) continue;
     ++placed;
     heights += l.hasHeight;
     for (const auto& s : l.seen) control.emplace_back(s.keyframe, l.name);
@@ -26,6 +28,12 @@ std::vector<Advice> coverageAdvice(const Map& map) {
   if (placed == 0 || map.trajectory.size() < 2) return out;
   if (placed == 2) out.push_back({"With only two control points, a mistyped coordinate cannot be noticed. Add a third.", {}});
   if (heights == 0) out.push_back({"No control point has a height, so Adjust corrects only horizontal drift.", {}});
+
+  if (placed >= 6 && checks == 0)
+    out.push_back({"All " + std::to_string(placed) +
+                       " points are used in Adjust, so their errors do not show how accurate the map is. "
+                       "Set one or more to check only.",
+                   {}});
 
   std::vector<double> travelled{0};
   for (std::size_t k = 1; k < map.trajectory.size(); ++k)

@@ -36,7 +36,14 @@ struct Map {
   std::vector<Landmark> landmarks;
   // If set, the map is in survey coordinates minus this. Keeps large coordinates precise.
   std::optional<Eigen::Vector3d> origin;
+  int epsg = 0;  // the coordinate system, or 0 if unknown
+  // The path before Adjust bent it, in the same coordinates. Adjust starts from it again, so that correcting a
+  // control point leaves no trace of the mistake. Empty if not adjusted, or if the path was edited since.
+  std::vector<TrajectoryPoint> unadjusted;
 };
+
+// Survey coordinates minus this stay small enough for the map's 32-bit positions.
+Eigen::Vector3d chooseOrigin(const Eigen::Vector3d& near);
 
 // Opens a map folder (GlobalMap.pcd, plus the other files saveMap() writes if present) or a
 // .pcd/.ply file. Throws std::runtime_error if it cannot be read or holds no points.
@@ -48,7 +55,8 @@ void saveMap(const Map& map, const std::string& dir);
 // Throws std::runtime_error unless `dir` could be used by saveMap(). Lets callers fail early.
 void checkOutputFolder(const std::string& dir);
 
-// CSV: time,x,y,z,roll,pitch,yaw in full coordinates. Replaces `path` only once complete.
+// CSV: time,x,y,z,roll,pitch,yaw in full coordinates, then latitude,longitude if the coordinate system is known. Replaces `path`
+// only once complete.
 void exportTrajectory(const Map& map, const std::string& path);
 
 // Writes binary .pcd or .ply, chosen by extension. An existing file is replaced only once the

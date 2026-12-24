@@ -6,7 +6,7 @@
 
 | Where | What |
 |---|---|
-| Top | Import bag, Settings, Run, Open map, Save map folder, Export, Undo, 2D and 3D |
+| Top | Import bag, Settings, Run, [Georeference](georeference.md), Open map, Save map folder, Export, Undo, 2D and 3D |
 | Left: **Display** | What is shown and how; facts about the map and the bag |
 | Middle | The map |
 | Right: **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |

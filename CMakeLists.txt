@@ -17,6 +17,7 @@ find_package(yaml-cpp REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LZ4 REQUIRED IMPORTED_TARGET liblz4)
 pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
+find_package(PROJ REQUIRED)
 
 # MCAP C++ library (header-only), releases/cpp/v2.2.0
 include(FetchContent)
@@ -46,9 +47,10 @@ const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
 }
 ]])
 
-add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/bag_reader.cpp src/bag_summary.cpp
-  src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
-  src/imu_preintegration.cpp src/landmarks.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/mcap_impl.cpp
+add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/report.cpp
+  src/bag_reader.cpp src/bag_summary.cpp
+  src/coordinates.cpp src/feature_extraction.cpp src/georeference.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
+  src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/mcap_impl.cpp
   plugins/sensors/sensors.cpp plugins/sensors/velodyne/velodyne.cpp plugins/sensors/ouster/ouster.cpp
   plugins/sensors/livox/livox.cpp ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp)
 target_include_directories(lio_sam PUBLIC plugins/sensors)
@@ -56,7 +58,7 @@ target_include_directories(lio_sam PUBLIC src/include)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
 target_link_libraries(lio_sam
   PUBLIC Eigen3::Eigen OpenMP::OpenMP_CXX gtsam ${PCL_LIBRARIES} ${OpenCV_LIBS}
-  PRIVATE yaml-cpp::yaml-cpp PkgConfig::LZ4 PkgConfig::ZSTD)
+  PRIVATE PROJ::proj yaml-cpp::yaml-cpp PkgConfig::LZ4 PkgConfig::ZSTD)
 target_include_directories(lio_sam SYSTEM PUBLIC ${PCL_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS})
 target_compile_options(lio_sam PRIVATE -Wall -Wextra -Werror)
 set_source_files_properties(src/mcap_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
@@ -75,7 +77,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_config.cpp tests/test_messages.cpp tests/test_path_edit.cpp tests/test_bag_reader.cpp
     tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
-    tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_sensors.cpp tests/test_imu_preintegration.cpp)
+    tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
   target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD)
   target_compile_options(lio_sam_tests PRIVATE -Wall -Wextra -Werror)

@@ -7,22 +7,28 @@
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDesktopServices>
+#include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QFutureWatcher>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QtConcurrent>
 #include <atomic>
@@ -34,7 +40,9 @@
 
 #include "landmark_panel.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
+#include "lio_sam_offline/coordinates.hpp"
 #include "lio_sam_offline/gnss.hpp"
+#include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/mapper.hpp"
 #include "path_panel.hpp"
 #include "sensors.hpp"
@@ -105,6 +113,10 @@ MainWindow::MainWindow() {
   exportTrajectory_ = action("exportTrajectory", "Trajectory…", &MainWindow::chooseTrajectoryExport);
   exportLandmarks_ = action("exportLandmarks", "Landmarks…", &MainWindow::chooseLandmarkExport);
 
+  report_ = action("report", "Survey report…", &MainWindow::chooseReport);
+  georeference_ = action("georeference", "Georeference…", &MainWindow::chooseGeoreference);
+  georeference_->setToolTip("Put the map in its place on Earth with the imported bag's GPS");
+
   settings_ = action("settings", "Settings…", &MainWindow::chooseSettings);
   settings_->setToolTip("Change how the next Run builds the map");
   undoAction_ = action("undo", "Undo", &MainWindow::undo);
@@ -129,6 +141,7 @@ MainWindow::MainWindow() {
   bar->addAction(import_);
   bar->addAction(settings_);
   bar->addAction(run_);
+  bar->addAction(georeference_);
   const auto menu = [&](const QString& text, std::initializer_list<QAction*> actions) {
     auto* button = new QToolButton;
     button->setText(text);
@@ -140,7 +153,7 @@ MainWindow::MainWindow() {
   };
   menu("Open map", {openFolder_, openFile_});
   bar->addAction(save_);
-  menu("Export", {export_, exportTrajectory_, exportLandmarks_});
+  menu("Export", {export_, exportTrajectory_, exportLandmarks_, report_});
   bar->addSeparator();
   bar->addAction(undoAction_);
   bar->addSeparator();
@@ -227,6 +240,7 @@ MainWindow::MainWindow() {
   resizeDocks({right}, {320}, Qt::Horizontal);
   connect(landmarks_, &LandmarkPanel::importRequested, this, &MainWindow::chooseLandmarkImport);
   connect(landmarks_, &LandmarkPanel::editRequested, this, &MainWindow::editLandmark);
+  connect(landmarks_, &LandmarkPanel::checkToggled, this, &MainWindow::setCheck);
   connect(landmarks_, &LandmarkPanel::removeRequested, this, &MainWindow::removeLandmark);
   connect(landmarks_, &LandmarkPanel::adjustRequested, this, &MainWindow::adjustMap);
   connect(landmarks_, &LandmarkPanel::resetRequested, this, &MainWindow::resetMap);
@@ -416,7 +430,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
 void MainWindow::runOrStop() {
   if (run_state_)
     stopMapping();
-  else if (mayDiscard())
+  else if (mayDiscard(true))
     runMapping();
 }
 
@@ -435,12 +449,15 @@ void MainWindow::runMapping() {
       },
       [this, state, name](Map map) {
         const bool stopped = state->stop;
+        map.landmarks = carryLandmarks(map_, map);  // from the last run, to try other settings with the same points
+        const bool carried = !map.landmarks.empty();
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
-        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed. Use Save map folder to keep the map.")
+        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%4 Use Save map folder to keep the map.")
                                      .arg(stopped ? "Stopped" : "Finished")
                                      .arg(seconds, 0, 'f', 0)
-                                     .arg(state->loops.load()));
+                                     .arg(state->loops.load())
+                                     .arg(carried ? " Landmarks kept: Adjust map uses them again." : ""));
       });
 }
 
@@ -487,12 +504,76 @@ void MainWindow::showProgress() {
 void MainWindow::exportMapTo(const QString& path) {
   if (!map_.cloud) return;
   inBackground<bool>(
-      "Exporting " + path + " …",
-      [cloud = map_.cloud, p = path.toStdString()] {
-        exportCloud(*cloud, p);
-        return true;
-      },
+      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return exportMap(map, p), true; },
       [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+}
+
+void MainWindow::exportReportTo(const QString& path, const ReportDetails& details) {
+  details_ = details;
+  ReportDetails d = details;
+  d.map = title_.toStdString();
+  d.doubt = doubt_;
+  d.written = std::time(nullptr);
+  std::vector<GnssFix> fixes;
+  if (bag_) {
+    d.recording = QFileInfo(bagPath_).fileName().toStdString();
+    for (const auto* s : allSensors())
+      if (s->type == config_.sensor) d.sensor = s->name;
+    if (!d.sensor.empty()) d.sensor[0] = char(std::toupper(d.sensor[0]));
+    d.sensor += ", " + std::to_string(config_.N_SCAN) + (config_.sensor == SensorType::Livox ? " lines" : " rings");
+    fixes = bag_->fixes;
+  }
+  inBackground<bool>(
+      "Writing " + path + " …",
+      [map = map_, d, fixes, antenna = antenna_, p = path.toStdString()]() mutable {
+        try {
+          if (!fixes.empty()) d.gps = compareWithGps(map, fixes, antenna);
+        } catch (const std::exception&) {
+          // The imported bag is not this map's, or has no usable GPS.
+          d.recording.clear(), d.sensor.clear();
+        }
+        return writeReport(map, d, p), true;
+      },
+      [this, path](bool) { statusBar()->showMessage("Wrote " + path); });
+}
+
+void MainWindow::nameSystem(int epsg) {
+  if (busy_ || !map_.origin || map_.epsg == epsg) return;
+  try {
+    crsName(epsg);
+  } catch (const std::exception& e) {
+    statusBar()->showMessage(e.what());
+    emit failed(e.what());
+    return;
+  }
+  map_.epsg = epsg;
+  unsaved_ = true;
+  showMap(false);
+  redraw();
+  emit finished();
+}
+
+void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
+  if (busy_ || !bag_ || !map_.cloud) return;
+  inBackground<Georeferenced>(
+      "Georeferencing …", [map = map_, fixes = bag_->fixes, epsg, antenna] { return georeference(map, fixes, epsg, antenna); },
+      [this, antenna](Georeferenced r) {
+        remember();
+        antenna_ = antenna;
+        base_ = map_ = std::move(r.map);
+        errors_.clear();
+        doubt_.reset();
+        unsaved_ = true;
+        showMap(true);
+        statusBar()->showMessage(
+            QString("In %1: typically %2 m from GPS (95% within %3 m), heights %4 m. %5 of %6 positions used.")
+                .arg(QString::fromStdString(crsName(map_.epsg)))
+                .arg(r.fit.horizontalMedian, 0, 'f', 2)
+                .arg(r.fit.horizontal95, 0, 'f', 2)
+                .arg(r.fit.verticalMedian, 0, 'f', 2)
+                .arg(r.fit.used)
+                .arg(r.fit.compared));
+      });
 }
 
 void MainWindow::exportTrajectoryTo(const QString& path) {
@@ -559,6 +640,10 @@ void MainWindow::setSurveyed(int landmark, const std::optional<Eigen::Vector3d>&
   });
 }
 
+void MainWindow::setCheck(int landmark, bool check) {
+  changeLandmarks([&](std::vector<Landmark>& all) { all.at(landmark).check = check; });
+}
+
 void MainWindow::removeLandmark(int landmark) {
   changeLandmarks([&](std::vector<Landmark>& all) {
     all.at(landmark);
@@ -580,7 +665,9 @@ void MainWindow::adjustMap() {
         remember();
         Adjustment& a = r.first;
         doubt_ = std::move(r.second);
+        const int named = map_.epsg;  // if only the user could say it
         map_ = std::move(a.map);
+        if (map_.epsg == 0 && map_.origin) map_.epsg = named;
         errors_ = std::move(a.errors);
         adjusted_ = unsaved_ = true;
         showMap(true);
@@ -589,7 +676,7 @@ void MainWindow::adjustMap() {
 }
 
 void MainWindow::resetMap() {
-  if (busy_ || !(adjusted_ || edited_)) return;
+  if (busy_ || !(adjusted_ || edited_ || map_.origin != original_.origin)) return;
   remember();
   auto landmarks = map_.landmarks;
   // Deleting keyframes renumbered the rest, but each still has its own time.
@@ -777,7 +864,8 @@ void MainWindow::showMap(bool frame) {
   if (frame) scene_.frameAll();
   const QString title = title_ + (edited_ ? " (path edited)" : "") + (adjusted_ ? " (adjusted)" : "");
   mapInfo_->setText(QLocale(QLocale::English).toString(qulonglong(map_.cloud->size())) + " points\n" +
-                    QString::number(map_.trajectory.size()) + " path positions\n" + title);
+                    QString::number(map_.trajectory.size()) + " path positions\n" + title +
+                    (map_.epsg ? "\n" + QString::fromStdString(crsName(map_.epsg)) + QString(" (EPSG:%1)").arg(map_.epsg) : ""));
 }
 
 void MainWindow::showLandmarks() {
@@ -842,11 +930,14 @@ void MainWindow::editLandmark(int landmark) {
     setSurveyed(landmark, entry->surveyed, entry->hasHeight);
 }
 
-bool MainWindow::mayDiscard() {
+bool MainWindow::mayDiscard(bool landmarksStay) {
   if (!unsaved_ && !run_state_) return true;
   return QMessageBox::question(this, run_state_ ? "Mapping is running" : "Unsaved changes",
                                run_state_ ? "Stop mapping and discard the result?"
-                                          : "The map or its landmarks have not been saved to a map folder. Discard them?",
+                               : landmarksStay
+                                   ? "The map has not been saved to a map folder. Discard it? If this bag was recorded at the "
+                                     "same time, its landmarks are kept for the new map."
+                                   : "The map or its landmarks have not been saved to a map folder. Discard them?",
                                QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard;
 }
 
@@ -899,9 +990,11 @@ void MainWindow::updateControls() {
   if (busy_) scene_.setHandles({});
   if (!busy_ && selection_) scene_.setHandles(middleOf(map_, *selection_));
   save_->setEnabled(!busy_ && map_.cloud);
+  report_->setEnabled(!busy_ && map_.trajectory.size() >= 2);
+  georeference_->setEnabled(!busy_ && !map_.trajectory.empty() && bag_ && !bag_->fixes.empty());
   exportTrajectory_->setEnabled(!busy_ && !map_.trajectory.empty());
   exportLandmarks_->setEnabled(!busy_ && !map_.landmarks.empty());
-  landmarks_->setState(!busy_ && recorded, !map_.landmarks.empty(), adjusted_ || edited_,
+  landmarks_->setState(!busy_ && recorded, !map_.landmarks.empty(), adjusted_ || edited_ || map_.origin != original_.origin,
                        map_.cloud && !recorded ? "This map does not record which scan each point came from. "
                                                  "Process the bag again to use landmarks."
                                                : "");
@@ -936,12 +1029,105 @@ void MainWindow::chooseBag() {
 }
 
 void MainWindow::chooseExport() {
-  QFileDialog dialog(this, "Export map", "map.ply", "PLY (*.ply);;PCD (*.pcd)");
+  QFileDialog dialog(this, "Export map", "map.las", "LAS, in full coordinates (*.las);;PLY (*.ply);;PCD (*.pcd)");
   dialog.setAcceptMode(QFileDialog::AcceptSave);
-  dialog.setDefaultSuffix("ply");
+  dialog.setDefaultSuffix("las");
   connect(&dialog, &QFileDialog::filterSelected, &dialog,
-          [&](const QString& filter) { dialog.setDefaultSuffix(filter.startsWith("PCD") ? "pcd" : "ply"); });
-  if (dialog.exec() == QDialog::Accepted) exportMapTo(dialog.selectedFiles().first());
+          [&](const QString& filter) { dialog.setDefaultSuffix(filter.left(3).toLower()); });
+  if (dialog.exec() != QDialog::Accepted) return;
+  const auto path = dialog.selectedFiles().first();
+  if (!path.endsWith(".las", Qt::CaseInsensitive) || askSystem()) exportMapTo(path);
+}
+
+bool MainWindow::askSystem() {
+  if (!map_.origin || map_.epsg != 0) return true;
+  bool ok = false;
+  const auto text = QInputDialog::getText(this, "Coordinate system",
+                                          "The EPSG code of your control points' coordinates, such as 32619.\n"
+                                          "Leave it empty to write the file without one.",
+                                          QLineEdit::Normal, {}, &ok);
+  if (!ok) return false;
+  if (text.trimmed().isEmpty()) return true;
+  const int epsg = text.trimmed().toInt(&ok);
+  nameSystem(ok ? epsg : -1);
+  if (map_.epsg != 0) return true;
+  QMessageBox::warning(this, "Coordinate system", statusBar()->currentMessage());
+  return false;
+}
+
+void MainWindow::chooseGeoreference() {
+  QDialog dialog(this);
+  dialog.setWindowTitle("Georeference with GPS");
+  auto* form = new QFormLayout(&dialog);
+  auto* about = new QLabel(
+      "Turns and shifts the whole map to fit the recording's GPS. It is as accurate as the GPS: for better results, use "
+      "control points. Heights are above the WGS 84 ellipsoid, not sea level.");
+  about->setWordWrap(true);
+  form->addRow(about);
+  auto* epsg = new QLineEdit(map_.epsg ? QString::number(map_.epsg) : "");
+  epsg->setPlaceholderText("automatic: UTM");
+  epsg->setToolTip("A projected system in metres, such as 32619 for UTM zone 19 north");
+  form->addRow("EPSG code", epsg);
+  QDoubleSpinBox* at[3];
+  const char* labels[] = {"Antenna x from lidar", "Antenna y from lidar", "Antenna z from lidar"};
+  for (int i = 0; i < 3; ++i) {
+    at[i] = new QDoubleSpinBox;
+    at[i]->setRange(-100, 100);
+    at[i]->setDecimals(3);
+    at[i]->setSuffix(" m");
+    at[i]->setValue(antenna_[i]);
+    at[i]->setToolTip("Along the lidar's axes. Without it, heights are off by the antenna's height above the lidar.");
+    form->addRow(labels[i], at[i]);
+  }
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  form->addRow(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  connect(epsg, &QLineEdit::textChanged, &dialog, [=](const QString& t) {
+    bool ok = false;
+    buttons->button(QDialogButtonBox::Ok)->setEnabled(t.trimmed().isEmpty() || (t.trimmed().toInt(&ok) > 0 && ok));
+  });
+  if (dialog.exec() == QDialog::Accepted)
+    georeferenceMap(epsg->text().trimmed().toInt(), {at[0]->value(), at[1]->value(), at[2]->value()});
+}
+
+void MainWindow::chooseReport() {
+  if (!askSystem()) return;
+  QDialog dialog(this);
+  dialog.setWindowTitle("Survey report");
+  auto* form = new QFormLayout(&dialog);
+  auto* about = new QLabel(
+      "One web page with the plan, the path, and the errors at control and check points. To make a PDF, print it from the "
+      "browser. All of these are optional.");
+  about->setWordWrap(true);
+  form->addRow(about);
+  std::pair<const char*, std::string ReportDetails::*> fields[] = {{"Project", &ReportDetails::project},
+                                                                   {"Client", &ReportDetails::client},
+                                                                   {"Surveyor", &ReportDetails::surveyor},
+                                                                   {"Notes", &ReportDetails::notes}};
+  std::vector<QLineEdit*> edits;
+  for (const auto& [label, field] : fields) {
+    edits.push_back(new QLineEdit(QString::fromStdString(details_.*field)));
+    form->addRow(label, edits.back());
+  }
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  form->addRow(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  if (dialog.exec() != QDialog::Accepted) return;
+  ReportDetails details;
+  for (std::size_t i = 0; i < edits.size(); ++i) details.*(fields[i].second) = edits[i]->text().trimmed().toStdString();
+  QFileDialog file(this, "Save survey report", "survey-report.html", "Web page (*.html)");
+  file.setAcceptMode(QFileDialog::AcceptSave);
+  file.setDefaultSuffix("html");
+  if (file.exec() != QDialog::Accepted) return;
+  const auto path = file.selectedFiles().first();
+  // Shows it once written.
+  auto* once = new QObject(this);
+  connect(this, &MainWindow::finished, once,
+          [once, path] { once->deleteLater(), QDesktopServices::openUrl(QUrl::fromLocalFile(path)); });
+  connect(this, &MainWindow::failed, once, &QObject::deleteLater);
+  exportReportTo(path, details);
 }
 
 namespace {

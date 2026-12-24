@@ -20,6 +20,7 @@ struct Landmark {
   std::vector<Sighting> seen;               // empty: not located in the map yet
   std::optional<Eigen::Vector3d> surveyed;  // full survey coordinates
   bool hasHeight = true;                    // false: only x and y were surveyed, and z means nothing
+  bool check = false;                       // true: Adjust ignores it, so that its error shows how accurate the map is
 };
 
 // The sighting behind point number `point` of the map cloud.
@@ -27,15 +28,17 @@ struct Landmark {
 Sighting sightingOf(const Map& map, std::size_t point);
 Eigen::Vector3d positionOf(const Map& map, const Sighting& sighting);  // in the map cloud's coordinates
 
-// Distance between a landmark's average map position and its surveyed position; horizontal if the
-// height was not surveyed.
+// A landmark's average map position minus its surveyed position; z is 0 if the height was not surveyed.
 // Nothing if either is missing, or if the map is not in survey coordinates yet.
+std::optional<Eigen::Vector3d> surveyOffset(const Map& map, const Landmark& landmark);
+// Its length.
 std::optional<double> surveyError(const Map& map, const Landmark& landmark);
 
 // Throws std::runtime_error if the name is empty or would break a CSV file.
 void checkLandmarkName(const std::string& name);
 
-// Reads surveyed points (name,x,y,z with or without a header line; z may be left out) or a file from writeLandmarks().
+// Reads surveyed points (name,x,y,z with or without a header line; z may be left out, and "check" or "control" may
+// follow it) or a file from writeLandmarks().
 // Throws std::runtime_error naming the line that cannot be read.
 std::vector<Landmark> readLandmarks(const std::string& path);
 
@@ -44,5 +47,10 @@ void writeLandmarks(const Map& map, const std::string& path);
 
 // Takes surveyed coordinates from `from`: matches landmarks by name and appends new ones.
 void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& from);
+
+// The landmarks of `from` placed on another map of the same recording, such as one made with other settings.
+// They are found by time. Sightings the new path does not reach are dropped, and none are left if the two were not
+// recorded at the same time.
+std::vector<Landmark> carryLandmarks(const Map& from, const Map& to);
 
 }  // namespace lio_sam_offline

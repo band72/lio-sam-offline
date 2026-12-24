@@ -7,7 +7,7 @@ Build the map in a desktop viewer or on the command line, correct it with contro
 the same map.
 
 > **Early development.** Checked on one real recording, from a Velodyne VLP-16. Ouster and Livox support is tested only with
-> made-up data. LAS export and placing maps from GPS are still to come; see [TODO.md](TODO.md).
+> made-up data. What is planned: [TODO.md](TODO.md).
 
 ## Start here
 
@@ -28,7 +28,8 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording a
 | [Install](docs/guide/install.md) | [The viewer: 2D and 3D](docs/guide/viewer.md) | [All settings](docs/guide/settings.md) |
 | [Quick start](docs/guide/quick-start.md) | [Editing the path](docs/guide/editing.md) | [Command line](docs/guide/command-line.md) |
 | [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) | [Files and export](docs/guide/files.md) |
-| [Troubleshooting](docs/guide/troubleshooting.md) | | [Development](docs/guide/development.md) |
+| [Troubleshooting](docs/guide/troubleshooting.md) | [Georeferencing and LAS](docs/guide/georeference.md) | [Development](docs/guide/development.md) |
+| | [Survey report](docs/guide/report.md) | |
 
 ## What it does
 
@@ -37,8 +38,10 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording a
 | **Reads** | ROS 2 `.mcap` recordings from Velodyne, Ouster and Livox. [RIEGL is not supported yet](plugins/sensors/riegl/README.md) |
 | **Maps** | Combines lidar and IMU, and corrects drift where the path returns to a place |
 | **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check |
+| **Places** | Puts the map in UTM or another coordinate system with GPS |
+| **Reports** | A printable survey report with the errors at control and check points |
 | **Edits** | Moves, turns or deletes parts of the path in 2D or 3D, with Undo |
-| **Writes** | PLY and PCD maps; path and landmarks as CSV |
+| **Writes** | LAS, PLY and PCD maps; path and landmarks as CSV |
 
 ## License and attribution
 

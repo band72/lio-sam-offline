@@ -17,6 +17,7 @@
 #include "../../tests/bag_writer.hpp"
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
+#include "lio_sam_offline/coordinates.hpp"
 #include "main_window.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
@@ -380,7 +381,7 @@ class ViewerTest : public QObject {
     for (int k : {0, 25, 50, 75, 100})
       QCOMPARE(result(w, [&] { w.addLandmark(k, "P" + QString::number(k), Eigen::Vector3d(k, k == 50 ? 9 : 1, 0), false); }),
                QString());
-    QVERIFY(w.findChild<QTableWidget*>("landmarkTable")->item(0, 3)->text().endsWith("–"));
+    QVERIFY(w.findChild<QTableWidget*>("landmarkTable")->item(0, 4)->text().endsWith("–"));
     QCOMPARE(advice->count(), 1);
     QVERIFY(advice->item(0)->text().contains("height"));
     QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
@@ -517,6 +518,84 @@ class ViewerTest : public QObject {
     c.imuTopic = "/other";
     QVERIFY(result(w, [&] { w.setConfig(c); }).contains("/other"));  // not in this recording
     QCOMPARE(w.config().imuTopic, std::string("/imu"));
+  }
+
+  void georeferencesAndReports() {
+    MainWindow w;
+    importBox(w);  // for its settings file
+    QVERIFY(!enabled(w, "georeference") && !enabled(w, "report"));
+    std::vector<LidarScan> scans{boxScan(100, 0, 0)};
+    std::vector<ImuSample> imu{imuAt(100)};
+    std::vector<GnssFix> fixes;
+    for (int i = 0; i <= 100; ++i) {  // north at 1 m/s, along the true path of driftedFolder()
+      const Eigen::Vector3d g = fromGrid({{330000, 4690000.0 + i, 25}}, 32619)[0];
+      GnssFix f;
+      f.stampNs = i * 1000000000LL, f.status = 0, f.latitude = g.x(), f.longitude = g.y(), f.altitude = g.z();
+      fixes.push_back(f);
+    }
+    writeBag(at("gps.mcap").toStdString(), scans, imu, fixes);
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QVERIFY(enabled(w, "report") && !enabled(w, "georeference"));
+    QCOMPARE(result(w, [&] { w.importBagAt(at("gps.mcap"), at("box.yaml")); }), QString());
+    QVERIFY(enabled(w, "georeference"));
+    QVERIFY(result(w, [&] { w.georeferenceMap(2249, {0, 0, 0}); }).contains("metres"));
+    QVERIFY(!w.map().origin);
+    QCOMPARE(result(w, [&] { w.georeferenceMap(0, {0, 0, 0}); }), QString());
+    QCOMPARE(w.map().epsg, 32619);
+    QVERIFY((w.map().trajectory[50].position + *w.map().origin - Eigen::Vector3d(330000, 4690050, 25)).norm() < 1);
+    QVERIFY(w.findChild<QLabel*>("mapInfo")->text().contains("EPSG:32619"));
+
+    QCOMPARE(result(w, [&] { w.exportMapTo(at("geo.las")); }), QString());
+    QVERIFY(QFile(at("geo.las")).size() > 375);
+    ReportDetails details;
+    details.project = "Test <1>";
+    QCOMPARE(result(w, [&] { w.exportReportTo(at("report.html"), details); }), QString());
+    QFile f(at("report.html"));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray html = f.readAll();
+    QVERIFY(html.contains("Test &lt;1&gt;") && html.contains("Compared with GPS") && html.contains("gps.mcap"));
+
+    QVERIFY(pressable(w, "reset"));
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!w.map().origin && w.map().epsg == 0);
+  }
+
+  void checkPointsAndAdjustingAgain() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    QCOMPARE(result(w, [&] { w.addLandmark(25, "bad", Eigen::Vector3d(25, 3, 0)); }), QString());  // 2 m wrong
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(w.map().trajectory[25].position.y() > 1);
+    auto* table = w.findChild<QTableWidget*>("landmarkTable");
+    table->selectRow(3);
+    auto* check = w.findChild<QPushButton*>("checkOnly");
+    QVERIFY(check->isEnabled() && !check->isChecked());
+    QCOMPARE(result(w, [&] { QTimer::singleShot(0, check, &QPushButton::click); }), QString());
+    QVERIFY(w.map().landmarks[3].check);
+    QCOMPARE(table->item(3, 3)->text(), QString("check"));
+    QVERIFY(check->isChecked() && check->isEnabled());  // still selected
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(std::abs(w.map().trajectory[25].position.y()) < 0.2);
+    QVERIFY(std::abs(table->item(3, 2)->text().toDouble() - 2) < 0.2);  // its error now shows
+    w.nameSystem(32619);
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QCOMPARE(w.map().epsg, 32619);  // remembered
+  }
+
+  void runningAgainKeepsLandmarks() {
+    MainWindow w;
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(5, "corner", Eigen::Vector3d(1, 2, 3)); }), QString());
+    const Eigen::Vector3d before = positionOf(w.map(), w.map().landmarks[0].seen[0]);
+    Config c = w.config();
+    c.surroundingkeyframeAddingDistThreshold = 0.5f;  // was 0.3
+    QCOMPARE(result(w, [&] { w.setConfig(c); }), QString());
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QCOMPARE(int(w.map().landmarks.size()), 1);
+    QVERIFY(w.map().landmarks[0].surveyed && w.map().landmarks[0].seen.size() == 1);
+    QVERIFY((positionOf(w.map(), w.map().landmarks[0].seen[0]) - before).norm() < 0.1);
   }
 
   void importsWithASensorModel() {

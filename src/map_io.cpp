@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <stdexcept>
 
+#include "lio_sam_offline/coordinates.hpp"
 #include "text_file.hpp"
 
 namespace lio_sam_offline {
@@ -137,7 +138,12 @@ Map openMap(const std::string& path) {
     readLines((dir / "origin.csv").string(), [&](std::size_t n, const std::string& line) {
       const auto cells = splitCells(line);
       if (n == 2) map.origin = {std::stod(cells.at(0)), std::stod(cells.at(1)), std::stod(cells.at(2))};
+      if (n == 2 && cells.size() > 3) map.epsg = std::stoi(cells[3]);
     });
+  if (!map.sizes.empty() && fs::exists(dir / "unadjusted.pcd")) {
+    auto before = readTrajectory(dir / "unadjusted.pcd", hasAttitude);
+    if (hasAttitude && before.size() == map.trajectory.size()) map.unadjusted = std::move(before);
+  }
   if (!map.sizes.empty() && fs::exists(dir / "landmarks.csv")) {
     map.landmarks = readLandmarks((dir / "landmarks.csv").string());
     for (const auto& l : map.landmarks)
@@ -182,6 +188,11 @@ void checkOutputFolder(const std::string& dir) {
     throw std::runtime_error(dir + ": cannot write in " + existing.string());
 }
 
+Eigen::Vector3d chooseOrigin(const Eigen::Vector3d& near) {
+  if (near.cwiseAbs().maxCoeff() < 10000) return Eigen::Vector3d::Zero();
+  return (near / 100).array().round() * 100 + 0.0;  // not -0
+}
+
 Eigen::Isometry3d TrajectoryPoint::transform() const {
   using Eigen::AngleAxisd, Eigen::Vector3d;
   return Eigen::Translation3d(position) * AngleAxisd(rollPitchYaw.z(), Vector3d::UnitZ()) *
@@ -206,7 +217,10 @@ void saveMap(const Map& map, const std::string& dir) {
     writeFile(at("keyframes.csv"), text);
   }
   if (map.origin)
-    writeFile(at("origin.csv"), "x,y,z\n" + format("%.4f,%.4f,%.4f\n", map.origin->x(), map.origin->y(), map.origin->z()));
+    writeFile(at("origin.csv"), (map.epsg ? "x,y,z,epsg\n" : "x,y,z\n") +
+                                    format("%.4f,%.4f,%.4f", map.origin->x(), map.origin->y(), map.origin->z()) +
+                                    (map.epsg ? "," + std::to_string(map.epsg) : "") + "\n");
+  if (!map.unadjusted.empty()) saveTrajectory(map.unadjusted, at("unadjusted.pcd"));
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
 }
@@ -214,10 +228,17 @@ void saveMap(const Map& map, const std::string& dir) {
 void exportTrajectory(const Map& map, const std::string& path) {
   if (map.trajectory.empty()) throw std::runtime_error("this map has no trajectory to export");
   const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
-  std::string text = "time,x,y,z,roll,pitch,yaw\n";
-  for (const auto& t : map.trajectory) {
+  std::vector<Eigen::Vector3d> places;
+  if (map.epsg != 0) {
+    for (const auto& t : map.trajectory) places.push_back(t.position + origin);
+    places = fromGrid(places, map.epsg);
+  }
+  std::string text = std::string("time,x,y,z,roll,pitch,yaw") + (places.empty() ? "\n" : ",latitude,longitude\n");
+  for (std::size_t i = 0; i < map.trajectory.size(); ++i) {
+    const auto& t = map.trajectory[i];
     const Eigen::Vector3d p = t.position + origin, &a = t.rollPitchYaw;
-    text += format("%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f\n", t.time, p.x(), p.y(), p.z(), a.x(), a.y(), a.z());
+    text += format("%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f", t.time, p.x(), p.y(), p.z(), a.x(), a.y(), a.z());
+    text += places.empty() ? "\n" : format(",%.9f,%.9f\n", places[i].x(), places[i].y());
   }
   writeFile(path, text);
 }

@@ -27,6 +27,7 @@ constexpr double kStepMetres = 0.02, kStepRadians = 0.005;  // per square root o
 constexpr double kSightingMetres = 0.05;                    // about the spacing of map points
 constexpr double kSurveyMetres = 0.01;
 constexpr double kLevelRadians = 0.02;  // the first keyframe is levelled by gravity
+constexpr double kSameSystem = 1000;    // metres between control points and GPS; more means different systems
 constexpr double kMinimumSpread = 1.0;  // metres between surveyed landmarks
 
 gtsam::Pose3 pose(const TrajectoryPoint& p) {
@@ -73,12 +74,6 @@ double spread(const std::vector<Vector3d>& points) {
   return widest;
 }
 
-// Survey coordinates minus this stay small enough for the map's 32-bit positions.
-Vector3d chooseOrigin(const Vector3d& near) {
-  if (near.cwiseAbs().maxCoeff() < 10000) return Vector3d::Zero();
-  return (near / 100).array().round() * 100;
-}
-
 struct Solution {
   std::vector<gtsam::Pose3> before, after;                                // `before`: only turned and shifted into place
   std::vector<std::pair<const Landmark*, std::optional<Vector3d>>> used;  // with where each should be
@@ -94,14 +89,14 @@ Solution solve(const Map& map, const Sighting* about = nullptr) {
   std::vector<Vector3d> targets;
   std::vector<bool> hasHeight;
   for (const auto& l : map.landmarks)
-    if (l.surveyed && !l.seen.empty()) {
+    if (l.surveyed && !l.check && !l.seen.empty()) {
       surveyed.push_back(&l);
       targets.push_back(*l.surveyed);
       hasHeight.push_back(l.hasHeight);
     }
   const bool bySurvey = surveyed.size() >= 2 && spread(targets) > kMinimumSpread;
   for (const auto& l : map.landmarks)
-    if (l.seen.size() >= 2 || (bySurvey && l.surveyed && !l.seen.empty())) used.push_back(&l);
+    if (!l.check && (l.seen.size() >= 2 || (bySurvey && l.surveyed && !l.seen.empty()))) used.push_back(&l);
   if (used.empty())
     throw std::runtime_error(surveyed.size() >= 2
                                  ? "the surveyed landmarks must be more than 1 m apart horizontally"
@@ -111,7 +106,7 @@ Solution solve(const Map& map, const Sighting* about = nullptr) {
   Solution out;
   out.origin = map.origin;
   auto& path = out.before;
-  for (const auto& p : map.trajectory) path.push_back(pose(p));
+  for (const auto& p : map.unadjusted.empty() ? map.trajectory : map.unadjusted) path.push_back(pose(p));
   if (bySurvey) {
     if (!out.origin) {
       Vector3d near = targets[0];
@@ -125,6 +120,10 @@ Solution solve(const Map& map, const Sighting* about = nullptr) {
       from.push_back(middle(path, *surveyed[i]));
     }
     const auto fit = levelFit(from, targets, hasHeight);
+    if (map.origin && map.epsg != 0)
+      if (const double off = (fit * path[0].translation() - path[0].translation()).head<2>().norm(); off > kSameSystem)
+        throw std::runtime_error("the control points are " + std::to_string(std::lround(off / 1000)) +
+                                 " km from where GPS put the map: their coordinates are in another system");
     for (auto& p : path) p = fit * p;
   }
   const auto target = [&](const Landmark& l) -> std::optional<Vector3d> {
@@ -184,6 +183,11 @@ Adjustment adjust(const Map& map) {
   const auto &path = s.before, &solved = s.after;
   Adjustment out{map, {}, 0};
   out.map.origin = s.origin;
+  out.map.unadjusted = map.trajectory;  // for the times
+  for (std::size_t k = 0; k < path.size(); ++k) {
+    out.map.unadjusted[k].position = path[k].translation();
+    out.map.unadjusted[k].rollPitchYaw = path[k].rotation().rpy();
+  }
   for (const auto& [l, target] : s.used) out.errors.push_back({l->name, errorOf(path, *l, target), errorOf(solved, *l, target)});
   std::vector<Eigen::Isometry3d> moves;
   for (std::size_t k = 0; k < solved.size(); ++k) {
@@ -201,7 +205,7 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
   constexpr double kNoticeable = 0.1, kUnlikely = 3;  // metres; times the expected error
   std::vector<const Landmark*> placed;
   for (const auto& l : map.landmarks)
-    if (l.surveyed && !l.seen.empty()) placed.push_back(&l);
+    if (l.surveyed && !l.check && !l.seen.empty()) placed.push_back(&l);
   if (placed.size() < 4) return std::nullopt;
 
   struct Miss {

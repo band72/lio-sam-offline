@@ -32,6 +32,10 @@
 | What you see | What to do |
 |---|---|
 | **Run** or **Settings** is grey | Import a bag first |
+| **Georeference…** is grey | The map needs a path, and a bag with GPS must be imported |
+| "the GPS fixes are not from the same time as this map" | Import the bag this map was made from |
+| "… is not in metres" or "has no eastings" | Choose a projected system in metres, such as UTM |
+| Heights are tens of metres off | GPS heights are [not above sea level](georeference.md#what-to-know-about-the-coordinates) |
 | **Adjust map** is grey | Place at least two landmarks with surveyed coordinates, or one landmark on two visits |
 | "process the bag again to edit its path" | The map is a single file, or from an early version. Process the bag again |
 | Slow with a large map | Turn on the height slice in 2D, or make a map with a larger keyframe spacing |

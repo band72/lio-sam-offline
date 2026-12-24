@@ -1,6 +1,6 @@
 # Control points
 
-[Guide](README.md) · Before: [Editing the path](editing.md) · Next: [Files and export](files.md)
+[Guide](README.md) · Before: [Editing the path](editing.md) · Next: [Georeferencing and LAS](georeference.md)
 
 A landmark is a point in the map that you can recognise. With surveyed coordinates it is a control point, and **Adjust map** bends
 the whole path so that the map meets those coordinates.
@@ -17,6 +17,7 @@ CP3,382260.430,4971011.905
 
 - x is easting and y is northing. Use a projected system such as UTM, not latitude and longitude.
 - Leave out z if the height is not known, as for CP3.
+- A fifth column may say `check` or `control`; a check point is not used to adjust.
 - The heading line is optional. Names cannot contain commas or quotes, or appear twice.
 
 ## 2. Bring them in
@@ -31,7 +32,7 @@ If the path passes the same object twice, place it on both visits under the same
 without surveyed coordinates.
 
 ## 4. Adjust
-Click **Adjust map**. The table shows each point's error. **Undo** goes back one step; **Reset** goes back to the map as opened.
+Click **Adjust map**. The table shows each point's error. Change anything and click it again as often as you like. **Undo** goes back one step; **Reset** goes back to the map as opened.
 
 You need at least two control points, or one landmark placed on two visits. **Use five or more, spread along the whole path**: two or three can leave a long path no
 better than before.
@@ -43,6 +44,7 @@ The list under the table says what would help most. Double-click a line to look 
 |---|---|
 | No control for … m of path | Add a point there. Shown for more than 100 m between control points, or 50 m before the first or after the last |
 | With only two control points, a mistyped coordinate cannot be noticed | Add a third |
+| All … points are used in Adjust | Set one or more to **Check only** |
 | No control point has a height | Heights will not be corrected. Add z to some points if you need them |
 | Check CP3: the other points put it … m from its surveyed position | Look for a typing mistake, or a point placed on the wrong object |
 
@@ -50,6 +52,7 @@ The last appears after **Adjust map**, and is worked out by leaving each point o
 
 ## How accurate is it?
 The error after adjusting is always small, because the map was fitted to those very points. For a fair answer, **leave a few
-surveyed points out**, adjust, and compare the map with them.
+surveyed points out**: select each and click **Check only**. Adjust then ignores it, and its error in the table is a real test of
+the map. The [survey report](report.md) lists these points separately.
 
 After adjusting, the map is in the coordinates of your control points. See [Files and export](files.md#coordinates).

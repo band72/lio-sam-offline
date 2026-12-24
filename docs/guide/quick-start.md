@@ -9,7 +9,7 @@ A ROS 2 recording in one `.mcap` file, with:
 
 - **Lidar scans** from a [supported sensor](sensors.md).
 - **IMU data**, 200 samples a second or more if possible.
-- **GPS fixes**, if you have them. They are shown for comparison only and do not affect the map.
+- **GPS fixes**, if you have them. They do not affect how the map is built, but can [place it on Earth](georeference.md) afterwards.
 
 **When recording:** keep the scanner still for the first few seconds, avoid sudden turns, and return to places you have
 already been. Returning lets the program find and correct drift.
@@ -24,7 +24,7 @@ already been. Returning lets the program find and correct drift.
    recording time in seconds and nanoseconds.
 5. **Save map folder…** Until then the map is only in memory.
 
-Then correct drift with [control points](control-points.md), [edit the path](editing.md), or [export](files.md#export).
+Then correct drift with [control points](control-points.md), [edit the path](editing.md), [georeference](georeference.md) it, write a [survey report](report.md), or [export](files.md#export).
 
 ## On the command line
 
