@@ -44,4 +44,10 @@ struct Config {
 // `sensor` is required: guessing it silently produces a wrong map.
 Config loadConfig(const std::string& path);
 
+// Throws std::runtime_error naming the first setting whose value cannot work.
+void checkConfig(const Config& config);
+
+// Writes every setting this program uses, in the form loadConfig() reads. Replaces `path` only once complete.
+void saveConfig(const Config& config, const std::string& path);
+
 }  // namespace lio_sam_offline

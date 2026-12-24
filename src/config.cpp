@@ -5,6 +5,8 @@
 #include <set>
 #include <stdexcept>
 
+#include "text_file.hpp"
+
 namespace lio_sam_offline {
 namespace {
 
@@ -104,6 +106,86 @@ Config loadConfig(const std::string& path) {
 
   c.unknownKeys = p.unknown();
   return c;
+}
+
+void checkConfig(const Config& c) {
+  const auto need = [](bool ok, const char* key, const char* what) {
+    if (!ok) throw std::runtime_error(std::string(key) + ": " + what);
+  };
+#define POSITIVE(name) need(c.name > 0, #name, "must be more than 0")
+#define NOT_NEGATIVE(name) need(c.name >= 0, #name, "must not be negative")
+  need(!c.pointCloudTopic.empty(), "pointCloudTopic", "must not be empty");
+  need(!c.imuTopic.empty(), "imuTopic", "must not be empty");
+  POSITIVE(N_SCAN);
+  POSITIVE(Horizon_SCAN);
+  POSITIVE(downsampleRate);
+  NOT_NEGATIVE(lidarMinRange);
+  need(c.lidarMaxRange > c.lidarMinRange, "lidarMaxRange", "must be more than lidarMinRange");
+  POSITIVE(imuAccNoise);
+  POSITIVE(imuGyrNoise);
+  POSITIVE(imuAccBiasN);
+  POSITIVE(imuGyrBiasN);
+  POSITIVE(imuGravity);
+  need(c.imuRPYWeight >= 0 && c.imuRPYWeight <= 1, "imuRPYWeight", "must be from 0 to 1");
+  POSITIVE(edgeThreshold);
+  POSITIVE(surfThreshold);
+  NOT_NEGATIVE(edgeFeatureMinValidNum);
+  NOT_NEGATIVE(surfFeatureMinValidNum);
+  POSITIVE(odometrySurfLeafSize);
+  POSITIVE(mappingCornerLeafSize);
+  POSITIVE(mappingSurfLeafSize);
+  NOT_NEGATIVE(z_tollerance);
+  NOT_NEGATIVE(rotation_tollerance);
+  POSITIVE(numberOfCores);
+  NOT_NEGATIVE(mappingProcessInterval);
+  POSITIVE(surroundingkeyframeAddingDistThreshold);
+  POSITIVE(surroundingkeyframeAddingAngleThreshold);
+  POSITIVE(surroundingKeyframeDensity);
+  POSITIVE(surroundingKeyframeSearchRadius);
+  POSITIVE(loopClosureFrequency);
+  POSITIVE(surroundingKeyframeSize);
+  POSITIVE(historyKeyframeSearchRadius);
+  NOT_NEGATIVE(historyKeyframeSearchTimeDiff);
+  NOT_NEGATIVE(historyKeyframeSearchNum);
+  POSITIVE(historyKeyframeFitnessScore);
+#undef POSITIVE
+#undef NOT_NEGATIVE
+}
+
+void saveConfig(const Config& c, const std::string& path) {
+  checkConfig(c);
+  YAML::Emitter out;
+  out.SetFloatPrecision(9);
+  out.SetDoublePrecision(17);
+  out << YAML::BeginMap << YAML::Key << "/**" << YAML::Value << YAML::BeginMap;
+  out << YAML::Key << "ros__parameters" << YAML::Value << YAML::BeginMap;
+  const auto write = [&](const char* key, const auto& value) { out << YAML::Key << key << YAML::Value << value; };
+  const auto matrix = [&](const char* key, const auto& m) {
+    out << YAML::Key << key << YAML::Value << YAML::Flow << YAML::BeginSeq;
+    for (int row = 0; row < m.rows(); ++row)
+      for (int col = 0; col < m.cols(); ++col) out << double(m(row, col));
+    out << YAML::EndSeq;
+  };
+  // clang-format off
+#define WRITE(name) write(#name, c.name)
+  WRITE(pointCloudTopic); WRITE(imuTopic);
+  write("sensor", c.sensor == SensorType::Velodyne ? "velodyne" : "ouster");
+  WRITE(N_SCAN); WRITE(Horizon_SCAN); WRITE(downsampleRate); WRITE(lidarMinRange); WRITE(lidarMaxRange);
+  WRITE(imuAccNoise); WRITE(imuGyrNoise); WRITE(imuAccBiasN); WRITE(imuGyrBiasN); WRITE(imuGravity); WRITE(imuRPYWeight);
+  matrix("extrinsicRot", c.extrinsicRot); matrix("extrinsicRPY", c.extrinsicRPY); matrix("extrinsicTrans", c.extrinsicTrans);
+  WRITE(useImuHeadingInitialization);
+  WRITE(edgeThreshold); WRITE(surfThreshold); WRITE(edgeFeatureMinValidNum); WRITE(surfFeatureMinValidNum);
+  WRITE(odometrySurfLeafSize); WRITE(mappingCornerLeafSize); WRITE(mappingSurfLeafSize);
+  WRITE(z_tollerance); WRITE(rotation_tollerance); WRITE(numberOfCores); WRITE(mappingProcessInterval);
+  WRITE(surroundingkeyframeAddingDistThreshold); WRITE(surroundingkeyframeAddingAngleThreshold);
+  WRITE(surroundingKeyframeDensity); WRITE(surroundingKeyframeSearchRadius);
+  WRITE(loopClosureEnableFlag); WRITE(loopClosureFrequency); WRITE(surroundingKeyframeSize);
+  WRITE(historyKeyframeSearchRadius); WRITE(historyKeyframeSearchTimeDiff); WRITE(historyKeyframeSearchNum);
+  WRITE(historyKeyframeFitnessScore);
+#undef WRITE
+  // clang-format on
+  out << YAML::EndMap << YAML::EndMap << YAML::EndMap;
+  writeFile(path, std::string(out.c_str()) + "\n");
 }
 
 }  // namespace lio_sam_offline
