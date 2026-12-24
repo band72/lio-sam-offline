@@ -1,0 +1,136 @@
+#include "lio_sam_offline/landmarks.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <stdexcept>
+
+#include "lio_sam_offline/map_io.hpp"
+#include "text_file.hpp"
+
+namespace lio_sam_offline {
+namespace {
+
+constexpr const char* kHeader = "name,x,y,z,survey_x,survey_y,survey_z,error,keyframe,local_x,local_y,local_z";
+constexpr std::size_t kColumns = 12;
+
+double number(const std::string& text) {
+  std::size_t used = 0;
+  double value = NAN;
+  try {
+    value = std::stod(text, &used);
+  } catch (const std::exception&) {
+  }
+  if (used != text.size() || !std::isfinite(value)) throw std::runtime_error("'" + text + "' is not a number");
+  return value;
+}
+
+Eigen::Vector3d numbers(const std::vector<std::string>& cells, std::size_t first) {
+  return {number(cells.at(first)), number(cells.at(first + 1)), number(cells.at(first + 2))};
+}
+
+// One surveyed point: name,x,y,z
+void readPoint(const std::vector<std::string>& cells, std::vector<Landmark>& out) {
+  if (cells.size() != 4) throw std::runtime_error("expected name,x,y,z");
+  for (const auto& l : out)
+    if (l.name == cells[0]) throw std::runtime_error("'" + cells[0] + "' appears twice");
+  out.push_back({cells[0], {}, numbers(cells, 1)});
+}
+
+// One line from writeLandmarks()
+void readSighting(const std::vector<std::string>& cells, std::vector<Landmark>& out) {
+  if (cells.size() != kColumns) throw std::runtime_error("expected " + std::to_string(kColumns) + " columns");
+  auto l = std::find_if(out.begin(), out.end(), [&](const Landmark& o) { return o.name == cells[0]; });
+  if (l == out.end()) l = out.insert(l, {cells[0], {}, {}});
+  if (!cells[4].empty()) l->surveyed = numbers(cells, 4);
+  if (cells[8].empty()) return;
+  const double keyframe = number(cells[8]);
+  if (keyframe < 0 || keyframe != std::floor(keyframe)) throw std::runtime_error("bad keyframe number");
+  l->seen.push_back({static_cast<std::size_t>(keyframe), numbers(cells, 9)});
+}
+
+}  // namespace
+
+Sighting sightingOf(const Map& map, std::size_t point) {
+  if (map.sizes.empty())
+    throw std::runtime_error("this map does not record which scan each point came from; process the bag again to use landmarks");
+  std::size_t left = point;
+  for (const auto count : {&KeyframeSize::corners, &KeyframeSize::surfaces})
+    for (std::size_t k = 0; k < map.sizes.size(); ++k) {
+      if (left < map.sizes[k].*count)
+        return {k, map.trajectory.at(k).transform().inverse() * (*map.cloud)[point].getVector3fMap().cast<double>()};
+      left -= map.sizes[k].*count;
+    }
+  throw std::runtime_error("no such map point");
+}
+
+Eigen::Vector3d positionOf(const Map& map, const Sighting& s) { return map.trajectory.at(s.keyframe).transform() * s.local; }
+
+std::optional<double> surveyError(const Map& map, const Landmark& l) {
+  if (!map.origin || !l.surveyed || l.seen.empty()) return std::nullopt;
+  Eigen::Vector3d mean = Eigen::Vector3d::Zero();
+  for (const auto& s : l.seen) mean += positionOf(map, s) / double(l.seen.size());
+  return (mean + *map.origin - *l.surveyed).norm();
+}
+
+void checkLandmarkName(const std::string& name) {
+  if (name.find_first_not_of(" \t") == std::string::npos) throw std::runtime_error("a landmark needs a name");
+  if (name.find_first_of(",\"\r\n") != std::string::npos)
+    throw std::runtime_error("landmark names cannot contain commas, quotes or line breaks");
+}
+
+std::vector<Landmark> readLandmarks(const std::string& path) {
+  std::vector<Landmark> out;
+  bool ours = false;
+  readLines(path, [&](std::size_t lineNumber, const std::string& line) {
+    const auto cells = splitCells(line);
+    if (lineNumber == 1) {
+      ours = line == kHeader;
+      std::string first = cells[0];
+      std::transform(first.begin(), first.end(), first.begin(), [](unsigned char c) { return std::tolower(c); });
+      if (first == "name") return;
+    }
+    checkLandmarkName(cells[0]);
+    ours ? readSighting(cells, out) : readPoint(cells, out);
+  });
+  if (out.empty() && !ours) throw std::runtime_error(path + ": no landmarks found");
+  return out;
+}
+
+void writeLandmarks(const Map& map, const std::string& path) {
+  const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
+  std::string text = std::string(kHeader) + "\n";
+  const auto row = [&](const Landmark& l, const Sighting* s) {
+    checkLandmarkName(l.name);
+    text += l.name;
+    if (s) {
+      const Eigen::Vector3d p = positionOf(map, *s) + origin;
+      text += format(",%.4f,%.4f,%.4f", p.x(), p.y(), p.z());
+    } else {
+      text += ",,,";
+    }
+    text += l.surveyed ? format(",%.4f,%.4f,%.4f", l.surveyed->x(), l.surveyed->y(), l.surveyed->z()) : ",,,";
+    const auto error = surveyError(map, l);
+    text += error ? format(",%.4f", *error) : ",";
+    text += s ? "," + std::to_string(s->keyframe) + format(",%.4f,%.4f,%.4f", s->local.x(), s->local.y(), s->local.z()) : ",,,,";
+    text += "\n";
+  };
+  for (const auto& l : map.landmarks) {
+    if (l.seen.empty()) row(l, nullptr);
+    for (const auto& s : l.seen) row(l, &s);
+  }
+  writeFile(path, text);
+}
+
+void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& from) {
+  for (const auto& f : from) {
+    if (!f.surveyed) continue;
+    const auto l = std::find_if(landmarks.begin(), landmarks.end(), [&](const Landmark& o) { return o.name == f.name; });
+    if (l == landmarks.end()) landmarks.push_back({f.name, {}, f.surveyed});
+    else l->surveyed = f.surveyed;
+  }
+}
+
+}  // namespace lio_sam_offline

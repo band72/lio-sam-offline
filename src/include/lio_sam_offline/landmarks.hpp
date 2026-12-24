@@ -1,0 +1,46 @@
+#pragma once
+#include <Eigen/Core>
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace lio_sam_offline {
+
+struct Map;
+
+// Where one keyframe saw a landmark, relative to the sensor. Stays true when the path is adjusted.
+struct Sighting {
+  std::size_t keyframe;
+  Eigen::Vector3d local;
+};
+
+struct Landmark {
+  std::string name;
+  std::vector<Sighting> seen;               // empty: not located in the map yet
+  std::optional<Eigen::Vector3d> surveyed;  // full survey coordinates
+};
+
+// The sighting behind point number `point` of the map cloud.
+// Throws std::runtime_error if the map does not record which keyframe each point came from.
+Sighting sightingOf(const Map& map, std::size_t point);
+Eigen::Vector3d positionOf(const Map& map, const Sighting& sighting);  // in the map cloud's coordinates
+
+// Distance between a landmark's average map position and its surveyed position.
+// Nothing if either is missing, or if the map is not in survey coordinates yet.
+std::optional<double> surveyError(const Map& map, const Landmark& landmark);
+
+// Throws std::runtime_error if the name is empty or would break a CSV file.
+void checkLandmarkName(const std::string& name);
+
+// Reads surveyed points (name,x,y,z with or without a header line) or a file from writeLandmarks().
+// Throws std::runtime_error naming the line that cannot be read.
+std::vector<Landmark> readLandmarks(const std::string& path);
+
+// One line per sighting. Positions are full coordinates. Replaces `path` only once complete.
+void writeLandmarks(const Map& map, const std::string& path);
+
+// Takes surveyed coordinates from `from`: matches landmarks by name and appends new ones.
+void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& from);
+
+}  // namespace lio_sam_offline

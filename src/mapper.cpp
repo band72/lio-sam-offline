@@ -1,17 +1,11 @@
 #include "lio_sam_offline/mapper.hpp"
 
-#include <pcl/io/pcd_io.h>
-#include <unistd.h>
-
-#include <cstring>
-#include <filesystem>
 #include <stdexcept>
 
 #include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/imu.hpp"
 
 namespace lio_sam_offline {
-namespace fs = std::filesystem;
 
 Mapper::Mapper(const Config& config) : config_(config), projection_(config), preintegration_(config), map_(config) {}
 
@@ -87,59 +81,14 @@ void mapBag(const std::string& bag, const Config& config, Mapper& mapper,
   mapper.finish();
 }
 
-void checkOutputFolder(const std::string& dir) {
-  if (dir.empty()) throw std::runtime_error("no output folder given");
-  fs::path existing = fs::absolute(dir);
-  if (fs::exists(existing)) {
-    if (!fs::is_directory(existing)) throw std::runtime_error(dir + ": is a file, not a folder");
-    if (!fs::is_empty(existing)) throw std::runtime_error(dir + ": already contains files; choose a new or empty folder");
-  }
-  while (!fs::exists(existing)) existing = existing.parent_path();
-  if (!fs::is_directory(existing) || access(existing.c_str(), W_OK | X_OK) != 0)
-    throw std::runtime_error(dir + ": cannot write in " + existing.string());
-}
-
-namespace {
-
-// Same fields as LIO-SAM's transformations.pcd.
-void saveTrajectory(const std::vector<Keyframe>& keyframes, const std::string& path) {
-  pcl::PCLPointCloud2 out;
-  const char* names[] = {"x", "y", "z", "intensity", "roll", "pitch", "yaw", "time"};
-  for (int i = 0; i < 8; ++i) {
-    pcl::PCLPointField f;
-    f.name = names[i];
-    f.offset = 4 * i;
-    f.datatype = i < 7 ? pcl::PCLPointField::FLOAT32 : pcl::PCLPointField::FLOAT64;
-    f.count = 1;
-    out.fields.push_back(f);
-  }
-  out.height = 1;
-  out.width = static_cast<std::uint32_t>(keyframes.size());
-  out.point_step = 7 * sizeof(float) + sizeof(double);
-  out.row_step = out.point_step * out.width;
-  out.is_dense = true;
-  out.data.resize(out.row_step);
-  for (std::size_t i = 0; i < keyframes.size(); ++i) {
-    const Pose& p = keyframes[i].pose;
-    const float values[] = {p.x, p.y, p.z, float(i), p.roll, p.pitch, p.yaw};
-    const double time = toSeconds(keyframes[i].stampNs);
-    auto* at = out.data.data() + i * out.point_step;
-    std::memcpy(at, values, sizeof values);
-    std::memcpy(at + sizeof values, &time, sizeof time);
-  }
-  if (pcl::PCDWriter().writeBinary(path, out) < 0) throw std::runtime_error(path + ": could not be written");
-}
-
-}  // namespace
-
 void saveMapFolder(const std::string& dir, const Mapper& mapper) {
-  const MapCloud map = mapper.globalMap();
-  if (map.empty()) throw std::runtime_error("no scans could be mapped, so there is no map to save");
-  checkOutputFolder(dir);
-  fs::create_directories(dir);
-  // The map goes last: a folder with GlobalMap.pcd is complete.
-  saveTrajectory(mapper.keyframes(), (fs::path(dir) / "transformations.pcd").string());
-  exportCloud(map, (fs::path(dir) / "GlobalMap.pcd").string());
+  Map map;
+  map.cloud.reset(new MapCloud(mapper.globalMap()));
+  for (const auto& k : mapper.keyframes()) {
+    map.trajectory.push_back({toSeconds(k.stampNs), {k.pose.x, k.pose.y, k.pose.z}, {k.pose.roll, k.pose.pitch, k.pose.yaw}});
+    map.sizes.push_back({std::uint32_t(k.corners->size()), std::uint32_t(k.surfaces->size())});
+  }
+  saveMap(map, dir);
 }
 
 }  // namespace lio_sam_offline

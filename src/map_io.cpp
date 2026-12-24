@@ -12,6 +12,8 @@
 #include <filesystem>
 #include <stdexcept>
 
+#include "text_file.hpp"
+
 namespace lio_sam_offline {
 namespace fs = std::filesystem;
 namespace {
@@ -43,7 +45,8 @@ MapCloud::Ptr readCloud(const fs::path& path) {
   return cloud;
 }
 
-std::vector<TrajectoryPoint> readTrajectory(const fs::path& path) {
+// Files without roll, pitch and yaw can be shown, but not adjusted: `hasAttitude` is then false.
+std::vector<TrajectoryPoint> readTrajectory(const fs::path& path, bool& hasAttitude) {
   pcl::PCLPointCloud2 raw;
   if (pcl::io::loadPCDFile(path.string(), raw) < 0) throw std::runtime_error(path.string() + ": could not be read");
   const auto offset = [&](const std::string& name, std::uint8_t type) {
@@ -51,30 +54,91 @@ std::vector<TrajectoryPoint> readTrajectory(const fs::path& path) {
       if (f.name == name && f.datatype == type) return std::size_t{f.offset};
     throw std::runtime_error(path.string() + ": missing field '" + name + "'");
   };
-  const std::size_t xyz[] = {offset("x", pcl::PCLPointField::FLOAT32), offset("y", pcl::PCLPointField::FLOAT32),
-                             offset("z", pcl::PCLPointField::FLOAT32)};
+  hasAttitude = std::any_of(raw.fields.begin(), raw.fields.end(), [](const auto& f) { return f.name == "yaw"; });
+  std::vector<std::size_t> values;
+  for (const char* name : {"x", "y", "z", "roll", "pitch", "yaw"})
+    if (values.size() < 3 || hasAttitude) values.push_back(offset(name, pcl::PCLPointField::FLOAT32));
   const std::size_t time = offset("time", pcl::PCLPointField::FLOAT64);
   std::vector<TrajectoryPoint> out(std::size_t{raw.width} * raw.height);
   for (std::size_t i = 0; i < out.size(); ++i) {
     const auto* p = raw.data.data() + i * raw.point_step;
-    for (int axis = 0; axis < 3; ++axis) {
+    for (std::size_t k = 0; k < values.size(); ++k) {
       float v;
-      std::memcpy(&v, p + xyz[axis], sizeof v);
-      out[i].position[axis] = v;
+      std::memcpy(&v, p + values[k], sizeof v);
+      (k < 3 ? out[i].position[k] : out[i].rollPitchYaw[k - 3]) = v;
     }
     std::memcpy(&out[i].time, p + time, sizeof(double));
   }
   return out;
 }
 
+// Same fields as LIO-SAM's transformations.pcd.
+void saveTrajectory(const std::vector<TrajectoryPoint>& trajectory, const std::string& path) {
+  pcl::PCLPointCloud2 out;
+  const char* names[] = {"x", "y", "z", "intensity", "roll", "pitch", "yaw", "time"};
+  for (int i = 0; i < 8; ++i) {
+    pcl::PCLPointField f;
+    f.name = names[i];
+    f.offset = 4 * i;
+    f.datatype = i < 7 ? pcl::PCLPointField::FLOAT32 : pcl::PCLPointField::FLOAT64;
+    f.count = 1;
+    out.fields.push_back(f);
+  }
+  out.height = 1;
+  out.width = static_cast<std::uint32_t>(trajectory.size());
+  out.point_step = 7 * sizeof(float) + sizeof(double);
+  out.row_step = out.point_step * out.width;
+  out.is_dense = true;
+  out.data.resize(out.row_step);
+  for (std::size_t i = 0; i < trajectory.size(); ++i) {
+    const auto p = trajectory[i].position.cast<float>().eval(), a = trajectory[i].rollPitchYaw.cast<float>().eval();
+    const float values[] = {p.x(), p.y(), p.z(), float(i), a.x(), a.y(), a.z()};
+    const double time = trajectory[i].time;
+    auto* at = out.data.data() + i * out.point_step;
+    std::memcpy(at, values, sizeof values);
+    std::memcpy(at + sizeof values, &time, sizeof time);
+  }
+  if (pcl::PCDWriter().writeBinary(path, out) < 0) throw std::runtime_error(path + ": could not be written");
+}
+
+// Empty if the counts do not describe this map, for example because its cloud was replaced.
+std::vector<KeyframeSize> readSizes(const fs::path& path, const Map& map) {
+  std::vector<KeyframeSize> sizes;
+  std::size_t total = 0;
+  readLines(path.string(), [&](std::size_t n, const std::string& line) {
+    if (n == 1) return;
+    const auto cells = splitCells(line);
+    sizes.push_back({std::uint32_t(std::stoul(cells.at(0))), std::uint32_t(std::stoul(cells.at(1)))});
+    total += std::size_t{sizes.back().corners} + sizes.back().surfaces;
+  });
+  if (total != map.cloud->size() || sizes.size() != map.trajectory.size()) return {};
+  return sizes;
+}
+
 }  // namespace
 
 Map openMap(const std::string& path) {
   const QuietPcl quiet;
-  if (!fs::is_directory(path)) return {readCloud(path), {}};
+  Map map;
   const fs::path dir = path, poses = dir / "transformations.pcd";
-  Map map{readCloud(dir / "GlobalMap.pcd"), {}};
-  if (fs::exists(poses)) map.trajectory = readTrajectory(poses);
+  const bool folder = fs::is_directory(dir);
+  map.cloud = readCloud(folder ? dir / "GlobalMap.pcd" : dir);
+  if (!folder) return map;
+  bool hasAttitude = false;
+  if (fs::exists(poses)) map.trajectory = readTrajectory(poses, hasAttitude);
+  if (hasAttitude && fs::exists(dir / "keyframes.csv")) map.sizes = readSizes(dir / "keyframes.csv", map);
+  if (fs::exists(dir / "origin.csv"))
+    readLines((dir / "origin.csv").string(), [&](std::size_t n, const std::string& line) {
+      const auto cells = splitCells(line);
+      if (n == 2) map.origin = {std::stod(cells.at(0)), std::stod(cells.at(1)), std::stod(cells.at(2))};
+    });
+  if (!map.sizes.empty() && fs::exists(dir / "landmarks.csv")) {
+    map.landmarks = readLandmarks((dir / "landmarks.csv").string());
+    for (const auto& l : map.landmarks)
+      for (const auto& s : l.seen)
+        if (s.keyframe >= map.trajectory.size())
+          throw std::runtime_error((dir / "landmarks.csv").string() + ": '" + l.name + "' does not belong to this map");
+  }
   return map;
 }
 
@@ -98,6 +162,51 @@ void exportCloud(const MapCloud& cloud, const std::string& path) {
   }
   fs::remove(partial, error);
   throw std::runtime_error(path + ": " + why);
+}
+
+void checkOutputFolder(const std::string& dir) {
+  if (dir.empty()) throw std::runtime_error("no output folder given");
+  fs::path existing = fs::absolute(dir);
+  if (fs::exists(existing)) {
+    if (!fs::is_directory(existing)) throw std::runtime_error(dir + ": is a file, not a folder");
+    if (!fs::is_empty(existing)) throw std::runtime_error(dir + ": already contains files; choose a new or empty folder");
+  }
+  while (!fs::exists(existing)) existing = existing.parent_path();
+  if (!fs::is_directory(existing) || access(existing.c_str(), W_OK | X_OK) != 0)
+    throw std::runtime_error(dir + ": cannot write in " + existing.string());
+}
+
+Eigen::Isometry3d TrajectoryPoint::transform() const {
+  using Eigen::AngleAxisd, Eigen::Vector3d;
+  return Eigen::Translation3d(position) * AngleAxisd(rollPitchYaw.z(), Vector3d::UnitZ()) *
+         AngleAxisd(rollPitchYaw.y(), Vector3d::UnitY()) * AngleAxisd(rollPitchYaw.x(), Vector3d::UnitX());
+}
+
+void saveMap(const Map& map, const std::string& dir) {
+  if (!map.cloud || map.cloud->empty()) throw std::runtime_error("the map has no points, so there is nothing to save");
+  checkOutputFolder(dir);
+  fs::create_directories(dir);
+  const auto at = [&](const char* name) { return (fs::path(dir) / name).string(); };
+  if (!map.trajectory.empty()) saveTrajectory(map.trajectory, at("transformations.pcd"));
+  if (!map.sizes.empty()) {
+    std::string text = "corners,surfaces\n";
+    for (const auto& s : map.sizes) text += std::to_string(s.corners) + "," + std::to_string(s.surfaces) + "\n";
+    writeFile(at("keyframes.csv"), text);
+  }
+  if (map.origin) writeFile(at("origin.csv"), "x,y,z\n" + format("%.4f,%.4f,%.4f\n", map.origin->x(), map.origin->y(), map.origin->z()));
+  if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
+  exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
+}
+
+void exportTrajectory(const Map& map, const std::string& path) {
+  if (map.trajectory.empty()) throw std::runtime_error("this map has no trajectory to export");
+  const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
+  std::string text = "time,x,y,z,roll,pitch,yaw\n";
+  for (const auto& t : map.trajectory) {
+    const Eigen::Vector3d p = t.position + origin, &a = t.rollPitchYaw;
+    text += format("%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f\n", t.time, p.x(), p.y(), p.z(), a.x(), a.y(), a.z());
+  }
+  writeFile(path, text);
 }
 
 }  // namespace lio_sam_offline

@@ -74,6 +74,10 @@ TEST(Mapper, SavesFolderThatOpensAgain) {
   ASSERT_EQ(map.trajectory.size(), m.keyframes().size());
   EXPECT_NEAR(map.trajectory.back().time, m.keyframes().back().stampNs / 1e9, 1e-6);
   EXPECT_FLOAT_EQ(map.trajectory.back().position.y(), m.keyframes().back().pose.y);
+  ASSERT_EQ(map.sizes.size(), m.keyframes().size());
+  const auto last = sightingOf(map, map.cloud->size() - 1);
+  EXPECT_EQ(last.keyframe, m.keyframes().size() - 1);
+  EXPECT_LT((last.local - m.keyframes().back().surfaces->back().getVector3fMap().cast<double>()).norm(), 1e-4);
 }
 TEST(Mapper, NeverOverwritesResults) {
   TempDir dir;

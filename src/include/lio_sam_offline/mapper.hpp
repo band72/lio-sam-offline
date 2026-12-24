@@ -47,11 +47,7 @@ struct RunProgress {
 void mapBag(const std::string& bag, const Config& config, Mapper& mapper,
             const std::function<bool(const RunProgress&)>& onProgress);
 
-// Writes GlobalMap.pcd and transformations.pcd, the layout openMap() and LIO-SAM's tools read.
-// `dir` must be new or empty: existing results are never overwritten.
+// Saves the result as a map folder; see saveMap().
 void saveMapFolder(const std::string& dir, const Mapper& mapper);
-
-// Throws std::runtime_error unless `dir` could be used by saveMapFolder(). Lets callers fail early.
-void checkOutputFolder(const std::string& dir);
 
 }  // namespace lio_sam_offline
