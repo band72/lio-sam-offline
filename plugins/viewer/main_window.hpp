@@ -10,6 +10,7 @@
 
 class QAction;
 class QCheckBox;
+class QDoubleSpinBox;
 class QLabel;
 class QProgressBar;
 class QTimer;
@@ -18,6 +19,7 @@ class QVTKOpenGLNativeWidget;
 namespace lio_sam_offline {
 
 class LandmarkPanel;
+class PathPanel;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -36,12 +38,25 @@ class MainWindow : public QMainWindow {
   void saveMapTo(const QString& folder);
 
   // Places a landmark at a map point. An existing name gains another sighting.
-  void addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed);
-  void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed);
+  // Without `hasHeight`, only x and y of `surveyed` count.
+  void addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
+  void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
   void removeLandmark(int landmark);
   void importLandmarksFrom(const QString& path);  // surveyed coordinates from CSV
-  void adjustMap();                               // always starts from the map as opened
+  void adjustMap();                               // starts from the map before the last adjustment, with any path edits
   void resetMap();                                // back to the map as opened, keeping the landmarks
+
+  void setFlat(bool flat);  // 2D or 3D; also what editPath() may change
+  void selectStretch(std::size_t a, std::size_t b);
+  void clearSelection();
+  std::optional<Stretch> selection() const { return selection_; }
+  void editPath(const PathChange& change, double fade);  // the selected stretch; in 2D only x, y and heading
+  void deleteSelected();
+  void undo();
+
+  // For the next run. Reads the bag again if a topic changed.
+  void setConfig(const Config& config);
+  const Config& config() const { return config_; }
 
   const Map& map() const { return map_; }
 
@@ -55,7 +70,25 @@ class MainWindow : public QMainWindow {
  protected:
   void closeEvent(QCloseEvent* event) override;
 
+  void keyPressEvent(QKeyEvent* event) override;
+
  private:
+  // Everything an edit can change. Maps share their points until one is edited.
+  struct State {
+    Map map, base;
+    std::vector<LandmarkError> errors;
+    std::optional<Doubt> doubt;
+    bool adjusted, edited;
+  };
+  void remember();
+  void changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected);
+  void showSelection();
+  void dragging(const PathChange& change, bool done);
+  void showSlice();
+  void useFlatOnce();
+  void showTime(const TrajectoryPoint& at);
+  void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
+  void chooseSettings();
   void runOrStop();
   void chooseMapFolder();
   void chooseMapFile();
@@ -68,7 +101,7 @@ class MainWindow : public QMainWindow {
   void clicked(int x, int y);
   void editLandmark(int landmark);
   bool mayDiscard();  // asks if landmarks or an adjustment would be lost
-  void showMap(const QString& title);
+  void showMap(bool frame);
   void showLandmarks();
   void setMap(Map map, const QString& title, bool unsaved);
   void showProgress();
@@ -83,20 +116,30 @@ class MainWindow : public QMainWindow {
 
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
-  QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *save_;
+  QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *save_, *undoAction_,
+      *settings_, *view2d_, *view3d_;
+  PathPanel* path_;
+  QCheckBox* slice_;
+  QDoubleSpinBox *sliceFrom_, *sliceTo_;
   QCheckBox* layers_[kLayers];
   LandmarkPanel* landmarks_;
-  QLabel *mapInfo_, *bagInfo_;
+  QLabel *mapInfo_, *bagInfo_, *time_;
   QProgressBar* progress_;
   bool busy_ = false;
   Map map_;       // as shown
+  Map base_;      // what Adjust starts from: as opened, plus path edits
   Map original_;  // as opened
+  std::vector<State> undo_;
+  std::optional<Stretch> selection_;
+  std::optional<std::size_t> firstEnd_;  // clicked, while the other end is still to come
+  std::optional<Doubt> doubt_;           // from the last adjustment
+  bool edited_ = false, choseView_ = false;
   QString title_;
   std::vector<LandmarkError> errors_;  // from the last adjustment
   bool adjusted_ = false, unsaved_ = false;
   std::optional<BagSummary> bag_;
   QString bagPath_;
-  Config config_;  // the bag's settings
+  Config config_, imported_;  // for the next run, and as read from the settings file
   struct Run;
   std::shared_ptr<Run> run_state_;  // shared with the mapping thread; empty when not mapping
   QTimer* poll_;

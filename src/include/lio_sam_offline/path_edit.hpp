@@ -34,6 +34,9 @@ Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change
 // Removes the keyframes, their points and what they saw of landmarks. At least two keyframes must remain.
 Map deleteStretch(const Map& map, const Stretch& stretch);
 
+// Height of every map point above the path position it was seen from. Empty if the map does not record its scans.
+std::vector<float> heightsAbovePath(const Map& map);
+
 // Moves each keyframe's points by that keyframe's entry. The cloud is replaced, not changed in place.
 void movePoints(Map& map, const std::vector<Eigen::Isometry3d>& moves);
 

@@ -41,6 +41,7 @@ class Mapper {
 struct RunProgress {
   std::size_t scansRead = 0, scansTotal = 0;  // total is 0 if the bag does not say
   const Mapper& mapper;
+  std::int64_t stampNs = 0;  // recording time of the last scan read
 };
 
 // Maps a whole bag. `onProgress` (optional) is called after each scan is read; returning false stops

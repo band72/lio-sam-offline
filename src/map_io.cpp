@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <stdexcept>
@@ -101,18 +102,23 @@ void saveTrajectory(const std::vector<TrajectoryPoint>& trajectory, const std::s
   if (pcl::PCDWriter().writeBinary(path, out) < 0) throw std::runtime_error(path + ": could not be written");
 }
 
-// Empty if the counts do not describe this map, for example because its cloud was replaced.
-std::vector<KeyframeSize> readSizes(const fs::path& path, const Map& map) {
+// Leaves the map as it is if the file does not describe it, for example because its cloud was replaced.
+void readKeyframes(const fs::path& path, Map& map) {
   std::vector<KeyframeSize> sizes;
+  std::vector<std::int64_t> times;
   std::size_t total = 0;
   readLines(path.string(), [&](std::size_t n, const std::string& line) {
     if (n == 1) return;
     const auto cells = splitCells(line);
     sizes.push_back({std::uint32_t(std::stoul(cells.at(0))), std::uint32_t(std::stoul(cells.at(1)))});
     total += std::size_t{sizes.back().corners} + sizes.back().surfaces;
+    if (cells.size() > 2) times.push_back(std::stoll(cells[2]));  // missing in older maps
   });
-  if (total != map.cloud->size() || sizes.size() != map.trajectory.size()) return {};
-  return sizes;
+  if (total != map.cloud->size() || sizes.size() != map.trajectory.size()) return;
+  map.sizes = std::move(sizes);
+  if (times.size() != map.trajectory.size()) return;
+  for (std::size_t k = 0; k < times.size(); ++k)
+    if (std::abs(double(times[k]) * 1e-9 - map.trajectory[k].time) < 1e-3) map.trajectory[k].timeNs = times[k];
 }
 
 }  // namespace
@@ -126,7 +132,7 @@ Map openMap(const std::string& path) {
   if (!folder) return map;
   bool hasAttitude = false;
   if (fs::exists(poses)) map.trajectory = readTrajectory(poses, hasAttitude);
-  if (hasAttitude && fs::exists(dir / "keyframes.csv")) map.sizes = readSizes(dir / "keyframes.csv", map);
+  if (hasAttitude && fs::exists(dir / "keyframes.csv")) readKeyframes(dir / "keyframes.csv", map);
   if (fs::exists(dir / "origin.csv"))
     readLines((dir / "origin.csv").string(), [&](std::size_t n, const std::string& line) {
       const auto cells = splitCells(line);
@@ -189,8 +195,14 @@ void saveMap(const Map& map, const std::string& dir) {
   const auto at = [&](const char* name) { return (fs::path(dir) / name).string(); };
   if (!map.trajectory.empty()) saveTrajectory(map.trajectory, at("transformations.pcd"));
   if (!map.sizes.empty()) {
-    std::string text = "corners,surfaces\n";
-    for (const auto& s : map.sizes) text += std::to_string(s.corners) + "," + std::to_string(s.surfaces) + "\n";
+    const bool timed = map.trajectory.size() == map.sizes.size() &&
+                       std::all_of(map.trajectory.begin(), map.trajectory.end(), [](const auto& p) { return p.timeNs != 0; });
+    std::string text = timed ? "corners,surfaces,time_ns\n" : "corners,surfaces\n";
+    for (std::size_t k = 0; k < map.sizes.size(); ++k) {
+      text += std::to_string(map.sizes[k].corners) + "," + std::to_string(map.sizes[k].surfaces);
+      if (timed) text += "," + std::to_string(map.trajectory[k].timeNs);
+      text += "\n";
+    }
     writeFile(at("keyframes.csv"), text);
   }
   if (map.origin)

@@ -218,7 +218,8 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
       const int axes = l.hasHeight ? 3 : 2;
       const Eigen::VectorXd off = (middle(s.after, l) - (*l.surveyed - s.origin.value())).head(axes);
       const Eigen::MatrixXd spread = s.covariance.topLeftCorner(axes, axes);
-      misses[i] = {off.norm(), std::sqrt(spread.trace()), std::sqrt(off.dot(spread.ldlt().solve(off)))};
+      const double surprise = std::sqrt(off.dot(spread.ldlt().solve(off)));
+      misses[i] = {off.norm(), off.norm() / std::max(surprise, 1e-9), surprise};  // expected: in the direction it is off
     } catch (const std::exception&) {
       // The others alone cannot place the map, so they say nothing about this one.
     }

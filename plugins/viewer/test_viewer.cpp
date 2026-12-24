@@ -1,6 +1,10 @@
 #include <QAction>
 #include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QSignalSpy>
 #include <QPushButton>
 #include <QTableWidget>
@@ -13,6 +17,7 @@
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
 #include "main_window.hpp"
+#include "settings_dialog.hpp"
 using namespace lio_sam_offline;
 
 class ViewerTest : public QObject {
@@ -71,6 +76,15 @@ class ViewerTest : public QObject {
              "    imuGyrNoise: 0.01\n    imuAccBiasN: 0.001\n    imuGyrBiasN: 0.0001\n    imuRPYWeight: 0.0\n";
     }
     QCOMPARE(result(w, [&] { w.importBagAt(at("box.mcap"), at("box.yaml")); }), QString());
+  }
+  static void drag(vtkRenderWindowInteractor* mouse, const Eigen::Vector2d& from, const Eigen::Vector2d& to) {
+    const auto send = [&](const Eigen::Vector2d& at, unsigned long event) {
+      mouse->SetEventInformation(int(std::lround(at.x())), int(std::lround(at.y())));
+      mouse->InvokeEvent(event);
+    };
+    send(from, vtkCommand::LeftButtonPressEvent);
+    for (int i = 1; i <= 10; ++i) send(from + (to - from) * i / 10, vtkCommand::MouseMoveEvent);
+    send(to, vtkCommand::LeftButtonReleaseEvent);
   }
   static QCheckBox* box(MainWindow& w, const char* name) { return w.findChild<QCheckBox*>(name); }
 
@@ -214,7 +228,7 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.importLandmarksFrom(at("survey.csv")); }), QString());
     QCOMPARE(int(w.map().landmarks.size()), 2);
     QCOMPARE(w.map().landmarks[0].surveyed->y(), 2.0);
-    std::ofstream(at("bad.csv").toStdString()) << "A,1,2\n";
+    std::ofstream(at("bad.csv").toStdString()) << "A,1\n";
     QVERIFY(result(w, [&] { w.importLandmarksFrom(at("bad.csv")); }).contains("line 1"));
   }
 
@@ -278,6 +292,248 @@ class ViewerTest : public QObject {
     press(10, 60);
     release(50, 60);
     QCOMPARE(clicks, 1);
+  }
+
+  void flatEditingKeepsHeightAndTilt() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QVERIFY(!pressable(w, "moveStretch"));
+    w.selectStretch(60, 40);
+    QVERIFY(pressable(w, "moveStretch") && pressable(w, "deleteStretch"));
+    w.setFlat(true);
+    QVERIFY(!w.findChild<QDoubleSpinBox*>("shiftZ")->isEnabled());
+    QCOMPARE(result(w, [&] { w.editPath({{0, -1, 5}, {0.2, 0.2, 0}}, 10); }), QString());
+    QVERIFY(std::abs(w.map().trajectory[50].position.y() - (0.0002 * 2500 - 1)) < 1e-6);
+    QCOMPARE(w.map().trajectory[50].position.z(), 0.0);
+    QCOMPARE(w.map().trajectory[50].rollPitchYaw.x(), 0.0);
+    w.setFlat(false);
+    QVERIFY(w.selection() && w.selection()->first() == 40);  // carried over
+    QVERIFY(w.findChild<QDoubleSpinBox*>("shiftZ")->isEnabled());
+    QCOMPARE(result(w, [&] { w.editPath({{0, 0, 5}, {0, 0, 0}}, 10); }), QString());
+    QVERIFY(std::abs(w.map().trajectory[50].position.z() - 5) < 1e-6);
+  }
+
+  void undoGoesBackStepByStep() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QVERIFY(!enabled(w, "undo"));
+    addThree(w);
+    w.selectStretch(40, 60);
+    QCOMPARE(result(w, [&] { w.editPath({{0, 1, 0}, {0, 0, 0}}, 10); }), QString());
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(w.map().origin);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!w.map().origin);
+    QVERIFY(std::abs(w.map().trajectory[50].position.y() - 1.5) < 1e-6);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(std::abs(w.map().trajectory[50].position.y() - 0.5) < 1e-6);
+    QCOMPARE(int(w.map().landmarks.size()), 3);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QCOMPARE(int(w.map().landmarks.size()), 2);
+    for (int i = 0; i < 2; ++i) QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!enabled(w, "undo"));
+  }
+
+  void adjustKeepsPathEdits() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    w.selectStretch(20, 30);
+    QCOMPARE(result(w, [&] { w.deleteSelected(); }), QString());
+    QCOMPARE(int(w.map().trajectory.size()), 90);
+    QVERIFY(!w.selection());
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QCOMPARE(int(w.map().trajectory.size()), 90);
+    QVERIFY(std::abs(w.map().trajectory.back().position.y()) < 0.1);
+  }
+
+  void resetAfterDeletingPutsLandmarksBackOnTheirKeyframes() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    w.selectStretch(20, 30);
+    QCOMPARE(result(w, [&] { w.deleteSelected(); }), QString());
+    QCOMPARE(int(w.map().landmarks[1].seen[0].keyframe), 39);
+    QCOMPARE(result(w, [&] { w.resetMap(); }), QString());
+    QCOMPARE(int(w.map().trajectory.size()), 101);
+    QCOMPARE(int(w.map().landmarks[1].seen[0].keyframe), 50);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QCOMPARE(int(w.map().trajectory.size()), 90);
+  }
+
+  void openingAMapForgetsSelectionAndUndo() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    w.selectStretch(1, 5);
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QVERIFY(!w.selection() && !enabled(w, "undo"));
+  }
+
+  void landmarksWithoutHeightAndAdvice() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    auto* advice = w.findChild<QListWidget*>("advice");
+    QCOMPARE(advice->count(), 0);
+    for (int k : {0, 25, 50, 75, 100})
+      QCOMPARE(result(w, [&] { w.addLandmark(k, "P" + QString::number(k), Eigen::Vector3d(k, k == 50 ? 9 : 1, 0), false); }),
+               QString());
+    QVERIFY(w.findChild<QTableWidget*>("landmarkTable")->item(0, 3)->text().endsWith("–"));
+    QCOMPARE(advice->count(), 1);
+    QVERIFY(advice->item(0)->text().contains("height"));
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QCOMPARE(advice->count(), 2);
+    QVERIFY(advice->item(0)->text().startsWith("Check P50"));
+    QVERIFY(advice->item(0)->data(Qt::UserRole).toInt() == 50);
+  }
+
+  void flatViewLooksStraightDown() {
+    Scene scene;
+    scene.window()->SetSize(400, 400);
+    MapCloud::Ptr c(new MapCloud);
+    for (float z : {0.f, 10.f}) {  // a roof exactly above the ground
+      pcl::PointXYZI p;
+      p.x = p.y = p.intensity = 0;
+      p.z = z;
+      c->push_back(p);
+      p.x = 5;
+      c->push_back(p);
+    }
+    scene.setMap(c, {-2, -2, 8, 8});
+    scene.frameAll();
+    scene.setFlat(true);
+    scene.frameAll();
+    const Eigen::Vector2d low = scene.toPixels({0, 0, 0}), high = scene.toPixels({0, 0, 10});
+    QVERIFY((low - high).norm() < 1e-6);
+    QVERIFY(scene.toPixels({5, 0, 0}).x() > low.x() + 50);                  // x to the right
+    QVERIFY(scene.toPixels({0, 1, 0}).y() > low.y());                       // y up
+    QCOMPARE(int(scene.pick(int(low.x()), int(low.y())).value_or(99)), 2);  // the roof is in the way
+    scene.setSlice(std::pair{-3.f, 1.f});
+    QCOMPARE(int(scene.shownPoints()), 2);
+    QCOMPARE(int(scene.pick(int(low.x()), int(low.y())).value_or(99)), 0);
+    scene.setSlice({});
+    QCOMPARE(int(scene.shownPoints()), 4);
+    // Dragging moves the view but cannot turn it.
+    vtkNew<vtkRenderWindowInteractor> mouse;
+    mouse->SetRenderWindow(scene.window());
+    scene.watchClicks(mouse);
+    drag(mouse, {200, 200}, {260, 230});
+    QVERIFY((scene.toPixels({0, 0, 0}) - scene.toPixels({0, 0, 10})).norm() < 1e-6);
+    QVERIFY((scene.toPixels({0, 0, 0}) - low - Eigen::Vector2d(60, 30)).norm() < 2);
+  }
+
+  void handlesReportWhatWasDragged() {
+    Scene scene;
+    scene.window()->SetSize(400, 400);
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 10; ++i) path.push_back({double(i), {double(i), 0, 0}});
+    MapCloud::Ptr c(new MapCloud);
+    c->resize(2);
+    (*c)[1].x = 10;
+    scene.setMap(c);
+    scene.setLine(Layer::Path, path);
+    scene.setFlat(true);
+    scene.frameAll();
+    vtkNew<vtkRenderWindowInteractor> mouse;
+    mouse->SetRenderWindow(scene.window());
+    scene.watchClicks(mouse);
+    const Eigen::Vector3d centre(5, 0, 0);
+    const auto at = [&](double x, double y) { return scene.toPixels(centre + scene.handleSize() * Eigen::Vector3d(x, y, 0)); };
+    QCOMPARE(int(scene.pickPath(int(scene.toPixels({3, 0, 0}).x()), 203).value_or(99)), 3);
+    QVERIFY(!scene.pickPath(200, 300));
+
+    PathChange last;
+    int done = 0, clicks = 0;
+    scene.onDrag([&](const PathChange& change, bool end) { last = change, done += end; });
+    scene.onClick([&](int, int) { ++clicks; });
+    drag(mouse, at(0.9, 0), at(0.9, 0) + Eigen::Vector2d(50, 0));
+    QCOMPARE(done, 0);  // no handles yet, so that turned into moving the view
+    scene.setHandles(centre);
+    const double metre = (scene.toPixels({1, 0, 0}) - scene.toPixels({0, 0, 0})).x();
+
+    drag(mouse, at(0.9, 0), at(0.9, 0) + Eigen::Vector2d(50, 40));  // the x arrow ignores y
+    QCOMPARE(done, 1);
+    QVERIFY(std::abs(last.shift.x() - 50 / metre) < 2 / metre && last.shift.y() == 0);
+    drag(mouse, at(0, 0), at(0, 0) + Eigen::Vector2d(30, -20));  // the square moves freely
+    QVERIFY(std::abs(last.shift.x() - 30 / metre) < 2 / metre && std::abs(last.shift.y() + 20 / metre) < 2 / metre);
+    const double r = 0.7 * std::sqrt(0.5);
+    drag(mouse, at(r, r), at(-r, r));  // a quarter turn to the left on the ring
+    QVERIFY(std::abs(last.turn.z() - M_PI / 2) < 0.05 && last.shift.isZero() && last.turn.x() == 0);
+    QCOMPARE(clicks, 0);
+
+    scene.setFlat(false);  // now there is a height arrow as well
+    const Eigen::Vector2d top = scene.toPixels(centre + scene.handleSize() * Eigen::Vector3d(0, 0, 0.9));
+    drag(mouse, top, top + Eigen::Vector2d(0, 30));
+    QVERIFY(last.shift.z() > 0 && last.shift.x() == 0 && last.turn.isZero());
+  }
+
+  void settingsFormChangesOnlyWhatIsEdited() {
+    Config c;
+    c.imuAccNoise = 0.0001234567f;
+    c.extrinsicRot << 0, -1, 0, 1, 0, 0, 0, 0, 1;
+    SettingsDialog d(c, c);
+    saveConfig(c, at("a.yaml").toStdString());
+    saveConfig(d.config(), at("b.yaml").toStdString());
+    const auto text = [&](const char* name) {
+      QFile f(at(name));
+      return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    QVERIFY(!text("a.yaml").isEmpty());
+    QCOMPARE(text("a.yaml"), text("b.yaml"));
+
+    auto* spacing = d.findChild<QLineEdit*>("mappingSurfLeafSize");
+    auto* ok = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+    spacing->setText("0.25");
+    d.findChild<QLineEdit*>("extrinsicTrans")->setText("1, 2, 3.5");
+    d.findChild<QCheckBox*>("loopClosureEnableFlag")->setChecked(false);
+    QCOMPARE(d.config().mappingSurfLeafSize, 0.25f);
+    QCOMPARE(d.config().extrinsicTrans.z(), 3.5);
+    QVERIFY(!d.config().loopClosureEnableFlag && ok->isEnabled());
+    for (const char* wrong : {"0", "-1", "abc", ""}) {
+      spacing->setText(wrong);
+      QVERIFY(!ok->isEnabled());
+      QVERIFY(d.findChild<QLabel*>("problem")->text().contains("mappingSurfLeafSize"));
+    }
+    d.findChild<QPushButton*>("restore")->click();
+    QVERIFY(ok->isEnabled());
+    QCOMPARE(d.config().mappingSurfLeafSize, c.mappingSurfLeafSize);
+  }
+
+  void runUsesChangedSettings() {
+    MainWindow w;
+    QVERIFY(!enabled(w, "settings"));
+    importBox(w);
+    QVERIFY(enabled(w, "settings"));
+    Config c = w.config();
+    c.surroundingkeyframeAddingDistThreshold = 1.0f;  // was 0.3
+    QCOMPARE(result(w, [&] { w.setConfig(c); }), QString());
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QVERIFY(w.map().trajectory.size() >= 2 && w.map().trajectory.size() <= 4);
+    c.numberOfCores = 0;
+    QVERIFY(result(w, [&] { w.setConfig(c); }).contains("numberOfCores"));
+    c.numberOfCores = 4;
+    c.imuTopic = "/other";
+    QVERIFY(result(w, [&] { w.setConfig(c); }).contains("/other"));  // not in this recording
+    QCOMPARE(w.config().imuTopic, std::string("/imu"));
+  }
+
+  void showsRecordingTimeToTheNanosecond() {
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i < 3; ++i)
+      path.push_back({1573567236.701553 + i, {double(i), 0, 0}, {0, 0, 0}, 1573567236701553001 + i * 1000000000LL});
+    saveMap(makeMap(path, {{0, 1, 0}}, {{0, -1, 0}}), at("timed").toStdString());
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(at("timed")); }), QString());
+    const auto* time = w.findChild<QLabel*>("time");
+    QCOMPARE(time->text(), QString("Time 1573567236.701553001 s  =  1573567236701553001 ns"));
+    w.selectStretch(1, 2);
+    QVERIFY(w.findChild<QLabel*>("pathInfo")->text().contains("to 1573567238701553001 ns"));
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());  // like a map from an older version
+    QVERIFY(time->text().contains("≈"));
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QVERIFY(w.map().trajectory.front().timeNs >= 100000000000);
+    QVERIFY(!time->text().contains("≈"));
   }
 
   void runBuildsAMapThatCanBeSaved() {

@@ -70,6 +70,17 @@ void movePoints(Map& map, const std::vector<Eigen::Isometry3d>& moves) {
       }
 }
 
+std::vector<float> heightsAbovePath(const Map& map) {
+  std::vector<float> out;
+  if (map.sizes.empty() || map.sizes.size() != map.trajectory.size()) return out;
+  out.reserve(map.cloud->size());
+  for (const auto part : {&KeyframeSize::corners, &KeyframeSize::surfaces})
+    for (std::size_t k = 0; k < map.sizes.size(); ++k)
+      for (std::uint32_t n = 0; n < map.sizes[k].*part; ++n)
+        out.push_back((*map.cloud)[out.size()].z - float(map.trajectory[k].position.z()));
+  return out;
+}
+
 Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade) {
   Map out = map;
   out.trajectory = movedPath(map, stretch, change, fade);

@@ -43,6 +43,8 @@ set_source_files_properties(src/loop_closure.cpp PROPERTIES COMPILE_OPTIONS "-Wn
 add_executable(lio-sam-offline apps/main.cpp)
 target_link_libraries(lio-sam-offline PRIVATE lio_sam)
 target_compile_options(lio-sam-offline PRIVATE -Wall -Wextra -Werror)
+include(GNUInstallDirs)
+install(TARGETS lio-sam-offline)
 
 include(CTest)
 if(BUILD_TESTING)

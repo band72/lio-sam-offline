@@ -19,6 +19,9 @@ struct TrajectoryPoint {
   double time;  // seconds
   Eigen::Vector3d position;
   Eigen::Vector3d rollPitchYaw = Eigen::Vector3d::Zero();
+  // Recording time exactly. 0 if unknown, as in maps saved before this was kept: `time` is only good to
+  // about 240 ns at today's dates.
+  std::int64_t timeNs = 0;
   Eigen::Isometry3d transform() const;  // sensor to map
 };
 
