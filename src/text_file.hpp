@@ -1,7 +1,5 @@
 #pragma once
 // Small helpers for the CSV files next to a map.
-#include <unistd.h>
-
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -9,6 +7,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "platform.hpp"
 
 namespace lio_sam_offline {
 
@@ -51,7 +51,7 @@ inline void readLines(const std::string& path, const std::function<void(std::siz
 
 // Replaces `path` only once the new content is completely written.
 inline void writeFile(const std::string& path, const std::function<void(std::ostream&)>& write) {
-  const std::string partial = path + ".partial" + std::to_string(getpid());
+  const std::string partial = path + ".partial" + std::to_string(platform::processId());
   std::ofstream out(partial, std::ios::binary);
   write(out);
   out.close();

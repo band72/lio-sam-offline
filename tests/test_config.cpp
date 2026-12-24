@@ -1,14 +1,15 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <filesystem>
 #include <fstream>
 
 #include "lio_sam_offline/config.hpp"
+#include "../src/platform.hpp"
 using namespace lio_sam_offline;
 
 static Config load(const std::string& body) {
-  auto p = std::filesystem::temp_directory_path() / ("lio_cfg_" + std::to_string(getpid()) + ".yaml");
+  auto p =
+      std::filesystem::temp_directory_path() / ("lio_cfg_" + std::to_string(lio_sam_offline::platform::processId()) + ".yaml");
   std::ofstream(p) << "/**:\n  ros__parameters:\n" << body;
   struct Cleanup {
     std::filesystem::path p;
@@ -59,7 +60,9 @@ TEST(Config, ReportsUnknownKeysButNotUnusedUpstreamOnes) {
 TEST(Config, MissingFileFails) { EXPECT_THROW(loadConfig("/nonexistent.yaml"), std::runtime_error); }
 
 TEST(Config, SavedSettingsReadBackTheSame) {
-  const auto path = (std::filesystem::temp_directory_path() / ("lio_saved_" + std::to_string(getpid()) + ".yaml")).string();
+  const auto path =
+      (std::filesystem::temp_directory_path() / ("lio_saved_" + std::to_string(lio_sam_offline::platform::processId()) + ".yaml"))
+          .string();
   Config c = load("    sensor: velodyne\n    imuAccNoise: 0.0001234567\n    mappingProcessInterval: 0.0\n    numberOfCores: 7\n");
   c.extrinsicRot << 0, -1, 0, 1, 0, 0, 0, 0, 1;
   c.extrinsicTrans = {0.1, 0.2, 0.3};

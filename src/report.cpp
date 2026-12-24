@@ -60,7 +60,7 @@ std::string timeText(const TrajectoryPoint& p) {
   const std::time_t seconds = ns / 1000000000;
   if (seconds > 946684800) {  // from 2000 on; earlier means the clock was never set
     std::tm t{};
-    gmtime_r(&seconds, &t);
+    platform::utcTime(&seconds, &t);
     char text[40];
     std::strftime(text, sizeof text, "%Y-%m-%d %H:%M:%S UTC", &t);
     out = std::string(text) + " (" + out + ")";

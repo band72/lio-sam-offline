@@ -47,10 +47,10 @@ bool align(const MapCloud::Ptr& scan, const MapCloud::Ptr& area, float reach, Ei
 }
 
 struct Overlap {
-  double share;       // of the scan's points that lie within `near` of the area
+  double share;       // of the scan's points that lie within `nearby` of the area
   double meanSquare;  // squared distance of those within kFineReach
 };
-Overlap overlap(const MapCloud& scan, const pcl::KdTreeFLANN<pcl::PointXYZI>& tree, const Eigen::Matrix4f& pose, float near) {
+Overlap overlap(const MapCloud& scan, const pcl::KdTreeFLANN<pcl::PointXYZI>& tree, const Eigen::Matrix4f& pose, float nearby) {
   MapCloud placed;
   pcl::transformPointCloud(scan, placed, pose);
   std::size_t reached = 0, on = 0;
@@ -61,7 +61,7 @@ Overlap overlap(const MapCloud& scan, const pcl::KdTreeFLANN<pcl::PointXYZI>& tr
     if (tree.nearestKSearch(p, 1, index, squared) < 1 || squared[0] > kFineReach * kFineReach) continue;
     ++reached;
     squares += squared[0];
-    on += squared[0] <= near * near;
+    on += squared[0] <= nearby * nearby;
   }
   return {double(on) / double(scan.size()), reached ? squares / double(reached) : 0};
 }

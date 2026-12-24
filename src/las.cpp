@@ -117,7 +117,7 @@ void exportLas(const Map& map, const std::string& path) {
   std::string head(kHeader, '\0');
   const std::time_t now = std::time(nullptr);
   std::tm day{};
-  gmtime_r(&now, &day);
+  platform::utcTime(&now, &day);
   head.replace(0, 4, "LASF");
   put<std::uint16_t>(head, 6, timed ? 1 | 16 : 16);  // adjusted standard GPS time; coordinate system as WKT
   head[24] = 1, head[25] = 4;

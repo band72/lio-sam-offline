@@ -1,5 +1,3 @@
-#include <unistd.h>
-
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -22,6 +20,7 @@
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/mapper.hpp"
 #include "lio_sam_offline/report.hpp"
+#include "../src/platform.hpp"
 #include "sensors.hpp"
 
 using namespace lio_sam_offline;
@@ -73,7 +72,7 @@ int process(const std::string& bag, const Config& config, const std::string& out
   using Clock = std::chrono::steady_clock;
   const auto begin = Clock::now();
   const auto elapsed = [&] { return std::chrono::duration<double>(Clock::now() - begin).count(); };
-  const bool terminal = isatty(STDERR_FILENO);
+  const bool terminal = lio_sam_offline::platform::stderrIsTerminal();
   double nextReport = 0;
 
   Mapper mapper(config);

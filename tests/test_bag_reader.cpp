@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <filesystem>
 #include <mcap/writer.hpp>
 
 #include "bag_formats.hpp"
+#include "../src/platform.hpp"
 #include "cdr_writer.hpp"
 #include "../plugins/sensors/sensors.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
@@ -15,7 +15,7 @@ namespace fs = std::filesystem;
 
 class BagReader : public testing::Test {
  protected:
-  fs::path dir = fs::temp_directory_path() / ("lio_bag_" + std::to_string(getpid()));
+  fs::path dir = fs::temp_directory_path() / ("lio_bag_" + std::to_string(lio_sam_offline::platform::processId()));
   void SetUp() override {
     fs::create_directories(dir);
     mcap::McapWriter w;

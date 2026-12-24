@@ -109,10 +109,10 @@ Solution solve(const Map& map, const Sighting* about = nullptr) {
   for (const auto& p : map.unadjusted.empty() ? map.trajectory : map.unadjusted) path.push_back(pose(p));
   if (bySurvey) {
     if (!out.origin) {
-      Vector3d near = targets[0];
+      Vector3d nearby = targets[0];
       for (std::size_t i = targets.size(); i-- > 0;)
-        if (hasHeight[i]) near.z() = targets[i].z();
-      out.origin = chooseOrigin(near);
+        if (hasHeight[i]) nearby.z() = targets[i].z();
+      out.origin = chooseOrigin(nearby);
     }
     std::vector<Vector3d> from;
     for (std::size_t i = 0; i < surveyed.size(); ++i) {
@@ -216,8 +216,8 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
   };
   std::vector<Miss> misses(placed.size());
 #pragma omp parallel for schedule(dynamic)
-  for (std::size_t i = 0; i < placed.size(); ++i) {
-    const Landmark& l = *placed[i];
+  for (std::ptrdiff_t i = 0; i < std::ptrdiff_t(placed.size()); ++i) {  // signed for MSVC's OpenMP 2.0
+    const Landmark& l = *placed[std::size_t(i)];
     Map without = map;  // the points are shared, not copied
     without.landmarks[std::size_t(&l - map.landmarks.data())].surveyed.reset();
     try {
@@ -226,7 +226,8 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
       const Eigen::VectorXd off = (middle(s.after, l) - (*l.surveyed - s.origin.value())).head(axes);
       const Eigen::MatrixXd spread = s.covariance.topLeftCorner(axes, axes);
       const double surprise = std::sqrt(off.dot(spread.ldlt().solve(off)));
-      misses[i] = {off.norm(), off.norm() / std::max(surprise, 1e-9), surprise};  // expected: in the direction it is off
+      misses[std::size_t(i)] = {off.norm(), off.norm() / std::max(surprise, 1e-9),
+                                surprise};  // expected: in the direction it is off
     } catch (const std::exception&) {
       // The others alone cannot place the map, so they say nothing about this one.
     }
