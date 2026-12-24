@@ -8,6 +8,7 @@
 
 #include "lio_sam_offline/config.hpp"
 #include "lio_sam_offline/feature_extraction.hpp"
+#include "lio_sam_offline/misclosure.hpp"
 
 namespace lio_sam_offline {
 
@@ -64,6 +65,13 @@ class MapOptimization {
   // Ties the end of the path to its start, taking for granted that they are the same place. Uses the scans if they
   // match at all, or else puts the last position on the first. Does nothing if a loop already joins them.
   ForcedClosure forceClosure();
+
+  // Compares the end of the path with its start, and changes nothing.
+  Misclosure misclosure() const;
+
+  // Takes `misclosure` out of the end of the path, and out of each earlier keyframe in proportion to the distance
+  // travelled (the compass rule). Only for when all scans have been added.
+  void distribute(const Eigen::Vector3d& misclosure);
 
   // Closing a loop corrects the poses of earlier keyframes.
   const std::vector<Keyframe>& keyframes() const;

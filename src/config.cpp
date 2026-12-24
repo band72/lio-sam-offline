@@ -124,6 +124,7 @@ static Config readConfig(const std::string& path, const std::function<YAML::Node
   READ(z_tollerance); READ(rotation_tollerance); READ(numberOfCores); READ(mappingProcessInterval);
   READ(surroundingkeyframeAddingDistThreshold); READ(surroundingkeyframeAddingAngleThreshold);
   READ(surroundingKeyframeDensity); READ(surroundingKeyframeSearchRadius);
+  READ(misclosureDistribute); READ(misclosure);
   READ(loopClosureEnableFlag); READ(loopClosureForce); READ(loopClosureFrequency); READ(surroundingKeyframeSize);
   READ(historyKeyframeSearchRadius); READ(historyKeyframeSearchTimeDiff); READ(historyKeyframeSearchNum);
   READ(historyKeyframeFitnessScore);
@@ -183,6 +184,10 @@ void checkConfig(const Config& c) {
   NOT_NEGATIVE(historyKeyframeSearchTimeDiff);
   NOT_NEGATIVE(historyKeyframeSearchNum);
   POSITIVE(historyKeyframeFitnessScore);
+  need(c.misclosure.allFinite(), "misclosure", "must be three numbers");
+  need(!c.misclosureDistribute || !c.misclosure.isZero(), "misclosure", "is 0, so there is nothing to spread; Run measures it");
+  need(!c.misclosureDistribute || !c.loopClosureForce, "misclosureDistribute",
+       "cannot be used together with loopClosureForce; turn one of them off");
 #undef POSITIVE
 #undef NOT_NEGATIVE
 }
@@ -215,6 +220,7 @@ void saveConfig(const Config& c, const std::string& path) {
   WRITE(z_tollerance); WRITE(rotation_tollerance); WRITE(numberOfCores); WRITE(mappingProcessInterval);
   WRITE(surroundingkeyframeAddingDistThreshold); WRITE(surroundingkeyframeAddingAngleThreshold);
   WRITE(surroundingKeyframeDensity); WRITE(surroundingKeyframeSearchRadius);
+  WRITE(misclosureDistribute); matrix("misclosure", c.misclosure);
   WRITE(loopClosureEnableFlag); WRITE(loopClosureForce); WRITE(loopClosureFrequency); WRITE(surroundingKeyframeSize);
   WRITE(historyKeyframeSearchRadius); WRITE(historyKeyframeSearchTimeDiff); WRITE(historyKeyframeSearchNum);
   WRITE(historyKeyframeFitnessScore);

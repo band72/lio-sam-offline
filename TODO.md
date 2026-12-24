@@ -65,6 +65,9 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] `adjust` on the command line
 - [x] Check points, and adjusting or running again with the same landmarks
 - [x] Survey report ([guide](docs/guide/report.md))
+- [x] Measure the misclosure after each run, and spread it along the path ([guide](docs/guide/settings.md#spreading-the-misclosure))
+- [x] Export only chosen elevations ([guide](docs/guide/files.md#only-some-elevations))
+- [x] First person view along the path ([guide](docs/guide/viewer.md#fpv-first-person-view))
 
 ## Sensors
 - [x] One folder per make with its reader and settings ([plugins/sensors/](plugins/sensors/))

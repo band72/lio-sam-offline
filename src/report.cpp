@@ -106,6 +106,7 @@ Map inUnits(const Map& map, double metres) {
     if (l.surveyed) *l.surveyed /= metres;
     for (auto& s : l.seen) s.local /= metres;
   }
+  out.misclosure.error /= metres, out.misclosure.corrected /= metres, out.misclosure.length /= metres;
   return out;
 }
 
@@ -140,6 +141,26 @@ std::string usedTable(const Map& map, const LengthUnit& unit) {
          "<p class=note>Errors in " + unit.name +
          ". Before: with the map only turned and shifted into place. After: once Adjust had corrected the path. For a landmark "
          "without surveyed coordinates: how far apart the places are where the map shows it.</p>\n";
+}
+
+// Horizontal, height, total and the ratio to the length of the path.
+std::string misclosureTable(const Misclosure& c, const LengthUnit& unit) {
+  if (c.how == Misclosure::NotMeasured) return "<p>Not measured.</p>\n";
+  if (c.how == Misclosure::TooShort) return "<p>Not measured: the recording is too short.</p>\n";
+  Rows rows;
+  const auto add = [&](const char* name, const Vector3d& v) {
+    rows.push_back({name, number(v.head<2>().norm()), number(std::abs(v.z())), number(v.norm()), ratioOf(v.norm(), c.length)});
+  };
+  if (c.measured()) add("Measured", c.error);
+  if (!c.corrected.isZero()) add("Spread along the path", c.corrected);
+  if (c.measured() && !c.corrected.isZero()) add("Left", c.left());
+  std::string out;
+  if (!c.measured()) out += "<p>Not measured: the scans at the end do not match those at the start.</p>\n";
+  if (rows.empty()) return out;
+  out += table({std::string("In ") + unit.name, "Horizontal", "Height", "Total", "Of the path"}, rows);
+  return out + "<p class=note>How far the end of the path was mapped from where the scans show it to be" +
+         (c.how == Misclosure::WeakMatch ? ", from a weak match" : "") + ", over " + number(c.length, 1) + " " + unit.label +
+         " of path. This is after any loops were closed during mapping, and before Adjust or editing.</p>\n";
 }
 
 // The plan, north up.
@@ -361,6 +382,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                 {"Extent, height", number(a.z()) + " to " + number(b.z())},
                 {"Distance from start to end", number((path.back().position - path[0].position).norm(), 2) + m},
                 {"Largest correction by Adjust", map.unadjusted.empty() ? "" : number(moved) + m}});
+  out += "<h3>Misclosure</h3>\n" + misclosureTable(map.misclosure, unit);
   if (details.gps) {
     GpsFit g = *details.gps;
     for (double* v :

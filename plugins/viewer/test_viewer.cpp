@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QSignalSpy>
+#include <QStatusBar>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -661,6 +662,39 @@ class ViewerTest : public QObject {
     d.findChild<QPushButton*>("restore")->click();
     QVERIFY(ok->isEnabled());
     QCOMPARE(d.config().mappingSurfLeafSize, c.mappingSurfLeafSize);
+  }
+
+  void misclosureIsOfferedAndSpread() {
+    Misclosure found;
+    found.how = Misclosure::ClearMatch, found.error = {0.12344, -0.5, 0}, found.length = 500;
+    Config c;
+    SettingsDialog d(c, c, nullptr, found, unitOf(Units::UsSurveyFeet, 0));
+    QVERIFY(d.findChild<QLabel*>("measuredMisclosure")->text().contains("1:971"));
+    auto* ok = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+    auto* spread = d.findChild<QCheckBox*>("misclosureDistribute");
+    spread->setChecked(true);
+    QVERIFY(!ok->isEnabled());  // no amount yet
+    d.findChild<QPushButton*>("useMeasured")->click();
+    QVERIFY(ok->isEnabled());
+    QCOMPARE(d.config().misclosure.x(), 0.1234);
+    d.findChild<QCheckBox*>("loopClosureForce")->setChecked(true);
+    QVERIFY(!ok->isEnabled());  // one or the other
+    SettingsDialog none(c, c);
+    QVERIFY(!none.findChild<QPushButton*>("useMeasured")->isEnabled());
+
+    MainWindow w;  // and through a run
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    const Eigen::Vector3d end = w.map().trajectory.back().position, start = w.map().trajectory.front().position;
+    c = w.config();
+    c.misclosureDistribute = true;
+    c.misclosure = {0.2, 0.1, 0};
+    QCOMPARE(result(w, [&] { w.setConfig(c); }), QString());
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QVERIFY((end - w.map().trajectory.back().position - c.misclosure).norm() < 1e-5);
+    QVERIFY(w.map().trajectory.front().position == start);
+    QVERIFY(w.statusBar()->currentMessage().contains("0.224 m spread along the path"));
+    QCOMPARE(w.config().misclosure.x(), 0.2);  // the amount being used stays
   }
 
   void runUsesChangedSettings() {

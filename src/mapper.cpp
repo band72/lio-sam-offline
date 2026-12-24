@@ -34,7 +34,18 @@ void Mapper::finish(bool complete) {
   processReady();
   skipped_ += waiting_.size();
   waiting_.clear();
-  if (complete && config_.loopClosureForce) forced_ = map_.forceClosure();
+  if (!complete || map_.keyframes().empty()) return;
+  const auto end = [&] {
+    const Pose& p = map_.keyframes().back().pose;
+    return Eigen::Vector3d(p.x, p.y, p.z);
+  };
+  misclosure_ = map_.misclosure();
+  const Eigen::Vector3d before = end();
+  if (config_.loopClosureForce)
+    forced_ = map_.forceClosure();
+  else if (config_.misclosureDistribute)
+    map_.distribute(config_.misclosure);
+  misclosure_.corrected = before - end();
 }
 
 void Mapper::processReady() {
@@ -99,6 +110,7 @@ Map toMap(const Mapper& mapper) {
     map.sizes.push_back({std::uint32_t(k.corners->size()), std::uint32_t(k.surfaces->size())});
   }
   map.units = mapper.units();
+  map.misclosure = mapper.misclosure();
   return map;
 }
 

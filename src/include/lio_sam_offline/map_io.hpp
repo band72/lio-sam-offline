@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "lio_sam_offline/landmarks.hpp"
+#include "lio_sam_offline/misclosure.hpp"
 #include "lio_sam_offline/units.hpp"
 
 namespace lio_sam_offline {
@@ -42,6 +43,7 @@ struct Map {
   // The path before Adjust bent it, in the same coordinates. Adjust starts from it again, so that correcting a
   // control point leaves no trace of the mistake. Empty if not adjusted, or if the path was edited since.
   std::vector<TrajectoryPoint> unadjusted;
+  Misclosure misclosure;  // of the run that made the map; stays as it was measured, whatever is done to the map
 };
 
 // Survey coordinates minus this stay small enough for the map's 32-bit positions.

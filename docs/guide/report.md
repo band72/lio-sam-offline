@@ -25,7 +25,7 @@ metres or US survey feet, and says which.
 | Accuracy | Root mean square errors at control and check points, and the 95% figure |
 | Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place |
 | Plan | The path, the points, and their errors as enlarged red lines |
-| Trajectory | Times, length, extent, largest correction, comparison with GPS |
+| Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS |
 | Control points, check points | Surveyed coordinates and the differences ΔE, ΔN, ΔH for each |
 | Landmarks seen more than once | How well the map agrees with itself |
 | Remarks | Doubtful points, and long stretches without control |

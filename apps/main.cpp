@@ -87,6 +87,10 @@ int process(const std::string& bag, const Config& config, const std::string& out
   saveMapFolder(out, mapper);
   std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n",
               mapper.mapped(), mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
+  if (const auto text = describe(mapper.misclosure(), unitOf(config.units, 0)); !text.empty()) std::printf("%s\n", text.c_str());
+  if (const auto& e = mapper.misclosure(); e.worthSpreading())
+    std::printf("to spread it along the path, run again with misclosureDistribute: true and misclosure: [%.4f, %.4f, %.4f]\n",
+                e.error.x(), e.error.y(), e.error.z());
   if (const auto text = describe(mapper.forcedClosure()); !text.empty()) std::printf("%s\n", text.c_str());
   return interrupted ? 130 : 0;
 }

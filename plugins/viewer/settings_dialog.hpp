@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "lio_sam_offline/config.hpp"
+#include "lio_sam_offline/misclosure.hpp"
 
 class QLabel;
 
@@ -15,7 +16,9 @@ class SettingsDialog : public QDialog {
   Q_OBJECT
  public:
   // `imported`: what Restore goes back to.
-  SettingsDialog(const Config& current, const Config& imported, QWidget* parent = nullptr);
+  // `measured`: the last run's misclosure, offered as the amount to spread.
+  SettingsDialog(const Config& current, const Config& imported, QWidget* parent = nullptr, const Misclosure& measured = {},
+                 const LengthUnit& unit = unitOf(Units::Metres, 0));
 
   // Throws std::runtime_error naming the setting that cannot work.
   Config config() const;

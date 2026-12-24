@@ -35,6 +35,10 @@ struct Config {
   float surroundingKeyframeDensity = 2.0f, surroundingKeyframeSearchRadius = 50.0f;
   bool loopClosureEnableFlag = true;
   bool loopClosureForce = false;  // not in LIO-SAM-V2: the recording ends where it started, so join the two
+  // Not in LIO-SAM-V2. `misclosure`: the end of the path as mapped minus where it should be, in metres, as the last run
+  // measured it. If misclosureDistribute, the next run takes it out in proportion to the distance travelled.
+  bool misclosureDistribute = false;
+  Eigen::Vector3d misclosure = Eigen::Vector3d::Zero();
   float loopClosureFrequency = 1.0f;
   int surroundingKeyframeSize = 50;
   float historyKeyframeSearchRadius = 15.0f, historyKeyframeSearchTimeDiff = 30.0f;

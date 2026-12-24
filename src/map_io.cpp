@@ -141,6 +141,19 @@ Map openMap(const std::string& path) {
       if (n == 2 && cells.size() > 3 && !cells[3].empty()) map.epsg = std::stoi(cells[3]);
       if (n == 2 && cells.size() > 4) map.units = unitsFrom(cells[4]);
     });
+  if (fs::exists(dir / "misclosure.csv"))
+    readLines((dir / "misclosure.csv").string(), [&](std::size_t n, const std::string& line) {
+      if (n != 2) return;
+      const auto cells = splitCells(line);
+      const auto value = [&](std::size_t i) { return std::stod(cells.at(i)); };
+      map.misclosure.how = cells.at(0) == "clear"  ? Misclosure::ClearMatch
+                           : cells.at(0) == "weak" ? Misclosure::WeakMatch
+                           : cells.at(0) == "none" ? Misclosure::NoMatch
+                                                   : Misclosure::TooShort;
+      map.misclosure.error = {value(1), value(2), value(3)};
+      map.misclosure.corrected = {value(4), value(5), value(6)};
+      map.misclosure.length = value(7);
+    });
   if (!map.sizes.empty() && fs::exists(dir / "unadjusted.pcd")) {
     auto before = readTrajectory(dir / "unadjusted.pcd", hasAttitude);
     if (hasAttitude && before.size() == map.trajectory.size()) map.unadjusted = std::move(before);
@@ -222,6 +235,15 @@ void saveMap(const Map& map, const std::string& dir) {
               "x,y,z,epsg,units\n" +
                   (map.origin ? format("%.4f,%.4f,%.4f", map.origin->x(), map.origin->y(), map.origin->z()) : ",,") + "," +
                   (map.epsg ? std::to_string(map.epsg) : "") + "," + textOf(map.units) + "\n");
+  if (const auto& m = map.misclosure; m.how != Misclosure::NotMeasured)
+    writeFile(at("misclosure.csv"),
+              "match,x,y,z,corrected_x,corrected_y,corrected_z,path_length\n" +
+                  format("%s,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f\n",
+                         m.how == Misclosure::ClearMatch  ? "clear"
+                         : m.how == Misclosure::WeakMatch ? "weak"
+                         : m.how == Misclosure::NoMatch   ? "none"
+                                                          : "short",
+                         m.error.x(), m.error.y(), m.error.z(), m.corrected.x(), m.corrected.y(), m.corrected.z(), m.length));
   if (!map.unadjusted.empty()) saveTrajectory(map.unadjusted, at("unadjusted.pcd"));
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete

@@ -34,6 +34,7 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 | `GlobalMap.pcd` | The map |
 | `transformations.pcd` | The path: one position and orientation per keyframe |
 | `keyframes.csv` | How many points each keyframe added, and its exact time in nanoseconds (`time_ns`) |
+| `misclosure.csv` | The [misclosure](settings.md#spreading-the-misclosure) of the run, in metres, and how much was spread. Only for runs that read the whole recording |
 | `landmarks.csv` | Landmarks, if there are any |
 | `origin.csv` | Real coordinates of the map's zero point in metres and the EPSG code, after Adjust or Georeference; the chosen units |
 | `unadjusted.pcd` | The path before Adjust, so that it can start again |

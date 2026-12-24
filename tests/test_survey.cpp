@@ -458,6 +458,27 @@ TEST(Report, StatesErrorsAndIsSafeHtml) {
   EXPECT_TRUE(has("at least 20 check points"));
   EXPECT_TRUE(!has("nan") && !has("inf"));
 }
+TEST(Report, StatesTheMisclosureAndKeepsItWithTheMap) {
+  Drive d;
+  EXPECT_NE(surveyReport(d.map, {}).find("Not measured."), std::string::npos);
+  auto& c = d.map.misclosure;
+  c.how = Misclosure::WeakMatch, c.error = {0.3, 0.4, -0.1}, c.corrected = {0.3, 0.4, 0}, c.length = 1000;
+  const Folder dir;
+  saveMap(georeference(d.map, d.fixes, 0, kAntenna).map, dir("m"));
+  Map m = openMap(dir("m"));
+  EXPECT_EQ(m.misclosure.how, Misclosure::WeakMatch);
+  EXPECT_EQ(m.misclosure.error, c.error);
+  EXPECT_EQ(m.misclosure.corrected, c.corrected);
+  EXPECT_EQ(m.misclosure.length, 1000);
+  m.units = Units::Metres;
+  const std::string html = surveyReport(m, {});
+  const auto has = [](const std::string& in, const char* text) { return in.find(text) != std::string::npos; };
+  EXPECT_TRUE(has(html, "<td>Measured</td><td>0.500</td><td>0.100</td><td>0.510</td><td>1:1961</td>"));
+  EXPECT_TRUE(has(html, "<td>Left</td><td>0.000</td><td>0.100</td><td>0.100</td><td>1:10000</td>"));
+  EXPECT_TRUE(has(html, "weak match"));
+  m.units = Units::UsSurveyFeet;
+  EXPECT_TRUE(has(surveyReport(m, {}), "<td>Measured</td><td>1.640</td>"));
+}
 TEST(Report, ListsTheLandmarksUsedAndTheirErrors) {
   Drive d;
   for (int k : {5, 60, 195}) d.mark(k);

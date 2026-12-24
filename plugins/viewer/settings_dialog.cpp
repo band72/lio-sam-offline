@@ -38,7 +38,9 @@ double number(const QString& text, const QString& key) {
 
 }  // namespace
 
-SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QWidget* parent) : QDialog(parent), base_(current) {
+SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QWidget* parent, const Misclosure& measured,
+                               const LengthUnit& unit)
+    : QDialog(parent), base_(current) {
   setWindowTitle("SLAM settings");
   auto* column = new QVBoxLayout(this);
   auto* tabs = new QTabWidget;
@@ -142,6 +144,31 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   yes(AT(loopClosureForce), "Force closure: the recording ends where it started",
       "Joins the end of the path to its start even if they do not match by themselves. Only for recordings that really return "
       "to within a few metres of the start: otherwise it bends the map wrongly.");
+  auto* found = new QLabel;
+  found->setObjectName("measuredMisclosure");
+  found->setWordWrap(true);
+  found->setText(
+      measured.how == Misclosure::NotMeasured ? "Not measured yet. Run maps the recording and measures it."
+      : measured.how == Misclosure::TooShort
+          ? "Not measured: the recording is too short."
+          : QString::fromStdString(describe(measured, unit)) +
+                (measured.measured() ? "" : " If it ends exactly on the start, the button gives the distance between them."));
+  form->addRow("Misclosure of this map", found);
+  yes(AT(misclosureDistribute), "Spread the misclosure along the path",
+      "The next Run takes the amount below out of the end of the path, and out of every earlier place in proportion to the "
+      "distance travelled (compass rule).");
+  matrix(AT(misclosure), "Misclosure to spread (m)",
+         "x, y, z: where the end was mapped minus where it should be. Each Run fills in what it measured, unless spreading is "
+         "turned on.");
+  auto* use = new QPushButton("Use the misclosure of this map");
+  use->setObjectName("useMeasured");
+  use->setEnabled(measured.how == Misclosure::NoMatch || measured.measured());
+  form->addRow("", use);
+  connect(use, &QPushButton::clicked, this, [this, measured] {
+    QStringList cells;
+    for (const double v : measured.error) cells << QString::number(v, 'f', 4);
+    findChild<QLineEdit*>("misclosure")->setText(cells.join(", "));
+  });
   real(AT(historyKeyframeSearchRadius), "Search within (m)", "How far off the path may have drifted and still be recognised.");
   real(AT(historyKeyframeSearchTimeDiff), "Only places seen before (s)", "Ignore places seen more recently than this.");
   whole(AT(historyKeyframeSearchNum), "Keyframes to compare, each side", "How much of the older map a scan is compared with.");

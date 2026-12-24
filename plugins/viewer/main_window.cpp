@@ -498,7 +498,7 @@ void MainWindow::setConfig(const Config& config) {
 }
 
 void MainWindow::chooseSettings() {
-  SettingsDialog dialog(config_, imported_, this);
+  SettingsDialog dialog(config_, imported_, this, map_.misclosure, unit());
   if (dialog.exec() == QDialog::Accepted) setConfig(dialog.config());
 }
 
@@ -546,14 +546,20 @@ void MainWindow::runMapping() {
         const bool carried = !map.landmarks.empty();
         if (std::any_of(map.landmarks.begin(), map.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); }))
           map.epsg = map_.epsg;  // of the surveyed coordinates
+        const Misclosure closure = map.misclosure;
+        if (closure.measured() && !config_.misclosureDistribute)  // ready to be spread by the next run
+          config_.misclosure = (closure.error * 1e4).array().round() / 1e4 + 0.0;
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
-        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%5%4 Use Save map folder to keep the map.")
+        QString text = QString::fromStdString(describe(closure, unit()));
+        if (closure.worthSpreading()) text += " Settings can spread it along the path.";
+        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%6%5%4 Use Save map folder to keep the map.")
                                      .arg(stopped ? "Stopped" : "Finished")
                                      .arg(seconds, 0, 'f', 0)
                                      .arg(state->loops.load())
                                      .arg(carried ? " Landmarks kept: Adjust map uses them again." : "")
-                                     .arg(state->forced.how ? " " + QString::fromStdString(describe(state->forced)) : ""));
+                                     .arg(state->forced.how ? " " + QString::fromStdString(describe(state->forced)) : "")
+                                     .arg(text.isEmpty() ? "" : " " + text));
       });
 }
 
@@ -1043,7 +1049,8 @@ void MainWindow::showMap(bool frame) {
                                      .arg(map_.origin ? "" : "Control points in ", QString::fromStdString(crsName(map_.epsg)))
                                      .arg(map_.epsg)
                                : "") +
-                    "\nIn " + unit().name);
+                    "\nIn " + unit().name +
+                    (map_.misclosure.measured() ? "\n" + QString::fromStdString(describe(map_.misclosure, unit())) : ""));
 }
 
 void MainWindow::showLandmarks() {

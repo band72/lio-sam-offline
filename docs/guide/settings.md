@@ -51,6 +51,31 @@ field for an explanation and its name in the settings file.
 | `historyKeyframeFitnessScore` | 0.3 m² | Largest mismatch accepted |
 | `loopClosureFrequency` | 1.0 | Searches per second of recording |
 | `loopClosureForce` | false | The recording ends where it started: join the two |
+| `misclosureDistribute` | false | Spread `misclosure` along the path. Not together with `loopClosureForce` |
+| `misclosure` | 0, 0, 0 m | The amount to spread: where the end was mapped minus where it should be, as x, y, z |
+
+#### Spreading the misclosure
+If a recording ends where it started, the end of the path should come out on the start. The distance it misses by is the
+**misclosure**. Every run that reads the whole recording measures it, by matching the last scans to the first:
+
+> Misclosure 0.320 m (1:1700).
+
+1:1700 means 1 m of error in 1700 m of path. To take the error out:
+
+1. **Run**, and read the misclosure in the message or at the left under **Map**.
+2. Open **Settings… → Loop closure**. The amount is filled in already. Turn on **Spread the misclosure along the path**.
+3. **Run** again. The end moves by the whole amount, and every earlier place by its share of the distance travelled: half way
+   along, half of it. The start stays. The message and the [survey report](report.md) say how much was spread and how much is left.
+
+Good to know:
+- A few centimetres may be the error of the scan match itself. Below 5 cm the program does not suggest spreading.
+- Only positions are corrected, not headings. If walls are still doubled near the start, use **Force closure** below, which also turns the path.
+- Normal loop closure comes first, so the amount is only what that left over. For the raw drift, turn off **Correct drift where the path returns**.
+- The amount belongs to one recording and one set of settings. If you change other settings, turn spreading off, **Run** to measure again,
+  and turn it on again.
+- "The end does not look like the start" means it was not measured. If you are sure that you stopped exactly on the starting point,
+  **Use the misclosure of this map** fills in the distance between the two.
+- Stopping early measures and spreads nothing.
 
 #### Forcing the closure
 Normally a loop is closed only where the scans clearly match. If you know that you finished where you began, turn on
