@@ -514,6 +514,7 @@ class ViewerTest : public QObject {
     QVERIFY(std::abs(bar->geometry().center().x() - bar->parentWidget()->width() / 2) <= 1);
     QVERIFY(button("viewPerspective")->isChecked());
     Scene& s = w.scene();
+    s.window()->SetSize(1200, 800);  // stays 0 where there is no OpenGL, as on the CI machine
     const auto along = [&](const Eigen::Vector3d& axis) -> Eigen::Vector2d {  // on screen
       const Eigen::Vector3d at = w.map().trajectory[50].position;
       return (s.toPixels(at + axis) - s.toPixels(at)).normalized();
