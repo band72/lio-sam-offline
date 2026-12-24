@@ -1,0 +1,28 @@
+--- a/include/lio_sam/utility.hpp
++++ b/include/lio_sam/utility.hpp
+@@ -191,6 +191,14 @@
+         declare_parameter("savePCDDirectory", "/Downloads/LOAM/");
+         get_parameter("savePCDDirectory", savePCDDirectory);
+ 
++        std::string sensorStr;
++        declare_parameter("sensor", "ouster");
++        get_parameter("sensor", sensorStr);
++        if (sensorStr == "velodyne") sensor = SensorType::VELODYNE;
++        else if (sensorStr == "ouster") sensor = SensorType::OUSTER;
++        else throw std::runtime_error("Invalid sensor type (must be 'velodyne' or 'ouster'): " + sensorStr);
++        RCLCPP_INFO(get_logger(), "Sensor type: %s", sensorStr.c_str());
++
+         declare_parameter("N_SCAN", 64);
+         get_parameter("N_SCAN", N_SCAN);
+         declare_parameter("Horizon_SCAN", 512);
+@@ -399,8 +407,8 @@
+ 
+ rmw_qos_profile_t qos_profile{
+   RMW_QOS_POLICY_HISTORY_KEEP_LAST,
+-  1,
+-  RMW_QOS_POLICY_RELIABILITY_BEST_EFFORT,
++  1000,
++  RMW_QOS_POLICY_RELIABILITY_RELIABLE,
+   RMW_QOS_POLICY_DURABILITY_VOLATILE,
+   RMW_QOS_DEADLINE_DEFAULT,
+   RMW_QOS_LIFESPAN_DEFAULT,

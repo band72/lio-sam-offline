@@ -1,0 +1,35 @@
+# Runs LIO-SAM-V2's own stage code and ours side by side in one process, without ROS transport.
+# Needs ROS 2 Jazzy and a built LIO-SAM-V2 workspace; see ../README.md. Not part of the normal build.
+cmake_minimum_required(VERSION 3.24)
+project(compare_stages C CXX)
+set(CMAKE_BUILD_TYPE Release)
+set(CMAKE_CXX_STANDARD 17)
+set(LIO_SAM_V2 "" CACHE PATH "LIO-SAM-V2 source folder with lio-sam-v2.patch applied")
+if(NOT EXISTS ${LIO_SAM_V2}/src/mapOptmization.cpp)
+  message(FATAL_ERROR "Set -DLIO_SAM_V2=<patched LIO-SAM-V2 source folder>")
+endif()
+
+set(BUILD_TESTING OFF CACHE BOOL "")
+set(LIO_SAM_BUILD_VIEWER OFF CACHE BOOL "")
+find_package(PCL REQUIRED COMPONENTS common io filters kdtree search registration)
+find_package(OpenCV REQUIRED COMPONENTS core)
+find_package(GTSAM REQUIRED)
+find_package(OpenMP REQUIRED)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../.. ours)
+
+set(ros rclcpp sensor_msgs nav_msgs std_msgs visualization_msgs geometry_msgs pcl_conversions
+  tf2 tf2_ros tf2_eigen tf2_geometry_msgs lio_sam)
+foreach(package ${ros})
+  find_package(${package} REQUIRED)
+endforeach()
+# Upstream's utility.hpp defines ordinary functions, so each stage is its own shared library.
+foreach(stage front map imu)
+  add_library(upstream_${stage} SHARED upstream_${stage}.cpp)
+  target_include_directories(upstream_${stage} PRIVATE ${LIO_SAM_V2}/src ${LIO_SAM_V2}/include/lio_sam)
+  target_include_directories(upstream_${stage} SYSTEM PRIVATE ${PCL_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS})
+  ament_target_dependencies(upstream_${stage} PUBLIC ${ros})
+  target_link_libraries(upstream_${stage} PRIVATE gtsam OpenMP::OpenMP_CXX ${PCL_LIBRARIES} ${OpenCV_LIBS})
+  target_link_options(upstream_${stage} PRIVATE -Wl,-Bsymbolic)
+endforeach()
+add_executable(compare_stages compare_stages.cpp)
+target_link_libraries(compare_stages PRIVATE lio_sam upstream_front upstream_map upstream_imu)

@@ -1,0 +1,8 @@
+BasedOnStyle: Google
+ColumnLimit: 130
+DerivePointerAlignment: false
+AllowShortCaseLabelsOnASingleLine: true
+PackConstructorInitializers: BinPack
+BreakStringLiterals: false
+SortIncludes: Never
+IncludeBlocks: Preserve

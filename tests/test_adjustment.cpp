@@ -1,0 +1,149 @@
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+#include "lio_sam_offline/adjustment.hpp"
+#include "map_maker.hpp"
+using namespace lio_sam_offline;
+using Eigen::Vector3d;
+
+namespace {
+
+const Vector3d kPost{2, 1, 0.5};  // seen by every keyframe, relative to it
+
+// Two laps of a 20 m circle, a step every metre. The measured path turns 0.05 degrees too much and climbs
+// 5 mm per step, so its second lap does not land on the first.
+struct Loop {
+  std::vector<TrajectoryPoint> truth, measured;
+  Map map;
+  static constexpr int kLap = 126;
+  Loop() {
+    Eigen::Isometry3d t = Eigen::Isometry3d::Identity(), m = t;
+    Eigen::Isometry3d step = Eigen::Translation3d(1, 0, 0) * Eigen::AngleAxisd(2 * M_PI / kLap, Vector3d::UnitZ());
+    Eigen::Isometry3d wrong =
+        Eigen::Translation3d(1, 0, 0.005) * Eigen::AngleAxisd(2 * M_PI / kLap + 0.05 * M_PI / 180, Vector3d::UnitZ());
+    for (int i = 0; i < 2 * kLap; ++i) {
+      truth.push_back(point(i, t));
+      measured.push_back(point(i, m));
+      t = t * step;
+      m = m * wrong;
+    }
+    map = makeMap(measured, {kPost}, {{0, 3, 0}, {5, 0, 1}});
+  }
+  static TrajectoryPoint point(int i, const Eigen::Isometry3d& p) {
+    const Eigen::Matrix3d r = p.linear();
+    return {100.0 + i, p.translation(), {0, 0, std::atan2(r(1, 0), r(0, 0))}};
+  }
+  // The survey frame is turned and shifted from the true path's own frame.
+  Eigen::Isometry3d survey = Eigen::Translation3d(500123.4, 4612345.6, 210.7) * Eigen::AngleAxisd(2.0, Vector3d::UnitZ());
+  Vector3d surveyed(int keyframe) const { return survey * (truth[keyframe].transform() * kPost); }
+  void mark(int keyframe) {
+    map.landmarks.push_back({"P" + std::to_string(keyframe), {sightingOf(map, keyframe)}, surveyed(keyframe)});
+  }
+  // Largest distance between adjusted and true positions, over the whole path.
+  double worst(const Map& m) const {
+    double w = 0;
+    for (std::size_t i = 0; i < truth.size(); ++i)
+      w = std::max(w, (m.trajectory[i].position + m.origin.value() - survey * truth[i].position).norm());
+    return w;
+  }
+};
+
+std::string refusal(const Map& map) {
+  try {
+    adjust(map);
+  } catch (const std::runtime_error& e) {
+    return e.what();
+  }
+  return "";
+}
+
+}  // namespace
+
+TEST(Adjustment, SurveyedLandmarksRemoveDrift) {
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
+  const Adjustment a = adjust(loop.map);
+  EXPECT_LT(loop.worst(a.map), 0.2);
+  EXPECT_GT(a.largestMove, 0.3);
+  ASSERT_EQ(a.errors.size(), 6u);
+  double before = 0;
+  for (const auto& e : a.errors) {
+    before = std::max(before, e.before);
+    EXPECT_LT(e.after, 0.05) << e.name;
+  }
+  EXPECT_GT(before, 0.3);
+}
+TEST(Adjustment, KeepsMillimetresInLargeCoordinates) {
+  Loop loop;
+  for (int k : {0, 60, 120, 251}) loop.mark(k);
+  const Map m = adjust(loop.map).map;
+  ASSERT_TRUE(m.origin);
+  for (int i = 0; i < 3; ++i) EXPECT_LT(m.trajectory[0].position.cwiseAbs()[i], 1000);
+  for (const auto& l : m.landmarks) EXPECT_LT(*surveyError(m, l), 0.05);
+}
+TEST(Adjustment, SmallSurveyCoordinatesNeedNoOrigin) {
+  Loop loop;
+  loop.survey.translation() = Vector3d(100, 200, 10);
+  for (int k : {0, 60, 200}) loop.mark(k);
+  EXPECT_EQ(adjust(loop.map).map.origin.value(), Vector3d::Zero());
+}
+TEST(Adjustment, OneLandmarkSeenTwiceClosesTheLoop) {
+  Loop loop;
+  // The same post, seen at the same true place one lap apart.
+  loop.map.landmarks = {{"post", {sightingOf(loop.map, 0), sightingOf(loop.map, Loop::kLap)}, {}}};
+  const auto gap = [](const Map& m) {
+    const auto& s = m.landmarks[0].seen;
+    return (positionOf(m, s[0]) - positionOf(m, s[1])).norm();
+  };
+  ASSERT_GT(gap(loop.map), 0.6);
+  const Adjustment a = adjust(loop.map);
+  EXPECT_LT(gap(a.map), 0.1);
+  EXPECT_NEAR(a.errors[0].before, gap(loop.map) / 2, 1e-6);  // distance of each sighting from their middle
+  EXPECT_FALSE(a.map.origin);
+  EXPECT_LT((a.map.trajectory[0].position - loop.map.trajectory[0].position).norm(), 1e-3);  // the start stays put
+}
+TEST(Adjustment, MapPointsMoveWithTheirKeyframes) {
+  Loop loop;
+  for (int k : {0, 50, 100, 251}) loop.mark(k);
+  const Map m = adjust(loop.map).map;
+  ASSERT_EQ(m.cloud->size(), loop.map.cloud->size());
+  for (std::size_t i = 0; i < m.cloud->size(); i += 7) {
+    const Sighting was = sightingOf(loop.map, i), is = sightingOf(m, i);
+    EXPECT_EQ(was.keyframe, is.keyframe);
+    ASSERT_LT((was.local - is.local).norm(), 1e-3);
+  }
+  EXPECT_EQ((*m.cloud)[3].intensity, 1);
+}
+TEST(Adjustment, AdjustingAgainChangesAlmostNothing) {
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 251}) loop.mark(k);
+  const Map once = adjust(loop.map).map, twice = adjust(once).map;
+  EXPECT_EQ(once.origin.value(), twice.origin.value());
+  EXPECT_LT(loop.worst(twice), loop.worst(once) + 0.05);
+}
+TEST(Adjustment, LeavesTheInputAloneAndRepeats) {
+  Loop loop;
+  for (int k : {0, 100, 251}) loop.mark(k);
+  const Vector3d last = loop.map.trajectory.back().position;
+  const float x = loop.map.cloud->back().x;
+  const Map a = adjust(loop.map).map, b = adjust(loop.map).map;
+  EXPECT_EQ(loop.map.trajectory.back().position, last);
+  EXPECT_EQ(loop.map.cloud->back().x, x);
+  for (std::size_t i = 0; i < a.trajectory.size(); ++i) ASSERT_EQ(a.trajectory[i].position, b.trajectory[i].position);
+}
+TEST(Adjustment, SaysWhatIsMissing) {
+  Loop loop;
+  EXPECT_NE(refusal(loop.map).find("landmark"), std::string::npos);
+  loop.mark(0);
+  EXPECT_NE(refusal(loop.map).find("two"), std::string::npos);
+  loop.map.landmarks.push_back({"not placed", {}, Vector3d(1, 2, 3)});
+  EXPECT_NE(refusal(loop.map).find("two"), std::string::npos);
+  loop.map.landmarks[1] = {"same spot", {sightingOf(loop.map, 0)}, loop.surveyed(0)};
+  EXPECT_NE(refusal(loop.map).find("apart"), std::string::npos);
+  loop.map.landmarks.pop_back();
+  loop.mark(100);
+  EXPECT_EQ(refusal(loop.map), "");
+  loop.map.sizes.clear();
+  EXPECT_NE(refusal(loop.map).find("process the bag again"), std::string::npos);
+}

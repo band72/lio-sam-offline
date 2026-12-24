@@ -1,0 +1,55 @@
+#pragma once
+#include <pcl/point_cloud.h>
+#include <pcl/point_types.h>
+
+#include <Eigen/Core>
+#include <Eigen/Geometry>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "lio_sam_offline/landmarks.hpp"
+
+namespace lio_sam_offline {
+
+using MapCloud = pcl::PointCloud<pcl::PointXYZI>;
+
+struct TrajectoryPoint {
+  double time;  // seconds
+  Eigen::Vector3d position;
+  Eigen::Vector3d rollPitchYaw = Eigen::Vector3d::Zero();
+  Eigen::Isometry3d transform() const;  // sensor to map
+};
+
+struct KeyframeSize {
+  std::uint32_t corners, surfaces;
+};
+
+struct Map {
+  MapCloud::Ptr cloud;                      // all keyframes' corners in order, then all their surfaces
+  std::vector<TrajectoryPoint> trajectory;  // one per keyframe; empty when opened from a single file
+  std::vector<KeyframeSize> sizes;          // one per keyframe, or empty if unknown
+  std::vector<Landmark> landmarks;
+  // If set, the map is in survey coordinates minus this. Keeps large coordinates precise.
+  std::optional<Eigen::Vector3d> origin;
+};
+
+// Opens a map folder (GlobalMap.pcd, plus the other files saveMap() writes if present) or a
+// .pcd/.ply file. Throws std::runtime_error if it cannot be read or holds no points.
+Map openMap(const std::string& path);
+
+// Writes a map folder. `dir` must be new or empty: existing results are never overwritten.
+void saveMap(const Map& map, const std::string& dir);
+
+// Throws std::runtime_error unless `dir` could be used by saveMap(). Lets callers fail early.
+void checkOutputFolder(const std::string& dir);
+
+// CSV: time,x,y,z,roll,pitch,yaw in full coordinates. Replaces `path` only once complete.
+void exportTrajectory(const Map& map, const std::string& path);
+
+// Writes binary .pcd or .ply, chosen by extension. An existing file is replaced only once the
+// new one is complete. Throws std::runtime_error on failure.
+void exportCloud(const MapCloud& cloud, const std::string& path);
+
+}  // namespace lio_sam_offline

@@ -1,0 +1,101 @@
+#include "lio_sam_offline/image_projection.hpp"
+
+#include <pcl/common/transforms.h>
+
+#include <cmath>
+
+#include "lio_sam_offline/imu.hpp"
+
+namespace lio_sam_offline {
+namespace {
+
+// The sensor's rotation since the first IMU sample of the scan, from the gyroscope.
+struct RotationTrack {
+  std::vector<double> time;
+  std::vector<Eigen::Vector3d> angle;
+
+  void add(double t, const Eigen::Vector3d& rate) {
+    angle.push_back(time.empty() ? Eigen::Vector3d::Zero().eval() : (angle.back() + rate * (t - time.back())).eval());
+    time.push_back(t);
+  }
+
+  Eigen::Affine3f at(double t) const {
+    std::size_t next = 0;
+    while (next + 1 < time.size() && t >= time[next]) ++next;
+    Eigen::Vector3f a = angle[next].cast<float>();
+    if (t <= time[next] && next > 0) {
+      const double span = time[next] - time[next - 1];
+      const double front = (t - time[next - 1]) / span, back = (time[next] - t) / span;
+      a = (angle[next] * front + angle[next - 1] * back).cast<float>();
+    }
+    return pcl::getTransformation(0, 0, 0, a.x(), a.y(), a.z());
+  }
+};
+
+}  // namespace
+
+std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan) {
+  if (scan.points.empty() || imu_.empty()) return std::nullopt;
+  const double start = toSeconds(scan.stampNs), end = start + scan.points.back().time;
+  if (toSeconds(imu_.front().stampNs) > start || toSeconds(imu_.back().stampNs) < end) return std::nullopt;
+  while (!imu_.empty() && toSeconds(imu_.front().stampNs) < start - 0.01) imu_.pop_front();
+
+  ProjectedScan out;
+  out.stampNs = scan.stampNs;
+
+  RotationTrack rotation;
+  const ImuSample* attitude = imu_.empty() ? nullptr : &imu_.front();
+  for (const auto& sample : imu_) {
+    const double t = toSeconds(sample.stampNs);
+    if (t <= start) attitude = &sample;
+    if (t > end + 0.01) break;
+    rotation.add(t, sample.angularVelocity);
+  }
+  if (attitude) out.imuRollPitchYaw = rollPitchYaw(attitude->orientation).cast<float>();
+  out.imuAvailable = rotation.time.size() > 1;
+
+  const int rings = config_.N_SCAN, columns = config_.Horizon_SCAN;
+  const float degreesPerColumn = 360.0 / float(columns);
+  std::vector<float> range(std::size_t(rings) * columns, -1.0f);  // -1: empty cell
+  MapCloud image;
+  image.resize(range.size());
+  std::optional<Eigen::Affine3f> toStart;
+  for (const auto& p : scan.points) {
+    const float distance = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+    if (!(distance >= config_.lidarMinRange && distance <= config_.lidarMaxRange)) continue;
+    if (p.ring >= rings || p.ring % config_.downsampleRate != 0) continue;
+    const float degrees = std::atan2(p.x, p.y) * 180 / M_PI;
+    int column = -std::round((degrees - 90.0) / degreesPerColumn) + columns / 2;
+    if (column >= columns) column -= columns;
+    if (column < 0 || column >= columns) continue;
+    const std::size_t cell = std::size_t(p.ring) * columns + column;
+    if (range[cell] >= 0) continue;  // the first point in a cell wins
+    range[cell] = distance;
+
+    auto& q = image[cell];
+    q.x = p.x, q.y = p.y, q.z = p.z, q.intensity = p.intensity;
+    if (out.imuAvailable) {
+      const Eigen::Affine3f now = rotation.at(start + p.time);
+      if (!toStart) toStart = now.inverse();
+      const Eigen::Affine3f m = *toStart * now;
+      q.x = m(0, 0) * p.x + m(0, 1) * p.y + m(0, 2) * p.z + m(0, 3);
+      q.y = m(1, 0) * p.x + m(1, 1) * p.y + m(1, 2) * p.z + m(1, 3);
+      q.z = m(2, 0) * p.x + m(2, 1) * p.y + m(2, 2) * p.z + m(2, 3);
+    }
+  }
+
+  for (int ring = 0; ring < rings; ++ring) {
+    out.ringBegin.push_back(static_cast<int>(out.cloud.size()));
+    for (int column = 0; column < columns; ++column) {
+      const std::size_t cell = std::size_t(ring) * columns + column;
+      if (range[cell] < 0) continue;
+      out.column.push_back(column);
+      out.range.push_back(range[cell]);
+      out.cloud.push_back(image[cell]);
+    }
+  }
+  out.ringBegin.push_back(static_cast<int>(out.cloud.size()));
+  return out;
+}
+
+}  // namespace lio_sam_offline

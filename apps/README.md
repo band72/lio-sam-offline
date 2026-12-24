@@ -1,5 +1,5 @@
 # apps/
 
-lio-sam-offline command-line tool (process / export / densify) and the desktop GUI.
+lio-sam-offline command-line tool (process / export / densify).
 
-Placeholder; see [../TODO.md](../TODO.md).
+So far `info` (summarize a bag) and `process` (build a map); see [../TODO.md](../TODO.md).

@@ -1,0 +1,66 @@
+#pragma once
+// Derived from LIO-SAM (BSD 3-Clause); see licenses/LIO-SAM-BSD-3-Clause.txt.
+#include <Eigen/Geometry>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "lio_sam_offline/config.hpp"
+#include "lio_sam_offline/feature_extraction.hpp"
+
+namespace lio_sam_offline {
+
+struct Pose {
+  float roll = 0, pitch = 0, yaw = 0, x = 0, y = 0, z = 0;
+  Eigen::Affine3f transform() const;  // sensor to map
+  static Pose from(const Eigen::Affine3f& transform);
+};
+
+struct MappingInput {
+  std::int64_t stampNs = 0;
+  Features features;
+  bool imuAvailable = false;
+  Eigen::Vector3f imuRollPitchYaw = Eigen::Vector3f::Zero();
+  // Predicted pose from IMU preintegration. Only its change since the last one matters.
+  std::optional<Pose> predicted;
+};
+
+struct MappingResult {
+  Pose pose;                // best estimate in the map; may jump when the map is corrected
+  Pose incremental;         // scan matching only, free of jumps; feeds IMU preintegration
+  bool degenerate = false;  // the surroundings did not constrain every direction
+  bool isKeyframe = false;
+};
+
+struct Keyframe {
+  std::int64_t stampNs;
+  Pose pose;
+  MapCloud::Ptr corners, surfaces;  // in the sensor frame
+};
+
+// Two keyframes recognised as the same place at different times.
+struct Loop {
+  std::size_t now, before;
+};
+
+// Matches each scan to the map built so far and extends the map with keyframes.
+class MapOptimization {
+ public:
+  explicit MapOptimization(const Config& config);
+  ~MapOptimization();
+
+  // Scans must arrive in time order. Returns nothing for scans it skips: those before the first
+  // with IMU data, and those closer together than mappingProcessInterval.
+  std::optional<MappingResult> add(const MappingInput& input);
+
+  // Closing a loop corrects the poses of earlier keyframes.
+  const std::vector<Keyframe>& keyframes() const;
+  const std::vector<Loop>& loops() const;
+  MapCloud globalMap() const;  // every keyframe's features, in the map frame
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace lio_sam_offline
