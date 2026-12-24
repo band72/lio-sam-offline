@@ -19,7 +19,7 @@ static Config load(const std::string& body) {
 
 TEST(Config, HonoursVelodyneSensor) { EXPECT_EQ(load("    sensor: velodyne\n").sensor, SensorType::Velodyne); }
 TEST(Config, HonoursOusterSensor) { EXPECT_EQ(load("    sensor: ouster\n").sensor, SensorType::Ouster); }
-TEST(Config, RejectsUnknownSensor) { EXPECT_THROW(load("    sensor: livox\n"), std::runtime_error); }
+TEST(Config, RejectsUnknownSensor) { EXPECT_THROW(load("    sensor: sonar\n"), std::runtime_error); }
 TEST(Config, RequiresSensor) { EXPECT_THROW(load("    N_SCAN: 16\n"), std::runtime_error); }
 
 TEST(Config, ReadsValuesAndKeepsDefaultsForTheRest) {

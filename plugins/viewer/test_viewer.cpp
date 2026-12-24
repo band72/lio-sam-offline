@@ -1,5 +1,6 @@
 #include <QAction>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QLabel>
@@ -17,6 +18,7 @@
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
 #include "main_window.hpp"
+#include "sensors.hpp"
 #include "settings_dialog.hpp"
 using namespace lio_sam_offline;
 
@@ -515,6 +517,27 @@ class ViewerTest : public QObject {
     c.imuTopic = "/other";
     QVERIFY(result(w, [&] { w.setConfig(c); }).contains("/other"));  // not in this recording
     QCOMPARE(w.config().imuTopic, std::string("/imu"));
+  }
+
+  void importsWithASensorModel() {
+    MainWindow w;
+    importBox(w);  // makes the recording
+    QCOMPARE(result(w, [&] { w.importBagFrom(at("box.mcap"), "velodyne/vlp16"); }), QString());
+    QCOMPARE(w.config().N_SCAN, 16);
+    QCOMPARE(w.config().imuTopic, std::string("/imu"));  // the recording's, not the model's
+    Config c = w.config();
+    c.sensor = SensorType::Livox;
+    QVERIFY(result(w, [&] { w.setConfig(c); }).contains("Livox"));  // checked against the recording at once
+    QVERIFY(w.config().sensor == SensorType::Velodyne);
+    QVERIFY(result(w, [&] { w.importBagFrom(at("box.mcap"), "riegl"); }).contains("RIEGL"));
+
+    SettingsDialog d(presetConfig("livox/mid360"), c);
+    QCOMPARE(d.findChild<QComboBox*>("sensor")->currentText(), QString("Livox"));
+    QVERIFY(!d.findChild<QCheckBox*>("imuHasOrientation")->isChecked() &&
+            d.findChild<QCheckBox*>("imuAccelerationInG")->isChecked());
+    d.findChild<QComboBox*>("sensor")->setCurrentText("Ouster");
+    d.findChild<QCheckBox*>("imuAccelerationInG")->setChecked(false);
+    QVERIFY(d.config().sensor == SensorType::Ouster && !d.config().imuAccelerationInG);
   }
 
   void showsRecordingTimeToTheNanosecond() {

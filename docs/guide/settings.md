@@ -1,0 +1,91 @@
+# Settings
+
+[Guide](README.md) · Before: [Sensors](sensors.md) · Next: [The viewer](viewer.md)
+
+In the viewer, import a bag and click **Settings…** Changes apply to the next **Run**, not to a map already made. Point at a
+field for an explanation and its name in the settings file.
+
+- **Restore** goes back to the settings the bag was imported with.
+- **Load…** and **Save as…** read and write a settings file. Changes are lost when you close the viewer unless you save them.
+- A value that cannot work is named at the bottom, and **OK** stays off until it is fixed.
+
+## What to change first
+
+| To… | Change |
+|---|---|
+| Map indoors or in narrow places | Halve the three spacings: 0.2 for surfaces, 0.1 for edges. Lower **Nearest point** to 0.5 |
+| Get a denser map | Lower **New keyframe every** to 0.5 m. Slower, and larger files |
+| Go faster | Raise **New keyframe every**, or set **Least time between scans** to 0.15 |
+| Remove yourself or the vehicle | Raise **Nearest point** until it is gone |
+| Stop wrong corrections where places look alike | Lower **Search within**, or turn off **Correct drift where the path returns** |
+| Fix a map that breaks apart in fast turns | Check the [IMU mounting](sensors.md#how-the-imu-is-mounted), then raise the IMU noise values |
+
+## All settings
+
+### Mapping
+| In the file | Default | Meaning |
+|---|---|---|
+| `surroundingkeyframeAddingDistThreshold` | 1.0 m | Add a keyframe after moving this far |
+| `surroundingkeyframeAddingAngleThreshold` | 0.2 rad | … or turning this much |
+| `odometrySurfLeafSize` | 0.4 m | Thin each scan's surface points to this |
+| `mappingCornerLeafSize` | 0.2 m | Thin edge points to this for matching |
+| `mappingSurfLeafSize` | 0.4 m | Thin surface points to this for matching |
+| `surroundingKeyframeSearchRadius` | 50 m | Match against keyframes this near |
+| `surroundingKeyframeDensity` | 2.0 m | Thin those keyframes to this |
+| `mappingProcessInterval` | 0.15 s | Shortest time between scans used; 0 uses all. The sensor models use 0 |
+| `numberOfCores` | 4 | Processor cores. The map is the same for any number |
+
+### Loop closure
+| In the file | Default | Meaning |
+|---|---|---|
+| `loopClosureEnableFlag` | true | Correct drift where the path returns |
+| `historyKeyframeSearchRadius` | 15 m | How far off the path may be and still be recognised |
+| `historyKeyframeSearchTimeDiff` | 30 s | Only places seen at least this long ago |
+| `historyKeyframeSearchNum` | 25 | Keyframes on each side to compare with |
+| `historyKeyframeFitnessScore` | 0.3 m² | Largest mismatch accepted |
+| `loopClosureFrequency` | 1.0 | Searches per second of recording |
+
+### Lidar
+| In the file | Default | Meaning |
+|---|---|---|
+| `sensor` | required | `velodyne`, `ouster` or `livox` |
+| `pointCloudTopic` | `points` | Lidar topic |
+| `N_SCAN` | 64 | Rings, or lines for Livox |
+| `Horizon_SCAN` | 512 | Points per ring. Livox: the most points per line in one scan |
+| `downsampleRate` | 1 | Use every n-th ring |
+| `lidarMinRange`, `lidarMaxRange` | 5.5, 1000 m | Drop points nearer or farther. The sensor models use 0.5 or 1.0 for the nearest |
+| `edgeThreshold`, `surfThreshold` | 1.0, 0.1 | How rough an edge is, and how smooth a surface |
+| `edgeFeatureMinValidNum`, `surfFeatureMinValidNum` | 10, 100 | A scan with fewer is not matched |
+
+### IMU
+| In the file | Default | Meaning |
+|---|---|---|
+| `imuTopic` | `imu/data` | IMU topic |
+| `imuHasOrientation` | true | False for IMUs that do not measure it |
+| `imuAccelerationInG` | false | True for the IMUs in Livox scanners |
+| `imuAccNoise`, `imuGyrNoise` | 0.0009, 0.00016 | Noise, from the data sheet or a calibration |
+| `imuAccBiasN`, `imuGyrBiasN` | 0.0005, 0.00007 | How fast the zero point drifts |
+| `imuGravity` | 9.80511 m/s² | Local gravity |
+| `imuRPYWeight` | 0.01 | Trust in the IMU's roll and pitch, 0 to 1 |
+| `useImuHeadingInitialization` | false | Start with the IMU's heading; needs a compass |
+| `extrinsicTrans`, `extrinsicRot`, `extrinsicRPY` | none | [How the IMU is mounted](sensors.md#how-the-imu-is-mounted) |
+
+### Limits
+| In the file | Default | Meaning |
+|---|---|---|
+| `z_tollerance` | 1000 m | Keep the path within this height; 1000 is no limit |
+| `rotation_tollerance` | 1000 rad | Keep roll and pitch within this; 1000 is no limit |
+
+The two misspelled names are LIO-SAM's own, kept so that its files still work.
+
+## Your own settings file
+Start from a model and change what you need:
+
+```bash
+lio-sam-offline settings velodyne/vlp16 --out my.yaml
+lio-sam-offline process survey.mcap --config my.yaml --out maps/run1
+```
+
+Files from LIO-SAM-V2 (`params*.yaml`) work as they are. Unknown names are reported, not silently ignored. Some of those files
+set `surroundingkeyframeAddingDistThreshold: 0.1`. Use `1.0`: on our test recording it was as accurate, about twice as fast,
+and made a map seven times smaller.

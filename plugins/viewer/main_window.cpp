@@ -11,6 +11,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFutureWatcher>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
@@ -32,9 +33,11 @@
 #include <set>
 
 #include "landmark_panel.hpp"
+#include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/gnss.hpp"
 #include "lio_sam_offline/mapper.hpp"
 #include "path_panel.hpp"
+#include "sensors.hpp"
 #include "settings_dialog.hpp"
 
 namespace lio_sam_offline {
@@ -333,6 +336,15 @@ void MainWindow::importBagAt(const QString& bag, const QString& config) {
   importWith(bag, [c = config.toStdString()] { return loadConfig(c); }, "Imported " + bag);
 }
 
+void MainWindow::importBagFrom(const QString& bag, const QString& model) {
+  const auto settings = [b = bag.toStdString(), m = model.toStdString()] {
+    Config c = presetConfig(m);
+    findTopics(b, c);
+    return c;
+  };
+  importWith(bag, settings, "Imported " + bag + ". Check the IMU's mounting in Settings before Run.");
+}
+
 void MainWindow::importWith(const QString& bag, std::function<Config()> settings, const QString& message) {
   struct Imported {
     Config config;
@@ -374,7 +386,7 @@ void MainWindow::setConfig(const Config& config) {
     return;
   }
   const QString message = "Settings changed: Run uses them. Save them in Settings to use them again.";
-  if (config.pointCloudTopic != config_.pointCloudTopic || config.imuTopic != config_.imuTopic)
+  if (config.pointCloudTopic != config_.pointCloudTopic || config.imuTopic != config_.imuTopic || config.sensor != config_.sensor)
     return importWith(bagPath_, [config] { return config; }, message);
   config_ = config;
   statusBar()->showMessage(message);
@@ -911,6 +923,14 @@ void MainWindow::chooseMapFile() {
 void MainWindow::chooseBag() {
   const auto bag = QFileDialog::getOpenFileName(this, "Import bag: choose the recording", {}, "ROS 2 bags (*.mcap)");
   if (bag.isEmpty()) return;
+  QStringList models;
+  for (const auto& p : sensorPresets()) models << QString::fromStdString(p.label);
+  models << "Other: use a settings file…";
+  bool ok = false;
+  const auto label = QInputDialog::getItem(this, "Import bag", "Which lidar recorded it?", models, 0, false, &ok);
+  if (!ok) return;
+  for (const auto& p : sensorPresets())
+    if (label == QString::fromStdString(p.label)) return importBagFrom(bag, QString::fromStdString(p.name));
   const auto config = QFileDialog::getOpenFileName(this, "Import bag: choose its settings file", {}, "Settings (*.yaml *.yml)");
   if (!config.isEmpty()) importBagAt(bag, config);
 }

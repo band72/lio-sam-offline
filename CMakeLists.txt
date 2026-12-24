@@ -26,9 +26,32 @@ FetchContent_Declare(mcap
   SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(mcap)
 
+# Compile the settings of every sensor model in, as folder/file.
+file(GLOB SENSOR_PRESETS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/sensors plugins/sensors/*/*.yaml)
+set(PRESETS "")
+foreach(preset ${SENSOR_PRESETS})
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS plugins/sensors/${preset})
+  file(READ plugins/sensors/${preset} text)
+  string(REGEX MATCH "^# ([^\n]*)" _ "${text}")
+  string(REPLACE ".yaml" "" name ${preset})
+  string(APPEND PRESETS "      {\"${name}\", \"${CMAKE_MATCH_1}\", R\"yaml(${text})yaml\"},\n")
+endforeach()
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp @ONLY CONTENT [[
+#include "sensors.hpp"
+
+const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
+  static const std::vector<Preset> all = {
+@PRESETS@  };
+  return all;
+}
+]])
+
 add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/bag_reader.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
-  src/imu_preintegration.cpp src/landmarks.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/mcap_impl.cpp)
+  src/imu_preintegration.cpp src/landmarks.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/mcap_impl.cpp
+  plugins/sensors/sensors.cpp plugins/sensors/velodyne/velodyne.cpp plugins/sensors/ouster/ouster.cpp
+  plugins/sensors/livox/livox.cpp ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp)
+target_include_directories(lio_sam PUBLIC plugins/sensors)
 target_include_directories(lio_sam PUBLIC src/include)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
 target_link_libraries(lio_sam
@@ -52,7 +75,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_config.cpp tests/test_messages.cpp tests/test_path_edit.cpp tests/test_bag_reader.cpp
     tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
-    tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_imu_preintegration.cpp)
+    tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_sensors.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
   target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD)
   target_compile_options(lio_sam_tests PRIVATE -Wall -Wextra -Werror)

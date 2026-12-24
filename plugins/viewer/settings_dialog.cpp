@@ -1,6 +1,7 @@
 #include "settings_dialog.hpp"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -15,6 +16,8 @@
 #include <cmath>
 #include <stdexcept>
 #include <type_traits>
+
+#include "sensors.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -134,9 +137,21 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   real(AT(loopClosureFrequency), "Searches per second of recording", "How often to look for a known place.");
 
   page("Lidar");
+  auto* make = new QComboBox;
+  for (const auto* s : allSensors()) {
+    QString name = s->name;
+    name[0] = name[0].toUpper();
+    make->addItem(name, int(s->type));
+  }
+  add(make, "sensor", "Make",
+      "The make that recorded the bag. For a model's usual settings, import the bag again and choose it.");
+  fill_.push_back([=](const Config& c) { make->setCurrentIndex(make->findData(int(c.sensor))); });
+  read_.push_back([=](Config& c) { c.sensor = static_cast<SensorType>(make->currentData().toInt()); });
+  connect(make, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SettingsDialog::check);
   text(AT(pointCloudTopic), "Topic", "The recording's lidar topic.");
-  whole(AT(N_SCAN), "Rings", "Number of laser rings: 16, 32, 64 or 128.");
-  whole(AT(Horizon_SCAN), "Points per ring", "Velodyne: 1800. Ouster: 512, 1024 or 2048.");
+  whole(AT(N_SCAN), "Rings", "Number of laser rings: 16, 32, 64 or 128. Livox: lines, 4 or 6.");
+  whole(AT(Horizon_SCAN), "Points per ring",
+        "Velodyne: 1800. Ouster: 512, 1024 or 2048. Livox: the most points per line in one scan.");
   whole(AT(downsampleRate), "Use every n-th ring", "1 uses all of them.");
   real(AT(lidarMinRange), "Nearest point (m)", "Drops points closer than this, such as the vehicle or operator.");
   real(AT(lidarMaxRange), "Farthest point (m)", "Drops points farther than this.");
@@ -147,6 +162,10 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
 
   page("IMU");
   text(AT(imuTopic), "Topic", "The recording's IMU topic.");
+  yes(AT(imuHasOrientation), "IMU measures orientation",
+      "Off for IMUs without a compass, such as those built into Ouster and Livox: roll and pitch then come from gravity "
+      "and the gyroscope. Keep the scanner still for the first second.");
+  yes(AT(imuAccelerationInG), "Acceleration is in g", "On for the IMUs built into Livox. Others report m/s².");
   real(AT(imuAccNoise), "Accelerometer noise", "From the IMU's data sheet or calibration.");
   real(AT(imuGyrNoise), "Gyroscope noise", "From the IMU's data sheet or calibration.");
   real(AT(imuAccBiasN), "Accelerometer bias drift", "From the IMU's data sheet or calibration.");

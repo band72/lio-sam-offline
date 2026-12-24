@@ -60,8 +60,16 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 ## Landmarks and path editing
 - [x] Landmarks: place, import, export; Adjust bends the path to them ([design](docs/superpowers/specs/2026-12-23-landmarks-adjust-design.md))
 - [x] Export the trajectory as CSV
-- [ ] Edit the path by hand: move, rotate or delete a stretch, with Undo
+- [x] Edit the path by hand in 2D or 3D: move, rotate or delete a stretch, with Undo ([design](docs/superpowers/specs/2026-12-24-2d-3d-editing-design.md))
+- [x] Recommend where control is missing and which point looks wrong
 - [ ] `adjust` on the command line
+
+## Sensors
+- [x] One folder per make with its reader and settings ([plugins/sensors/](plugins/sensors/))
+- [x] Velodyne, Ouster and Livox; IMUs without orientation
+- [ ] Check Ouster and Livox on real recordings; so far only made-up data
+- [ ] IMU position for Livox HAP and Horizon
+- [ ] RIEGL. Needs a different method and a sample file ([why](plugins/sensors/riegl/README.md))
 
 ## Phase 5: Survey output
 Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if there is a reason to.
@@ -74,10 +82,12 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [ ] More inputs: ROS 1 `.bag`, ROS 2 sqlite3, and the Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
 
 ## Later
+- [x] Install for one user, with a desktop icon (`install-local.sh`)
 - [ ] Packaging: `.deb` and/or AppImage
 - [ ] GPS factor inside the optimizer. It needs a NavSatFix-to-local conversion, which LIO-SAM-V2 leaves to an external node that it does not launch
 - [ ] `THIRD_PARTY_NOTICES.md` (GTSAM BSD, PCL BSD, OpenCV Apache-2.0, Eigen MPL2, PROJ MIT, LASzip Apache-2.0, Qt LGPL if used)
-- [ ] User guide and a migration note for LIO-SAM-V2 users
+- [x] [User guide](docs/guide/README.md)
+- [ ] Migration note for LIO-SAM-V2 users
 
 ## Out of scope
 - Windows and macOS

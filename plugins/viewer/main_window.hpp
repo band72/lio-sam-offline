@@ -30,6 +30,8 @@ class MainWindow : public QMainWindow {
   // Each ends in finished() or failed(), some after background work. Ignored while busy.
   void openMapAt(const QString& path);
   void importBagAt(const QString& bag, const QString& config);
+  // With the settings kept for a sensor model, such as "livox/mid360", and the recording's own topics.
+  void importBagFrom(const QString& bag, const QString& model);
   void runMapping();   // maps the imported bag; the result is shown but not saved
   void stopMapping();  // ends the run early, keeping the map so far
   void exportMapTo(const QString& path);

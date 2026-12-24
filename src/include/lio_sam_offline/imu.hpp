@@ -11,6 +11,20 @@ inline double toSeconds(std::int64_t ns) { return static_cast<double>(ns) / 1e9;
 // Throws std::runtime_error if it has no orientation: LIO-SAM needs a 9-axis IMU.
 ImuSample toLidarFrame(const ImuSample& raw, const Config& config);
 
+// Prepares samples in time order: converts units, turns them into the lidar frame and, for an IMU without
+// orientation, works out roll and pitch from gravity and the gyroscope. Its heading then starts at 0.
+class ImuPreparer {
+ public:
+  explicit ImuPreparer(const Config& config) : config_(config) {}
+  ImuSample operator()(ImuSample raw);
+
+ private:
+  Config config_;
+  bool started_ = false;
+  std::int64_t firstNs_ = 0, lastNs_ = 0;
+  Eigen::Quaterniond attitude_ = Eigen::Quaterniond::Identity();
+};
+
 // Roll, pitch, yaw with R = Rz(yaw) * Ry(pitch) * Rx(roll).
 Eigen::Vector3d rollPitchYaw(const Eigen::Quaterniond& q);
 

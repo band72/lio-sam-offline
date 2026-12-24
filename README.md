@@ -1,84 +1,44 @@
 # lio-sam-offline
 
-**ROS-free offline LIO-SAM: one executable that turns a recorded bag into a survey map.**
+**Turns a recorded lidar and IMU survey into a 3D map, on Linux, without ROS.**
 
-A refactor of [LIO-SAM-V2](https://github.com/band72/LIO-SAM-V2) for post-processing. Its four SLAM nodes
-(IMU preintegration, image projection, feature extraction, map optimization) become one library driven by a
-single offline program for **Linux**. It reads recorded bags directly and writes maps, with no
-ROS 2, DDS or RViz at runtime.
+Build the map in a desktop viewer or on the command line, correct it with control points or by hand, and export it. Based on
+[LIO-SAM](https://github.com/TixiaoShan/LIO-SAM), rebuilt for processing recordings: the same recording and settings always give
+the same map.
 
-> **Status: early development.** It builds maps from ROS 2 `.mcap` bags and corrects drift where the
-> survey returns to a place (loop closure). The viewer can also correct drift with landmarks.
-> LAS export and georeferencing are still to come.
-> See [TODO.md](TODO.md).
+> **Early development.** Checked on one real recording, from a Velodyne VLP-16. Ouster and Livox support is tested only with
+> made-up data. LAS export and placing maps from GPS are still to come; see [TODO.md](TODO.md).
 
-## Target usage
+## Start here
 
-```text
-lio-sam-offline process  survey.bag  --config params_ouster64.yaml  --out maps/run1/
-lio-sam-offline export   maps/run1/  --las --georef gnss --epsg auto
-lio-sam-offline densify  maps/run1/  survey.bag  --voxel 0.02
+On Ubuntu 24.04, [install the libraries](docs/guide/install.md#1-install-the-libraries), then:
+
+```bash
+git clone https://github.com/band72/lio-sam-offline.git
+cd lio-sam-offline
+./install-local.sh        # no root needed; puts LIO-SAM Viewer on your desktop
 ```
 
-There is also an optional [desktop viewer](plugins/viewer/) built on the same library.
+Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording and lidar, then **Run**.
 
-## Design
+## Guide
 
-```
-bag reader (ROS 2 / ROS 1)  →  time-ordered IMU + lidar stream
-        →  liblio_sam: ImuPreintegration · ImageProjection · FeatureExtraction · MapOptimization
-           (plain C++ classes, direct calls instead of ROS topics, deterministic and faster than real time)
-        →  map + trajectory  →  PCD / PLY / LAS (georeferenced)
-```
+| Getting a map | Improving it | Reference |
+|---|---|---|
+| [Install](docs/guide/install.md) | [The viewer: 2D and 3D](docs/guide/viewer.md) | [All settings](docs/guide/settings.md) |
+| [Quick start](docs/guide/quick-start.md) | [Editing the path](docs/guide/editing.md) | [Command line](docs/guide/command-line.md) |
+| [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) | [Files and export](docs/guide/files.md) |
+| [Troubleshooting](docs/guide/troubleshooting.md) | | [Development](docs/guide/development.md) |
 
-- Runtime dependencies: **GTSAM 4.2, PCL, OpenCV, Eigen**, and a bag reader. No ROS.
-- Visualization: the optional viewer (Qt 5 and VTK), or export to CloudCompare or similar.
-- Deterministic: the same bag and config should always produce the same map, unlike real-time playback.
+## What it does
 
-## Repository layout
-
-| Path | Purpose |
+| | |
 |---|---|
-| `upstream/` | Git submodule → `LIO-SAM-V2` (`ros2` branch). Reference for the algorithms; **not modified here**. |
-| `src/` | `liblio_sam`: SLAM core refactored out of the ROS nodes |
-| `apps/` | `lio-sam-offline` command-line tool |
-| `plugins/viewer/` | Optional desktop viewer: build maps, open, correct drift with landmarks, export |
-| `python/` | Ported processing tools: bag conversion, LAS export, georeferencing, densify |
-| `tests/` | Regression tests against LIO-SAM-V2 results on sample bags |
-| `docs/` | Architecture notes, user guide |
-
-## Getting the source
-
-```bash
-git clone --recurse-submodules https://github.com/band72/lio-sam-offline.git
-```
-
-## Building
-
-```bash
-sudo apt install build-essential cmake libgtsam-dev libpcl-dev libopencv-dev libeigen3-dev \
-                 libyaml-cpp-dev liblz4-dev libzstd-dev libgtest-dev pkg-config \
-                 libmetis-dev libtbb-dev libsuitesparse-dev
-[ -e /usr/lib/x86_64-linux-gnu/libCppUnitLite.a ] || sudo ar rcs /usr/lib/x86_64-linux-gnu/libCppUnitLite.a   # see below
-cmake -S . -B build && cmake --build build -j4
-ctest --test-dir build
-build/lio-sam-offline info BAG --config PARAMS.yaml                   # summarize a bag
-build/lio-sam-offline process BAG --config PARAMS.yaml --out FOLDER   # build a map
-build/plugins/viewer/lio-sam-viewer FOLDER                            # view, adjust, export
-```
-
-Ubuntu's `libgtsam-dev` refers to `libCppUnitLite.a`, a test library this project does not use, but does not include it,
-and CMake then refuses to use GTSAM. The `ar` line creates an empty one.
-
-The first configure downloads the MCAP library.
-
-LIO-SAM-V2's `params*.yaml` files work as they are, but some set `surroundingkeyframeAddingDistThreshold: 0.1`.
-Use `1.0`: on the campus sample it was as accurate, about twice as fast, and gave a map seven times smaller.
-
-## Platform
-
-Ubuntu 24.04 LTS (x86_64), built with GCC and CMake against Ubuntu's own GTSAM 4.2, PCL, OpenCV and Eigen
-packages. Windows and macOS are out of scope. Details: [TODO.md](TODO.md#target-platform-decided-2026-12).
+| **Reads** | ROS 2 `.mcap` recordings from Velodyne, Ouster and Livox. [RIEGL is not supported yet](plugins/sensors/riegl/README.md) |
+| **Maps** | Combines lidar and IMU, and corrects drift where the path returns to a place |
+| **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check |
+| **Edits** | Moves, turns or deletes parts of the path in 2D or 3D, with Undo |
+| **Writes** | PLY and PCD maps; path and landmarks as CSV |
 
 ## License and attribution
 

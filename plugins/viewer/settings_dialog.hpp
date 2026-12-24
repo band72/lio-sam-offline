@@ -9,8 +9,8 @@ class QLabel;
 
 namespace lio_sam_offline {
 
-// The SLAM settings as a form. Every field's object name is its name in the settings file. Leaves out the two
-// that change nothing here: sensor (the points themselves tell) and surroundingKeyframeSize.
+// The SLAM settings as a form. Every field's object name is its name in the settings file. Leaves out
+// surroundingKeyframeSize, which changes nothing here.
 class SettingsDialog : public QDialog {
   Q_OBJECT
  public:

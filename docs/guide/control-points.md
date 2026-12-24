@@ -1,0 +1,55 @@
+# Control points
+
+[Guide](README.md) · Before: [Editing the path](editing.md) · Next: [Files and export](files.md)
+
+A landmark is a point in the map that you can recognise. With surveyed coordinates it is a control point, and **Adjust map** bends
+the whole path so that the map meets those coordinates.
+
+## 1. Prepare the coordinates
+A CSV file, one point per line, in metres:
+
+```text
+name,x,y,z
+CP1,382145.120,4971022.340,212.450
+CP2,382201.875,4971050.112,212.610
+CP3,382260.430,4971011.905
+```
+
+- x is easting and y is northing. Use a projected system such as UTM, not latitude and longitude.
+- Leave out z if the height is not known, as for CP3.
+- The heading line is optional. Names cannot contain commas or quotes, or appear twice.
+
+## 2. Bring them in
+Click **Import CSV…** in the Landmarks panel. They appear in the table, not yet placed in the map.
+
+## 3. Show where they are
+1. Click **Place landmark**.
+2. Click the point in the map. Zoom in first; in 2D, the height slice helps.
+3. Choose the name from the list, or type a new one with its coordinates.
+
+If the path passes the same object twice, place it on both visits under the same name. This also removes doubled walls, and works
+without surveyed coordinates.
+
+## 4. Adjust
+Click **Adjust map**. The table shows each point's error. **Undo** goes back one step; **Reset** goes back to the map as opened.
+
+You need at least two control points, or one landmark placed on two visits. **Use five or more, spread along the whole path**: two or three can leave a long path no
+better than before.
+
+## Recommendations
+The list under the table says what would help most. Double-click a line to look at the place.
+
+| It says | Do this |
+|---|---|
+| No control for … m of path | Add a point there. Shown for more than 100 m between control points, or 50 m before the first or after the last |
+| With only two control points, a mistyped coordinate cannot be noticed | Add a third |
+| No control point has a height | Heights will not be corrected. Add z to some points if you need them |
+| Check CP3: the other points put it … m from its surveyed position | Look for a typing mistake, or a point placed on the wrong object |
+
+The last appears after **Adjust map**, and is worked out by leaving each point out in turn.
+
+## How accurate is it?
+The error after adjusting is always small, because the map was fitted to those very points. For a fair answer, **leave a few
+surveyed points out**, adjust, and compare the map with them.
+
+After adjusting, the map is in the coordinates of your control points. See [Files and export](files.md#coordinates).

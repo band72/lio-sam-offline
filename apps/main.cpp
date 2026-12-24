@@ -9,15 +9,19 @@
 #include <vector>
 
 #include "lio_sam_offline/bag_summary.hpp"
+#include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/mapper.hpp"
+#include "sensors.hpp"
 
 using namespace lio_sam_offline;
 
 namespace {
 
 constexpr const char* kUsage =
-    "usage: lio-sam-offline info BAG --config PARAMS.yaml\n"
-    "       lio-sam-offline process BAG --config PARAMS.yaml --out FOLDER\n";
+    "usage: lio-sam-offline info BAG (--sensor MODEL | --config PARAMS.yaml)\n"
+    "       lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER\n"
+    "       lio-sam-offline sensors                            list the models\n"
+    "       lio-sam-offline settings MODEL --out PARAMS.yaml   write a model's settings to a file, to change them\n";
 
 volatile std::sig_atomic_t interrupted = 0;
 
@@ -68,13 +72,24 @@ int process(const std::string& bag, const Config& config, const std::string& out
 
 int run(const std::vector<std::string>& args) {
   std::map<std::string, std::string> options;
+  if (args.size() == 1 && args[0] == "sensors") {
+    for (const auto& p : sensorPresets()) std::printf("%-18s %s\n", p.name.c_str(), p.label.c_str());
+    return 0;
+  }
   if (args.size() < 2 || args.size() % 2 != 0) return -1;
   for (std::size_t i = 2; i < args.size(); i += 2)
     if (!options.emplace(args[i], args[i + 1]).second) return -1;
   const auto has = [&](const char* name) { return options.count(name) == 1; };
-  if (args[0] == "info" && options.size() == 1 && has("--config")) return info(args[1], load(options["--config"]));
-  if (args[0] == "process" && options.size() == 2 && has("--config") && has("--out"))
-    return process(args[1], load(options["--config"]), options["--out"]);
+  if (args[0] == "settings" && options.size() == 1 && has("--out")) return saveConfig(presetConfig(args[1]), options["--out"]), 0;
+  if (has("--config") == has("--sensor")) return -1;
+  const auto settings = [&] {
+    if (has("--config")) return load(options["--config"]);
+    Config config = presetConfig(options["--sensor"]);
+    findTopics(args[1], config);
+    return config;
+  };
+  if (args[0] == "info" && options.size() == 1) return info(args[1], settings());
+  if (args[0] == "process" && options.size() == 2 && has("--out")) return process(args[1], settings(), options["--out"]);
   return -1;
 }
 

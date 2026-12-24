@@ -5,5 +5,5 @@ Comment=Build, view, correct and export lidar survey maps
 Exec="@CMAKE_INSTALL_FULL_BINDIR@/lio-sam-viewer" %f
 Icon=@CMAKE_INSTALL_FULL_DATADIR@/icons/hicolor/scalable/apps/lio-sam-viewer.svg
 Terminal=false
-Categories=Science;Graphics;
+Categories=Science;
 Keywords=SLAM;lidar;point cloud;survey;

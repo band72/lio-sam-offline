@@ -4,6 +4,7 @@
 
 #include "lio_sam_offline/config.hpp"
 #include "lio_sam_offline/image_projection.hpp"
+#include "lio_sam_offline/imu.hpp"
 #include "lio_sam_offline/imu_preintegration.hpp"
 #include "lio_sam_offline/map_optimization.hpp"
 
@@ -30,6 +31,7 @@ class Mapper {
   void process(const LidarScan& scan);
 
   Config config_;
+  ImuPreparer prepare_;
   ImageProjection projection_;
   ImuPreintegration preintegration_;
   MapOptimization map_;

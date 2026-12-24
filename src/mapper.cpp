@@ -3,15 +3,17 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include "../plugins/sensors/sensors.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/imu.hpp"
 
 namespace lio_sam_offline {
 
-Mapper::Mapper(const Config& config) : config_(config), projection_(config), preintegration_(config), map_(config) {}
+Mapper::Mapper(const Config& config)
+    : config_(config), prepare_(config), projection_(config), preintegration_(config), map_(config) {}
 
 void Mapper::addImu(const ImuSample& raw) {
-  const ImuSample sample = toLidarFrame(raw, config_);
+  const ImuSample sample = prepare_(raw);
   projection_.addImu(sample);
   preintegration_.addImu(sample);
   lastImuNs_ = sample.stampNs;
@@ -19,6 +21,7 @@ void Mapper::addImu(const ImuSample& raw) {
 }
 
 void Mapper::addScan(LidarScan scan) {
+  checkSensor(scan, config_);
   if (scan.points.empty()) {
     ++skipped_;
     return;

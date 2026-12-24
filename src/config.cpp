@@ -2,6 +2,7 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <functional>
 #include <set>
 #include <stdexcept>
 
@@ -65,10 +66,23 @@ class Params {
 
 }  // namespace
 
+const char* const kRieglUnsupported =
+    "RIEGL scanners cannot be mapped with yet: their scans do not overlap the way this method needs. "
+    "See plugins/sensors/riegl/README.md";
+
+static Config readConfig(const std::string& path, const std::function<YAML::Node()>& open);
+
 Config loadConfig(const std::string& path) {
+  return readConfig(path, [&] { return YAML::LoadFile(path); });
+}
+Config parseConfig(const std::string& yaml, const std::string& name) {
+  return readConfig(name, [&] { return YAML::Load(yaml); });
+}
+
+static Config readConfig(const std::string& path, const std::function<YAML::Node()>& open) {
   YAML::Node root;
   try {
-    root = YAML::LoadFile(path);
+    root = open();
   } catch (const YAML::Exception& e) {
     throw std::runtime_error(path + ": " + e.what());
   }
@@ -79,13 +93,17 @@ Config loadConfig(const std::string& path) {
   Config c;
 
   std::string sensor;
-  if (!p.read("sensor", sensor)) p.fail("sensor", "missing; set it to 'velodyne' or 'ouster'");
+  if (!p.read("sensor", sensor)) p.fail("sensor", "missing; set it to 'velodyne', 'ouster' or 'livox'");
   if (sensor == "velodyne")
     c.sensor = SensorType::Velodyne;
   else if (sensor == "ouster")
     c.sensor = SensorType::Ouster;
+  else if (sensor == "livox")
+    c.sensor = SensorType::Livox;
+  else if (sensor == "riegl")
+    p.fail("sensor", kRieglUnsupported);
   else
-    p.fail("sensor", "'" + sensor + "' is not 'velodyne' or 'ouster'");
+    p.fail("sensor", "'" + sensor + "' is not 'velodyne', 'ouster' or 'livox'");
 
     // clang-format off
 #define READ(name) p.read(#name, c.name)
@@ -93,6 +111,7 @@ Config loadConfig(const std::string& path) {
   READ(N_SCAN); READ(Horizon_SCAN); READ(downsampleRate); READ(lidarMinRange); READ(lidarMaxRange);
   READ(imuAccNoise); READ(imuGyrNoise); READ(imuAccBiasN); READ(imuGyrBiasN); READ(imuGravity); READ(imuRPYWeight);
   READ(extrinsicRot); READ(extrinsicRPY); READ(extrinsicTrans); READ(useImuHeadingInitialization);
+  READ(imuHasOrientation); READ(imuAccelerationInG);
   READ(edgeThreshold); READ(surfThreshold); READ(edgeFeatureMinValidNum); READ(surfFeatureMinValidNum);
   READ(odometrySurfLeafSize); READ(mappingCornerLeafSize); READ(mappingSurfLeafSize);
   READ(z_tollerance); READ(rotation_tollerance); READ(numberOfCores); READ(mappingProcessInterval);
@@ -169,11 +188,11 @@ void saveConfig(const Config& c, const std::string& path) {
   // clang-format off
 #define WRITE(name) write(#name, c.name)
   WRITE(pointCloudTopic); WRITE(imuTopic);
-  write("sensor", c.sensor == SensorType::Velodyne ? "velodyne" : "ouster");
+  write("sensor", c.sensor == SensorType::Velodyne ? "velodyne" : c.sensor == SensorType::Ouster ? "ouster" : "livox");
   WRITE(N_SCAN); WRITE(Horizon_SCAN); WRITE(downsampleRate); WRITE(lidarMinRange); WRITE(lidarMaxRange);
   WRITE(imuAccNoise); WRITE(imuGyrNoise); WRITE(imuAccBiasN); WRITE(imuGyrBiasN); WRITE(imuGravity); WRITE(imuRPYWeight);
   matrix("extrinsicRot", c.extrinsicRot); matrix("extrinsicRPY", c.extrinsicRPY); matrix("extrinsicTrans", c.extrinsicTrans);
-  WRITE(useImuHeadingInitialization);
+  WRITE(useImuHeadingInitialization); WRITE(imuHasOrientation); WRITE(imuAccelerationInG);
   WRITE(edgeThreshold); WRITE(surfThreshold); WRITE(edgeFeatureMinValidNum); WRITE(surfFeatureMinValidNum);
   WRITE(odometrySurfLeafSize); WRITE(mappingCornerLeafSize); WRITE(mappingSurfLeafSize);
   WRITE(z_tollerance); WRITE(rotation_tollerance); WRITE(numberOfCores); WRITE(mappingProcessInterval);
