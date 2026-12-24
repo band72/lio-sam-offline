@@ -1,4 +1,5 @@
 build/
+build-install/
 dist/
 out/
 vcpkg_installed/

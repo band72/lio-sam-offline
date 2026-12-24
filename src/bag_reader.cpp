@@ -2,7 +2,10 @@
 
 #include <filesystem>
 #include <mcap/reader.hpp>
+#include <set>
 #include <stdexcept>
+
+#include "../plugins/sensors/sensors.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -19,6 +22,20 @@ std::filesystem::path findMcap(const std::filesystem::path& path) {
   return found;
 }
 
+struct Topics {
+  std::set<std::string> lidar, imu;
+};
+
+Topics topicsOf(const mcap::McapReader& reader) {
+  Topics out;
+  for (const auto& [id, channel] : reader.channels()) {
+    const auto schema = reader.schema(channel->schemaId);
+    if (schema && isLidarType(schema->name)) out.lidar.insert(channel->topic);
+    if (schema && schema->name == "sensor_msgs/msg/Imu") out.imu.insert(channel->topic);
+  }
+  return out;
+}
+
 }  // namespace
 
 void readBag(const std::string& path, const BagHandlers& handlers) {
@@ -31,7 +48,7 @@ void readBag(const std::string& path, const BagHandlers& handlers) {
   check(reader.readSummary(mcap::ReadSummaryMethod::AllowFallbackScan));
 
   const auto wants = [&](const std::string& topic, const std::string& type) {
-    if (type == "sensor_msgs/msg/PointCloud2") return handlers.onLidar && topic == handlers.lidarTopic;
+    if (isLidarType(type)) return handlers.onLidar && topic == handlers.lidarTopic;
     if (type == "sensor_msgs/msg/Imu") return handlers.onImu && topic == handlers.imuTopic;
     if (type == "sensor_msgs/msg/NavSatFix")
       return handlers.onGnss && (handlers.gnssTopic.empty() || topic == handlers.gnssTopic);
@@ -41,11 +58,17 @@ void readBag(const std::string& path, const BagHandlers& handlers) {
   for (const auto& [id, channel] : reader.channels()) {
     const auto schema = reader.schema(channel->schemaId);
     if (!schema || !wants(channel->topic, schema->name)) continue;
-    haveLidar |= schema->name == "sensor_msgs/msg/PointCloud2";
+    haveLidar |= isLidarType(schema->name);
     haveImu |= schema->name == "sensor_msgs/msg/Imu";
   }
-  if (handlers.onLidar && !haveLidar) throw std::runtime_error(file + ": no PointCloud2 topic '" + handlers.lidarTopic + "'");
-  if (handlers.onImu && !haveImu) throw std::runtime_error(file + ": no Imu topic '" + handlers.imuTopic + "'");
+  const auto missing = [&](const char* what, const std::string& topic, const std::set<std::string>& there) {
+    std::string text = file + ": no " + what + " topic '" + topic + "'";
+    for (const auto& t : there) text += (t == *there.begin() ? "; it has " : ", ") + t;
+    throw std::runtime_error(text);
+  };
+  const Topics topics = topicsOf(reader);
+  if (handlers.onLidar && !haveLidar) missing("lidar", handlers.lidarTopic, topics.lidar);
+  if (handlers.onImu && !haveImu) missing("IMU", handlers.imuTopic, topics.imu);
 
   mcap::ReadMessageOptions options;
   options.readOrder = mcap::ReadMessageOptions::ReadOrder::LogTimeOrder;
@@ -63,12 +86,23 @@ void readBag(const std::string& path, const BagHandlers& handlers) {
     const auto size = view.message.dataSize;
     if (view.schema->name == "sensor_msgs/msg/Imu")
       handlers.onImu(decodeImu(data, size));
-    else if (view.schema->name == "sensor_msgs/msg/PointCloud2")
-      handlers.onLidar(decodePointCloud2(data, size));
+    else if (isLidarType(view.schema->name))
+      handlers.onLidar(decodeLidar(view.schema->name, data, size));
     else
       handlers.onGnss(decodeNavSatFix(data, size));
   }
   check(problem);
+}
+
+void findTopics(const std::string& path, Config& config) {
+  mcap::McapReader reader;
+  if (!reader.open(findMcap(path).string()).ok() || !reader.readSummary(mcap::ReadSummaryMethod::AllowFallbackScan).ok()) return;
+  const Topics topics = topicsOf(reader);
+  const auto settle = [](std::string& wanted, const std::set<std::string>& there) {
+    if (!there.count(wanted) && there.size() == 1) wanted = *there.begin();
+  };
+  settle(config.pointCloudTopic, topics.lidar);
+  settle(config.imuTopic, topics.imu);
 }
 
 std::size_t countMessages(const std::string& path, const std::string& topic) {

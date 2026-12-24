@@ -3,15 +3,17 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include "../plugins/sensors/sensors.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/imu.hpp"
 
 namespace lio_sam_offline {
 
-Mapper::Mapper(const Config& config) : config_(config), projection_(config), preintegration_(config), map_(config) {}
+Mapper::Mapper(const Config& config)
+    : config_(config), prepare_(config), projection_(config), preintegration_(config), map_(config) {}
 
 void Mapper::addImu(const ImuSample& raw) {
-  const ImuSample sample = toLidarFrame(raw, config_);
+  const ImuSample sample = prepare_(raw);
   projection_.addImu(sample);
   preintegration_.addImu(sample);
   lastImuNs_ = sample.stampNs;
@@ -19,6 +21,7 @@ void Mapper::addImu(const ImuSample& raw) {
 }
 
 void Mapper::addScan(LidarScan scan) {
+  checkSensor(scan, config_);
   if (scan.points.empty()) {
     ++skipped_;
     return;
@@ -65,7 +68,7 @@ void Mapper::process(const LidarScan& scan) {
 void mapBag(const std::string& bag, const Config& config, Mapper& mapper,
             const std::function<bool(const RunProgress&)>& onProgress) {
   struct Stop {};
-  RunProgress progress{0, countMessages(bag, config.pointCloudTopic), mapper};
+  RunProgress progress{0, countMessages(bag, config.pointCloudTopic), mapper, 0};
   BagHandlers handlers;
   handlers.lidarTopic = config.pointCloudTopic;
   handlers.imuTopic = config.imuTopic;
@@ -73,6 +76,7 @@ void mapBag(const std::string& bag, const Config& config, Mapper& mapper,
   handlers.onLidar = [&](const LidarScan& scan) {
     mapper.addScan(scan);
     ++progress.scansRead;
+    progress.stampNs = scan.stampNs;
     if (onProgress && !onProgress(progress)) throw Stop{};
   };
   try {
@@ -87,7 +91,8 @@ Map toMap(const Mapper& mapper) {
   map.cloud.reset(new MapCloud(mapper.globalMap()));
   if (map.cloud->empty()) throw std::runtime_error("no scans could be mapped");
   for (const auto& k : mapper.keyframes()) {
-    map.trajectory.push_back({toSeconds(k.stampNs), {k.pose.x, k.pose.y, k.pose.z}, {k.pose.roll, k.pose.pitch, k.pose.yaw}});
+    map.trajectory.push_back(
+        {toSeconds(k.stampNs), {k.pose.x, k.pose.y, k.pose.z}, {k.pose.roll, k.pose.pitch, k.pose.yaw}, k.stampNs});
     map.sizes.push_back({std::uint32_t(k.corners->size()), std::uint32_t(k.surfaces->size())});
   }
   return map;

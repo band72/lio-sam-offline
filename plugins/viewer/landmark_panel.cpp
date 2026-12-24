@@ -8,6 +8,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -17,9 +18,9 @@ namespace lio_sam_offline {
 
 LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   auto* column = new QVBoxLayout(this);
-  table_ = new QTableWidget(0, 4);
+  table_ = new QTableWidget(0, 5);
   table_->setObjectName("landmarkTable");
-  table_->setHorizontalHeaderLabels({"Name", "Placed", "Error (m)", "Surveyed"});
+  table_->setHorizontalHeaderLabels({"Name", "Placed", "Error (m)", "Use", "Surveyed"});
   table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   table_->setSelectionMode(QAbstractItemView::SingleSelection);
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -36,9 +37,14 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   };
   place_ = button("placeLandmark", "Place landmark", "Then click a point in the map. Dragging still turns the view.");
   place_->setCheckable(true);
-  import_ = button("importLandmarks", "Import CSV…", "Surveyed coordinates, one per line: name,x,y,z");
+  import_ = button("importLandmarks", "Import CSV…",
+                   "Surveyed coordinates, one per line: name,x,y,z. Leave out z if the height is not known.");
   edit_ = button("editLandmark", "Edit…", "Change the surveyed coordinates");
   remove_ = button("removeLandmark", "Remove", "Remove the selected landmark");
+  check_ = button("checkOnly", "Check only",
+                  "Adjust ignores a check point, so its error shows how accurate the map really is. Press Adjust map again after "
+                  "changing this.");
+  check_->setCheckable(true);
   adjust_ = button("adjust", "Adjust map", "Bend the path so that landmarks meet their surveyed coordinates");
   reset_ = button("reset", "Reset", "Go back to the map as opened. Landmarks are kept.");
   auto* grid = new QGridLayout;
@@ -46,13 +52,25 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   grid->addWidget(import_, 0, 1);
   grid->addWidget(edit_, 1, 0);
   grid->addWidget(remove_, 1, 1);
-  grid->addWidget(adjust_, 2, 0);
-  grid->addWidget(reset_, 2, 1);
+  grid->addWidget(check_, 2, 0, 1, 2);
+  grid->addWidget(adjust_, 3, 0);
+  grid->addWidget(reset_, 3, 1);
   column->addLayout(grid);
   hint_ = new QLabel;
   hint_->setObjectName("landmarkHint");
   hint_->setWordWrap(true);
   column->addWidget(hint_);
+  advice_ = new QListWidget;
+  advice_->setObjectName("advice");
+  advice_->setWordWrap(true);
+  advice_->setMaximumHeight(130);
+  advice_->setToolTip("Double-click to look at the place");
+  advice_->hide();
+  column->addWidget(advice_);
+  connect(advice_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+    if (item->data(Qt::UserRole).isValid()) emit placeRequested(item->data(Qt::UserRole).toInt());
+  });
+  connect(place_, &QPushButton::toggled, this, &LandmarkPanel::placingToggled);
   setMinimumWidth(280);
 
   connect(import_, &QPushButton::clicked, this, &LandmarkPanel::importRequested);
@@ -63,9 +81,14 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   connect(remove_, &QPushButton::clicked, this, [this] { emit removeRequested(selected()); });
   connect(adjust_, &QPushButton::clicked, this, &LandmarkPanel::adjustRequested);
   connect(reset_, &QPushButton::clicked, this, &LandmarkPanel::resetRequested);
-  connect(table_, &QTableWidget::itemSelectionChanged, this, [this] {
-    for (auto* b : {edit_, remove_}) b->setEnabled(usable_ && selected() >= 0);
-  });
+  connect(check_, &QPushButton::clicked, this, [this](bool on) { emit checkToggled(selected(), on); });
+  connect(table_, &QTableWidget::itemSelectionChanged, this, &LandmarkPanel::selectionChanged);
+}
+
+void LandmarkPanel::selectionChanged() {
+  const int row = selected();
+  for (auto* b : {edit_, remove_, check_}) b->setEnabled(usable_ && row >= 0);
+  check_->setChecked(row >= 0 && row < int(checks_.size()) && checks_[row]);
 }
 
 int LandmarkPanel::selected() const {
@@ -74,6 +97,9 @@ int LandmarkPanel::selected() const {
 }
 
 void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& errors) {
+  const int before = selected();
+  checks_.clear();
+  for (const auto& l : map.landmarks) checks_.push_back(l.check);
   table_->clearSelection();
   table_->setRowCount(static_cast<int>(map.landmarks.size()));
   for (int row = 0; row < table_->rowCount(); ++row) {
@@ -85,18 +111,29 @@ void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& error
     const QString surveyed = l.surveyed ? QString("%1, %2, %3")
                                               .arg(l.surveyed->x(), 0, 'f', 3)
                                               .arg(l.surveyed->y(), 0, 'f', 3)
-                                              .arg(l.surveyed->z(), 0, 'f', 3)
+                                              .arg(l.hasHeight ? QString::number(l.surveyed->z(), 'f', 3) : "–")
                                         : "–";
     const QString placed = l.seen.empty() ? "no" : l.seen.size() == 1 ? "yes" : QString("%1 times").arg(l.seen.size());
-    const QString cells[] = {QString::fromStdString(l.name), placed, error, surveyed};
-    for (int c = 0; c < 4; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
+    const QString cells[] = {QString::fromStdString(l.name), placed, error, l.surveyed ? (l.check ? "check" : "control") : "–",
+                             surveyed};
+    for (int c = 0; c < 5; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
   }
+  if (before >= 0 && before < table_->rowCount()) table_->selectRow(before);
+}
+
+void LandmarkPanel::showAdvice(const std::vector<Advice>& advice) {
+  advice_->clear();
+  for (const auto& a : advice) {
+    auto* item = new QListWidgetItem(QString::fromStdString(a.text), advice_);
+    if (a.keyframe) item->setData(Qt::UserRole, int(*a.keyframe));
+  }
+  advice_->setVisible(!advice.empty());
 }
 
 void LandmarkPanel::setState(bool usable, bool canAdjust, bool canReset, const QString& hint) {
   usable_ = usable;
   for (auto* b : {place_, import_}) b->setEnabled(usable);
-  for (auto* b : {edit_, remove_}) b->setEnabled(usable && selected() >= 0);
+  selectionChanged();
   adjust_->setEnabled(usable && canAdjust);
   reset_->setEnabled(usable && canReset);
   hint_->setText(!hint.isEmpty() ? hint
@@ -128,15 +165,16 @@ std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Land
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   form->addRow(buttons);
   const auto read = [&]() -> std::optional<LandmarkEntry> {  // nothing while the entry is incomplete
-    LandmarkEntry entry{name->currentText().trimmed(), {}};
+    LandmarkEntry entry{name->currentText().trimmed(), {}, true};
     try {
       checkLandmarkName(entry.name.toStdString());
     } catch (const std::exception&) {
       return std::nullopt;
     }
     if (fields[0]->text().isEmpty() && fields[1]->text().isEmpty() && fields[2]->text().isEmpty()) return entry;
-    Eigen::Vector3d p;
-    for (int i = 0; i < 3; ++i) {
+    Eigen::Vector3d p = Eigen::Vector3d::Zero();
+    entry.hasHeight = !fields[2]->text().trimmed().isEmpty();
+    for (int i = 0; i < (entry.hasHeight ? 3 : 2); ++i) {
       bool ok = false;
       p[i] = fields[i]->text().trimmed().toDouble(&ok);
       if (!ok || !std::isfinite(p[i])) return std::nullopt;
@@ -147,7 +185,7 @@ std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Land
   const auto fill = [&](const QString& chosen) {  // show what is already known about a landmark
     for (const auto& l : existing)
       if (l.surveyed && QString::fromStdString(l.name) == chosen.trimmed())
-        for (int i = 0; i < 3; ++i) fields[i]->setText(QString::number((*l.surveyed)[i], 'f', 4));
+        for (int i = 0; i < 3; ++i) fields[i]->setText(i < 2 || l.hasHeight ? QString::number((*l.surveyed)[i], 'f', 4) : "");
   };
   const auto check = [&] { buttons->button(QDialogButtonBox::Ok)->setEnabled(read().has_value()); };
   QObject::connect(name, &QComboBox::currentTextChanged, &dialog, [&](const QString& t) { fill(t), check(); });

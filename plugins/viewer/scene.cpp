@@ -1,8 +1,10 @@
 #include "scene.hpp"
 
 #include <vtkAxesActor.h>
+#include <vtkCallbackCommand.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
+#include <vtkCellData.h>
 #include <vtkColorTransferFunction.h>
 #include <vtkFloatArray.h>
 #include <vtkIdTypeArray.h>
@@ -15,10 +17,10 @@
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
 #include <vtkTextProperty.h>
+#include <vtkUnsignedCharArray.h>
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 
 namespace lio_sam_offline {
 namespace {
@@ -33,15 +35,33 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
   vtkTypeMacro(ClickableStyle, vtkInteractorStyleTrackballCamera);
   std::function<void(int, int)> clicked;
   std::function<void()> touched;
+  std::function<bool()> flat;                        // the view may be moved but not turned
+  std::function<bool(int, int)> grab;                // true: something was taken hold of
+  std::function<void(int, int, bool done)> dragged;  // that thing, not the view
 
   void OnLeftButtonDown() override {
     this->Interactor->GetEventPosition(pressed_);
+    if ((holding_ = grab(pressed_[0], pressed_[1]))) return;
     touched();
-    Superclass::OnLeftButtonDown();
+    if (!flat()) return Superclass::OnLeftButtonDown();
+    this->FindPokedRenderer(pressed_[0], pressed_[1]);
+    if (!this->CurrentRenderer) return;
+    this->GrabFocus(this->EventCallbackCommand);
+    this->StartPan();
+  }
+  void OnMouseMove() override {
+    if (!holding_) return Superclass::OnMouseMove();
+    const int* at = this->Interactor->GetEventPosition();
+    dragged(at[0], at[1], false);
   }
   void OnLeftButtonUp() override {
     int at[2];
     this->Interactor->GetEventPosition(at);
+    if (holding_) {
+      holding_ = false;
+      dragged(at[0], at[1], true);
+      return;
+    }
     Superclass::OnLeftButtonUp();
     if (std::abs(at[0] - pressed_[0]) <= 3 && std::abs(at[1] - pressed_[1]) <= 3) clicked(at[0], at[1]);
   }
@@ -52,8 +72,28 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
 
  private:
   int pressed_[2] = {-100, -100};
+  bool holding_ = false;
 };
 vtkStandardNewMacro(ClickableStyle);
+
+// Distance in pixels from `p` to the line from `a` to `b`.
+double distanceTo(const Eigen::Vector2d& p, const Eigen::Vector2d& a, const Eigen::Vector2d& b) {
+  const Eigen::Vector2d along = b - a;
+  const double length = along.squaredNorm();
+  const double t = length > 0 ? std::clamp((p - a).dot(along) / length, 0.0, 1.0) : 0;
+  return (p - a - t * along).norm();
+}
+constexpr double kHandlePixels = 90;
+
+// Draws lines and points as if they were nearer, so that the map does not hide them. A second layer of the
+// window would do the same, but some graphics drivers draw nothing in it.
+void bringForward(vtkActor* actor) {
+  constexpr double kNearer = -1e6;
+  auto* mapper = mapperOf(actor);
+  mapper->SetResolveCoincidentTopologyToPolygonOffset();
+  mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0, kNearer);
+  mapper->SetRelativeCoincidentTopologyPointOffsetParameter(kNearer);
+}
 
 }  // namespace
 
@@ -76,7 +116,30 @@ Scene::Scene() {
   actor(Layer::Gps)->GetProperty()->SetLineWidth(2);
   actor(Layer::Landmarks)->GetProperty()->SetColor(1.0, 0.25, 0.6);
   actor(Layer::Landmarks)->GetProperty()->SetPointSize(12);
-  actor(Layer::Landmarks)->GetProperty()->RenderPointsAsSpheresOn();
+  bringForward(actor(Layer::Landmarks));
+
+  for (auto* a : {selection_.Get(), handlesActor_.Get()}) {
+    vtkNew<vtkPolyDataMapper> mapper;
+    vtkNew<vtkPolyData> empty;
+    mapper->SetInputData(empty);
+    a->SetMapper(mapper);
+    a->GetProperty()->LightingOff();
+    renderer_->AddActor(a);
+    bringForward(a);
+  }
+  mapperOf(selection_)->ScalarVisibilityOff();
+  selection_->GetProperty()->SetColor(1.0, 0.95, 0.3);
+  selection_->GetProperty()->SetLineWidth(6);
+  handlesActor_->GetProperty()->SetLineWidth(4);
+  handlesActor_->VisibilityOff();
+  // Handles keep their size on screen while the view zooms.
+  vtkNew<vtkCallbackCommand> resize;
+  resize->SetClientData(this);
+  resize->SetCallback([](vtkObject*, unsigned long, void* scene, void*) {
+    auto* s = static_cast<Scene*>(scene);
+    if (s->centre_) s->handlesActor_->SetScale(s->handleSize());
+  });
+  renderer_->AddObserver(vtkCommand::StartEvent, resize);
 }
 
 void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
@@ -85,6 +148,13 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
     if (onClick_) onClick_(x, y);
   };
   style->touched = [this] { touched_ = true; };
+  style->flat = [this] { return flat_; };
+  style->grab = [this](int x, int y) { return grab(x, y); };
+  style->dragged = [this](int x, int y, bool done) {
+    const PathChange change = dragged(x, y);
+    if (done) held_.reset();
+    if (onDrag_) onDrag_(change, done);
+  };
   interactor->SetInteractorStyle(style);
 }
 
@@ -98,8 +168,9 @@ void Scene::attach(vtkRenderWindowInteractor* interactor) {
   axes_->InteractiveOff();
 }
 
-void Scene::setMap(const MapCloud::Ptr& cloud) {
+void Scene::setMap(const MapCloud::Ptr& cloud, std::vector<float> heights) {
   cloud_ = cloud;
+  heights_ = std::move(heights);
   const auto n = static_cast<vtkIdType>(cloud->size());
   vtkNew<vtkFloatArray> xyz;
   xyz->SetNumberOfComponents(3);
@@ -111,20 +182,41 @@ void Scene::setMap(const MapCloud::Ptr& cloud) {
   vtkNew<vtkPoints> points;
   points->SetData(xyz);
 
-  // One cell holding every point, which draws far faster than a cell per point.
-  vtkNew<vtkIdTypeArray> ids, offsets;
-  ids->SetNumberOfValues(n);
-  std::iota(ids->GetPointer(0), ids->GetPointer(0) + n, vtkIdType{0});
-  offsets->InsertNextValue(0);
-  offsets->InsertNextValue(n);
-  vtkNew<vtkCellArray> cells;
-  cells->SetData(offsets, ids);
-
   vtkNew<vtkPolyData> data;
   data->SetPoints(points);
-  data->SetVerts(cells);
   mapperOf(actor(Layer::Map))->SetInputData(data);
+  showPoints();
   colorMap();
+}
+
+bool Scene::within(std::size_t point) const {
+  if (!slice_) return true;
+  const float h = heights_.empty() ? (*cloud_)[point].z : heights_[point];
+  return h >= slice_->first && h <= slice_->second;
+}
+
+void Scene::showPoints() {
+  if (!cloud_) return;
+  // One cell holding every point, which draws far faster than a cell per point.
+  vtkNew<vtkIdTypeArray> ids, offsets;
+  ids->SetNumberOfValues(static_cast<vtkIdType>(cloud_->size()));
+  shown_ = 0;
+  for (std::size_t i = 0; i < cloud_->size(); ++i)
+    if (within(i)) ids->SetValue(static_cast<vtkIdType>(shown_++), static_cast<vtkIdType>(i));
+  ids->Resize(static_cast<vtkIdType>(shown_));
+  offsets->InsertNextValue(0);
+  if (shown_ > 0) offsets->InsertNextValue(static_cast<vtkIdType>(shown_));
+  vtkNew<vtkCellArray> cells;
+  cells->SetData(offsets, ids);
+  auto* data = mapperOf(actor(Layer::Map))->GetInput();
+  data->SetVerts(cells);
+  data->Modified();
+}
+
+void Scene::setSlice(std::optional<std::pair<float, float>> slice) {
+  if (slice == slice_) return;
+  slice_ = slice;
+  showPoints();
 }
 
 void Scene::colorMap() {
@@ -197,18 +289,204 @@ std::optional<std::size_t> Scene::pick(int x, int y) {
   constexpr double kReach = 6;  // pixels
   const int* size = window_->GetSize();
   const double width = size[0], height = size[1];
-  Eigen::Matrix<double, 4, 4, Eigen::RowMajor> view;
-  vtkMatrix4x4::DeepCopy(view.data(), renderer_->GetActiveCamera()->GetCompositeProjectionTransformMatrix(width / height, -1, 1));
+  const auto view = projection();
   std::optional<std::size_t> best;
   double nearest = 1;  // 1: the far end of the view
   for (std::size_t i = 0; i < cloud_->size(); ++i) {
     const auto& p = (*cloud_)[i];
     const Eigen::Vector4d q = view * Eigen::Vector4d(p.x, p.y, p.z, 1);
-    if (q.w() <= 0) continue;
+    if (q.w() <= 0 || !within(i)) continue;
     const double dx = (q.x() / q.w() + 1) * width / 2 - x, dy = (q.y() / q.w() + 1) * height / 2 - y, depth = q.z() / q.w();
     if (dx * dx + dy * dy <= kReach * kReach && depth >= -1 && depth < nearest) nearest = depth, best = i;
   }
   return best;
+}
+
+Eigen::Matrix<double, 4, 4, Eigen::RowMajor> Scene::projection() {
+  const int* size = window_->GetSize();
+  Eigen::Matrix<double, 4, 4, Eigen::RowMajor> out;
+  vtkMatrix4x4::DeepCopy(out.data(),
+                         renderer_->GetActiveCamera()->GetCompositeProjectionTransformMatrix(double(size[0]) / size[1], -1, 1));
+  return out;
+}
+
+Eigen::Vector2d Scene::toPixels(const Eigen::Vector3d& place) {
+  const int* size = window_->GetSize();
+  const Eigen::Vector4d q = projection() * place.homogeneous();
+  if (q.w() <= 0) return {-1e6, -1e6};  // behind the camera
+  return {(q.x() / q.w() + 1) * size[0] / 2, (q.y() / q.w() + 1) * size[1] / 2};
+}
+
+std::optional<std::size_t> Scene::pickPath(int x, int y) {
+  constexpr double kReach = 12;  // pixels
+  auto* points = mapperOf(actor(Layer::Path))->GetInput()->GetPoints();
+  if (!points || !isVisible(Layer::Path)) return std::nullopt;
+  const Eigen::Vector2d mouse(x, y);
+  std::optional<std::size_t> best;
+  double nearest = kReach;
+  Eigen::Vector2d before;
+  for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
+    const Eigen::Vector2d at = toPixels(Eigen::Vector3d(points->GetPoint(i)));
+    const bool seen = at.x() > -1e6;
+    // Zoomed in, positions are far apart, so the line between them counts too.
+    const double d = !seen ? kReach + 1 : i > 0 && before.x() > -1e6 ? distanceTo(mouse, before, at) : (mouse - at).norm();
+    if (d < nearest) {
+      nearest = d;
+      best = std::size_t(i > 0 && (mouse - before).norm() < (mouse - at).norm() ? i - 1 : i);
+    }
+    before = at;
+  }
+  return best;
+}
+
+void Scene::setSelection(const std::vector<TrajectoryPoint>& track) {
+  vtkNew<vtkPoints> points;
+  vtkNew<vtkCellArray> cells;
+  if (track.size() > 1) cells->InsertNextCell(static_cast<int>(track.size()));
+  for (const auto& p : track) {
+    const auto id = points->InsertNextPoint(p.position.data());
+    if (track.size() > 1) cells->InsertCellPoint(id);
+  }
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetLines(cells);
+  mapperOf(selection_)->SetInputData(data);
+}
+
+double Scene::handleSize() {
+  auto* camera = renderer_->GetActiveCamera();
+  const double height = std::max(1, window_->GetSize()[1]);
+  if (camera->GetParallelProjection()) return kHandlePixels * 2 * camera->GetParallelScale() / height;
+  const Eigen::Vector3d eye(camera->GetPosition()), ahead(camera->GetDirectionOfProjection());
+  const double depth = std::max(1e-3, (centre_.value_or(eye + ahead) - eye).dot(ahead));
+  return kHandlePixels * 2 * depth * std::tan(camera->GetViewAngle() * M_PI / 360) / height;
+}
+
+std::vector<Scene::Handle> Scene::handles() const {
+  std::vector<Handle> out;
+  for (int axis = 0; axis < 3; ++axis) {
+    const Eigen::Vector3d along = Eigen::Vector3d::Unit(axis), a = Eigen::Vector3d::Unit((axis + 1) % 3),
+                          b = Eigen::Vector3d::Unit((axis + 2) % 3);
+    if (!flat_ || axis < 2) {
+      const Eigen::Vector3d side = flat_ ? Eigen::Vector3d(Eigen::Vector3d::Unit(1 - axis)) : a;
+      const Eigen::Vector3d neck = along * 0.85;
+      out.push_back({Handle::Shift, axis, {along * 0.2, along, neck + side * 0.07, along, neck - side * 0.07}});
+    }
+    if (!flat_ || axis == 2) {
+      Handle ring{Handle::Turn, axis, {}};
+      for (int i = 0; i <= 48; ++i) ring.outline.push_back(0.7 * (std::cos(i * M_PI / 24) * a + std::sin(i * M_PI / 24) * b));
+      out.push_back(ring);
+    }
+  }
+  if (flat_) out.push_back({Handle::Plane, 2, {{-.1, -.1, 0}, {.1, -.1, 0}, {.1, .1, 0}, {-.1, .1, 0}, {-.1, -.1, 0}}});
+  return out;
+}
+
+void Scene::drawHandles() {
+  handlesActor_->SetVisibility(centre_.has_value());
+  if (!centre_) return;
+  static constexpr unsigned char kColors[][3] = {{255, 90, 90}, {110, 230, 110}, {110, 160, 255}};
+  vtkNew<vtkPoints> points;
+  vtkNew<vtkCellArray> lines;
+  vtkNew<vtkUnsignedCharArray> colors;
+  colors->SetNumberOfComponents(3);
+  for (const auto& h : handles()) {
+    lines->InsertNextCell(static_cast<int>(h.outline.size()));
+    for (const auto& p : h.outline) lines->InsertCellPoint(points->InsertNextPoint(p.data()));
+    static constexpr unsigned char kWhite[] = {255, 255, 255};
+    colors->InsertNextTypedTuple(h.kind == Handle::Plane ? kWhite : kColors[h.axis]);
+  }
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetLines(lines);
+  data->GetCellData()->SetScalars(colors);
+  mapperOf(handlesActor_)->SetInputData(data);
+  handlesActor_->SetPosition(centre_->data());
+  handlesActor_->SetScale(handleSize());
+}
+
+void Scene::setHandles(std::optional<Eigen::Vector3d> centre) {
+  centre_ = centre;
+  if (!centre) held_.reset();
+  drawHandles();
+}
+
+bool Scene::grab(int x, int y) {
+  held_.reset();
+  if (!centre_) return false;
+  const double size = handleSize();
+  const Eigen::Vector2d mouse(x, y);
+  // Inside the small square, moving freely is what is meant even if an arrow is as close.
+  double nearest = 8;
+  for (const auto& h : handles()) {
+    Eigen::Vector2d before;
+    for (std::size_t i = 0; i < h.outline.size(); ++i) {
+      const Eigen::Vector2d at = toPixels(*centre_ + size * h.outline[i]);
+      if (i > 0) {
+        const double d = distanceTo(mouse, before, at);
+        if (d < nearest) nearest = d, held_ = h;
+      }
+      before = at;
+    }
+    if (h.kind == Handle::Plane && (mouse - toPixels(*centre_)).cwiseAbs().maxCoeff() <= 0.1 * kHandlePixels) held_ = h;
+  }
+  heldAt_ = last_ = mouse;
+  turned_ = 0;
+  return held_.has_value();
+}
+
+PathChange Scene::dragged(int x, int y) {
+  PathChange out;
+  if (!held_ || !centre_) return out;
+  const Eigen::Vector2d mouse(x, y), middle = toPixels(*centre_);
+  const double size = handleSize();
+  const auto onScreen = [&](int axis) -> Eigen::Vector2d {  // pixels per metre along the axis
+    return (toPixels(*centre_ + size * Eigen::Vector3d::Unit(axis)) - middle) / size;
+  };
+  if (held_->kind == Handle::Turn) {
+    // Follow the mouse around the centre, a step at a time so that a full turn does not wrap.
+    const Eigen::Vector2d a = last_ - middle, b = mouse - middle;
+    if (a.norm() > 2 && b.norm() > 2) turned_ += std::atan2(a.x() * b.y() - a.y() * b.x(), a.dot(b));
+    const Eigen::Vector3d ahead(renderer_->GetActiveCamera()->GetDirectionOfProjection());
+    out.turn[held_->axis] = ahead[held_->axis] > 0 ? -turned_ : turned_;  // seen from behind, it goes the other way
+  } else {
+    for (int axis = 0; axis < 3; ++axis) {
+      if ((axis == held_->axis) != (held_->kind == Handle::Shift)) continue;
+      const Eigen::Vector2d step = onScreen(axis);
+      // An axis pointing at the viewer cannot be followed; do not let it run away.
+      if (step.norm() * size > 0.1 * kHandlePixels) out.shift[axis] = (mouse - heldAt_).dot(step) / step.squaredNorm();
+    }
+  }
+  last_ = mouse;
+  return out;
+}
+
+void Scene::setFlat(bool flat) {
+  if (flat == flat_) return;
+  flat_ = flat;
+  auto* camera = renderer_->GetActiveCamera();
+  const Eigen::Vector3d middle(camera->GetFocalPoint());
+  const double half = std::tan(camera->GetViewAngle() * M_PI / 360);
+  // The same width of ground stays in view.
+  const double distance = flat ? camera->GetDistance() : camera->GetParallelScale() / half;
+  const Eigen::Vector3d from = flat ? Eigen::Vector3d(0, 0, 1) : Eigen::Vector3d(0, -1, 1.2).normalized();
+  const Eigen::Vector3d eye = middle + from * distance;
+  camera->SetParallelProjection(flat);
+  if (flat) camera->SetParallelScale(distance * half);
+  camera->SetPosition(eye.data());
+  camera->SetViewUp(0, flat ? 1 : 0, flat ? 0 : 1);
+  renderer_->ResetCameraClippingRange();
+  drawHandles();
+}
+
+void Scene::lookAt(const Eigen::Vector3d& place) {
+  auto* camera = renderer_->GetActiveCamera();
+  const Eigen::Vector3d move = place - Eigen::Vector3d(camera->GetFocalPoint());
+  const Eigen::Vector3d eye = Eigen::Vector3d(camera->GetPosition()) + move;
+  camera->SetFocalPoint(place.data());
+  camera->SetPosition(eye.data());
+  renderer_->ResetCameraClippingRange();
+  touched_ = true;
 }
 
 void Scene::setVisible(Layer layer, bool visible) {
@@ -230,8 +508,8 @@ void Scene::frameAll() {
   touched_ = false;
   auto* camera = renderer_->GetActiveCamera();
   camera->SetFocalPoint(0, 0, 0);
-  camera->SetPosition(0, -1, 1.2);
-  camera->SetViewUp(0, 0, 1);
+  camera->SetPosition(0, flat_ ? 0 : -1, flat_ ? 1 : 1.2);
+  camera->SetViewUp(0, flat_ ? 1 : 0, flat_ ? 0 : 1);
   renderer_->ResetCamera();
   camera->Zoom(1.4);
 }

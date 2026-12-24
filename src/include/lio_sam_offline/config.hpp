@@ -3,9 +3,9 @@
 #include <string>
 #include <vector>
 
-namespace lio_sam_offline {
+#include "lio_sam_offline/messages.hpp"
 
-enum class SensorType { Velodyne, Ouster };
+namespace lio_sam_offline {
 
 // Settings from a LIO-SAM-V2 params*.yaml file. Names and defaults match upstream.
 struct Config {
@@ -19,6 +19,8 @@ struct Config {
   Eigen::Matrix3d extrinsicRot = Eigen::Matrix3d::Identity(), extrinsicRPY = Eigen::Matrix3d::Identity();
   Eigen::Vector3d extrinsicTrans = Eigen::Vector3d::Zero();
   bool useImuHeadingInitialization = false;
+  // Not in LIO-SAM-V2. Many built-in IMUs measure no orientation, and Livox ones report g instead of m/s².
+  bool imuHasOrientation = true, imuAccelerationInG = false;
 
   float edgeThreshold = 1.0f, surfThreshold = 0.1f;
   int edgeFeatureMinValidNum = 10, surfFeatureMinValidNum = 100;
@@ -43,5 +45,17 @@ struct Config {
 // Throws std::runtime_error naming the file and key when a value is missing or invalid.
 // `sensor` is required: guessing it silently produces a wrong map.
 Config loadConfig(const std::string& path);
+
+// The same from text; `name` is what errors call it.
+Config parseConfig(const std::string& yaml, const std::string& name);
+
+// RIEGL scanners cannot be mapped with yet; this says why.
+extern const char* const kRieglUnsupported;
+
+// Throws std::runtime_error naming the first setting whose value cannot work.
+void checkConfig(const Config& config);
+
+// Writes every setting this program uses, in the form loadConfig() reads. Replaces `path` only once complete.
+void saveConfig(const Config& config, const std::string& path);
 
 }  // namespace lio_sam_offline

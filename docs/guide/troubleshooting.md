@@ -1,0 +1,51 @@
+# Troubleshooting
+
+[Guide](README.md) · Before: [Command line](command-line.md)
+
+## The recording will not open
+
+| Message | What to do |
+|---|---|
+| A topic is not in the recording | The message lists the topics there are. Set the right one in **Settings…** or your settings file |
+| `split bags are not supported yet` | Join the parts first, for example with `ros2 bag convert` |
+| `no .mcap file found` | SQLite (`.db3`) and ROS 1 (`.bag`) recordings must be converted to MCAP first |
+| `this recording is not from a Livox`, or the reverse | Choose the right make |
+| `point cloud has no … field` | The driver was not set to record a ring and a time for each point. Both are needed; change the driver's settings and record again |
+| `the IMU data has no orientation` | Turn off **IMU measures orientation** |
+| `the IMU seems to report acceleration in g` | Turn on **Acceleration is in g** |
+| RIEGL scanners cannot be mapped with yet | See [why](../../plugins/sensors/riegl/README.md) |
+
+## The map is wrong
+
+| What you see | Likely cause |
+|---|---|
+| It flies apart or spins at once | Wrong [IMU mounting](sensors.md#how-the-imu-is-mounted), or wrong units |
+| The whole map leans | The scanner moved in the first second, or `extrinsicRot` is slightly off |
+| Walls smear in turns | Wrong `extrinsicRot`, or missing times for each point |
+| Doubled walls where the path returns | Drift was not recognised. Raise **Search within**, or place the same [landmark](control-points.md) on both visits |
+| It jumps to a wrong place | A false match. Lower **Largest mismatch** or **Search within** |
+| It slides along a corridor or tunnel | Nothing there shows movement forward. Add control points |
+| Long, slow bending | Normal drift. Add [control points](control-points.md) |
+
+## The viewer
+
+| What you see | What to do |
+|---|---|
+| **Run** or **Settings** is grey | Import a bag first |
+| **Georeference…** is grey | The map needs a path, and a bag with GPS must be imported |
+| "the GPS fixes are not from the same time as this map" | Import the bag this map was made from |
+| "… is not in metres" or "has no eastings" | Choose a projected system in metres, such as UTM |
+| Heights are tens of metres off | GPS heights are [not above sea level](georeference.md#what-to-know-about-the-coordinates) |
+| **Adjust map** is grey | Place at least two landmarks with surveyed coordinates, or one landmark on two visits |
+| "process the bag again to edit its path" | The map is a single file, or from an early version. Process the bag again |
+| Slow with a large map | Turn on the height slice in 2D, or make a map with a larger keyframe spacing |
+| The desktop icon asks for permission | Right-click it and choose **Allow Launching** |
+
+## Building
+- **CMake cannot use GTSAM, or mentions `CppUnitLite`:** run the `ar` line in [Install](install.md#1-install-the-libraries).
+- **"Viewer: skipped":** install `qtbase5-dev` and `libvtk9-qt-dev`, then build again.
+- **The build stops or the computer hangs:** too little memory. Use `-j2`.
+
+## Still stuck?
+[Open an issue](https://github.com/band72/lio-sam-offline/issues) with the full message, the lidar and IMU models, and what
+`lio-sam-offline info` prints.

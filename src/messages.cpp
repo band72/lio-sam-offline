@@ -4,64 +4,16 @@
 #include <cmath>
 #include <cstring>
 #include <iterator>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
+#include "../plugins/sensors/sensors.hpp"
+#include "cdr.hpp"
+
 namespace lio_sam_offline {
 namespace {
-
-// Reads the little-endian CDR encoding used by ROS 2. Values align to their size, counted
-// from the end of the 4-byte encapsulation header.
-class Cdr {
- public:
-  Cdr(const std::byte* data, std::size_t size) : data_(data), size_(size) {
-    if (size < 4) throw std::runtime_error("message is truncated");
-    if (data[1] != std::byte{1}) throw std::runtime_error("message is not little-endian CDR");
-  }
-
-  template <class T>
-  T get() {
-    pos_ = 4 + (pos_ - 4 + sizeof(T) - 1) / sizeof(T) * sizeof(T);
-    T v;
-    std::memcpy(&v, bytes(sizeof v), sizeof v);
-    return v;
-  }
-
-  const std::byte* bytes(std::size_t n) {
-    if (pos_ > size_ || n > size_ - pos_) throw std::runtime_error("message is truncated");
-    const std::byte* p = data_ + pos_;
-    pos_ += n;
-    return p;
-  }
-
-  std::string string() {
-    const auto n = get<std::uint32_t>();
-    std::string s(reinterpret_cast<const char*>(bytes(n)), n);
-    if (!s.empty()) s.pop_back();  // stored with its terminating NUL
-    return s;
-  }
-
-  std::int64_t headerStamp() {
-    const auto sec = get<std::int32_t>();
-    const auto ns = get<std::uint32_t>();
-    string();  // frame_id
-    return std::int64_t{sec} * 1000000000 + ns;
-  }
-
-  Eigen::Vector3d vector3() {
-    const double x = get<double>(), y = get<double>(), z = get<double>();
-    return {x, y, z};
-  }
-
-  void skipCovariance() {
-    for (int i = 0; i < 9; ++i) get<double>();
-  }
-
- private:
-  const std::byte* data_;
-  std::size_t size_, pos_ = 4;
-};
 
 // sensor_msgs/PointField datatypes, INT8 = 1 .. FLOAT64 = 8.
 std::size_t typeSize(std::uint8_t type) {
@@ -116,8 +68,7 @@ LidarScan decodePointCloud2(const std::byte* data, std::size_t size) {
   scan.stampNs = in.headerStamp();
   const auto height = in.get<std::uint32_t>(), width = in.get<std::uint32_t>();
 
-  Field x, y, z, intensity, ring, time, t;
-  std::size_t needed = 0;  // bytes of each point that the fields reach
+  std::map<std::string, Field> fields;
   const auto nFields = in.get<std::uint32_t>();
   for (std::uint32_t i = 0; i < nFields; ++i) {
     const std::string name = in.string();
@@ -125,22 +76,27 @@ LidarScan decodePointCloud2(const std::byte* data, std::size_t size) {
     f.offset = in.get<std::uint32_t>();
     f.type = in.get<std::uint8_t>();
     in.get<std::uint32_t>();  // count
-    Field* target = name == "x"           ? &x
-                    : name == "y"         ? &y
-                    : name == "z"         ? &z
-                    : name == "intensity" ? &intensity
-                    : name == "ring"      ? &ring
-                    : name == "time"      ? &time
-                    : name == "t"         ? &t
-                                          : nullptr;
-    if (!target) continue;
-    if (!typeSize(f.type)) throw std::runtime_error("point cloud field '" + name + "' has an unknown type");
-    needed = std::max(needed, f.offset + typeSize(f.type));
-    *target = f;
+    fields[name] = f;
   }
-  for (const auto& [field, name] : {std::pair{&x, "x"}, {&y, "y"}, {&z, "z"}, {&intensity, "intensity"}, {&ring, "ring"}})
-    if (!field->type) throw std::runtime_error(std::string("point cloud has no '") + name + "' field");
-  if (!time.type && !t.type) throw std::runtime_error("point cloud has no per-point 'time' or 't' field");
+  const Sensor* sensor = nullptr;
+  for (const auto* s : allSensors())
+    if (!sensor && fields.count(s->ringField) && fields.count(s->timeField)) sensor = s;
+  if (!sensor)
+    throw std::runtime_error(fields.count("ring") || fields.count("line")
+                                 ? "point cloud has no per-point 'time', 't' or 'timestamp' field"
+                                 : "point cloud has no 'ring' or 'line' field");
+  scan.sensor = sensor->type;
+  std::size_t needed = 0;  // bytes of each point that the fields reach
+  const auto field = [&](const char* name) {
+    const auto f = fields.find(name);
+    if (f == fields.end()) throw std::runtime_error(std::string("point cloud has no '") + name + "' field");
+    if (!typeSize(f->second.type)) throw std::runtime_error(std::string("point cloud field '") + name + "' has an unknown type");
+    needed = std::max(needed, f->second.offset + typeSize(f->second.type));
+    return f->second;
+  };
+  const Field x = field("x"), y = field("y"), z = field("z"), intensity = field("intensity");
+  const Field ring = field(sensor->ringField), time = field(sensor->timeField);
+  const Field tag = sensor->tagField && fields.count(sensor->tagField) ? field(sensor->tagField) : Field{};
 
   if (in.get<std::uint8_t>()) throw std::runtime_error("big-endian point clouds are not supported");
   const auto pointStep = in.get<std::uint32_t>();
@@ -162,7 +118,9 @@ LidarScan decodePointCloud2(const std::byte* data, std::size_t size) {
       if (!std::isfinite(out.x) || !std::isfinite(out.y) || !std::isfinite(out.z)) continue;
       out.intensity = static_cast<float>(intensity.read(p));
       out.ring = static_cast<std::uint16_t>(ring.read(p));
-      out.time = static_cast<float>(time.type ? time.read(p) : t.read(p) * 1e-9);
+      if (tag.type && !sensor->keep(static_cast<std::uint8_t>(tag.read(p)))) continue;
+      const double when = time.read(p) - (sensor->absoluteTime ? double(scan.stampNs) : 0);
+      out.time = static_cast<float>(when * sensor->secondsPerUnit);
       scan.points.push_back(out);
     }
   }

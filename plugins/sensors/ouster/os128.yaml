@@ -1,0 +1,30 @@
+# Ouster with 128 channels, 1024 x 10, built-in IMU
+# ouster-ros topics. For 512 or 2048 columns, change Horizon_SCAN.
+/**:
+  ros__parameters:
+    sensor: ouster
+    pointCloudTopic: "/ouster/points"
+    imuTopic: "/ouster/imu"
+    N_SCAN: 128
+    Horizon_SCAN: 1024
+    lidarMinRange: 1.0
+    lidarMaxRange: 1000.0
+
+    # The built-in IMU. It has no orientation. Mounting for points in the driver's default frame, os_lidar.
+    imuHasOrientation: false
+    imuAccNoise: 0.1
+    imuGyrNoise: 0.01
+    imuAccBiasN: 0.001
+    imuGyrBiasN: 0.0001
+    imuRPYWeight: 0.0
+    extrinsicTrans: [-0.006, 0.012, -0.029]
+    extrinsicRot: [-1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0]
+
+    # Mapping, for outdoor surveys. Indoors, halve the three leaf sizes.
+    edgeFeatureMinValidNum: 10
+    surfFeatureMinValidNum: 100
+    odometrySurfLeafSize: 0.4
+    mappingCornerLeafSize: 0.2
+    mappingSurfLeafSize: 0.4
+    mappingProcessInterval: 0.0
+    surroundingkeyframeAddingDistThreshold: 1.0
