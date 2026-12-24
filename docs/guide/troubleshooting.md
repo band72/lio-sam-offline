@@ -19,7 +19,7 @@
 
 | What you see | Likely cause |
 |---|---|
-| It flies apart or spins at once | Wrong [IMU mounting](sensors.md#how-the-imu-is-mounted), or wrong units |
+| It flies apart or spins at once | Wrong [IMU mounting](sensors.md#how-the-imu-is-mounted): [look at it](sensors.md#see-it-in-the-viewer). Or wrong units |
 | The whole map leans | The scanner moved in the first second, or `extrinsicRot` is slightly off |
 | Walls smear in turns | Wrong `extrinsicRot`, or missing times for each point |
 | Doubled walls where the path returns | Drift was not recognised. Raise **Search within**, [spread the misclosure](settings.md#spreading-the-misclosure) or [force the closure](settings.md#forcing-the-closure) if you ended where you started, or place the same [landmark](control-points.md) on both visits |

@@ -30,6 +30,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording a
 | ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
 | ✅ | **Survey report**: errors at control and check points, landmarks used, misclosure | [Survey report](docs/guide/report.md) |
 | ✅ | **Export slices**: only chosen elevations, or all but those | [Files and export](docs/guide/files.md) |
+| ✅ | **IMU mounting picture**: see how the IMU sits on a car or backpack while you set its rotation | [Sensors](docs/guide/sensors.md#see-it-in-the-viewer) |
 | ⬜ | **RIEGL scanners** | [Why not yet](plugins/sensors/riegl/README.md) |
 
 ✅ done, ⬜ to do. The full list is in [TODO.md](TODO.md).

@@ -20,7 +20,9 @@
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
 #include "coordinates.hpp"
+#include "lio_sam_offline/imu.hpp"
 #include "main_window.hpp"
+#include "imu_view.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
 #include "export_dialog.hpp"
@@ -662,6 +664,87 @@ class ViewerTest : public QObject {
     d.findChild<QPushButton*>("restore")->click();
     QVERIFY(ok->isEnabled());
     QCOMPARE(d.config().mappingSurfLeafSize, c.mappingSurfLeafSize);
+  }
+
+  void imuMountingInWordsAndTurns() {
+    Mounting m;
+    QCOMPARE(axesInWords(m.rot), std::string("x forward; y left; z up"));
+    m = turned(m, 2);  // the example in docs/guide/sensors.md: 90° to the left as seen from above
+    Eigen::Matrix3d left, attitude;
+    left << 0, -1, 0, 1, 0, 0, 0, 0, 1;
+    attitude << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+    QVERIFY(m.rot == left && m.rpy == attitude);
+    QCOMPARE(axesInWords(m.rot), std::string("x left; y back; z up"));
+    // The words and the picture agree with what the program does to a measurement.
+    Config c;
+    c.extrinsicRot = m.rot, c.extrinsicRPY = m.rpy;
+    ImuSample raw;
+    raw.linearAcceleration = {1, 0, 0}, raw.angularVelocity.setZero(), raw.orientation = Eigen::Quaterniond(left);
+    const ImuSample seen = toLidarFrame(raw, c);
+    QCOMPARE(directionOf(seen.linearAcceleration), std::string("left"));
+    QVERIFY(seen.orientation.angularDistance(Eigen::Quaterniond::Identity()) < 1e-6);  // the lidar is level and ahead
+    QVERIFY(attitudeDisagreement(m) < 1e-6);
+    for (int axis = 0; axis < 3; ++axis) {
+      Mounting four = m;
+      for (int i = 0; i < 4; ++i) four = turned(four, axis);
+      QVERIFY(four.rot == m.rot && four.rpy == m.rpy);
+      QVERIFY(turned(m, axis).rot.col(axis) == m.rot.col(axis) && rotationProblem(turned(m, axis).rot).empty());
+    }
+    m.rpy.setIdentity();
+    QVERIFY(std::abs(attitudeDisagreement(m) - 90) < 1e-6);
+    QVERIFY(rotationProblem(2 * left).find("not a rotation") != std::string::npos);
+    left.col(2) *= -1;
+    QVERIFY(rotationProblem(left).find("mirrors") != std::string::npos);
+    QCOMPARE(directionOf({std::cos(0.5), std::sin(0.5), 0}), std::string("forward, 29° off"));
+    QCOMPARE(positionInWords({0.011, 0, -0.044}), std::string("0.011 m forward, 0.044 m down of the lidar"));
+  }
+
+  void imuPictureFollowsTheNumbers() {
+    Config c;
+    SettingsDialog d(c, c);
+    auto* picture = d.findChild<MountingPicture*>();
+    auto* rot = d.findChild<QLineEdit*>("extrinsicRot");
+    auto* rpy = d.findChild<QLineEdit*>("extrinsicRPY");
+    auto* words = d.findChild<QLabel*>("imuWords");
+    auto* problem = d.findChild<QLabel*>("imuProblem");
+    auto* match = d.findChild<QPushButton*>("matchAttitude");
+    QVERIFY(words->text().contains("x forward; y left; z up") && problem->text().isEmpty() && !match->isEnabled());
+    const QImage before = picture->grab().toImage();
+    const QSize size = picture->size();
+    const QPointF ahead = picture->arrow(0), left = picture->arrow(1);
+    rot->setText("0, -1, 0, 1, 0, 0, 0, 0, 1");
+    QVERIFY(words->text().contains("x left; y back; z up"));
+    QCOMPARE(picture->size(), size);
+    QVERIFY(picture->arrow(0) == left && (picture->arrow(1) + ahead).manhattanLength() < 1e-9);
+    QVERIFY(picture->arrow(2).y() < -10);  // up on the screen
+    QVERIFY(picture->grab().toImage() != before);
+    QVERIFY(problem->text().contains("90°") && match->isEnabled());
+    match->click();
+    QCOMPARE(rpy->text(), QString("0, 1, 0, -1, 0, 0, 0, 0, 1"));
+    QVERIFY(problem->text().isEmpty());
+    d.findChild<QPushButton*>("turnImuZ")->click();
+    QCOMPARE(rot->text(), QString("-1, 0, 0, 0, -1, 0, 0, 0, 1"));
+    QCOMPARE(d.config().extrinsicRPY(0, 0), -1.0);
+    rpy->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");
+    QVERIFY(problem->text().contains("180°"));
+    d.findChild<QCheckBox*>("imuHasOrientation")->setChecked(false);  // then it is not used
+    QVERIFY(problem->text().isEmpty());
+    rot->setText("1, 0, 0, 0, 1");  // while typing
+    QVERIFY(problem->text().contains("extrinsicRot") && !d.findChild<QPushButton*>("turnImuX")->isEnabled());
+    rot->setText("1, 0, 0, 0, 1, 0, 0, 0, 2");
+    QVERIFY(problem->text().contains("not a rotation"));
+    d.findChild<QPushButton*>("restore")->click();
+    QVERIFY(problem->text().isEmpty() && words->text().contains("x forward"));
+    const QImage car = picture->grab().toImage();
+    d.findChild<QComboBox*>("vehicle")->setCurrentIndex(1);
+    const QImage pack = picture->grab().toImage();
+    QVERIFY(car != pack);
+    QTest::mousePress(picture, Qt::LeftButton, {}, {100, 100});
+    QMouseEvent move(QEvent::MouseMove, QPointF(160, 120), Qt::LeftButton, Qt::LeftButton, {});
+    QApplication::sendEvent(picture, &move);
+    QVERIFY(picture->grab().toImage() != pack);
+    QTest::mouseDClick(picture, Qt::LeftButton);
+    QVERIFY(picture->grab().toImage() == pack);
   }
 
   void misclosureIsOfferedAndSpread() {

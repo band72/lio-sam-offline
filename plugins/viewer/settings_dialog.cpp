@@ -5,6 +5,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -17,6 +18,7 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "imu_view.hpp"
 #include "sensors.hpp"
 #include "system_picker.hpp"
 
@@ -47,9 +49,12 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   column->addWidget(tabs);
 
   QFormLayout* form = nullptr;
+  QHBoxLayout* row = nullptr;  // of the page: the form, and room beside it
   const auto page = [&](const QString& title) {
     auto* w = new QWidget;
-    form = new QFormLayout(w);
+    row = new QHBoxLayout(w);
+    form = new QFormLayout;
+    row->addLayout(form, 1);
     tabs->addTab(w, title);
   };
   const auto add = [&](QWidget* field, const char* key, const QString& label, const QString& tip) {
@@ -215,6 +220,33 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   matrix(AT(extrinsicTrans), "IMU position from lidar (m)", "x, y, z");
   matrix(AT(extrinsicRot), "IMU rotation to lidar", "A 3 by 3 rotation matrix, row by row.");
   matrix(AT(extrinsicRPY), "IMU attitude rotation", "The same for the IMU's own roll, pitch and yaw.");
+  for (const char* name : {"extrinsicTrans", "extrinsicRot", "extrinsicRPY"}) findChild<QLineEdit*>(name)->setMinimumWidth(210);
+  auto* view = new ImuView;
+  row->addSpacing(12);
+  row->addWidget(view, 1);
+  const std::vector<std::function<void(Config&)>> mounting(read_.end() - 3, read_.end());
+  auto* measures = findChild<QCheckBox*>("imuHasOrientation");
+  const auto draw = [=] {
+    Config c = base_;
+    try {
+      for (const auto& read : mounting) read(c);
+      view->setMounting({c.extrinsicRot, c.extrinsicRPY, c.extrinsicTrans, measures->isChecked()});
+    } catch (const std::exception& e) {
+      view->setProblem(QString::fromUtf8(e.what()));
+    }
+  };
+  connect(measures, &QCheckBox::toggled, view, draw);
+  for (const char* name : {"extrinsicTrans", "extrinsicRot", "extrinsicRPY"})
+    connect(findChild<QLineEdit*>(name), &QLineEdit::textChanged, view, draw);
+  connect(view, &ImuView::edited, this, [this](const Mounting& m) {
+    const auto put = [this](const char* name, const Eigen::Matrix3d& value) {
+      QStringList cells;
+      for (int i = 0; i < 9; ++i) cells << exact(value(i / 3, i % 3));
+      findChild<QLineEdit*>(name)->setText(cells.join(", "));
+    };
+    put("extrinsicRot", m.rot);
+    put("extrinsicRPY", m.rpy);
+  });
 
   page("Limits");
   real(AT(z_tollerance), "Height limit (m)", "Keeps the path within this of its starting height. 1000 means no limit.");
