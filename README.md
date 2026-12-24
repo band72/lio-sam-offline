@@ -33,7 +33,8 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | ✅ | **IMU mounting picture**: see how the IMU sits on a car or backpack while you set its rotation | [Sensors](docs/guide/sensors.md#see-it-in-the-viewer) |
 | ✅ | **ROS 1 and ROS 2 recordings**: `.bag`, `.db3` and `.mcap`, whole or split | [Recordings](docs/guide/recordings.md) |
 | ⬜ | **RIEGL scanners** | [Why not yet](plugins/sensors/riegl/README.md) |
-| ⬜ | **Cross Platform Support** | [Separate git repos Win,linux (current repo), and Win-WSL] |
+| ⬜ | **Cross Platform Support** | 3 repos Win,linux (current), and Win-WSL |
+| ⬜ | **Trajectory Survey Grade Support** | Not fully implemented |
 
 ✅ done, ⬜ to do. The full list is in [TODO.md](TODO.md).
 
