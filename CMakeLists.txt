@@ -26,7 +26,7 @@ FetchContent_Declare(mcap
   SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(mcap)
 
-add_library(lio_sam STATIC src/config.cpp src/messages.cpp src/bag_reader.cpp src/bag_summary.cpp
+add_library(lio_sam STATIC src/adjustment.cpp src/config.cpp src/messages.cpp src/bag_reader.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/mcap_impl.cpp)
 target_include_directories(lio_sam PUBLIC src/include)
@@ -46,7 +46,7 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
-  add_executable(lio_sam_tests tests/test_config.cpp tests/test_messages.cpp tests/test_bag_reader.cpp
+  add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_config.cpp tests/test_messages.cpp tests/test_bag_reader.cpp
     tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_map_io.cpp
     tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
