@@ -21,14 +21,16 @@ You can move, turn or delete a part of the path. Its map points go with it.
 | Arrow | Moves along one axis |
 | Square | Moves freely, level |
 | Ring | Turns |
-| Upright arrow, 3D only | Raises or lowers |
+| Upright arrow, in Side or Perspective | Raises or lowers |
+
+**Side** is the easiest view for heights: its handles only raise, lower, shift along the picture and tilt.
 
 The path follows while you drag; the map points follow when you let go.
 
 **With numbers,** type the amounts and click **Move**: X, Y, Z in metres, and Tilt X, Tilt Y and Heading in degrees. In 2D
 only X, Y and Heading count.
 
-**Blend** is how much of the path on each side shares the change, so that there is no jump. The default is 5 m. Use more for
+**Blend** is how much of the path on each side shares the change, so that there is no jump. The default is 10 m. Use more for
 larger moves; 0 moves only the selected part.
 
 ## Delete it

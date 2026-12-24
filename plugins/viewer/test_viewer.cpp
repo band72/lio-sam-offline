@@ -11,6 +11,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
+#include <QToolButton>
 #include <QtTest>
 #include <fstream>
 
@@ -468,6 +469,51 @@ class ViewerTest : public QObject {
     const Eigen::Vector2d top = scene.toPixels(centre + scene.handleSize() * Eigen::Vector3d(0, 0, 0.9));
     drag(mouse, top, top + Eigen::Vector2d(0, 30));
     QVERIFY(last.shift.z() > 0 && last.shift.x() == 0 && last.turn.isZero());
+  }
+
+  void topSideAndPerspective() {
+    MainWindow w;
+    w.resize(1200, 800);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    const auto button = [&](const char* name) { return w.findChild<QToolButton*>(name); };
+    auto* bar = w.findChild<QWidget*>("viewBar");
+    QVERIFY(bar->isVisible() && bar->y() < 20);
+    QVERIFY(std::abs(bar->geometry().center().x() - bar->parentWidget()->width() / 2) <= 1);
+    QVERIFY(button("viewPerspective")->isChecked());
+    Scene& s = w.scene();
+    const auto along = [&](const Eigen::Vector3d& axis) -> Eigen::Vector2d {  // on screen
+      const Eigen::Vector3d at = w.map().trajectory[50].position;
+      return (s.toPixels(at + axis) - s.toPixels(at)).normalized();
+    };
+    const Eigen::Vector3d x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
+    const Eigen::Vector2d right(1, 0), up(0, 1);
+
+    button("viewTop")->click();
+    QVERIFY(s.isFlat() && w.findChild<QAction*>("view2d")->isChecked());
+    QVERIFY(along(x).isApprox(right, 1e-6) && along(y).isApprox(up, 1e-6));
+
+    button("viewSide")->click();
+    QVERIFY(!s.isFlat() && w.findChild<QAction*>("view3d")->isChecked() && button("viewSide")->isChecked());
+    QVERIFY(along(x).isApprox(right, 1e-6) && along(z).isApprox(up, 1e-6));
+    button("viewSide")->click();  // the next side
+    QVERIFY(along(y).isApprox(right, 1e-6) && along(z).isApprox(up, 1e-6));
+    for (int i = 0; i < 3; ++i) button("viewSide")->click();
+    QVERIFY(along(x).isApprox(right, 1e-6));  // all the way round
+
+    // Raising a stretch with its handle, seen from the side.
+    w.selectStretch(40, 60);
+    const double before = w.map().trajectory[50].position.z();
+    const Eigen::Vector3d centre = middleOf(w.map(), *w.selection());
+    const Eigen::Vector2d top = s.toPixels(centre + s.handleSize() * 0.6 * z);
+    QCOMPARE(result(w, [&] { drag(s.window()->GetInteractor(), top, top + Eigen::Vector2d(0, 40)); }), QString());
+    QVERIFY(w.map().trajectory[50].position.z() > before + 0.1);
+    QVERIFY(std::abs(w.map().trajectory[50].position.x() - 50) < 1e-9);
+
+    w.findChild<QAction*>("view3d")->trigger();
+    QVERIFY(s.view() == View::Perspective && button("viewPerspective")->isChecked());
+    w.findChild<QAction*>("view2d")->trigger();
+    QVERIFY(button("viewTop")->isChecked());
   }
 
   void settingsFormChangesOnlyWhatIsEdited() {

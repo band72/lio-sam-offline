@@ -4,6 +4,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -13,6 +14,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QFrame>
 #include <QFutureWatcher>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -93,6 +95,36 @@ MainWindow::MainWindow() {
   view_->setRenderWindow(scene_.window());
   scene_.attach(view_->interactor());
   setCentralWidget(view_);
+
+  viewBar_ = new QFrame(view_);
+  viewBar_->setObjectName("viewBar");
+  viewBar_->setStyleSheet(
+      "#viewBar{background:rgba(30,33,38,215);border:1px solid #555;border-radius:6px}"
+      "QToolButton{color:#ddd;background:transparent;border:0;border-radius:4px;padding:5px 14px}"
+      "QToolButton:hover{background:#444a54}QToolButton:checked{color:white;background:#2f6fb5}");
+  auto* row = new QHBoxLayout(viewBar_);
+  row->setContentsMargins(3, 3, 3, 3);
+  row->setSpacing(2);
+  auto* one = new QButtonGroup(this);
+  const auto button = [&](View view, const char* name, const QString& text, const QString& tip) {
+    auto* b = viewButtons_[int(view)] = new QToolButton;
+    b->setObjectName(name);
+    b->setText(text);
+    b->setToolTip(tip);
+    b->setCheckable(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    one->addButton(b);
+    row->addWidget(b);
+    connect(b, &QToolButton::clicked, this, [this, view] {
+      choseView_ = true;
+      setView(view);
+    });
+  };
+  button(View::Top, "viewTop", "Top", "Straight down, with north or the map's y axis up. The same as 2D.");
+  button(View::Side, "viewSide", "Side", "Level, to see heights. Click again for the next side.");
+  button(View::Perspective, "viewPerspective", "Perspective", "Free view that can be turned. The same as 3D.");
+  viewButtons_[int(View::Perspective)]->setChecked(true);
+  view_->installEventFilter(this);
 
   const auto action = [this](const char* name, const QString& text, void (MainWindow::*slot)()) {
     auto* a = new QAction(text, this);
@@ -734,9 +766,18 @@ void MainWindow::undo() {
   emit finished();
 }
 
-void MainWindow::setFlat(bool flat) {
-  (flat ? view2d_ : view3d_)->setChecked(true);
-  scene_.setFlat(flat);
+bool MainWindow::eventFilter(QObject* object, QEvent* event) {
+  if (object == view_ && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
+    viewBar_->adjustSize();
+    viewBar_->move((view_->width() - viewBar_->width()) / 2, 8);
+  }
+  return QMainWindow::eventFilter(object, event);
+}
+
+void MainWindow::setView(View view) {
+  (view == View::Top ? view2d_ : view3d_)->setChecked(true);
+  viewButtons_[int(view)]->setChecked(true);
+  scene_.setView(view);
   showSlice();
   showSelection();
   updateControls();

@@ -13,6 +13,18 @@
 | Right: **Edit path** | [Moving and deleting](editing.md) parts of the path |
 | Bottom | Messages, the recording time, and progress |
 
+## Top, Side and Perspective
+The three buttons at the top middle of the map choose where you look from:
+
+| Button | View |
+|---|---|
+| **Top** | Straight down. The same as **2D** |
+| **Side** | Level, to see heights, floors and drift in z. Click it again for the next side |
+| **Perspective** | Free view that you can turn. The same as **3D** |
+
+Top and Side have no perspective, so sizes are the same everywhere in the picture. What is in the middle stays in the middle when
+you change the view.
+
 ## 2D and 3D
 - **2D** looks straight down. Editing changes only x, y and heading, never height or tilt.
 - **3D** can be turned freely. Editing can change everything.
@@ -25,7 +37,7 @@ In 2D, **Height slice** hides what is in the way. Tick **Show only heights** and
 
 ## Mouse
 
-| | 3D | 2D |
+| | Perspective | Top and Side |
 |---|---|---|
 | Left drag | Turn | Move |
 | Middle drag, or Shift + left drag | Move | Move |

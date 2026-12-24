@@ -21,6 +21,7 @@ namespace lio_sam_offline {
 enum class Layer { Map, Path, Gps, Landmarks };
 constexpr int kLayers = 4;
 enum class ColorBy { Height, Intensity };
+enum class View { Perspective, Top, Side };
 
 // What the 3D view shows. Knows nothing about files or buttons.
 class Scene {
@@ -47,9 +48,12 @@ class Scene {
   // Number of the path position nearest this pixel, if the path passes close to it.
   std::optional<std::size_t> pickPath(int x, int y);
 
-  // Straight down with y up and no perspective, or a free view. Keeps what is in the middle of the picture.
-  void setFlat(bool flat);
-  bool isFlat() const { return flat_; }
+  // Top looks straight down with y up, and Side looks level with z up; neither has perspective or can be turned.
+  // Choosing Side again goes on to the next side. Keeps what is in the middle of the picture.
+  void setView(View view);
+  View view() const { return view_; }
+  void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
+  bool isFlat() const { return view_ == View::Top; }
   // Shows and picks only points between these heights. Nothing: all points.
   void setSlice(std::optional<std::pair<float, float>> slice);
   std::size_t shownPoints() const { return shown_; }
@@ -57,7 +61,7 @@ class Scene {
 
   // Highlights part of the path, drawn over everything else. Empty clears it.
   void setSelection(const std::vector<TrajectoryPoint>& points);
-  // Handles to move and turn the selection: x, y and heading in the flat view, every axis otherwise.
+  // Handles to move and turn the selection: what can be seen in the top or side view, every axis otherwise.
   void setHandles(std::optional<Eigen::Vector3d> centre);
   // Called while a handle is dragged, and once more with `done` when it is let go.
   void onDrag(std::function<void(const PathChange&, bool done)> callback) { onDrag_ = std::move(callback); }
@@ -68,6 +72,8 @@ class Scene {
   void frameAll();                               // point the camera at everything visible, from above at an angle
 
  private:
+  Eigen::Vector3d eyeDirection() const;  // from what is looked at to the camera
+  int facing() const;                    // the axis that points at the viewer, or -1 in perspective
   vtkActor* actor(Layer layer) { return actors_[static_cast<int>(layer)]; }
   void colorMap();
   void showPoints();  // those within the slice
@@ -89,7 +95,9 @@ class Scene {
   std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> names_;
   std::function<void(int, int)> onClick_;
   std::function<void(const PathChange&, bool)> onDrag_;
-  bool touched_ = false, flat_ = false;
+  bool touched_ = false;
+  View view_ = View::Perspective;
+  int side_ = 0;  // quarter turns from looking along y
   std::vector<float> heights_;
   std::optional<std::pair<float, float>> slice_;
   std::size_t shown_ = 0;
