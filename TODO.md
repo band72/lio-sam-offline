@@ -53,7 +53,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [ ] Trigger loop closure by bag time or keyframe count, not a wall-clock thread
 - [ ] Automatic regression check on the campus bag: median GPS error below 0.35 m, and the same path as the last accepted result
 - [x] Determinism: identical maps across runs, including with different `numberOfCores`
-- [ ] Performance: faster than real time on a typical laptop. Reached on the 12-core workstation with 1 m keyframes, not with 0.1 m
+- [ ] Performance: faster than real time on a typical laptop. Reached on the 12-core workstation with 1 m keyframes; 0.1 m took 720 s, measured with other runs sharing the machine
 
 ## Landmarks and path editing
 - [x] Landmarks: place, import, export; Adjust bends the path to them ([design](docs/superpowers/specs/2026-12-23-landmarks-adjust-design.md))

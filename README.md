@@ -67,7 +67,7 @@ build/plugins/viewer/lio-sam-viewer FOLDER                            # view, ad
 The first configure downloads the MCAP library.
 
 LIO-SAM-V2's `params*.yaml` files work as they are, but some set `surroundingkeyframeAddingDistThreshold: 0.1`.
-Use `1.0`: on the campus sample it was as accurate, more than twice as fast, and gave a map seven times smaller.
+Use `1.0`: on the campus sample it was as accurate, about twice as fast, and gave a map seven times smaller.
 
 ## Platform
 
