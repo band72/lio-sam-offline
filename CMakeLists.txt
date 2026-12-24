@@ -8,6 +8,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Warnings as errors with GCC and Clang; MSVC gets its own flags.
+if(MSVC)
+  set(LIO_SAM_WARNINGS /W3)
+  add_compile_definitions(_USE_MATH_DEFINES NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+  add_compile_options(/utf-8 /bigobj /permissive- /Zc:__cplusplus /EHsc)
+else()
+  set(LIO_SAM_WARNINGS -Wall -Wextra -Werror)
+endif()
+
 find_package(OpenMP REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(PCL REQUIRED COMPONENTS common io filters kdtree search registration)
@@ -63,14 +72,21 @@ target_link_libraries(lio_sam
   PUBLIC Eigen3::Eigen OpenMP::OpenMP_CXX gtsam ${PCL_LIBRARIES} ${OpenCV_LIBS}
   PRIVATE PROJ::proj yaml-cpp::yaml-cpp PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)
 target_include_directories(lio_sam SYSTEM PUBLIC ${PCL_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS})
-target_compile_options(lio_sam PRIVATE -Wall -Wextra -Werror)
-set_source_files_properties(src/mcap_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
-# GCC 13 wrongly reports out-of-bounds reads inside the Eigen code that PCL's registration uses.
-set_source_files_properties(src/loop_closure.cpp PROPERTIES COMPILE_OPTIONS "-Wno-array-bounds")
+target_compile_options(lio_sam PRIVATE ${LIO_SAM_WARNINGS})
+if(MSVC)
+  set_source_files_properties(src/mcap_impl.cpp PROPERTIES COMPILE_OPTIONS "/w")
+else()
+  set_source_files_properties(src/mcap_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
+  # GCC 13 wrongly reports out-of-bounds reads inside the Eigen code that PCL's registration uses.
+  set_source_files_properties(src/loop_closure.cpp PROPERTIES COMPILE_OPTIONS "-Wno-array-bounds")
+endif()
 
 add_executable(lio-sam-offline apps/main.cpp)
+if(WIN32)
+  target_sources(lio-sam-offline PRIVATE apps/windows/lio-sam.manifest)
+endif()
 target_link_libraries(lio-sam-offline PRIVATE lio_sam)
-target_compile_options(lio-sam-offline PRIVATE -Wall -Wextra -Werror)
+target_compile_options(lio-sam-offline PRIVATE ${LIO_SAM_WARNINGS})
 include(GNUInstallDirs)
 install(TARGETS lio-sam-offline)
 
@@ -83,7 +99,7 @@ if(BUILD_TESTING)
     tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
   target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)
-  target_compile_options(lio_sam_tests PRIVATE -Wall -Wextra -Werror)
+  target_compile_options(lio_sam_tests PRIVATE ${LIO_SAM_WARNINGS})
   gtest_discover_tests(lio_sam_tests)
 
   # Too large for the repository, so this check only runs where the bag is available.
