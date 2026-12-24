@@ -9,7 +9,7 @@ lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z
 lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv]
 lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]
                        [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT]
-lio-sam-offline export MAP --out FILE [--epsg CODE]
+lio-sam-offline export MAP --out FILE [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]
 lio-sam-offline sensors
 lio-sam-offline settings MODEL --out PARAMS.yaml
 lio-sam-viewer [MAP]
@@ -46,6 +46,15 @@ lio-sam-offline export maps/utm --out map.las
 ```
 
 Each step writes a new folder or file and leaves its input as it was.
+
+### Only some elevations
+```bash
+lio-sam-offline export maps/utm --out floor1.las --only-z 10,13.5
+lio-sam-offline export maps/utm --out no-ceiling.las --without-z 12.8,13.2
+lio-sam-offline export maps/utm --out below-20m.las --only-z ,20
+```
+Metres, in the map's coordinates. Leave out a number for no limit on that side. Both options can be used together. See
+[Files and export](files.md#only-some-elevations).
 
 ## Several recordings
 

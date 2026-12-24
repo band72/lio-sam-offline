@@ -1,11 +1,13 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -31,7 +33,7 @@ constexpr const char* kUsage =
     "       lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv]\n"
     "       lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT]\n"
-    "       lio-sam-offline export MAP --out FILE.las|.ply|.pcd|.csv [--epsg CODE]\n"
+    "       lio-sam-offline export MAP --out FILE.las|.ply|.pcd|.csv [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]\n"
     "       lio-sam-offline sensors                            list the models\n"
     "       lio-sam-offline settings MODEL --out PARAMS.yaml   write a model's settings to a file, to change them\n";
 
@@ -171,8 +173,27 @@ int report(const std::string& path, const Options& options) {
   return 0;
 }
 
+std::optional<ElevationRange> elevationsOf(const Options& options, const char* name) {
+  if (!options.count(name)) return std::nullopt;
+  const std::string text = get(options, name);
+  const auto comma = text.find(',');
+  ElevationRange r;
+  const auto read = [](const std::string& s, double& to) {  // empty: no limit
+    char extra;
+    return s.empty() || (std::sscanf(s.c_str(), "%lf%c", &to, &extra) == 1 && !std::isnan(to));
+  };
+  if (comma == std::string::npos || text.size() == 1 || !read(text.substr(0, comma), r.low) ||
+      !read(text.substr(comma + 1), r.high))
+    throw std::runtime_error(std::string(name) + ": expected two elevations in metres, such as 10,25.5 or 10, or ,25.5");
+  return r;
+}
+
 int exportTo(const std::string& path, const Options& options) {
   const std::string out = get(options, "--out");
+  const ElevationFilter filter{elevationsOf(options, "--only-z"), elevationsOf(options, "--without-z")};
+  const bool csv = out.size() > 4 && out.compare(out.size() - 4, 4, ".csv") == 0;
+  if (csv && (filter.only || filter.without))
+    throw std::runtime_error("--only-z and --without-z are for the map's points; a .csv file holds the path");
   Map map = openMap(path);
   if (const int epsg = epsgOf(options)) {
     if (!map.origin)
@@ -183,7 +204,10 @@ int exportTo(const std::string& path, const Options& options) {
                                "; to change that, use georeference with the other code");
     map.epsg = epsg;
   }
-  out.size() > 4 && out.compare(out.size() - 4, 4, ".csv") == 0 ? exportTrajectory(map, out) : exportMap(map, out);
+  if (csv) return exportTrajectory(map, out), 0;
+  const Map clipped = clip(map, filter);
+  exportMap(clipped, out);
+  if (filter.only || filter.without) std::printf("points: %zu of %zu\n", clipped.cloud->size(), map.cloud->size());
   return 0;
 }
 
@@ -212,7 +236,7 @@ int run(const std::vector<std::string>& args) {
     return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes"})
                ? report(args[1], options)
                : -1;
-  if (args[0] == "export") return only({"--out", "--epsg"}) ? exportTo(args[1], options) : -1;
+  if (args[0] == "export") return only({"--out", "--epsg", "--only-z", "--without-z"}) ? exportTo(args[1], options) : -1;
   if (has("--config") == has("--sensor")) return -1;
   const auto settings = [&] {
     if (has("--config")) return load(options["--config"]);

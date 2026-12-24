@@ -1,4 +1,5 @@
 #include "main_window.hpp"
+#include "export_dialog.hpp"
 
 #include <QVTKOpenGLNativeWidget.h>
 
@@ -536,11 +537,20 @@ void MainWindow::showProgress() {
   emit progressed(read, total);
 }
 
-void MainWindow::exportMapTo(const QString& path) {
+void MainWindow::exportMapTo(const QString& path, const ElevationFilter& filter) {
   if (!map_.cloud) return;
-  inBackground<bool>(
-      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return exportMap(map, p), true; },
-      [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+  inBackground<std::size_t>(
+      "Exporting " + path + " …",
+      [map = map_, filter, p = path.toStdString()] {
+        const Map clipped = clip(map, filter);
+        exportMap(clipped, p);
+        return clipped.cloud->size();
+      },
+      [this, path](std::size_t points) {
+        const QLocale l;
+        statusBar()->showMessage("Exported " + path + ": " + l.toString(qulonglong(points)) + " of " +
+                                 l.toString(qulonglong(map_.cloud->size())) + " points");
+      });
 }
 
 void MainWindow::exportReportTo(const QString& path, const ReportDetails& details) {
@@ -1080,7 +1090,9 @@ void MainWindow::chooseExport() {
           [&](const QString& filter) { dialog.setDefaultSuffix(filter.left(3).toLower()); });
   if (dialog.exec() != QDialog::Accepted) return;
   const auto path = dialog.selectedFiles().first();
-  if (!path.endsWith(".las", Qt::CaseInsensitive) || askSystem()) exportMapTo(path);
+  if (path.endsWith(".las", Qt::CaseInsensitive) && !askSystem()) return;
+  ExportDialog elevations(map_, this);
+  if (elevations.exec() == QDialog::Accepted) exportMapTo(path, elevations.filter());
 }
 
 bool MainWindow::askSystem() {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <stdexcept>
@@ -30,7 +31,57 @@ double gpsTime(const TrajectoryPoint& p) {
   return double(s - 315964800 + 18 - 1000000000) + double(ns % 1000000000) * 1e-9;
 }
 
+double elevation(const Map& map, const pcl::PointXYZI& p) {
+  return std::round((double(p.z) + (map.origin ? map.origin->z() : 0)) * 1000) / 1000;
+}
+
+bool keeps(const ElevationFilter& f, double z) {
+  const auto in = [z](const ElevationRange& r) { return z >= r.low && z <= r.high; };
+  return (!f.only || in(*f.only)) && !(f.without && in(*f.without));
+}
+
 }  // namespace
+
+ElevationRange elevationsOf(const Map& map) {
+  if (!map.cloud || map.cloud->empty()) throw std::runtime_error("the map has no points");
+  ElevationRange r{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+  for (const auto& p : *map.cloud) {
+    const double z = elevation(map, p);
+    r.low = std::min(r.low, z), r.high = std::max(r.high, z);
+  }
+  return r;
+}
+
+std::size_t pointsLeft(const Map& map, const ElevationFilter& filter) {
+  if (!map.cloud) return 0;
+  return std::count_if(map.cloud->begin(), map.cloud->end(), [&](const auto& p) { return keeps(filter, elevation(map, p)); });
+}
+
+Map clip(const Map& map, const ElevationFilter& filter) {
+  if (!filter.only && !filter.without) return map;
+  for (const auto& r : {filter.only, filter.without})
+    if (r && !(r->low <= r->high)) throw std::runtime_error("the first elevation must not be above the second");
+  const ElevationRange all = elevationsOf(map);
+  Map out = map;
+  out.cloud.reset(new MapCloud);
+  out.cloud->reserve(pointsLeft(map, filter));
+  std::size_t i = 0;
+  const auto take = [&](std::size_t n) {
+    const std::size_t before = out.cloud->size();
+    for (const std::size_t end = std::min(i + n, map.cloud->size()); i < end; ++i)
+      if (keeps(filter, elevation(map, (*map.cloud)[i]))) out.cloud->push_back((*map.cloud)[i]);
+    return std::uint32_t(out.cloud->size() - before);
+  };
+  for (auto part : {&KeyframeSize::corners, &KeyframeSize::surfaces})
+    for (auto& s : out.sizes) s.*part = take(s.*part);
+  take(map.cloud->size());  // all of them, if the map does not record its keyframes
+  if (out.cloud->empty()) {
+    char text[120];
+    std::snprintf(text, sizeof text, "no points are left: the map's elevations run from %.2f to %.2f m", all.low, all.high);
+    throw std::runtime_error(text);
+  }
+  return out;
+}
 
 void exportLas(const Map& map, const std::string& path) {
   if (!map.cloud || map.cloud->empty()) throw std::runtime_error("there are no points to export");

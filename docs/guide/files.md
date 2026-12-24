@@ -11,6 +11,19 @@ In the viewer, under **Export**:
 | **Trajectory…** | `.csv` | `time,x,y,z,roll,pitch,yaw`: seconds, metres and radians. Also `latitude,longitude` if the coordinate system is known |
 | **Landmarks…** | `.csv` | Position in the map, surveyed position and error of each landmark |
 
+### Only some elevations
+After you choose the file name for **Map…**, the viewer asks which elevations to export. Press OK to export them all, or:
+
+- **Keep only from … to …** clips the map: everything above and below is left out.
+- **Leave out from … to …** cuts out a layer, such as a ceiling or treetops.
+
+With both, the layer is cut out of what is kept. The number of points left is shown as you type. Elevations are the z values of
+the exported LAS file, in metres: real ones after Adjust or Georeference, otherwise measured from where the recording
+began. Only the file is clipped, never the map. The [height slice](viewer.md) in 2D is different: it only changes what you see, and
+is measured from the path.
+
+On the [command line](command-line.md#only-some-elevations), use `--only-z` and `--without-z`.
+
 **Survey report…** is described [on its own page](report.md).
 
 ## The map folder

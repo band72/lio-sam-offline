@@ -22,6 +22,7 @@
 #include "main_window.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
+#include "export_dialog.hpp"
 using namespace lio_sam_offline;
 
 class ViewerTest : public QObject {
@@ -162,6 +163,37 @@ class ViewerTest : public QObject {
     QCOMPARE(int(openMap(at("out.ply").toStdString()).cloud->size()), 5);
   }
 
+  void exportsChosenElevations() {
+    MapCloud steps;
+    for (int i = 0; i < 100; ++i) {
+      pcl::PointXYZI p;
+      p.x = float(i), p.y = 0, p.z = float(i % 10) + 0.5f, p.intensity = 1;
+      steps.push_back(p);
+    }
+    exportCloud(steps, at("steps.pcd").toStdString());
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(at("steps.pcd")); }), QString());
+    ExportDialog d(w.map());
+    auto* ok = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+    auto* only = d.findChild<QCheckBox*>("onlyZ");
+    auto *low = d.findChild<QDoubleSpinBox*>("onlyZLow"), *high = d.findChild<QDoubleSpinBox*>("onlyZHigh");
+    QVERIFY(!d.filter().only && !d.filter().without && ok->isEnabled() && !low->isEnabled());
+    only->setChecked(true);
+    QVERIFY(low->isEnabled() && ok->isEnabled());
+    QCOMPARE(pointsLeft(w.map(), d.filter()), w.map().cloud->size());  // starts with everything
+    const auto all = elevationsOf(w.map());
+    QVERIFY(all.high > all.low);
+    high->setValue((all.low + all.high) / 2);
+    const auto left = pointsLeft(w.map(), d.filter());
+    QVERIFY(left > 0 && left < w.map().cloud->size() && ok->isEnabled());
+    QCOMPARE(result(w, [&] { w.exportMapTo(at("low.ply"), d.filter()); }), QString());
+    QCOMPARE(openMap(at("low.ply").toStdString()).cloud->size(), left);
+    low->setValue(high->value() + 1);
+    QVERIFY(!ok->isEnabled());
+    only->setChecked(false);
+    d.findChild<QCheckBox*>("withoutZ")->setChecked(true);
+    QVERIFY(d.filter().without && !ok->isEnabled());  // would leave nothing
+  }
   void badExportReportsError() {
     MainWindow w;
     QCOMPARE(result(w, [&] { w.openMapAt(dir_.path()); }), QString());

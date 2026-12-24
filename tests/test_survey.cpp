@@ -202,6 +202,45 @@ TEST(Las, WorksWithoutASystemAndRefusesOtherNames) {
   EXPECT_NE(refusal([&] { exportMap(d.map, dir("map.xyz")); }).find(".las"), std::string::npos);
 }
 
+TEST(Clip, KeepsOrLeavesOutElevations) {
+  // Each keyframe adds a post (corner) at 0.5 m and surfaces at 0 and 1 m.
+  Drive d;
+  const auto left = [&](const ElevationFilter& f) { return clip(d.map, f).cloud->size(); };
+  EXPECT_EQ(left({}), 600u);
+  EXPECT_EQ(left({ElevationRange{0.5, 1}, {}}), 400u);  // the ends belong to it
+  EXPECT_EQ(left({{}, ElevationRange{0.4, 0.6}}), 400u);
+  EXPECT_EQ(left({ElevationRange{0.4, 5}, ElevationRange{0.9, 2}}), 200u);
+  ElevationRange open;
+  open.low = 0.6;
+  EXPECT_EQ(left({open, {}}), 200u);
+  EXPECT_EQ(pointsLeft(d.map, {open, {}}), 200u);
+  EXPECT_EQ(d.map.cloud->size(), 600u);  // the map itself is not changed
+  // Elevations are the real ones.
+  d.map.origin = Vector3d(330000, 4690000, 30.7);
+  EXPECT_NEAR(elevationsOf(d.map).low, 30.7, 1e-9);
+  EXPECT_NEAR(elevationsOf(d.map).high, 31.7, 1e-9);
+  EXPECT_EQ(left({ElevationRange{31.2, 31.7}, {}}), 400u);  // despite rounding
+  EXPECT_NE(refusal([&] { left({ElevationRange{0, 1}, {}}); }).find("30.70 to 31.70"), std::string::npos);
+  EXPECT_NE(refusal([&] { left({ElevationRange{2, 1}, {}}); }).find("above"), std::string::npos);
+  d.map.sizes.clear(), d.map.trajectory.clear();  // opened from a single file
+  EXPECT_EQ(left({ElevationRange{31.2, 31.7}, {}}), 400u);
+}
+TEST(Clip, PointsKeepTheirTimeInLas) {
+  const Drive d;
+  const Folder dir;
+  exportMap(d.map, dir("all.las"));
+  exportMap(clip(d.map, {ElevationRange{0.9, 1.1}, {}}), dir("top.las"));
+  const std::string all = contents(dir("all.las")), top = contents(dir("top.las"));
+  const auto a = at<std::uint32_t>(all, 96), t = at<std::uint32_t>(top, 96);
+  ASSERT_EQ(at<std::uint64_t>(top, 247), 200u);
+  EXPECT_NEAR(at<double>(top, 187 + 32), 1, 1e-9);  // lowest z in the header
+  for (std::size_t k = 0; k < 200; ++k) {           // the second surface point of each keyframe
+    const double time = at<double>(top, t + 30 * k + 22);
+    ASSERT_GT(time, 0);
+    ASSERT_EQ(time, at<double>(all, a + 30 * (200 + 2 * k + 1) + 22)) << k;
+  }
+}
+
 TEST(Survey, FixingAMistakeAfterSavingLeavesNoTrace) {
   Drive d;
   for (int k : {5, 60, 110, 150, 195}) d.mark(k);
