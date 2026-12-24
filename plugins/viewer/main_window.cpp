@@ -16,16 +16,54 @@
 #include <QProgressBar>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QtConcurrent>
+#include <atomic>
+#include <chrono>
 #include <memory>
+#include <mutex>
 
 #include "landmark_panel.hpp"
 #include "lio_sam_offline/gnss.hpp"
+#include "lio_sam_offline/mapper.hpp"
 
 namespace lio_sam_offline {
+
+// The mapping thread writes here and the window reads it on a timer. Neither needs the other to exist.
+struct MainWindow::Run {
+  using Clock = std::chrono::steady_clock;
+  const Clock::time_point begin = Clock::now();
+  std::atomic<bool> stop{false};
+  std::atomic<std::size_t> read{0}, total{0};
+  std::mutex mutex;  // for the preview
+  MapCloud::Ptr cloud;
+  std::vector<TrajectoryPoint> path;
+
+  bool update(const RunProgress& p) {
+    read = p.scansRead;
+    total = p.scansTotal;
+    const auto now = Clock::now();
+    if (now >= nextPreview_ && !p.mapper.keyframes().empty()) {
+      auto preview = previewCloud(p.mapper, 1000000);
+      std::vector<TrajectoryPoint> track;
+      for (const auto& k : p.mapper.keyframes()) track.push_back({double(k.stampNs) * 1e-9, {k.pose.x, k.pose.y, k.pose.z}});
+      {
+        const std::lock_guard<std::mutex> lock(mutex);
+        cloud = std::move(preview);
+        path = std::move(track);
+      }
+      const auto cost = Clock::now() - now;
+      nextPreview_ = Clock::now() + std::max<Clock::duration>(std::chrono::seconds(1), 20 * cost);  // at most 5% of the time
+    }
+    return !stop;
+  }
+
+ private:
+  Clock::time_point nextPreview_ = begin;
+};
 
 MainWindow::MainWindow() {
   setWindowTitle("LIO-SAM Offline Viewer");
@@ -43,8 +81,11 @@ MainWindow::MainWindow() {
     return a;
   };
   import_ = action("import", "Import bag…", &MainWindow::chooseBag);
-  run_ = action("run", "Run", nullptr);
-  run_->setToolTip("Not available yet: use lio-sam-offline process");
+  run_ = action("run", "Run", &MainWindow::runOrStop);
+  run_->setToolTip("Build the map from the imported bag");
+  poll_ = new QTimer(this);
+  poll_->setInterval(100);
+  connect(poll_, &QTimer::timeout, this, &MainWindow::showProgress);
   openFolder_ = action("openFolder", "Map folder…", &MainWindow::chooseMapFolder);
   openFile_ = action("openFile", "PCD or PLY file…", &MainWindow::chooseMapFile);
   save_ = action("saveMap", "Save map folder…", &MainWindow::chooseSave);
@@ -133,14 +174,15 @@ MainWindow::MainWindow() {
   scene_.onClick([this](int x, int y) { QMetaObject::invokeMethod(this, [=] { clicked(x, y); }, Qt::QueuedConnection); });
 
   progress_ = new QProgressBar;
-  progress_->setRange(0, 0);  // busy indicator
   progress_->setMaximumWidth(200);
   statusBar()->addPermanentWidget(progress_);
   setBusy({});
   statusBar()->showMessage("Open a map or import a bag to begin");
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() {
+  if (run_state_) run_state_->stop = true;
+}
 
 template <class T>
 void MainWindow::inBackground(const QString& what, std::function<T()> work, std::function<void(T)> done) {
@@ -156,8 +198,20 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
   connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, done] {
     const Result r = watcher->result();
     watcher->deleteLater();
+    const bool ran = run_state_ != nullptr;
+    if (ran) {
+      showProgress();
+      poll_->stop();
+      run_state_.reset();
+    }
     setBusy({});
     if (!r->value) {
+      if (ran) {  // the growing map replaced what was on screen
+        map_.cloud ? showMap(title_) : scene_.setMap(MapCloud::Ptr(new MapCloud));
+        if (!map_.cloud) scene_.setLine(Layer::Path, {}), showGps();
+        updateControls();
+        redraw();
+      }
       statusBar()->showMessage(r->error);
       emit failed(r->error);
       return;
@@ -182,18 +236,14 @@ void MainWindow::openMapAt(const QString& path) {
   inBackground<Map>(
       "Opening " + path + " …", [p = path.toStdString()] { return openMap(p); },
       [this, path](Map map) {
-        original_ = map_ = std::move(map);
-        errors_.clear();
-        adjusted_ = unsaved_ = false;
-        landmarks_->stopPlacing();
-        title_ = QFileInfo(path).fileName();
-        showMap(title_);
+        setMap(std::move(map), QFileInfo(path).fileName(), false);
         statusBar()->showMessage("Opened " + path);
       });
 }
 
 void MainWindow::importBagAt(const QString& bag, const QString& config) {
   struct Imported {
+    Config config;
     BagSummary summary;
     std::vector<std::string> unknownKeys;
   };
@@ -201,10 +251,12 @@ void MainWindow::importBagAt(const QString& bag, const QString& config) {
       "Reading " + bag + " …",
       [b = bag.toStdString(), c = config.toStdString()] {
         const Config settings = loadConfig(c);
-        return Imported{summarizeBag(b, settings), settings.unknownKeys};
+        return Imported{settings, summarizeBag(b, settings), settings.unknownKeys};
       },
       [this, bag](Imported in) {
         bag_ = std::move(in.summary);
+        bagPath_ = bag;
+        config_ = std::move(in.config);
         QString text = QString("%1\n%2 lidar scans, %3 s\n%4 IMU samples\n%5 GPS fixes")
                            .arg(QFileInfo(bag).fileName()).arg(bag_->scans).arg(bag_->lidarSpan, 0, 'f', 0)
                            .arg(bag_->imuSamples).arg(bag_->fixes.size());
@@ -214,6 +266,80 @@ void MainWindow::importBagAt(const QString& bag, const QString& config) {
         if (!map_.cloud) scene_.frameAll();
         statusBar()->showMessage("Imported " + bag);
       });
+}
+
+void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
+  original_ = map_ = std::move(map);
+  errors_.clear();
+  adjusted_ = false;
+  unsaved_ = unsaved;
+  landmarks_->stopPlacing();
+  title_ = title;
+  showMap(title_);
+}
+
+void MainWindow::runOrStop() {
+  if (run_state_) stopMapping();
+  else if (mayDiscard()) runMapping();
+}
+
+void MainWindow::runMapping() {
+  if (busy_ || !bag_) return;
+  auto state = run_state_ = std::make_shared<Run>();
+  poll_->start();
+  const QString name = QFileInfo(bagPath_).completeBaseName();
+  inBackground<Map>(
+      "Mapping " + bagPath_ + " …",
+      [state, bag = bagPath_.toStdString(), config = config_] {
+        Mapper mapper(config);
+        mapBag(bag, config, mapper, [&](const RunProgress& p) { return state->update(p); });
+        return toMap(mapper);
+      },
+      [this, state, name](Map map) {
+        const bool stopped = state->stop;
+        setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
+        const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
+        statusBar()->showMessage(QString("%1 after %2 s. Use Save map folder to keep the map.")
+                                     .arg(stopped ? "Stopped" : "Finished").arg(seconds, 0, 'f', 0));
+      });
+}
+
+void MainWindow::stopMapping() {
+  if (!run_state_) return;
+  run_state_->stop = true;
+  statusBar()->showMessage("Stopping …");
+}
+
+void MainWindow::showProgress() {
+  const int read = int(run_state_->read), total = int(run_state_->total);
+  if (read == 0) return;
+  if (total > 0) progress_->setRange(0, total);
+  progress_->setValue(read);
+  if (!run_state_->stop) {
+    const double seconds = std::chrono::duration<double>(Run::Clock::now() - run_state_->begin).count();
+    QString text = QString("Mapping: %1 scans").arg(read);
+    if (total > 0) text = QString("Mapping: %1 of %2 scans").arg(read).arg(total);
+    if (total > 0 && seconds > 5) text += QString(", about %1 min left").arg(std::ceil(seconds / read * (total - read) / 60));
+    statusBar()->showMessage(text);
+  }
+  MapCloud::Ptr cloud;
+  std::vector<TrajectoryPoint> path;
+  {
+    const std::lock_guard<std::mutex> lock(run_state_->mutex);
+    cloud = std::move(run_state_->cloud);
+    run_state_->cloud.reset();
+    path = std::move(run_state_->path);
+  }
+  if (cloud) {
+    scene_.setMap(cloud);
+    scene_.setLine(Layer::Path, path);
+    scene_.setLine(Layer::Gps, {});
+    scene_.setLandmarks({});
+    if (!scene_.viewTouched()) scene_.frameAll();
+    updateControls();
+    redraw();
+  }
+  emit progressed(read, total);
 }
 
 void MainWindow::exportMapTo(const QString& path) {
@@ -359,9 +485,10 @@ void MainWindow::editLandmark(int landmark) {
 }
 
 bool MainWindow::mayDiscard() {
-  if (!unsaved_) return true;
-  return QMessageBox::question(this, "Unsaved changes",
-                               "The landmarks or adjustment have not been saved to a map folder. Discard them?",
+  if (!unsaved_ && !run_state_) return true;
+  return QMessageBox::question(this, run_state_ ? "Mapping is running" : "Unsaved changes",
+                               run_state_ ? "Stop mapping and discard the result?"
+                                          : "The map or its landmarks have not been saved to a map folder. Discard them?",
                                QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard;
 }
 
@@ -382,6 +509,7 @@ void MainWindow::showGps() {
 
 void MainWindow::setBusy(const QString& what) {
   busy_ = !what.isEmpty();
+  progress_->setRange(0, 0);  // moving bar, until there is progress to show
   progress_->setVisible(busy_);
   if (busy_) statusBar()->showMessage(what);
   updateControls();
@@ -390,7 +518,8 @@ void MainWindow::setBusy(const QString& what) {
 void MainWindow::updateControls() {
   for (auto* a : {import_, openFolder_, openFile_}) a->setEnabled(!busy_);
   export_->setEnabled(!busy_ && map_.cloud);
-  run_->setEnabled(false);
+  run_->setEnabled(run_state_ || (!busy_ && bag_));
+  run_->setText(run_state_ ? "Stop" : "Run");
   const bool recorded = !map_.sizes.empty();
   save_->setEnabled(!busy_ && map_.cloud);
   exportTrajectory_->setEnabled(!busy_ && !map_.trajectory.empty());

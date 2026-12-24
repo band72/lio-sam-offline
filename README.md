@@ -41,7 +41,7 @@ bag reader (ROS 2 / ROS 1)  →  time-ordered IMU + lidar stream
 | `upstream/` | Git submodule → `LIO-SAM-V2` (`ros2` branch). Reference for the algorithms; **not modified here**. |
 | `src/` | `liblio_sam`: SLAM core refactored out of the ROS nodes |
 | `apps/` | `lio-sam-offline` command-line tool |
-| `plugins/viewer/` | Optional desktop viewer: open, correct drift with landmarks, export |
+| `plugins/viewer/` | Optional desktop viewer: build maps, open, correct drift with landmarks, export |
 | `python/` | Ported processing tools: bag conversion, LAS export, georeferencing, densify |
 | `tests/` | Regression tests against LIO-SAM-V2 results on sample bags |
 | `docs/` | Architecture notes, user guide |

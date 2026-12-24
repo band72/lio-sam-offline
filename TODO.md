@@ -45,7 +45,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Write the map and trajectory as PCD with `std::filesystem`. Never delete an existing output folder
 - [x] CLI: `process`, with progress output and non-zero exit codes on failure
 - [x] Unit tests per stage
-- [ ] Viewer: enable Run, with progress, a growing map and Cancel
+- [x] Viewer: Run, with progress, a growing map and Stop
 
 **Milestone reached:** the campus bag produces a PCD map that is identical on every run, with 3 or 4 cores. It is 0.30 m from GPS (median), and takes 299 s for 408 s of data.
 

@@ -42,6 +42,7 @@ class Scene {
   std::optional<std::size_t> pick(int x, int y);
   // Called with the pixel when the left button is pressed and released in one place, not dragged.
   void onClick(std::function<void(int, int)> callback) { onClick_ = std::move(callback); }
+  bool viewTouched() const { return touched_; }  // the user moved the camera since frameAll()
   void frameAll();  // point the camera at everything visible, from above at an angle
 
  private:
@@ -53,6 +54,7 @@ class Scene {
   vtkNew<vtkActor> actors_[kLayers];
   std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> names_;
   std::function<void(int, int)> onClick_;
+  bool touched_ = false;
   vtkNew<vtkOrientationMarkerWidget> axes_;
   MapCloud::Ptr cloud_;
   ColorBy colorBy_ = ColorBy::Height;

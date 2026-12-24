@@ -11,7 +11,8 @@ build/plugins/viewer/lio-sam-viewer [MAP]       # MAP: a map folder, or a .pcd/.
 - **Open map:** a map folder (`GlobalMap.pcd`, `transformations.pcd`) or a single PCD/PLY file.
 - **Save map folder:** the map as shown, with its landmarks, in a new or empty folder.
 - **Export:** the map (PLY or PCD), the trajectory (CSV) or the landmarks (CSV).
-- **Run:** not available yet; use `lio-sam-offline process`.
+- **Run:** builds the map from the imported bag while you watch it grow. **Stop** ends early and keeps the map so far.
+  The result is not on disk until you use **Save map folder**. It is the same map `lio-sam-offline process` makes.
 
 ## Correcting drift with landmarks
 

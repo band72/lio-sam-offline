@@ -18,7 +18,8 @@ vtk_module_autoinit(TARGETS lio_sam_viewer_ui lio-sam-viewer MODULES ${VTK_LIBRA
 
 if(BUILD_TESTING)
   add_executable(lio_sam_viewer_tests test_viewer.cpp)
-  target_link_libraries(lio_sam_viewer_tests PRIVATE lio_sam_viewer_ui Qt5::Test)
+  target_include_directories(lio_sam_viewer_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
+  target_link_libraries(lio_sam_viewer_tests PRIVATE lio_sam_viewer_ui Qt5::Test PkgConfig::LZ4 PkgConfig::ZSTD)
   vtk_module_autoinit(TARGETS lio_sam_viewer_tests MODULES ${VTK_LIBRARIES})
   add_test(NAME viewer COMMAND lio_sam_viewer_tests)
   set_tests_properties(viewer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)

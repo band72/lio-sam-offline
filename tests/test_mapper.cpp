@@ -94,3 +94,15 @@ TEST(Mapper, RefusesToSaveAnEmptyMap) {
   TempDir dir;
   EXPECT_THROW(saveMapFolder(dir.path.string(), Mapper(mapperConfig())), std::runtime_error);
 }
+TEST(Mapper, PreviewThinsTheMapEvenly) {
+  Mapper m(mapperConfig());
+  EXPECT_TRUE(previewCloud(m, 100)->empty());
+  feed(m, 10);
+  const auto all = m.globalMap();
+  EXPECT_EQ(previewCloud(m, all.size())->size(), all.size());
+  const auto some = previewCloud(m, 1000);
+  EXPECT_GT(some->size(), 500u);
+  EXPECT_LE(some->size(), 1000u);
+  EXPECT_EQ(some->front().x, all.front().x);
+}
+TEST(Mapper, MapOfNothingIsAnError) { EXPECT_THROW(toMap(Mapper(mapperConfig())), std::runtime_error); }

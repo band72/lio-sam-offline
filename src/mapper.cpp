@@ -1,5 +1,6 @@
 #include "lio_sam_offline/mapper.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 #include "lio_sam_offline/bag_reader.hpp"
@@ -81,14 +82,35 @@ void mapBag(const std::string& bag, const Config& config, Mapper& mapper,
   mapper.finish();
 }
 
-void saveMapFolder(const std::string& dir, const Mapper& mapper) {
+Map toMap(const Mapper& mapper) {
   Map map;
   map.cloud.reset(new MapCloud(mapper.globalMap()));
+  if (map.cloud->empty()) throw std::runtime_error("no scans could be mapped");
   for (const auto& k : mapper.keyframes()) {
     map.trajectory.push_back({toSeconds(k.stampNs), {k.pose.x, k.pose.y, k.pose.z}, {k.pose.roll, k.pose.pitch, k.pose.yaw}});
     map.sizes.push_back({std::uint32_t(k.corners->size()), std::uint32_t(k.surfaces->size())});
   }
-  saveMap(map, dir);
+  return map;
 }
+
+MapCloud::Ptr previewCloud(const Mapper& mapper, std::size_t maxPoints) {
+  std::size_t total = 0;
+  for (const auto& k : mapper.keyframes()) total += k.corners->size() + k.surfaces->size();
+  const std::size_t every = std::max<std::size_t>(1, (total + maxPoints - 1) / maxPoints);
+  MapCloud::Ptr out(new MapCloud);
+  std::size_t i = 0;
+  for (const auto part : {&Keyframe::corners, &Keyframe::surfaces})
+    for (const auto& k : mapper.keyframes()) {
+      const Eigen::Affine3f pose = k.pose.transform();
+      for (const auto& p : *(k.*part)) {
+        if (i++ % every != 0) continue;
+        out->push_back(p);
+        out->back().getVector3fMap() = pose * p.getVector3fMap();
+      }
+    }
+  return out;
+}
+
+void saveMapFolder(const std::string& dir, const Mapper& mapper) { saveMap(toMap(mapper), dir); }
 
 }  // namespace lio_sam_offline

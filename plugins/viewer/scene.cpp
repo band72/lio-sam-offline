@@ -32,9 +32,11 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
   static ClickableStyle* New();
   vtkTypeMacro(ClickableStyle, vtkInteractorStyleTrackballCamera);
   std::function<void(int, int)> clicked;
+  std::function<void()> touched;
 
   void OnLeftButtonDown() override {
     this->Interactor->GetEventPosition(pressed_);
+    touched();
     Superclass::OnLeftButtonDown();
   }
   void OnLeftButtonUp() override {
@@ -43,6 +45,10 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
     Superclass::OnLeftButtonUp();
     if (std::abs(at[0] - pressed_[0]) <= 3 && std::abs(at[1] - pressed_[1]) <= 3) clicked(at[0], at[1]);
   }
+  void OnMiddleButtonDown() override { touched(), Superclass::OnMiddleButtonDown(); }
+  void OnRightButtonDown() override { touched(), Superclass::OnRightButtonDown(); }
+  void OnMouseWheelForward() override { touched(), Superclass::OnMouseWheelForward(); }
+  void OnMouseWheelBackward() override { touched(), Superclass::OnMouseWheelBackward(); }
 
  private:
   int pressed_[2] = {-100, -100};
@@ -78,6 +84,7 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
   style->clicked = [this](int x, int y) {
     if (onClick_) onClick_(x, y);
   };
+  style->touched = [this] { touched_ = true; };
   interactor->SetInteractorStyle(style);
 }
 
@@ -121,7 +128,7 @@ void Scene::setMap(const MapCloud::Ptr& cloud) {
 }
 
 void Scene::colorMap() {
-  if (!cloud_) return;
+  if (!cloud_ || cloud_->empty()) return;
   const auto n = static_cast<vtkIdType>(cloud_->size());
   vtkNew<vtkFloatArray> values;
   values->SetNumberOfValues(n);
@@ -221,6 +228,7 @@ void Scene::setColorBy(ColorBy mode) {
 void Scene::setPointSize(int pixels) { actor(Layer::Map)->GetProperty()->SetPointSize(static_cast<float>(pixels)); }
 
 void Scene::frameAll() {
+  touched_ = false;
   auto* camera = renderer_->GetActiveCamera();
   camera->SetFocalPoint(0, 0, 0);
   camera->SetPosition(0, -1, 1.2);

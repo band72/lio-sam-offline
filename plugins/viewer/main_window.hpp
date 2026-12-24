@@ -1,6 +1,7 @@
 #pragma once
 #include <QMainWindow>
 #include <functional>
+#include <memory>
 #include <optional>
 
 #include "lio_sam_offline/bag_summary.hpp"
@@ -11,6 +12,7 @@ class QAction;
 class QCheckBox;
 class QLabel;
 class QProgressBar;
+class QTimer;
 class QVTKOpenGLNativeWidget;
 
 namespace lio_sam_offline {
@@ -26,6 +28,8 @@ class MainWindow : public QMainWindow {
   // Each ends in finished() or failed(), some after background work. Ignored while busy.
   void openMapAt(const QString& path);
   void importBagAt(const QString& bag, const QString& config);
+  void runMapping();   // maps the imported bag; the result is shown but not saved
+  void stopMapping();  // ends the run early, keeping the map so far
   void exportMapTo(const QString& path);
   void exportTrajectoryTo(const QString& path);
   void exportLandmarksTo(const QString& path);
@@ -46,11 +50,13 @@ class MainWindow : public QMainWindow {
  signals:
   void finished();
   void failed(const QString& message);
+  void progressed(int scansRead, int scansTotal);
 
  protected:
   void closeEvent(QCloseEvent* event) override;
 
  private:
+  void runOrStop();
   void chooseMapFolder();
   void chooseMapFile();
   void chooseBag();
@@ -64,6 +70,8 @@ class MainWindow : public QMainWindow {
   bool mayDiscard();  // asks if landmarks or an adjustment would be lost
   void showMap(const QString& title);
   void showLandmarks();
+  void setMap(Map map, const QString& title, bool unsaved);
+  void showProgress();
   void changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change);
   // Runs `work` on another thread, then `done` with its result on this one.
   template <class T>
@@ -87,6 +95,11 @@ class MainWindow : public QMainWindow {
   std::vector<LandmarkError> errors_;  // from the last adjustment
   bool adjusted_ = false, unsaved_ = false;
   std::optional<BagSummary> bag_;
+  QString bagPath_;
+  Config config_;  // the bag's settings
+  struct Run;
+  std::shared_ptr<Run> run_state_;  // shared with the mapping thread; empty when not mapping
+  QTimer* poll_;
 };
 
 }  // namespace lio_sam_offline

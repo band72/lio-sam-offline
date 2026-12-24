@@ -47,6 +47,13 @@ struct RunProgress {
 void mapBag(const std::string& bag, const Config& config, Mapper& mapper,
             const std::function<bool(const RunProgress&)>& onProgress);
 
+// The result so far as a map. Throws std::runtime_error if no scan could be mapped.
+Map toMap(const Mapper& mapper);
+
+// An evenly thinned copy of the map so far, of about `maxPoints` points at most. Quick enough to
+// call while mapping.
+MapCloud::Ptr previewCloud(const Mapper& mapper, std::size_t maxPoints);
+
 // Saves the result as a map folder; see saveMap().
 void saveMapFolder(const std::string& dir, const Mapper& mapper);
 
