@@ -20,8 +20,8 @@ struct Sharpness {
 class Extractor {
  public:
   Extractor(const ProjectedScan& scan, const Config& config)
-      : scan_(scan), config_(config), size_(static_cast<int>(scan.cloud.size())),
-        order_(size_), sharpness_(size_, 0.0f), used_(size_, 0), corner_(size_, 0) {}
+      : scan_(scan), config_(config), size_(static_cast<int>(scan.cloud.size())), order_(size_), sharpness_(size_, 0.0f),
+        used_(size_, 0), corner_(size_, 0) {}
 
   Features run() {
     measureSharpness();
@@ -51,8 +51,8 @@ class Extractor {
   void measureSharpness() {
     const auto& r = scan_.range;
     for (int i = kMargin; i < size_ - kMargin; ++i) {
-      const float d = r[i - 5] + r[i - 4] + r[i - 3] + r[i - 2] + r[i - 1] - r[i] * 10 + r[i + 1] + r[i + 2] + r[i + 3] +
-                      r[i + 4] + r[i + 5];
+      const float d =
+          r[i - 5] + r[i - 4] + r[i - 3] + r[i - 2] + r[i - 1] - r[i] * 10 + r[i + 1] + r[i + 2] + r[i + 3] + r[i + 4] + r[i + 5];
       sharpness_[i] = d * d;
       order_[i] = {sharpness_[i], static_cast<std::size_t>(i)};
     }
@@ -63,8 +63,10 @@ class Extractor {
     const auto& r = scan_.range;
     for (int i = kMargin; i < size_ - kMargin - 1; ++i) {
       if (std::abs(scan_.column[i + 1] - scan_.column[i]) < 10) {
-        if (r[i] - r[i + 1] > 0.3) std::fill_n(used_.begin() + i - 5, 6, 1);
-        else if (r[i + 1] - r[i] > 0.3) std::fill_n(used_.begin() + i + 1, 6, 1);
+        if (r[i] - r[i + 1] > 0.3)
+          std::fill_n(used_.begin() + i - 5, 6, 1);
+        else if (r[i + 1] - r[i] > 0.3)
+          std::fill_n(used_.begin() + i + 1, 6, 1);
       }
       if (std::abs(r[i - 1] - r[i]) > 0.02 * r[i] && std::abs(r[i + 1] - r[i]) > 0.02 * r[i]) used_[i] = 1;
     }

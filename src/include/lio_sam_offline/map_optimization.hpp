@@ -26,8 +26,8 @@ struct MappingInput {
 };
 
 struct MappingResult {
-  Pose pose;         // best estimate in the map; may jump when the map is corrected
-  Pose incremental;  // scan matching only, free of jumps; feeds IMU preintegration
+  Pose pose;                // best estimate in the map; may jump when the map is corrected
+  Pose incremental;         // scan matching only, free of jumps; feeds IMU preintegration
   bool degenerate = false;  // the surroundings did not constrain every direction
   bool isKeyframe = false;
 };

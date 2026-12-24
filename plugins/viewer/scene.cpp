@@ -132,8 +132,7 @@ void Scene::colorMap() {
   const auto n = static_cast<vtkIdType>(cloud_->size());
   vtkNew<vtkFloatArray> values;
   values->SetNumberOfValues(n);
-  for (vtkIdType i = 0; i < n; ++i)
-    values->SetValue(i, colorBy_ == ColorBy::Height ? (*cloud_)[i].z : (*cloud_)[i].intensity);
+  for (vtkIdType i = 0; i < n; ++i) values->SetValue(i, colorBy_ == ColorBy::Height ? (*cloud_)[i].z : (*cloud_)[i].intensity);
 
   // Spread the colours over the middle 96% so a few stray points don't wash them out.
   std::vector<float> sorted(values->GetPointer(0), values->GetPointer(0) + n);

@@ -25,7 +25,12 @@ std::vector<MappingResult> drive(MapOptimization& m, const Config& c) {
 
 TEST(Pose, ConvertsToTransformAndBack) {
   Pose p;
-  p.roll = 0.1f; p.pitch = -0.2f; p.yaw = 0.3f; p.x = 1; p.y = 2; p.z = 3;
+  p.roll = 0.1f;
+  p.pitch = -0.2f;
+  p.yaw = 0.3f;
+  p.x = 1;
+  p.y = 2;
+  p.z = 3;
   const auto t = p.transform();
   EXPECT_FLOAT_EQ(t.translation().y(), 2);
   EXPECT_NEAR(t(2, 0), std::sin(0.2), 1e-6);  // Rz * Ry * Rx

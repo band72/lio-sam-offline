@@ -8,7 +8,8 @@
 
 struct CdrWriter {
   std::vector<std::byte> bytes{std::byte{0}, std::byte{1}, std::byte{0}, std::byte{0}};
-  template <class T> CdrWriter& put(T v) {
+  template <class T>
+  CdrWriter& put(T v) {
     while ((bytes.size() - 4) % sizeof(T)) bytes.push_back(std::byte{0});
     return raw(&v, sizeof v);
   }
@@ -21,9 +22,7 @@ struct CdrWriter {
     put<std::uint32_t>(s.size() + 1);
     return raw(s.c_str(), s.size() + 1);
   }
-  CdrWriter& header(std::int32_t sec, std::uint32_t ns, const std::string& frame) {
-    return put(sec).put(ns).str(frame);
-  }
+  CdrWriter& header(std::int32_t sec, std::uint32_t ns, const std::string& frame) { return put(sec).put(ns).str(frame); }
 };
 
 inline std::vector<std::byte> imuMessage(std::int32_t sec, std::uint32_t ns) {
@@ -38,7 +37,11 @@ inline std::vector<std::byte> imuMessage(std::int32_t sec, std::uint32_t ns) {
   return w.bytes;
 }
 
-struct Field { std::string name; std::uint32_t offset; std::uint8_t type; };
+struct Field {
+  std::string name;
+  std::uint32_t offset;
+  std::uint8_t type;
+};
 
 // `data` holds `count` points of `step` bytes each.
 inline std::vector<std::byte> cloudMessage(std::int32_t sec, const std::vector<Field>& fields, std::uint32_t step,
@@ -52,11 +55,20 @@ inline std::vector<std::byte> cloudMessage(std::int32_t sec, const std::vector<F
   return w.bytes;
 }
 
-template <class T> void poke(std::vector<std::byte>& b, std::size_t at, T v) { std::memcpy(b.data() + at, &v, sizeof v); }
+template <class T>
+void poke(std::vector<std::byte>& b, std::size_t at, T v) {
+  std::memcpy(b.data() + at, &v, sizeof v);
+}
 
 // One point (1,2,3), intensity 7, ring 5, 0.05 s into the scan.
 inline std::vector<std::byte> velodyneCloud(std::int32_t sec) {
   std::vector<std::byte> d(22);
-  poke(d, 0, 1.f); poke(d, 4, 2.f); poke(d, 8, 3.f); poke(d, 12, 7.f); poke<std::uint16_t>(d, 16, 5); poke(d, 18, .05f);
-  return cloudMessage(sec, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 4}, {"time", 18, 7}}, 22, d);
+  poke(d, 0, 1.f);
+  poke(d, 4, 2.f);
+  poke(d, 8, 3.f);
+  poke(d, 12, 7.f);
+  poke<std::uint16_t>(d, 16, 5);
+  poke(d, 18, .05f);
+  return cloudMessage(sec, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 4}, {"time", 18, 7}}, 22,
+                      d);
 }

@@ -258,8 +258,11 @@ void MainWindow::importBagAt(const QString& bag, const QString& config) {
         bagPath_ = bag;
         config_ = std::move(in.config);
         QString text = QString("%1\n%2 lidar scans, %3 s\n%4 IMU samples\n%5 GPS fixes")
-                           .arg(QFileInfo(bag).fileName()).arg(bag_->scans).arg(bag_->lidarSpan, 0, 'f', 0)
-                           .arg(bag_->imuSamples).arg(bag_->fixes.size());
+                           .arg(QFileInfo(bag).fileName())
+                           .arg(bag_->scans)
+                           .arg(bag_->lidarSpan, 0, 'f', 0)
+                           .arg(bag_->imuSamples)
+                           .arg(bag_->fixes.size());
         for (const auto& key : in.unknownKeys) text += "\nUnknown setting: " + QString::fromStdString(key);
         bagInfo_->setText(text);
         showGps();
@@ -279,8 +282,10 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
 }
 
 void MainWindow::runOrStop() {
-  if (run_state_) stopMapping();
-  else if (mayDiscard()) runMapping();
+  if (run_state_)
+    stopMapping();
+  else if (mayDiscard())
+    runMapping();
 }
 
 void MainWindow::runMapping() {
@@ -301,7 +306,9 @@ void MainWindow::runMapping() {
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
         statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed. Use Save map folder to keep the map.")
-                                     .arg(stopped ? "Stopped" : "Finished").arg(seconds, 0, 'f', 0).arg(state->loops.load()));
+                                     .arg(stopped ? "Stopped" : "Finished")
+                                     .arg(seconds, 0, 'f', 0)
+                                     .arg(state->loops.load()));
       });
 }
 
@@ -378,7 +385,8 @@ void MainWindow::saveMapTo(const QString& folder) {
 void MainWindow::changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change) {
   if (busy_) return;
   try {
-    if (map_.sizes.empty()) throw std::runtime_error("process the bag again to use landmarks: this map does not record its scans");
+    if (map_.sizes.empty())
+      throw std::runtime_error("process the bag again to use landmarks: this map does not record its scans");
     auto landmarks = map_.landmarks;
     change(landmarks);
     map_.landmarks = std::move(landmarks);

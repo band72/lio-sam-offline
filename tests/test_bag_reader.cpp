@@ -19,12 +19,17 @@ class BagReader : public testing::Test {
     mcap::McapWriter w;
     ASSERT_TRUE(w.open((dir / "a.mcap").string(), mcap::McapWriterOptions("ros2")).ok());
     mcap::Schema imu("sensor_msgs/msg/Imu", "ros2msg", ""), cloud("sensor_msgs/msg/PointCloud2", "ros2msg", "");
-    w.addSchema(imu); w.addSchema(cloud);
+    w.addSchema(imu);
+    w.addSchema(cloud);
     mcap::Channel ci("/imu", "cdr", imu.id), cc("/points", "cdr", cloud.id);
-    w.addChannel(ci); w.addChannel(cc);
+    w.addChannel(ci);
+    w.addChannel(cc);
     auto put = [&](const mcap::Channel& c, std::uint64_t t, const std::vector<std::byte>& d) {
       mcap::Message m;
-      m.channelId = c.id; m.logTime = m.publishTime = t; m.data = d.data(); m.dataSize = d.size();
+      m.channelId = c.id;
+      m.logTime = m.publishTime = t;
+      m.data = d.data();
+      m.dataSize = d.size();
       ASSERT_TRUE(w.write(m).ok());
     };
     put(ci, 3, imuMessage(3, 0));  // written out of order on purpose
@@ -35,8 +40,12 @@ class BagReader : public testing::Test {
   void TearDown() override { fs::remove_all(dir); }
   std::vector<std::int64_t> seconds(const std::string& path) {
     std::vector<std::int64_t> t;
-    readBag(path, {"/points", "/imu", "", [&](const LidarScan& s) { t.push_back(s.stampNs / 1000000000); },
-                   [&](const ImuSample& s) { t.push_back(s.stampNs / 1000000000); }, {}});
+    readBag(path, {"/points",
+                   "/imu",
+                   "",
+                   [&](const LidarScan& s) { t.push_back(s.stampNs / 1000000000); },
+                   [&](const ImuSample& s) { t.push_back(s.stampNs / 1000000000); },
+                   {}});
     return t;
   }
 };
@@ -46,13 +55,18 @@ TEST_F(BagReader, DeliversLidarAndImuInTimeOrder) {
 }
 TEST_F(BagReader, AcceptsBagFolder) { EXPECT_EQ(seconds(dir.string()).size(), 3u); }
 TEST_F(BagReader, MissingTopicFailsAndNamesIt) {
-  try { readBag(dir.string(), {"/nope", "", "", [](const LidarScan&) {}, {}, {}}); FAIL() << "no error"; }
-  catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("/nope"), std::string::npos); }
+  try {
+    readBag(dir.string(), {"/nope", "", "", [](const LidarScan&) {}, {}, {}});
+    FAIL() << "no error";
+  } catch (const std::runtime_error& e) {
+    EXPECT_NE(std::string(e.what()).find("/nope"), std::string::npos);
+  }
 }
 TEST_F(BagReader, MissingFileFails) { EXPECT_THROW(readBag("/nonexistent.mcap", {}), std::runtime_error); }
 TEST_F(BagReader, SummarizesBag) {
   Config c;
-  c.pointCloudTopic = "/points"; c.imuTopic = "/imu";
+  c.pointCloudTopic = "/points";
+  c.imuTopic = "/imu";
   auto s = summarizeBag(dir.string(), c);
   EXPECT_EQ(s.scans, 1u);
   EXPECT_EQ(s.points, 1u);
@@ -66,7 +80,8 @@ TEST_F(BagReader, CountsMessagesWithoutReadingThem) {
 }
 TEST_F(BagReader, MappingReportsProgress) {
   Config c;
-  c.pointCloudTopic = "/points"; c.imuTopic = "/imu";
+  c.pointCloudTopic = "/points";
+  c.imuTopic = "/imu";
   Mapper mapper(c);
   std::vector<std::size_t> read;
   mapBag(dir.string(), c, mapper, [&](const RunProgress& p) {
@@ -79,7 +94,8 @@ TEST_F(BagReader, MappingReportsProgress) {
 }
 TEST_F(BagReader, MappingStopsWhenAsked) {
   Config c;
-  c.pointCloudTopic = "/points"; c.imuTopic = "/imu";
+  c.pointCloudTopic = "/points";
+  c.imuTopic = "/imu";
   Mapper mapper(c);
   mapBag(dir.string(), c, mapper, [](const RunProgress&) { return false; });
   EXPECT_EQ(mapper.mapped(), 0u);  // stopped before the IMU data that the scan needs

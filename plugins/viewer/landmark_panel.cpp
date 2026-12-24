@@ -82,9 +82,11 @@ void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& error
     if (const auto e = surveyError(map, l)) error = QString::number(*e, 'f', 3);
     for (const auto& e : errors)
       if (e.name == l.name) error = QString("%1 → %2").arg(e.before, 0, 'f', 2).arg(e.after, 0, 'f', 3);
-    const QString surveyed =
-        l.surveyed ? QString("%1, %2, %3").arg(l.surveyed->x(), 0, 'f', 3).arg(l.surveyed->y(), 0, 'f', 3).arg(l.surveyed->z(), 0, 'f', 3)
-                   : "–";
+    const QString surveyed = l.surveyed ? QString("%1, %2, %3")
+                                              .arg(l.surveyed->x(), 0, 'f', 3)
+                                              .arg(l.surveyed->y(), 0, 'f', 3)
+                                              .arg(l.surveyed->z(), 0, 'f', 3)
+                                        : "–";
     const QString placed = l.seen.empty() ? "no" : l.seen.size() == 1 ? "yes" : QString("%1 times").arg(l.seen.size());
     const QString cells[] = {QString::fromStdString(l.name), placed, error, surveyed};
     for (int c = 0; c < 4; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));

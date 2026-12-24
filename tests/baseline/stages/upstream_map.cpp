@@ -14,8 +14,7 @@ struct Mapping::Impl : mapOptimization {
   using mapOptimization::mapOptimization;
 };
 
-Mapping::Mapping(const std::string& params)
-    : impl_(std::make_shared<Impl>(nodeOptions(params).use_intra_process_comms(true))) {}
+Mapping::Mapping(const std::string& params) : impl_(std::make_shared<Impl>(nodeOptions(params).use_intra_process_comms(true))) {}
 
 void Mapping::adopt(const std::vector<MapKeyframe>& added, const std::vector<Pose>& all, const Pose& current) {
   auto& m = *impl_;

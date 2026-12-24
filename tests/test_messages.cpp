@@ -29,7 +29,9 @@ TEST(Messages, DecodesVelodynePoints) {
 
 TEST(Messages, ConvertsOusterNanosecondsAndEightBitRing) {
   std::vector<std::byte> d(24);
-  poke(d, 0, 1.f); poke(d, 16, std::uint32_t{50000000}); poke(d, 20, std::uint8_t{63});
+  poke(d, 0, 1.f);
+  poke(d, 16, std::uint32_t{50000000});
+  poke(d, 20, std::uint8_t{63});
   auto b = cloudMessage(1, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"t", 16, 6}, {"ring", 20, 2}}, 24, d);
   auto s = decodePointCloud2(b.data(), b.size());
   ASSERT_EQ(s.points.size(), 1u);
@@ -40,7 +42,8 @@ TEST(Messages, ConvertsOusterNanosecondsAndEightBitRing) {
 TEST(Messages, DropsNonFinitePoints) {
   std::vector<std::byte> d(22);
   poke(d, 0, std::numeric_limits<float>::quiet_NaN());
-  auto b = cloudMessage(1, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 4}, {"time", 18, 7}}, 22, d);
+  auto b =
+      cloudMessage(1, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 4}, {"time", 18, 7}}, 22, d);
   EXPECT_TRUE(decodePointCloud2(b.data(), b.size()).points.empty());
 }
 
@@ -52,7 +55,8 @@ TEST(Messages, CloudWithoutRingFails) {
 
 TEST(Messages, FieldOutsidePointFails) {
   std::vector<std::byte> d(22);
-  auto b = cloudMessage(1, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 4}, {"time", 20, 7}}, 22, d);
+  auto b =
+      cloudMessage(1, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 4}, {"time", 20, 7}}, 22, d);
   EXPECT_THROW(decodePointCloud2(b.data(), b.size()), std::runtime_error);
 }
 
@@ -60,7 +64,8 @@ TEST(Messages, FieldOutsidePointFails) {
 TEST(Messages, SingleRowCloudMayLeaveRowStepZero) {
   std::vector<std::byte> d(44);
   poke(d, 22, 9.f);
-  auto b = cloudMessage(1, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 4}, {"time", 18, 7}}, 22, d, 0);
+  auto b =
+      cloudMessage(1, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 4}, {"time", 18, 7}}, 22, d, 0);
   auto s = decodePointCloud2(b.data(), b.size());
   ASSERT_EQ(s.points.size(), 2u);
   EXPECT_FLOAT_EQ(s.points[1].x, 9.f);

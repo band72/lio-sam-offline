@@ -20,14 +20,13 @@ std::vector<TrajectoryPoint> toLocalTrack(const std::vector<GnssFix>& fixes) {
       metresNorth = kA * (1 - kE2) / (w * w * w);
     }
     track.push_back({static_cast<double>(f.stampNs) * 1e-9,
-                     {(f.longitude - origin->longitude) * kRad * metresEast,
-                      (f.latitude - origin->latitude) * kRad * metresNorth, f.altitude - origin->altitude}});
+                     {(f.longitude - origin->longitude) * kRad * metresEast, (f.latitude - origin->latitude) * kRad * metresNorth,
+                      f.altitude - origin->altitude}});
   }
   return track;
 }
 
-std::vector<TrajectoryPoint> fitTrack(const std::vector<TrajectoryPoint>& track,
-                                      const std::vector<TrajectoryPoint>& trajectory) {
+std::vector<TrajectoryPoint> fitTrack(const std::vector<TrajectoryPoint>& track, const std::vector<TrajectoryPoint>& trajectory) {
   std::vector<Eigen::Vector3d> from, to;
   for (const auto& p : track) {
     const auto next = std::lower_bound(trajectory.begin(), trajectory.end(), p.time,

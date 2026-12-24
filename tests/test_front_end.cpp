@@ -16,7 +16,8 @@ static ProjectedScan projected(const Config& c, const LidarScan& scan, double ya
 
 TEST(Imu, RollPitchYawMatchesRotationOrder) {
   const Eigen::Quaterniond q = Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitZ()) *
-                               Eigen::AngleAxisd(-0.2, Eigen::Vector3d::UnitY()) * Eigen::AngleAxisd(0.1, Eigen::Vector3d::UnitX());
+                               Eigen::AngleAxisd(-0.2, Eigen::Vector3d::UnitY()) *
+                               Eigen::AngleAxisd(0.1, Eigen::Vector3d::UnitX());
   EXPECT_LT((rollPitchYaw(q) - Eigen::Vector3d(0.1, -0.2, 0.3)).norm(), 1e-12);
 }
 TEST(Imu, ExtrinsicsRotateReadings) {
@@ -106,7 +107,9 @@ TEST(FeatureExtraction, HandlesTinyScans) {
   for (int n = 0; n < 14; ++n) {
     LidarScan scan{100000000000, {}};
     for (int i = 0; i < n; ++i) scan.points.push_back({5, 0.1f * float(i), 0, 1, 0, 0});
-    if (n) extractFeatures(projected(c, scan), c);
-    else extractFeatures(ProjectedScan{}, c);
+    if (n)
+      extractFeatures(projected(c, scan), c);
+    else
+      extractFeatures(ProjectedScan{}, c);
   }
 }

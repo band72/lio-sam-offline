@@ -99,9 +99,10 @@ class Surfaces {
 // Slides the scan along walls and ground instead of snapping it to single points, which is more
 // precise once it is nearly in place. Fails where the surfaces leave a direction open, as along a
 // bare corridor: any position there would look like a match.
-bool alignToSurfaces(const MapCloud& scan, const MapCloud& area, const pcl::KdTreeFLANN<pcl::PointXYZI>& tree, Eigen::Matrix4f& pose) {
-  constexpr double kSoft = 0.1;       // metres; pairs further apart than this count for less
-  constexpr double kMinHold = 0.01;   // share of the surfaces that must hold every direction
+bool alignToSurfaces(const MapCloud& scan, const MapCloud& area, const pcl::KdTreeFLANN<pcl::PointXYZI>& tree,
+                     Eigen::Matrix4f& pose) {
+  constexpr double kSoft = 0.1;      // metres; pairs further apart than this count for less
+  constexpr double kMinHold = 0.01;  // share of the surfaces that must hold every direction
   Surfaces surfaces(area);
   Eigen::Isometry3d t;
   t.matrix() = pose.cast<double>();

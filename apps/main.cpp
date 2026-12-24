@@ -30,8 +30,9 @@ Config load(const std::string& path) {
 
 int info(const std::string& bag, const Config& config) {
   const BagSummary s = summarizeBag(bag, config);
-  std::printf("lidar scans: %zu (%zu points, rings 0-%d, up to %.3f s per scan)\nIMU samples: %zu\nGNSS fixes: %zu\nlidar span: %.1f s\n",
-              s.scans, s.points, s.maxRing, s.maxPointTime, s.imuSamples, s.fixes.size(), s.lidarSpan);
+  std::printf(
+      "lidar scans: %zu (%zu points, rings 0-%d, up to %.3f s per scan)\nIMU samples: %zu\nGNSS fixes: %zu\nlidar span: %.1f s\n",
+      s.scans, s.points, s.maxRing, s.maxPointTime, s.imuSamples, s.fixes.size(), s.lidarSpan);
   return 0;
 }
 
@@ -60,8 +61,8 @@ int process(const std::string& bag, const Config& config, const std::string& out
   if (interrupted) std::fprintf(stderr, "interrupted: saving the map so far\n");
 
   saveMapFolder(out, mapper);
-  std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n", mapper.mapped(),
-              mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
+  std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n",
+              mapper.mapped(), mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
   return interrupted ? 130 : 0;
 }
 

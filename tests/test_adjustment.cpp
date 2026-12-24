@@ -20,7 +20,8 @@ struct Loop {
   Loop() {
     Eigen::Isometry3d t = Eigen::Isometry3d::Identity(), m = t;
     Eigen::Isometry3d step = Eigen::Translation3d(1, 0, 0) * Eigen::AngleAxisd(2 * M_PI / kLap, Vector3d::UnitZ());
-    Eigen::Isometry3d wrong = Eigen::Translation3d(1, 0, 0.005) * Eigen::AngleAxisd(2 * M_PI / kLap + 0.05 * M_PI / 180, Vector3d::UnitZ());
+    Eigen::Isometry3d wrong =
+        Eigen::Translation3d(1, 0, 0.005) * Eigen::AngleAxisd(2 * M_PI / kLap + 0.05 * M_PI / 180, Vector3d::UnitZ());
     for (int i = 0; i < 2 * kLap; ++i) {
       truth.push_back(point(i, t));
       measured.push_back(point(i, m));

@@ -44,31 +44,36 @@ void readBag(const std::string& path, const BagHandlers& handlers) {
     haveLidar |= schema->name == "sensor_msgs/msg/PointCloud2";
     haveImu |= schema->name == "sensor_msgs/msg/Imu";
   }
-  if (handlers.onLidar && !haveLidar)
-    throw std::runtime_error(file + ": no PointCloud2 topic '" + handlers.lidarTopic + "'");
+  if (handlers.onLidar && !haveLidar) throw std::runtime_error(file + ": no PointCloud2 topic '" + handlers.lidarTopic + "'");
   if (handlers.onImu && !haveImu) throw std::runtime_error(file + ": no Imu topic '" + handlers.imuTopic + "'");
 
   mcap::ReadMessageOptions options;
   options.readOrder = mcap::ReadMessageOptions::ReadOrder::LogTimeOrder;
   // Read errors arrive through this callback; surface them instead of returning a partial bag.
   mcap::Status problem;
-  auto messages = reader.readMessages([&](const mcap::Status& s) { if (problem.ok()) problem = s; }, options);
+  auto messages = reader.readMessages(
+      [&](const mcap::Status& s) {
+        if (problem.ok()) problem = s;
+      },
+      options);
   for (const auto& view : messages) {
     check(problem);
     if (!view.schema || !wants(view.channel->topic, view.schema->name)) continue;
     const auto* data = view.message.data;
     const auto size = view.message.dataSize;
-    if (view.schema->name == "sensor_msgs/msg/Imu") handlers.onImu(decodeImu(data, size));
-    else if (view.schema->name == "sensor_msgs/msg/PointCloud2") handlers.onLidar(decodePointCloud2(data, size));
-    else handlers.onGnss(decodeNavSatFix(data, size));
+    if (view.schema->name == "sensor_msgs/msg/Imu")
+      handlers.onImu(decodeImu(data, size));
+    else if (view.schema->name == "sensor_msgs/msg/PointCloud2")
+      handlers.onLidar(decodePointCloud2(data, size));
+    else
+      handlers.onGnss(decodeNavSatFix(data, size));
   }
   check(problem);
 }
 
 std::size_t countMessages(const std::string& path, const std::string& topic) {
   mcap::McapReader reader;
-  if (!reader.open(findMcap(path).string()).ok() || !reader.readSummary(mcap::ReadSummaryMethod::NoFallbackScan).ok())
-    return 0;
+  if (!reader.open(findMcap(path).string()).ok() || !reader.readSummary(mcap::ReadSummaryMethod::NoFallbackScan).ok()) return 0;
   std::size_t count = 0;
   if (const auto statistics = reader.statistics())
     for (const auto& [id, messages] : statistics->channelMessageCounts)

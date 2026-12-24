@@ -31,8 +31,8 @@ struct Differences {
   void print(const char* name) {
     std::sort(all.begin(), all.end());
     if (all.empty()) return void(std::printf("%s: nothing compared\n", name));
-    std::printf("%s: %zu compared; metres apart: median %.2g, 99%% %.2g, max %.2g\n", name, all.size(),
-                all[all.size() / 2], all[all.size() * 99 / 100], all.back());
+    std::printf("%s: %zu compared; metres apart: median %.2g, 99%% %.2g, max %.2g\n", name, all.size(), all[all.size() / 2],
+                all[all.size() * 99 / 100], all.back());
   }
 };
 
@@ -61,7 +61,8 @@ struct Comparison {
   Pose current;
 
   void addImu(const ImuSample& s) {
-    const upstream::RawImu raw{s.stampNs, {s.orientation.x(), s.orientation.y(), s.orientation.z(), s.orientation.w()},
+    const upstream::RawImu raw{s.stampNs,
+                               {s.orientation.x(), s.orientation.y(), s.orientation.z(), s.orientation.w()},
                                {s.angularVelocity.x(), s.angularVelocity.y(), s.angularVelocity.z()},
                                {s.linearAcceleration.x(), s.linearAcceleration.y(), s.linearAcceleration.z()}};
     upFront.addImu(raw);
@@ -81,11 +82,12 @@ struct Comparison {
     const auto projected = projection.project(scan);
     disagreements += upAccepted != projected.has_value();
     if (!projected) return;
-    MappingInput in{scan.stampNs, extractFeatures(*projected, config), projected->imuAvailable,
-                    projected->imuRollPitchYaw, preintegration.predict(scan.stampNs)};
+    MappingInput in{scan.stampNs, extractFeatures(*projected, config), projected->imuAvailable, projected->imuRollPitchYaw,
+                    preintegration.predict(scan.stampNs)};
     if (upAccepted) {
       const auto cloud = points(projected->cloud);
-      if (cloud.size() != up.cloud.size()) ++disagreements;
+      if (cloud.size() != up.cloud.size())
+        ++disagreements;
       else {
         double worst = 0;
         for (std::size_t i = 0; i < cloud.size(); ++i)
@@ -110,8 +112,12 @@ struct Comparison {
       adopted = keyframes.size();
     }
     const auto& a = in.imuRollPitchYaw;
-    const auto up = upMap.process({in.stampNs, in.imuAvailable, in.predicted.has_value(), {a.x(), a.y(), a.z()},
-                                   in.predicted ? pose(*in.predicted) : upstream::Pose{}, points(in.features.corners),
+    const auto up = upMap.process({in.stampNs,
+                                   in.imuAvailable,
+                                   in.predicted.has_value(),
+                                   {a.x(), a.y(), a.z()},
+                                   in.predicted ? pose(*in.predicted) : upstream::Pose{},
+                                   points(in.features.corners),
                                    points(in.features.surfaces)});
     const bool first = map.keyframes().empty();
     const auto result = map.add(in);

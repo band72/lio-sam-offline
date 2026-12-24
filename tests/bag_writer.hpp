@@ -32,7 +32,9 @@ inline void writeBag(const std::string& path, const std::vector<LidarScan>& scan
   for (const auto& s : imu) {
     CdrWriter c;
     header(c, s.stampNs);
-    const auto covariance = [&] { for (int i = 0; i < 9; ++i) c.put(0.0); };
+    const auto covariance = [&] {
+      for (int i = 0; i < 9; ++i) c.put(0.0);
+    };
     for (int i = 0; i < 4; ++i) c.put(s.orientation.coeffs()[i]);
     covariance();
     for (int i = 0; i < 3; ++i) c.put(s.angularVelocity[i]);

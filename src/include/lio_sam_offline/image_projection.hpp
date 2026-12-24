@@ -14,11 +14,11 @@ namespace lio_sam_offline {
 // would have seen it at the start of the scan.
 struct ProjectedScan {
   std::int64_t stampNs = 0;
-  MapCloud cloud;              // ring by ring, left to right
-  std::vector<int> column;     // per point: range image column
-  std::vector<float> range;    // per point: metres
-  std::vector<int> ringBegin;  // per ring: index of its first point; one extra entry marks the end
-  bool imuAvailable = false;   // false: motion was not corrected
+  MapCloud cloud;                                             // ring by ring, left to right
+  std::vector<int> column;                                    // per point: range image column
+  std::vector<float> range;                                   // per point: metres
+  std::vector<int> ringBegin;                                 // per ring: index of its first point; one extra entry marks the end
+  bool imuAvailable = false;                                  // false: motion was not corrected
   Eigen::Vector3f imuRollPitchYaw = Eigen::Vector3f::Zero();  // at the start of the scan
 };
 

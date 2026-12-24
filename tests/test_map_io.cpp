@@ -16,7 +16,10 @@ class MapIo : public testing::Test {
     fs::create_directories(dir);
     for (int i = 0; i < 3; ++i) {
       pcl::PointXYZI p;
-      p.x = i; p.y = 10.f + i; p.z = -i; p.intensity = 50.f * i;
+      p.x = i;
+      p.y = 10.f + i;
+      p.z = -i;
+      p.intensity = 50.f * i;
       cloud.push_back(p);
     }
   }

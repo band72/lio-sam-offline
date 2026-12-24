@@ -12,7 +12,6 @@ std::vector<TrajectoryPoint> toLocalTrack(const std::vector<GnssFix>& fixes);
 
 // Turns (heading only) and shifts `track` to best match `trajectory` at equal times.
 // Returns an empty track if fewer than 3 points overlap in time.
-std::vector<TrajectoryPoint> fitTrack(const std::vector<TrajectoryPoint>& track,
-                                      const std::vector<TrajectoryPoint>& trajectory);
+std::vector<TrajectoryPoint> fitTrack(const std::vector<TrajectoryPoint>& track, const std::vector<TrajectoryPoint>& trajectory);
 
 }  // namespace lio_sam_offline

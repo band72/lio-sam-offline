@@ -7,8 +7,11 @@ using namespace lio_sam_offline;
 
 static GnssFix fix(double t, double lat, double lon, double alt, int status = 0) {
   GnssFix f;
-  f.stampNs = static_cast<std::int64_t>(t * 1e9); f.status = status;
-  f.latitude = lat; f.longitude = lon; f.altitude = alt;
+  f.stampNs = static_cast<std::int64_t>(t * 1e9);
+  f.status = status;
+  f.latitude = lat;
+  f.longitude = lon;
+  f.altitude = alt;
   return f;
 }
 

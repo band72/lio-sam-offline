@@ -52,7 +52,7 @@ struct ImuPreintegration::Impl {
 
   gtsam::PreintegratedImuMeasurements sinceCorrection;
   gtsam::ISAM2 optimizer;
-  std::deque<ImuSample> imu;            // samples at or after the last correction
+  std::deque<ImuSample> imu;           // samples at or after the last correction
   std::optional<std::int64_t> lastNs;  // the last sample before them
 
   int key = 0;  // 0: not started
@@ -102,9 +102,7 @@ struct ImuPreintegration::Impl {
   void restartGraph() {
     Noise pose = priorPose, velocity = priorVelocity, biasNoise = priorBias;
     try {
-      const auto known = [&](gtsam::Key k) {
-        return gtsam::noiseModel::Gaussian::Covariance(optimizer.marginalCovariance(k));
-      };
+      const auto known = [&](gtsam::Key k) { return gtsam::noiseModel::Gaussian::Covariance(optimizer.marginalCovariance(k)); };
       const Noise p = known(X(key - 1)), v = known(V(key - 1)), b = known(B(key - 1));
       pose = p, velocity = v, biasNoise = b;
     } catch (const std::exception&) {
@@ -123,8 +121,7 @@ struct ImuPreintegration::Impl {
     gtsam::NonlinearFactorGraph factors;
     factors.emplace_shared<gtsam::ImuFactor>(X(key - 1), V(key - 1), X(key), V(key), B(key - 1), sinceCorrection);
     factors.emplace_shared<gtsam::BetweenFactor<Bias>>(
-        B(key - 1), B(key), Bias(),
-        gtsam::noiseModel::Diagonal::Sigmas(std::sqrt(sinceCorrection.deltaTij()) * biasDrift));
+        B(key - 1), B(key), Bias(), gtsam::noiseModel::Diagonal::Sigmas(std::sqrt(sinceCorrection.deltaTij()) * biasDrift));
     factors.addPrior(X(key), imuPose, degenerate ? degenerateNoise : lidarNoise);
     optimizer.update(factors, values(key, sinceCorrection.predict(state, bias)));
     optimizer.update();
@@ -135,9 +132,7 @@ struct ImuPreintegration::Impl {
     ++key;
   }
 
-  bool plausible() const {
-    return state.v().norm() <= 100 && bias.accelerometer().norm() <= 1 && bias.gyroscope().norm() <= 1;
-  }
+  bool plausible() const { return state.v().norm() <= 100 && bias.accelerometer().norm() <= 1 && bias.gyroscope().norm() <= 1; }
 };
 
 ImuPreintegration::ImuPreintegration(const Config& config) : impl_(std::make_unique<Impl>(config)) {}
@@ -149,7 +144,8 @@ void ImuPreintegration::correct(std::int64_t stampNs, const Pose& lidarPose, boo
   auto& s = *impl_;
   if (s.imu.empty()) return;
   const gtsam::Pose3 imuPose = gtsam::Pose3(gtsam::Rot3::RzRyRx(lidarPose.roll, lidarPose.pitch, lidarPose.yaw),
-                                            gtsam::Point3(lidarPose.x, lidarPose.y, lidarPose.z)) * s.lidarToImu;
+                                            gtsam::Point3(lidarPose.x, lidarPose.y, lidarPose.z)) *
+                               s.lidarToImu;
   if (s.key == 0) return s.start(stampNs, imuPose);
 
   if (s.key < kTrustUntil) degenerate = false;

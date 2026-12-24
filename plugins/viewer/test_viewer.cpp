@@ -79,7 +79,10 @@ class ViewerTest : public QObject {
     MapCloud c;
     for (int i = 0; i < 5; ++i) {
       pcl::PointXYZI p;
-      p.x = i; p.y = 0; p.z = i; p.intensity = i;
+      p.x = i;
+      p.y = 0;
+      p.z = i;
+      p.intensity = i;
       c.push_back(p);
     }
     exportCloud(c, at("GlobalMap.pcd").toStdString());
@@ -241,7 +244,8 @@ class ViewerTest : public QObject {
     MapCloud::Ptr c(new MapCloud);
     for (float x : {-1.f, 0.f, 1.f}) {
       pcl::PointXYZI p;
-      p.x = x; p.y = p.z = p.intensity = 0;
+      p.x = x;
+      p.y = p.z = p.intensity = 0;
       c->push_back(p);
     }
     scene.setMap(c);
@@ -260,11 +264,19 @@ class ViewerTest : public QObject {
     int clicks = 0;
     scene.onClick([&](int x, int y) { clicks += x == 50 && y == 60; });
     scene.watchClicks(mouse);
-    const auto press = [&](int x, int y) { mouse->SetEventPosition(x, y); mouse->InvokeEvent(vtkCommand::LeftButtonPressEvent); };
-    const auto release = [&](int x, int y) { mouse->SetEventPosition(x, y); mouse->InvokeEvent(vtkCommand::LeftButtonReleaseEvent); };
-    press(50, 60); release(50, 60);
+    const auto press = [&](int x, int y) {
+      mouse->SetEventPosition(x, y);
+      mouse->InvokeEvent(vtkCommand::LeftButtonPressEvent);
+    };
+    const auto release = [&](int x, int y) {
+      mouse->SetEventPosition(x, y);
+      mouse->InvokeEvent(vtkCommand::LeftButtonReleaseEvent);
+    };
+    press(50, 60);
+    release(50, 60);
     QCOMPARE(clicks, 1);
-    press(10, 60); release(50, 60);
+    press(10, 60);
+    release(50, 60);
     QCOMPARE(clicks, 1);
   }
 
@@ -291,16 +303,18 @@ class ViewerTest : public QObject {
     MainWindow w;
     importBox(w);
     QSignalSpy progress(&w, &MainWindow::progressed);
-    QCOMPARE(result(w, [&] {
-      w.runMapping();
-      QVERIFY(!enabled(w, "import"));
-      QVERIFY(enabled(w, "run"));  // it now reads Stop
-      QCOMPARE(w.findChild<QAction*>("run")->text(), QString("Stop"));
-      QTRY_VERIFY(!progress.isEmpty() && progress.last()[0].toInt() > 5);
-      QVERIFY(w.scene().pointCount(Layer::Map) > 0);  // the map grows on screen
-      QVERIFY(box(w, "layerMap")->isEnabled() && !box(w, "layerGps")->isEnabled());
-      w.findChild<QAction*>("run")->trigger();
-    }), QString());
+    QCOMPARE(result(w,
+                    [&] {
+                      w.runMapping();
+                      QVERIFY(!enabled(w, "import"));
+                      QVERIFY(enabled(w, "run"));  // it now reads Stop
+                      QCOMPARE(w.findChild<QAction*>("run")->text(), QString("Stop"));
+                      QTRY_VERIFY(!progress.isEmpty() && progress.last()[0].toInt() > 5);
+                      QVERIFY(w.scene().pointCount(Layer::Map) > 0);  // the map grows on screen
+                      QVERIFY(box(w, "layerMap")->isEnabled() && !box(w, "layerGps")->isEnabled());
+                      w.findChild<QAction*>("run")->trigger();
+                    }),
+             QString());
     QCOMPARE(w.findChild<QAction*>("run")->text(), QString("Run"));
     QVERIFY(progress.last()[0].toInt() < kScans);
     QVERIFY(!w.map().trajectory.empty());

@@ -10,7 +10,10 @@ using namespace lio_sam_offline;
 static Config load(const std::string& body) {
   auto p = std::filesystem::temp_directory_path() / ("lio_cfg_" + std::to_string(getpid()) + ".yaml");
   std::ofstream(p) << "/**:\n  ros__parameters:\n" << body;
-  struct Cleanup { std::filesystem::path p; ~Cleanup() { std::filesystem::remove(p); } } c{p};
+  struct Cleanup {
+    std::filesystem::path p;
+    ~Cleanup() { std::filesystem::remove(p); }
+  } c{p};
   return loadConfig(p.string());
 }
 
@@ -20,7 +23,8 @@ TEST(Config, RejectsUnknownSensor) { EXPECT_THROW(load("    sensor: livox\n"), s
 TEST(Config, RequiresSensor) { EXPECT_THROW(load("    N_SCAN: 16\n"), std::runtime_error); }
 
 TEST(Config, ReadsValuesAndKeepsDefaultsForTheRest) {
-  auto c = load("    sensor: velodyne\n    N_SCAN: 16\n    lidarMinRange: 1.0\n    loopClosureEnableFlag: false\n    imuTopic: \"/imu_correct\"\n");
+  auto c = load(
+      "    sensor: velodyne\n    N_SCAN: 16\n    lidarMinRange: 1.0\n    loopClosureEnableFlag: false\n    imuTopic: \"/imu_correct\"\n");
   EXPECT_EQ(c.N_SCAN, 16);
   EXPECT_FLOAT_EQ(c.lidarMinRange, 1.0f);
   EXPECT_FALSE(c.loopClosureEnableFlag);
@@ -39,8 +43,12 @@ TEST(Config, RejectsExtrinsicOfWrongLength) {
 }
 
 TEST(Config, ErrorNamesTheBadKey) {
-  try { load("    sensor: ouster\n    N_SCAN: many\n"); FAIL() << "no error"; }
-  catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("N_SCAN"), std::string::npos); }
+  try {
+    load("    sensor: ouster\n    N_SCAN: many\n");
+    FAIL() << "no error";
+  } catch (const std::runtime_error& e) {
+    EXPECT_NE(std::string(e.what()).find("N_SCAN"), std::string::npos);
+  }
 }
 
 TEST(Config, ReportsUnknownKeysButNotUnusedUpstreamOnes) {

@@ -125,8 +125,14 @@ LidarScan decodePointCloud2(const std::byte* data, std::size_t size) {
     f.offset = in.get<std::uint32_t>();
     f.type = in.get<std::uint8_t>();
     in.get<std::uint32_t>();  // count
-    Field* target = name == "x" ? &x : name == "y" ? &y : name == "z" ? &z : name == "intensity" ? &intensity
-                  : name == "ring" ? &ring : name == "time" ? &time : name == "t" ? &t : nullptr;
+    Field* target = name == "x"           ? &x
+                    : name == "y"         ? &y
+                    : name == "z"         ? &z
+                    : name == "intensity" ? &intensity
+                    : name == "ring"      ? &ring
+                    : name == "time"      ? &time
+                    : name == "t"         ? &t
+                                          : nullptr;
     if (!target) continue;
     if (!typeSize(f.type)) throw std::runtime_error("point cloud field '" + name + "' has an unknown type");
     needed = std::max(needed, f.offset + typeSize(f.type));

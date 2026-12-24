@@ -140,7 +140,11 @@ TEST(LoopClosure, RejectsACorridorThatLooksTheSameAllAlong) {
   for (int i = 0; i <= 200; ++i)
     for (int j = 0; j < 30; ++j) {
       pcl::PointXYZI p;
-      p.x = 0.2f * i, p.y = j < 10 ? -1.5f : j < 20 ? 1.5f : -1.5f + 0.3f * (j - 20), p.z = j < 20 ? 0.25f * (j % 10) : 0, p.intensity = 0;
+      p.x = 0.2f * i,
+      p.y = j < 10   ? -1.5f
+            : j < 20 ? 1.5f
+                     : -1.5f + 0.3f * (j - 20),
+      p.z = j < 20 ? 0.25f * (j % 10) : 0, p.intensity = 0;
       corridor.push_back(p);
     }
   MapCloud part;
@@ -164,7 +168,7 @@ TEST(LoopClosure, CorrectsTheMap) {
   MapOptimization off(c);
   slip(off, c);
   EXPECT_TRUE(off.loops().empty());
-  EXPECT_NEAR(off.keyframes().back().pose.x - 2 , 2 - 1.2, 0.3);  // the slip stays in the map
+  EXPECT_NEAR(off.keyframes().back().pose.x - 2, 2 - 1.2, 0.3);  // the slip stays in the map
 
   c.loopClosureEnableFlag = true;
   MapOptimization on(c);

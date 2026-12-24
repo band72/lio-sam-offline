@@ -128,8 +128,10 @@ void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& 
   for (const auto& f : from) {
     if (!f.surveyed) continue;
     const auto l = std::find_if(landmarks.begin(), landmarks.end(), [&](const Landmark& o) { return o.name == f.name; });
-    if (l == landmarks.end()) landmarks.push_back({f.name, {}, f.surveyed});
-    else l->surveyed = f.surveyed;
+    if (l == landmarks.end())
+      landmarks.push_back({f.name, {}, f.surveyed});
+    else
+      l->surveyed = f.surveyed;
   }
 }
 

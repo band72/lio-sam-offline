@@ -94,7 +94,8 @@ TEST_F(Landmarks, ReadsSurveyedPoints) {
   }
 }
 TEST_F(Landmarks, BadCsvNamesTheLine) {
-  for (const char* csv : {"A,1,2,3\nB,1,x,3\n", "A,1,2,3\nB,1,2\n", "A,1,2,3\nB,1,2,nan\n", "A,1,2,3\nA,4,5,6\n", "A,1,2,3\n,1,2,3\n"}) {
+  for (const char* csv :
+       {"A,1,2,3\nB,1,x,3\n", "A,1,2,3\nB,1,2\n", "A,1,2,3\nB,1,2,nan\n", "A,1,2,3\nA,4,5,6\n", "A,1,2,3\n,1,2,3\n"}) {
     try {
       parse(csv);
       FAIL() << "accepted: " << csv;
@@ -126,7 +127,8 @@ TEST_F(Landmarks, ExportShowsErrorOnlyInSurveyCoordinates) {
   EXPECT_NEAR(*surveyError(map, map.landmarks[0]), 0.5, 1e-4);
   writeLandmarks(map, at("out.csv"));
   EXPECT_EQ(text("out.csv").substr(0, 120).rfind("name,x,y,z,survey_x,survey_y,survey_z,error,", 0), 0u);
-  EXPECT_NE(text("out.csv").find("A,501.0000,602.0000,3.0000,501.0000,602.0000,3.5000,0.5000,"), std::string::npos) << text("out.csv");
+  EXPECT_NE(text("out.csv").find("A,501.0000,602.0000,3.0000,501.0000,602.0000,3.5000,0.5000,"), std::string::npos)
+      << text("out.csv");
 }
 TEST_F(Landmarks, ExportsTrajectoryInFullCoordinates) {
   map.origin = {500000, 4600000, 0};

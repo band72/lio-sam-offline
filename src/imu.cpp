@@ -7,8 +7,7 @@
 namespace lio_sam_offline {
 
 ImuSample toLidarFrame(const ImuSample& raw, const Config& config) {
-  if (!(raw.orientation.norm() >= 0.1))
-    throw std::runtime_error("the IMU data has no orientation; LIO-SAM needs a 9-axis IMU");
+  if (!(raw.orientation.norm() >= 0.1)) throw std::runtime_error("the IMU data has no orientation; LIO-SAM needs a 9-axis IMU");
   ImuSample out = raw;
   out.linearAcceleration = config.extrinsicRot * raw.linearAcceleration;
   out.angularVelocity = config.extrinsicRot * raw.angularVelocity;

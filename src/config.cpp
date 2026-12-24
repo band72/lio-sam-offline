@@ -9,11 +9,13 @@ namespace lio_sam_offline {
 namespace {
 
 // Valid upstream settings that only matter to ROS, the viewer, or features not ported yet.
+// clang-format off
 const std::set<std::string> kUnused = {
     "use_sim_time", "odomTopic", "gpsTopic", "lidarFrame", "baselinkFrame", "odometryFrame", "mapFrame",
     "useGpsElevation", "gpsCovThreshold", "poseCovThreshold", "gpsSampleDistance", "landmarkVariance",
     "savePCD", "savePCDDirectory", "globalMapVisualizationSearchRadius", "globalMapVisualizationPoseDensity",
     "globalMapVisualizationLeafSize"};
+// clang-format on
 
 class Params {
  public:
@@ -76,10 +78,14 @@ Config loadConfig(const std::string& path) {
 
   std::string sensor;
   if (!p.read("sensor", sensor)) p.fail("sensor", "missing; set it to 'velodyne' or 'ouster'");
-  if (sensor == "velodyne") c.sensor = SensorType::Velodyne;
-  else if (sensor == "ouster") c.sensor = SensorType::Ouster;
-  else p.fail("sensor", "'" + sensor + "' is not 'velodyne' or 'ouster'");
+  if (sensor == "velodyne")
+    c.sensor = SensorType::Velodyne;
+  else if (sensor == "ouster")
+    c.sensor = SensorType::Ouster;
+  else
+    p.fail("sensor", "'" + sensor + "' is not 'velodyne' or 'ouster'");
 
+    // clang-format off
 #define READ(name) p.read(#name, c.name)
   READ(pointCloudTopic); READ(imuTopic);
   READ(N_SCAN); READ(Horizon_SCAN); READ(downsampleRate); READ(lidarMinRange); READ(lidarMaxRange);
@@ -94,6 +100,7 @@ Config loadConfig(const std::string& path) {
   READ(historyKeyframeSearchRadius); READ(historyKeyframeSearchTimeDiff); READ(historyKeyframeSearchNum);
   READ(historyKeyframeFitnessScore);
 #undef READ
+  // clang-format on
 
   c.unknownKeys = p.unknown();
   return c;

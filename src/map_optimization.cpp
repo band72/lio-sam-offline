@@ -49,9 +49,7 @@ float blendAngle(double a, double b, double weight) {
   return static_cast<float>(std::remainder(a + weight * std::remainder(b - a, 2 * kPi), 2 * kPi));
 }
 
-gtsam::Pose3 toGtsam(const Pose& p) {
-  return {gtsam::Rot3::RzRyRx(p.roll, p.pitch, p.yaw), gtsam::Point3(p.x, p.y, p.z)};
-}
+gtsam::Pose3 toGtsam(const Pose& p) { return {gtsam::Rot3::RzRyRx(p.roll, p.pitch, p.yaw), gtsam::Point3(p.x, p.y, p.z)}; }
 
 Pose fromGtsam(const gtsam::Pose3& p) {
   Pose out;
@@ -264,7 +262,8 @@ struct MapOptimization::Impl {
       auto cached = inMap.find(id);
       if (cached == inMap.end()) {
         const Eigen::Affine3f t = keyframes[id].pose.transform();
-        cached = inMap.emplace(id, std::pair(transformed(t, *keyframes[id].corners), transformed(t, *keyframes[id].surfaces))).first;
+        cached =
+            inMap.emplace(id, std::pair(transformed(t, *keyframes[id].corners), transformed(t, *keyframes[id].surfaces))).first;
       }
       nearCorners += cached->second.first;
       nearSurfaces += cached->second.second;
@@ -293,12 +292,13 @@ struct MapOptimization::Impl {
 #pragma omp for
       for (int i = 0; i < nEdge; ++i) edge[i] = matchToEdge(transformed(toMap, (*corners)[i]), cornerTree, *mapCorners);
 #pragma omp for
-      for (int i = 0; i < nPlane; ++i)
-        plane[i] = matchToPlane(transformed(toMap, (*surfaces)[i]), surfaceTree, *mapSurfaces);
+      for (int i = 0; i < nPlane; ++i) plane[i] = matchToPlane(transformed(toMap, (*surfaces)[i]), surfaceTree, *mapSurfaces);
     }
     std::vector<std::pair<const Point*, const Point*>> used;  // scan point, direction
-    for (int i = 0; i < nEdge; ++i) if (edge[i].valid) used.emplace_back(&(*corners)[i], &edge[i].direction);
-    for (int i = 0; i < nPlane; ++i) if (plane[i].valid) used.emplace_back(&(*surfaces)[i], &plane[i].direction);
+    for (int i = 0; i < nEdge; ++i)
+      if (edge[i].valid) used.emplace_back(&(*corners)[i], &edge[i].direction);
+    for (int i = 0; i < nPlane; ++i)
+      if (plane[i].valid) used.emplace_back(&(*surfaces)[i], &plane[i].direction);
     const int n = int(used.size());
     if (n < 10) return false;
 
@@ -347,9 +347,7 @@ struct MapOptimization::Impl {
   }
 
   // Near vertical, roll and yaw cannot be told apart.
-  static bool trustsTilt(const MappingInput& input) {
-    return input.imuAvailable && std::abs(input.imuRollPitchYaw.y()) < 1.4;
-  }
+  static bool trustsTilt(const MappingInput& input) { return input.imuAvailable && std::abs(input.imuRollPitchYaw.y()) < 1.4; }
 
   void constrain(const MappingInput& input) {
     if (trustsTilt(input)) {
@@ -433,7 +431,7 @@ struct MapOptimization::Impl {
 
   std::vector<Keyframe> keyframes;
   std::vector<Loop> loops;
-  MapCloud::Ptr positions{new MapCloud};  // keyframe positions, with the keyframe number as intensity
+  MapCloud::Ptr positions{new MapCloud};                         // keyframe positions, with the keyframe number as intensity
   std::unordered_map<int, std::pair<MapCloud, MapCloud>> inMap;  // keyframe features moved into the map
 
   std::optional<double> lastTime, lastLoopSearch;

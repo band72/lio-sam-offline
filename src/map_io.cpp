@@ -193,7 +193,8 @@ void saveMap(const Map& map, const std::string& dir) {
     for (const auto& s : map.sizes) text += std::to_string(s.corners) + "," + std::to_string(s.surfaces) + "\n";
     writeFile(at("keyframes.csv"), text);
   }
-  if (map.origin) writeFile(at("origin.csv"), "x,y,z\n" + format("%.4f,%.4f,%.4f\n", map.origin->x(), map.origin->y(), map.origin->z()));
+  if (map.origin)
+    writeFile(at("origin.csv"), "x,y,z\n" + format("%.4f,%.4f,%.4f\n", map.origin->x(), map.origin->y(), map.origin->z()));
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
 }

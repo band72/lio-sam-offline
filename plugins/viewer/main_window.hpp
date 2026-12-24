@@ -40,8 +40,8 @@ class MainWindow : public QMainWindow {
   void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed);
   void removeLandmark(int landmark);
   void importLandmarksFrom(const QString& path);  // surveyed coordinates from CSV
-  void adjustMap();  // always starts from the map as opened
-  void resetMap();   // back to the map as opened, keeping the landmarks
+  void adjustMap();                               // always starts from the map as opened
+  void resetMap();                                // back to the map as opened, keeping the landmarks
 
   const Map& map() const { return map_; }
 

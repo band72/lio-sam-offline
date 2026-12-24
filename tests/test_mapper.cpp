@@ -14,7 +14,10 @@ namespace {
 
 Config mapperConfig() {
   Config c = boxConfig();
-  c.imuAccNoise = 0.1f; c.imuGyrNoise = 0.01f; c.imuAccBiasN = 1e-3f; c.imuGyrBiasN = 1e-4f;
+  c.imuAccNoise = 0.1f;
+  c.imuGyrNoise = 0.01f;
+  c.imuAccBiasN = 1e-3f;
+  c.imuGyrBiasN = 1e-4f;
   c.imuRPYWeight = 0;
   return c;
 }

@@ -13,7 +13,10 @@ std::int64_t ns(double t) { return std::llround(t * 1e9); }
 
 Config imuConfig() {
   Config c = vlp16();
-  c.imuAccNoise = 0.1f; c.imuGyrNoise = 0.01f; c.imuAccBiasN = 1e-3f; c.imuGyrBiasN = 1e-4f;
+  c.imuAccNoise = 0.1f;
+  c.imuGyrNoise = 0.01f;
+  c.imuAccBiasN = 1e-3f;
+  c.imuGyrBiasN = 1e-4f;
   return c;
 }
 

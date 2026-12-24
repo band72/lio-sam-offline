@@ -43,7 +43,7 @@ class Scene {
   // Called with the pixel when the left button is pressed and released in one place, not dragged.
   void onClick(std::function<void(int, int)> callback) { onClick_ = std::move(callback); }
   bool viewTouched() const { return touched_; }  // the user moved the camera since frameAll()
-  void frameAll();  // point the camera at everything visible, from above at an angle
+  void frameAll();                               // point the camera at everything visible, from above at an angle
 
  private:
   vtkActor* actor(Layer layer) { return actors_[static_cast<int>(layer)]; }
