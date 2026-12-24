@@ -22,7 +22,7 @@
 | It flies apart or spins at once | Wrong [IMU mounting](sensors.md#how-the-imu-is-mounted), or wrong units |
 | The whole map leans | The scanner moved in the first second, or `extrinsicRot` is slightly off |
 | Walls smear in turns | Wrong `extrinsicRot`, or missing times for each point |
-| Doubled walls where the path returns | Drift was not recognised. Raise **Search within**, or place the same [landmark](control-points.md) on both visits |
+| Doubled walls where the path returns | Drift was not recognised. Raise **Search within**, [force the closure](settings.md#forcing-the-closure) if you ended where you started, or place the same [landmark](control-points.md) on both visits |
 | It jumps to a wrong place | A false match. Lower **Largest mismatch** or **Search within** |
 | It slides along a corridor or tunnel | Nothing there shows movement forward. Add control points |
 | Long, slow bending | Normal drift. Add [control points](control-points.md) |

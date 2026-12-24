@@ -17,6 +17,7 @@
 
 #include "lio_sam_offline/imu.hpp"
 #include "lio_sam_offline/loop_closure.hpp"
+#include <cstdio>
 
 namespace lio_sam_offline {
 namespace {
@@ -406,9 +407,13 @@ struct MapOptimization::Impl {
     if (!fix) return;
 
     const gtsam::Pose3 now = toGtsam(Pose::from(*fix * keyframes[found->now].pose.transform()));
-    const gtsam::Pose3 before = toGtsam(keyframes[found->before].pose);
+    tie(found->now, found->before, now.between(toGtsam(keyframes[found->before].pose)), matchNoise);
+  }
+
+  // Adds what is known of `before` as seen from `now`, and corrects the whole path.
+  void tie(std::size_t now, std::size_t before, const gtsam::Pose3& between, const gtsam::SharedNoiseModel& noise) {
     gtsam::NonlinearFactorGraph factors;
-    factors.add(gtsam::BetweenFactor<gtsam::Pose3>(found->now, found->before, now.between(before), matchNoise));
+    factors.add(gtsam::BetweenFactor<gtsam::Pose3>(now, before, between, noise));
     graph.update(factors);
     for (int i = 0; i < 6; ++i) graph.update();
     const gtsam::Values all = graph.calculateEstimate();
@@ -419,7 +424,70 @@ struct MapOptimization::Impl {
     }
     pose = keyframes.back().pose;
     inMap.clear();
-    loops.push_back({found->now, found->before});
+    loops.push_back({now, before});
+  }
+
+  ForcedClosure forceClosure() {
+    using gtsam::noiseModel::Diagonal;
+    constexpr double kArea = 25;  // metres of path that make up the start
+    constexpr float kEnd = 5;     // metres of path to try scans from
+    if (keyframes.size() < 3) return {ForcedClosure::TooShort, 0};
+    const std::size_t last = keyframes.size() - 1;
+    const auto apart = [&](std::size_t a, std::size_t b) { return distance((*positions)[a], (*positions)[b]); };
+    const auto old = [&](std::size_t i) {
+      return toSeconds(keyframes[last].stampNs) - toSeconds(keyframes[i].stampNs) > config.historyKeyframeSearchTimeDiff;
+    };
+    if (!old(0)) return {ForcedClosure::TooShort, 0};
+    std::size_t startEnds = 0, endStarts = last;
+    for (double way = 0; old(startEnds + 1) && (way += apart(startEnds, startEnds + 1)) < kArea;) ++startEnds;
+    for (double way = 0; endStarts > startEnds + 1 && (way += apart(endStarts, endStarts - 1)) < kArea;) --endStarts;
+    for (const auto& l : loops)
+      if (l.before <= startEnds && l.now >= endStarts) return {ForcedClosure::AlreadyClosed, 0};
+
+    const auto inMapFrame = [&](std::size_t i) {
+      const auto t = keyframes[i].pose.transform();
+      return transformed(t, *keyframes[i].corners) + transformed(t, *keyframes[i].surfaces);
+    };
+    MapCloud area;
+    for (std::size_t i = 0; i <= startEnds; ++i) area += inMapFrame(i);
+    const Eigen::Vector3f start = (*positions)[0].getVector3fMap(), end = (*positions)[last].getVector3fMap();
+    std::optional<PlaceMatch> best;
+    std::size_t bestFrom = last;
+    // Drift may be too large to match from where the end seems to be, so also try from the start itself.
+    for (const Eigen::Vector3f& shift : {Eigen::Vector3f(0, 0, 0), Eigen::Vector3f(start - end)})
+      for (std::size_t i = last, used = last; i > startEnds && ((*positions)[i].getVector3fMap() - end).norm() <= kEnd; --i) {
+        if (best && best->clear) break;
+        if (i != last && apart(i, used) < 1) continue;
+        used = i;
+        const Eigen::Affine3f guess(Eigen::Translation3f{shift});
+        auto found = matchKnownPlace(transformed(guess, inMapFrame(i)), area, config);
+        if (!found || (best && !found->clear && found->share <= best->share)) continue;
+        found->fix = found->fix * guess;
+        best = found, bestFrom = i;
+      }
+
+    // Much firmer than the steps along the path: a single link as loose as those leaves 1/(steps + 1) of the gap open.
+    const auto firm = [](double turn) {
+      return Diagonal::Sigmas((gtsam::Vector(6) << turn, turn, turn, 1e-3, 1e-3, 1e-3).finished());
+    };
+    ForcedClosure out;
+    if (best) {
+      out.how = best->clear ? ForcedClosure::ClearMatch : ForcedClosure::WeakMatch;
+      const gtsam::Pose3 now = toGtsam(Pose::from(best->fix * keyframes[bestFrom].pose.transform()));
+      // Tie it to the nearest of the old positions.
+      std::size_t to = 0;
+      const auto away = [&](std::size_t i) { return (toGtsam(keyframes[i].pose).translation() - now.translation()).norm(); };
+      for (std::size_t i = 1; i <= startEnds; ++i)
+        if (away(i) < away(to)) to = i;
+      tie(bestFrom, to, now.between(toGtsam(keyframes[to].pose)), firm(1e-4));
+    } else {
+      out.how = ForcedClosure::PositionOnly;
+      const gtsam::Pose3 now = toGtsam(keyframes[last].pose), first = toGtsam(keyframes[0].pose);
+      tie(last, 0, gtsam::Pose3(now.rotation().between(first.rotation()), gtsam::Point3(0, 0, 0)),
+          firm(10));  // says nothing of turning
+    }
+    out.moved = ((*positions)[last].getVector3fMap() - end).norm();
+    return out;
   }
 
   Config config;
@@ -449,6 +517,24 @@ MapOptimization::~MapOptimization() = default;
 std::optional<MappingResult> MapOptimization::add(const MappingInput& input) { return impl_->add(input); }
 const std::vector<Keyframe>& MapOptimization::keyframes() const { return impl_->keyframes; }
 const std::vector<Loop>& MapOptimization::loops() const { return impl_->loops; }
+ForcedClosure MapOptimization::forceClosure() { return impl_->forceClosure(); }
+
+std::string describe(const ForcedClosure& c) {
+  char moved[80];
+  std::snprintf(moved, sizeof moved, " The end moved %.2f m.", c.moved);
+  switch (c.how) {
+    case ForcedClosure::NotAsked: return "";
+    case ForcedClosure::TooShort: return "Closure not forced: the recording is too short.";
+    case ForcedClosure::AlreadyClosed: return "Closure not forced: the end was already matched to the start.";
+    case ForcedClosure::ClearMatch: return std::string("Closure forced: the scans match clearly.") + moved;
+    case ForcedClosure::WeakMatch: return std::string("Closure forced on a weak match: check the map near the start.") + moved;
+    case ForcedClosure::PositionOnly:
+      return std::string(
+                 "Closure forced by position only, because the scans do not match: check that the recording ends where it started.") +
+             moved;
+  }
+  return "";
+}
 
 MapCloud MapOptimization::globalMap() const {
   MapCloud map;

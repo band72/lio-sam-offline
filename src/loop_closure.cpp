@@ -13,10 +13,11 @@
 namespace lio_sam_offline {
 namespace {
 
-constexpr float kSpacing = 1.0f;     // metres between the keyframes that make up an area
-constexpr float kFineReach = 1.0f;   // metres; the last alignment ignores pairs further apart
-constexpr float kOnTarget = 0.5f;    // metres
-constexpr double kMinOverlap = 0.7;  // good campus matches reach 0.82 to 0.88, failed ones 0.53 at most
+constexpr float kSpacing = 1.0f;           // metres between the keyframes that make up an area
+constexpr float kFineReach = 1.0f;         // metres; the last alignment ignores pairs further apart
+constexpr float kOnTarget = 0.5f;          // metres
+constexpr double kMinOverlap = 0.7;        // good campus matches reach 0.82 to 0.88, failed ones 0.53 at most
+constexpr double kMinKnownOverlap = 0.55;  // just above the failed ones
 
 float distance(const Keyframe& a, const Keyframe& b) {
   return Eigen::Vector3f(a.pose.x - b.pose.x, a.pose.y - b.pose.y, a.pose.z - b.pose.z).norm();
@@ -177,7 +178,8 @@ std::optional<LoopCandidate> findLoop(const std::vector<Keyframe>& keyframes, co
   return loop;
 }
 
-std::optional<Eigen::Affine3f> matchPlaces(const MapCloud& scanCloud, const MapCloud& areaCloud, const Config& config) {
+static std::optional<PlaceMatch> match(const MapCloud& scanCloud, const MapCloud& areaCloud, const Config& config,
+                                       double minOverlap) {
   if (scanCloud.empty() || areaCloud.empty()) return std::nullopt;
   const auto scan = thin(scanCloud, config.mappingSurfLeafSize), area = thin(areaCloud, config.mappingSurfLeafSize);
   if (scan->size() < 300 || area->size() < 1000) return std::nullopt;
@@ -191,12 +193,23 @@ std::optional<Eigen::Affine3f> matchPlaces(const MapCloud& scanCloud, const MapC
   }
   pcl::KdTreeFLANN<pcl::PointXYZI> tree;
   tree.setInputCloud(area);
-  if (overlap(*scan, tree, pose, 2 * kOnTarget).share < 0.7 * kMinOverlap) return std::nullopt;  // saves the slower step below
+  if (overlap(*scan, tree, pose, 2 * kOnTarget).share < 0.7 * minOverlap) return std::nullopt;  // saves the slower step below
   if (!alignToSurfaces(*scan, *area, tree, pose)) return std::nullopt;
 
   const Overlap found = overlap(*scan, tree, pose, kOnTarget);
-  if (found.share < kMinOverlap || found.meanSquare > config.historyKeyframeFitnessScore) return std::nullopt;
-  return Eigen::Affine3f(pose);
+  if (found.share < minOverlap) return std::nullopt;
+  return PlaceMatch{Eigen::Affine3f(pose), found.share,
+                    found.share >= kMinOverlap && found.meanSquare <= config.historyKeyframeFitnessScore};
+}
+
+std::optional<Eigen::Affine3f> matchPlaces(const MapCloud& scan, const MapCloud& area, const Config& config) {
+  const auto found = match(scan, area, config, kMinOverlap);
+  if (!found || !found->clear) return std::nullopt;
+  return found->fix;
+}
+
+std::optional<PlaceMatch> matchKnownPlace(const MapCloud& scan, const MapCloud& area, const Config& config) {
+  return match(scan, area, config, kMinKnownOverlap);
 }
 
 }  // namespace lio_sam_offline

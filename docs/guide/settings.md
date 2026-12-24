@@ -18,6 +18,7 @@ field for an explanation and its name in the settings file.
 | Go faster | Raise **New keyframe every**, or set **Least time between scans** to 0.15 |
 | Remove yourself or the vehicle | Raise **Nearest point** until it is gone |
 | Stop wrong corrections where places look alike | Lower **Search within**, or turn off **Correct drift where the path returns** |
+| Join the end to the start when the program does not | Turn on **Force closure: the recording ends where it started**. See [below](#forcing-the-closure) |
 | Fix a map that breaks apart in fast turns | Check the [IMU mounting](sensors.md#how-the-imu-is-mounted), then raise the IMU noise values |
 
 ## All settings
@@ -44,6 +45,23 @@ field for an explanation and its name in the settings file.
 | `historyKeyframeSearchNum` | 25 | Keyframes on each side to compare with |
 | `historyKeyframeFitnessScore` | 0.3 m² | Largest mismatch accepted |
 | `loopClosureFrequency` | 1.0 | Searches per second of recording |
+| `loopClosureForce` | false | The recording ends where it started: join the two |
+
+#### Forcing the closure
+Normally a loop is closed only where the scans clearly match. If you know that you finished where you began, turn on
+**Force closure: the recording ends where it started**, then map the recording again. It works even with **Correct drift where the
+path returns** turned off. When the mapping ends, the program says what it did:
+
+| Message | Meaning |
+|---|---|
+| already matched to the start | Nothing was left to do |
+| the scans match clearly | As good as a normal closure |
+| on a weak match | The scans matched only in part. Look for doubled walls near the start |
+| by position only | The scans did not match, so the last position was put exactly on the first. Any real distance between them becomes an error |
+| too short | The recording is shorter than `historyKeyframeSearchTimeDiff` |
+
+It also says how far the end moved. **Use it only if you really came back to the start.** Otherwise it bends the whole map
+to fit something that is not true. Stopping the mapping early never forces a closure.
 
 ### Lidar
 | In the file | Default | Meaning |

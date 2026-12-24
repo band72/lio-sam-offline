@@ -130,6 +130,9 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   page("Loop closure");
   yes(AT(loopClosureEnableFlag), "Correct drift where the path returns",
       "Recognise places seen before and correct the path between.");
+  yes(AT(loopClosureForce), "Force closure: the recording ends where it started",
+      "Joins the end of the path to its start even if they do not match by themselves. Only for recordings that really return "
+      "to within a few metres of the start: otherwise it bends the map wrongly.");
   real(AT(historyKeyframeSearchRadius), "Search within (m)", "How far off the path may have drifted and still be recognised.");
   real(AT(historyKeyframeSearchTimeDiff), "Only places seen before (s)", "Ignore places seen more recently than this.");
   whole(AT(historyKeyframeSearchNum), "Keyframes to compare, each side", "How much of the older map a scan is compared with.");

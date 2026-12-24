@@ -79,6 +79,7 @@ int process(const std::string& bag, const Config& config, const std::string& out
   saveMapFolder(out, mapper);
   std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n",
               mapper.mapped(), mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
+  if (const auto text = describe(mapper.forcedClosure()); !text.empty()) std::printf("%s\n", text.c_str());
   return interrupted ? 130 : 0;
 }
 

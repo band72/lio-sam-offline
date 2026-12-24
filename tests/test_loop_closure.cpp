@@ -2,6 +2,7 @@
 #include <pcl/common/transforms.h>
 
 #include "lio_sam_offline/loop_closure.hpp"
+#include "lio_sam_offline/mapper.hpp"
 #include "synthetic.hpp"
 using namespace lio_sam_offline;
 
@@ -196,6 +197,68 @@ TEST(LoopClosure, ScanMatchingOutputNeverJumps) {
     EXPECT_NEAR(with[i].incremental.x, without[i].incremental.x, 0.25 * corrected) << i;
     EXPECT_NEAR(with[i].incremental.y, without[i].incremental.y, 0.25 * corrected) << i;
   }
+}
+TEST(LoopClosure, ForcingClosesWhatTheSearchMisses) {
+  auto c = slipConfig();
+  c.historyKeyframeSearchTimeDiff = 10;
+  c.loopClosureEnableFlag = false;
+  MapOptimization m(c);
+  slip(m, c);
+  const auto forced = m.forceClosure();
+  EXPECT_EQ(forced.how, ForcedClosure::ClearMatch) << describe(forced);
+  EXPECT_NEAR(forced.moved, std::hypot(2, 1), 0.3);
+  const auto& last = m.keyframes().back();
+  EXPECT_NEAR(last.pose.x, 2 - 0.5 * (last.stampNs / 1e9 - 142), 0.1);
+  EXPECT_NEAR(last.pose.y, 0, 0.1);
+  EXPECT_NEAR(m.keyframes().front().pose.x, 0, 0.02);
+  EXPECT_EQ(m.forceClosure().how, ForcedClosure::AlreadyClosed);  // once is enough
+}
+TEST(LoopClosure, ForcingUsesPositionsWhenScansDoNotMatch) {
+  auto c = slipConfig();
+  c.historyKeyframeSearchTimeDiff = 10;
+  c.loopClosureEnableFlag = false;
+  MapOptimization m(c);
+  for (int i = 0; i <= 60; ++i) {  // sees the room at first, then nothing while it seems to drive 6 m away
+    auto in = scanAt(c, 100 + i, 0, 0);
+    in.predicted->x = float(0.1 * i), in.predicted->z = 0.01f * float(i);
+    if (i > 5) in.features = {};
+    m.add(in);
+  }
+  const auto was = m.keyframes().back().pose;
+  ASSERT_GT(was.x, 4);
+  const auto forced = m.forceClosure();
+  EXPECT_EQ(forced.how, ForcedClosure::PositionOnly);
+  const auto now = m.keyframes().back().pose, first = m.keyframes().front().pose;
+  EXPECT_LT(std::hypot(now.x - first.x, now.y - first.y, now.z - first.z), 0.35 * was.x);
+  EXPECT_NE(describe(forced).find("position only"), std::string::npos);
+}
+TEST(LoopClosure, ForcingNeedsALoopLongEnough) {
+  auto c = slipConfig();
+  MapOptimization m(c);
+  EXPECT_EQ(m.forceClosure().how, ForcedClosure::TooShort);
+  c.historyKeyframeSearchTimeDiff = 100;
+  MapOptimization n(c);
+  slip(n, c);
+  EXPECT_EQ(n.forceClosure().how, ForcedClosure::TooShort);
+}
+TEST(LoopClosure, ForcesOnlyWhenAskedAndReadToTheEnd) {
+  Config c = boxConfig();
+  c.historyKeyframeSearchTimeDiff = 1;
+  c.surroundingkeyframeAddingDistThreshold = 0.1f;
+  const auto run = [&](bool force, bool complete) {
+    c.loopClosureForce = force;
+    c.loopClosureEnableFlag = false;
+    Mapper m(c);
+    for (int i = -50; i <= 1600; ++i) {  // out and back
+      m.addImu(imuAt(100 + i * 0.002));
+      if (i >= 0 && i % 50 == 0 && i < 1500) m.addScan(boxScan(100 + i * 0.002, 0.05 * (i < 750 ? i / 50 : 30 - i / 50), 0));
+    }
+    m.finish(complete);
+    return m.forcedClosure().how;
+  };
+  EXPECT_EQ(run(true, true), ForcedClosure::ClearMatch);
+  EXPECT_EQ(run(true, false), ForcedClosure::NotAsked);
+  EXPECT_EQ(run(false, true), ForcedClosure::NotAsked);
 }
 TEST(LoopClosure, SearchesByRecordingTime) {
   auto c = slipConfig();

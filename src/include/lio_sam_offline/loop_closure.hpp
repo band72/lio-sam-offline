@@ -26,4 +26,12 @@ std::optional<LoopCandidate> findLoop(const std::vector<Keyframe>& keyframes, co
 // on `area` (70% within 0.5 m), and historyKeyframeFitnessScore limits the overlapping part only.
 std::optional<Eigen::Affine3f> matchPlaces(const MapCloud& scan, const MapCloud& area, const Config& config);
 
+// The same for places known to be the same: accepts less overlap, and says whether the match is as clear as above.
+struct PlaceMatch {
+  Eigen::Affine3f fix;
+  double share;  // of the scan that lands on `area`
+  bool clear;
+};
+std::optional<PlaceMatch> matchKnownPlace(const MapCloud& scan, const MapCloud& area, const Config& config);
+
 }  // namespace lio_sam_offline

@@ -59,7 +59,8 @@ struct MainWindow::Run {
   std::atomic<bool> stop{false};
   std::atomic<std::size_t> read{0}, total{0}, loops{0};
   std::atomic<std::int64_t> stampNs{0};
-  std::mutex mutex;  // for the preview
+  ForcedClosure forced;  // read once the run has ended
+  std::mutex mutex;      // for the preview
   MapCloud::Ptr cloud;
   std::vector<TrajectoryPoint> path;
 
@@ -477,6 +478,7 @@ void MainWindow::runMapping() {
         Mapper mapper(config);
         mapBag(bag, config, mapper, [&](const RunProgress& p) { return state->update(p); });
         state->loops = mapper.loops().size();
+        state->forced = mapper.forcedClosure();
         return toMap(mapper);
       },
       [this, state, name](Map map) {
@@ -485,11 +487,12 @@ void MainWindow::runMapping() {
         const bool carried = !map.landmarks.empty();
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
-        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%4 Use Save map folder to keep the map.")
+        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%5%4 Use Save map folder to keep the map.")
                                      .arg(stopped ? "Stopped" : "Finished")
                                      .arg(seconds, 0, 'f', 0)
                                      .arg(state->loops.load())
-                                     .arg(carried ? " Landmarks kept: Adjust map uses them again." : ""));
+                                     .arg(carried ? " Landmarks kept: Adjust map uses them again." : "")
+                                     .arg(state->forced.how ? " " + QString::fromStdString(describe(state->forced)) : ""));
       });
 }
 

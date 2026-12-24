@@ -535,9 +535,10 @@ class ViewerTest : public QObject {
     spacing->setText("0.25");
     d.findChild<QLineEdit*>("extrinsicTrans")->setText("1, 2, 3.5");
     d.findChild<QCheckBox*>("loopClosureEnableFlag")->setChecked(false);
+    d.findChild<QCheckBox*>("loopClosureForce")->setChecked(true);
     QCOMPARE(d.config().mappingSurfLeafSize, 0.25f);
     QCOMPARE(d.config().extrinsicTrans.z(), 3.5);
-    QVERIFY(!d.config().loopClosureEnableFlag && ok->isEnabled());
+    QVERIFY(!d.config().loopClosureEnableFlag && d.config().loopClosureForce && ok->isEnabled());
     for (const char* wrong : {"0", "-1", "abc", ""}) {
       spacing->setText(wrong);
       QVERIFY(!ok->isEnabled());
