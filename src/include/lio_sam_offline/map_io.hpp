@@ -47,7 +47,7 @@ struct Map {
 };
 
 // Survey coordinates minus this stay small enough for the map's 32-bit positions.
-Eigen::Vector3d chooseOrigin(const Eigen::Vector3d& near);
+Eigen::Vector3d chooseOrigin(const Eigen::Vector3d& nearby);
 
 // Opens a map folder (GlobalMap.pcd, plus the other files saveMap() writes if present) or a
 // .pcd/.ply file. Throws std::runtime_error if it cannot be read or holds no points.

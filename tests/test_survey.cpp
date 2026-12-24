@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "coordinates.hpp"
+#include "../src/platform.hpp"
 #include "georeference.hpp"
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/report.hpp"
@@ -75,7 +76,9 @@ struct Drive {
 
 class Folder {
  public:
-  Folder() : dir_(fs::temp_directory_path() / ("lio-sam-survey-" + std::to_string(getpid()) + "-" + std::to_string(count_++))) {
+  Folder()
+      : dir_(fs::temp_directory_path() /
+             ("lio-sam-survey-" + std::to_string(lio_sam_offline::platform::processId()) + "-" + std::to_string(count_++))) {
     fs::create_directories(dir_);
   }
   ~Folder() { fs::remove_all(dir_); }

@@ -1,18 +1,18 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 
 #include "lio_sam_offline/map_io.hpp"
+#include "../src/platform.hpp"
 #include "map_maker.hpp"
 using namespace lio_sam_offline;
 namespace fs = std::filesystem;
 
 class Landmarks : public testing::Test {
  protected:
-  fs::path dir = fs::temp_directory_path() / ("lio_marks_" + std::to_string(getpid()));
+  fs::path dir = fs::temp_directory_path() / ("lio_marks_" + std::to_string(lio_sam_offline::platform::processId()));
   Map map = makeMap({{100, {0, 0, 0}, {0, 0, 0}}, {101, {5, 1, 0.5}, {0.1, -0.2, 1.5}}, {102, {9, 4, 1}, {0.3, 0.2, 3}}},
                     {{1, 2, 3}, {4, 5, 6}}, {{7, 0, 1}, {-3, 2, 0}, {0, 8, 1}});
   void SetUp() override { fs::create_directories(dir); }

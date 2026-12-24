@@ -1,16 +1,16 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <filesystem>
 #include <fstream>
 
 #include "lio_sam_offline/map_io.hpp"
+#include "../src/platform.hpp"
 using namespace lio_sam_offline;
 namespace fs = std::filesystem;
 
 class MapIo : public testing::Test {
  protected:
-  fs::path dir = fs::temp_directory_path() / ("lio_map_" + std::to_string(getpid()));
+  fs::path dir = fs::temp_directory_path() / ("lio_map_" + std::to_string(lio_sam_offline::platform::processId()));
   MapCloud cloud;
   void SetUp() override {
     fs::create_directories(dir);

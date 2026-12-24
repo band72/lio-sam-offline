@@ -1,6 +1,5 @@
 #include "lio_sam_offline/bag_reader.hpp"
 
-#include <unistd.h>
 #include <yaml-cpp/yaml.h>
 #include <zstd.h>
 
@@ -14,6 +13,7 @@
 
 #include "../plugins/sensors/sensors.hpp"
 #include "bag_source.hpp"
+#include "platform.hpp"
 
 namespace lio_sam_offline {
 namespace fs = std::filesystem;
@@ -41,9 +41,8 @@ struct Unpacked {
   }
 };
 void unpackZstd(const std::string& from, Unpacked& to) {
-  const int fd = mkstemp(to.path.data());
-  if (fd < 0) throw std::runtime_error(from + ": no room to decompress it in " + fs::temp_directory_path().string());
-  close(fd);
+  if (!platform::makeTempFile(to.path))
+    throw std::runtime_error(from + ": no room to decompress it in " + fs::temp_directory_path().string());
   std::ifstream in(from, std::ios::binary);
   std::ofstream out(to.path, std::ios::binary);
   const std::unique_ptr<ZSTD_DStream, decltype(&ZSTD_freeDStream)> stream(ZSTD_createDStream(), ZSTD_freeDStream);

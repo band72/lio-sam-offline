@@ -185,8 +185,8 @@ Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, in
     }
   out.map.cloud.reset(new MapCloud(*map.cloud));
 #pragma omp parallel for
-  for (std::size_t i = 0; i < out.map.cloud->size(); ++i) {
-    auto& p = (*out.map.cloud)[i];
+  for (std::ptrdiff_t i = 0; i < std::ptrdiff_t(out.map.cloud->size()); ++i) {  // signed for MSVC's OpenMP 2.0
+    auto& p = (*out.map.cloud)[std::size_t(i)];
     p.getVector3fMap() = (move * p.getVector3fMap().cast<double>()).cast<float>();
   }
   out.map.origin = origin;

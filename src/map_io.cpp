@@ -4,7 +4,6 @@
 #include <pcl/filters/filter.h>
 #include <pcl/io/pcd_io.h>
 #include <pcl/io/ply_io.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
@@ -172,7 +171,7 @@ void exportCloud(const MapCloud& cloud, const std::string& path) {
   const std::string ext = extension(path);
   if (ext != ".pcd" && ext != ".ply") throw std::runtime_error(path + ": choose a .pcd or .ply file name");
   if (cloud.empty()) throw std::runtime_error("there are no points to export");
-  const std::string partial = path + ".partial" + std::to_string(getpid());
+  const std::string partial = path + ".partial" + std::to_string(platform::processId());
   int status = -1;
   std::string why = "could not be written";
   try {
@@ -198,13 +197,13 @@ void checkOutputFolder(const std::string& dir) {
     if (!fs::is_empty(existing)) throw std::runtime_error(dir + ": already contains files; choose a new or empty folder");
   }
   while (!fs::exists(existing)) existing = existing.parent_path();
-  if (!fs::is_directory(existing) || access(existing.c_str(), W_OK | X_OK) != 0)
+  if (!fs::is_directory(existing) || !platform::canWriteIn(existing))
     throw std::runtime_error(dir + ": cannot write in " + existing.string());
 }
 
-Eigen::Vector3d chooseOrigin(const Eigen::Vector3d& near) {
-  if (near.cwiseAbs().maxCoeff() < 10000) return Eigen::Vector3d::Zero();
-  return (near / 100).array().round() * 100 + 0.0;  // not -0
+Eigen::Vector3d chooseOrigin(const Eigen::Vector3d& nearby) {
+  if (nearby.cwiseAbs().maxCoeff() < 10000) return Eigen::Vector3d::Zero();
+  return (nearby / 100).array().round() * 100 + 0.0;  // not -0
 }
 
 Eigen::Isometry3d TrajectoryPoint::transform() const {

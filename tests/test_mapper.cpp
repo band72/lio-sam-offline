@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <filesystem>
 #include <fstream>
 
 #include "lio_sam_offline/map_io.hpp"
+#include "../src/platform.hpp"
 #include "lio_sam_offline/mapper.hpp"
 #include "synthetic.hpp"
 using namespace lio_sam_offline;
@@ -36,7 +36,7 @@ void feed(Mapper& m, int scans) {
 }
 
 struct TempDir {
-  fs::path path = fs::temp_directory_path() / ("lio_mapper_" + std::to_string(getpid()));
+  fs::path path = fs::temp_directory_path() / ("lio_mapper_" + std::to_string(lio_sam_offline::platform::processId()));
   ~TempDir() { fs::remove_all(path); }
 };
 
