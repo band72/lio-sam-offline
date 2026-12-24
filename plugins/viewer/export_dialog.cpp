@@ -1,5 +1,7 @@
 #include "export_dialog.hpp"
 
+#include "coordinates.hpp"
+
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -14,11 +16,12 @@ namespace lio_sam_offline {
 ExportDialog::ExportDialog(const Map& map, QWidget* parent) : QDialog(parent) {
   setWindowTitle("Elevations to export");
   const ElevationRange all = elevationsOf(map);
+  const LengthUnit unit = unitOf(map.units, map.epsg);
   auto* grid = new QGridLayout(this);
-  auto* about = new QLabel(QString("The map's elevations run from %1 m to %2 m. %3\nThe map itself stays as it is.")
+  auto* about = new QLabel(QString("The map's elevations run from %1 to %2 %4. %3\nThe map itself stays as it is.")
                                .arg(all.low, 0, 'f', 2)
                                .arg(all.high, 0, 'f', 2)
-                               .arg(map.origin ? "" : "0 is where the recording began."));
+                               .arg(map.origin ? "" : "0 is where the recording began.", unit.name));
   about->setWordWrap(true);
   grid->addWidget(about, 0, 0, 1, 4);
   const auto row = [&](int at, const QString& name, const QString& label, const QString& tip) {
@@ -31,7 +34,7 @@ ExportDialog::ExportDialog(const Map& map, QWidget* parent) : QDialog(parent) {
       box->setObjectName(name + (box == r.low ? "Low" : "High"));
       box->setRange(-1e6, 1e6);
       box->setDecimals(2);
-      box->setSuffix(" m");
+      box->setSuffix(QString(" ") + unit.label);
       box->setValue(box == r.low ? std::floor(all.low) : std::ceil(all.high));
       box->setEnabled(false);
       connect(r.on, &QCheckBox::toggled, box, &QWidget::setEnabled);

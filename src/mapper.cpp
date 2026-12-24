@@ -98,6 +98,7 @@ Map toMap(const Mapper& mapper) {
         {toSeconds(k.stampNs), {k.pose.x, k.pose.y, k.pose.z}, {k.pose.roll, k.pose.pitch, k.pose.yaw}, k.stampNs});
     map.sizes.push_back({std::uint32_t(k.corners->size()), std::uint32_t(k.surfaces->size())});
   }
+  map.units = mapper.units();
   return map;
 }
 

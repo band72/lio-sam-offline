@@ -18,6 +18,7 @@
 #include <type_traits>
 
 #include "sensors.hpp"
+#include "system_picker.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -126,6 +127,14 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   real(AT(mappingProcessInterval), "Least time between scans (s)",
        "0 uses every scan. Larger skips scans, which is faster but less accurate.");
   whole(AT(numberOfCores), "Processor cores", "More is faster. The map is the same for any number.");
+
+  page("Units");
+  auto* units = new UnitsBox;
+  add(units, "units", "Units of the results",
+      "For coordinates and lengths on screen, in exported files and in the survey report. The settings here stay in metres.");
+  fill_.push_back([=](const Config& c) { units->setUnits(c.units); });
+  read_.push_back([=](Config& c) { c.units = units->units(); });
+  connect(units, &UnitsBox::changed, this, &SettingsDialog::check);
 
   page("Loop closure");
   yes(AT(loopClosureEnableFlag), "Correct drift where the path returns",

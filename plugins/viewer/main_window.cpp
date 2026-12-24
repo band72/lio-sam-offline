@@ -1,5 +1,6 @@
 #include "main_window.hpp"
 #include "export_dialog.hpp"
+#include "georeference_dialog.hpp"
 
 #include <QVTKOpenGLNativeWidget.h>
 
@@ -43,7 +44,7 @@
 
 #include "landmark_panel.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
-#include "lio_sam_offline/coordinates.hpp"
+#include "coordinates.hpp"
 #include "lio_sam_offline/gnss.hpp"
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/mapper.hpp"
@@ -227,6 +228,12 @@ MainWindow::MainWindow() {
     redraw();
   });
   column->addWidget(size);
+  heading("Units");
+  units_ = new UnitsBox;
+  units_->setObjectName("units");
+  units_->setToolTip("Of coordinates and errors on screen, in exported files and in the survey report. Nothing moves.");
+  connect(units_, &UnitsBox::changed, this, &MainWindow::setUnits);
+  column->addWidget(units_);
   heading("Height slice (2D)");
   slice_ = new QCheckBox("Show only heights");
   slice_->setObjectName("slice");
@@ -410,6 +417,8 @@ void MainWindow::importWith(const QString& bag, std::function<Config()> settings
         bag_ = std::move(in.summary);
         bagPath_ = bag;
         config_ = std::move(in.config);
+        // A settings file may ask for units; otherwise those chosen here stay.
+        config_.units == Units::System ? void(config_.units = map_.units) : setUnits(config_.units);
         QString text = QString("%1\n%2 lidar scans, %3 s\n%4 IMU samples\n%5 GPS fixes")
                            .arg(QFileInfo(bag).fileName())
                            .arg(bag_->scans)
@@ -433,6 +442,7 @@ void MainWindow::setConfig(const Config& config) {
     emit failed(e.what());
     return;
   }
+  if (config.units != config_.units) setUnits(config.units);
   const QString message = "Settings changed: Run uses them. Save them in Settings to use them again.";
   if (config.pointCloudTopic != config_.pointCloudTopic || config.imuTopic != config_.imuTopic || config.sensor != config_.sensor)
     return importWith(bagPath_, [config] { return config; }, message);
@@ -486,6 +496,8 @@ void MainWindow::runMapping() {
         const bool stopped = state->stop;
         map.landmarks = carryLandmarks(map_, map);  // from the last run, to try other settings with the same points
         const bool carried = !map.landmarks.empty();
+        if (std::any_of(map.landmarks.begin(), map.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); }))
+          map.epsg = map_.epsg;  // of the surveyed coordinates
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
         statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%5%4 Use Save map folder to keep the map.")
@@ -548,8 +560,14 @@ void MainWindow::exportMapTo(const QString& path, const ElevationFilter& filter)
       },
       [this, path](std::size_t points) {
         const QLocale l;
+        QString shift;
+        if (const auto by = shiftOf(map_); by && !path.endsWith(".las", Qt::CaseInsensitive))
+          shift = QString(". For full coordinates, add %1, %2, %3")
+                      .arg(by->x(), 0, 'f', 3)
+                      .arg(by->y(), 0, 'f', 3)
+                      .arg(by->z(), 0, 'f', 3);
         statusBar()->showMessage("Exported " + path + ": " + l.toString(qulonglong(points)) + " of " +
-                                 l.toString(qulonglong(map_.cloud->size())) + " points");
+                                 l.toString(qulonglong(map_.cloud->size())) + " points, in " + unit().name + shift);
       });
 }
 
@@ -583,7 +601,7 @@ void MainWindow::exportReportTo(const QString& path, const ReportDetails& detail
 }
 
 void MainWindow::nameSystem(int epsg) {
-  if (busy_ || !map_.origin || map_.epsg == epsg) return;
+  if (busy_ || !map_.cloud || map_.epsg == epsg) return;
   try {
     crsName(epsg);
   } catch (const std::exception& e) {
@@ -594,8 +612,29 @@ void MainWindow::nameSystem(int epsg) {
   map_.epsg = epsg;
   unsaved_ = true;
   showMap(false);
+  updateControls();
   redraw();
   emit finished();
+}
+
+void MainWindow::setUnits(Units units) {
+  if (busy_) return units_->setUnits(map_.units);
+  config_.units = map_.units = base_.units = original_.units = units;
+  units_->setUnits(units);
+  if (!map_.cloud) return;
+  showMap(false);
+  updateControls();
+  redraw();
+}
+
+std::optional<Place> MainWindow::place() const {
+  if (!bag_) return std::nullopt;
+  std::vector<const GnssFix*> good;
+  for (const auto& f : bag_->fixes)
+    if (f.status >= 0 && std::isfinite(f.latitude) && std::isfinite(f.longitude) && (f.latitude != 0 || f.longitude != 0))
+      good.push_back(&f);
+  if (good.empty()) return std::nullopt;
+  return Place{good[good.size() / 2]->latitude, good[good.size() / 2]->longitude};
 }
 
 void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
@@ -611,13 +650,14 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
         unsaved_ = true;
         showMap(true);
         statusBar()->showMessage(
-            QString("In %1: typically %2 m from GPS (95% within %3 m), heights %4 m. %5 of %6 positions used.")
+            QString("In %1: typically %2 %7 from GPS (95% within %3 %7), heights %4 %7. %5 of %6 positions used.")
                 .arg(QString::fromStdString(crsName(map_.epsg)))
-                .arg(r.fit.horizontalMedian, 0, 'f', 2)
-                .arg(r.fit.horizontal95, 0, 'f', 2)
-                .arg(r.fit.verticalMedian, 0, 'f', 2)
+                .arg(r.fit.horizontalMedian / unit().metres, 0, 'f', 2)
+                .arg(r.fit.horizontal95 / unit().metres, 0, 'f', 2)
+                .arg(r.fit.verticalMedian / unit().metres, 0, 'f', 2)
                 .arg(r.fit.used)
-                .arg(r.fit.compared));
+                .arg(r.fit.compared)
+                .arg(unit().label));
       });
 }
 
@@ -629,7 +669,8 @@ void MainWindow::exportTrajectoryTo(const QString& path) {
 
 void MainWindow::exportLandmarksTo(const QString& path) {
   inBackground<bool>(
-      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return writeLandmarks(map, p), true; },
+      "Exporting " + path + " …",
+      [map = map_, p = path.toStdString()] { return writeLandmarks(map, p, unitOf(map.units, map.epsg).metres), true; },
       [this, path](bool) { statusBar()->showMessage("Exported " + path); });
 }
 
@@ -675,6 +716,7 @@ void MainWindow::addLandmark(std::size_t point, const QString& name, const std::
     if (l == all.end()) l = all.insert(l, {n, {}, {}});
     l->seen.push_back(seen);
     if (surveyed) l->surveyed = surveyed, l->hasHeight = hasHeight;
+    l->used = false;
   });
 }
 
@@ -682,6 +724,7 @@ void MainWindow::setSurveyed(int landmark, const std::optional<Eigen::Vector3d>&
   changeLandmarks([&](std::vector<Landmark>& all) {
     all.at(landmark).surveyed = surveyed;
     all.at(landmark).hasHeight = hasHeight;
+    all.at(landmark).used = false;
   });
 }
 
@@ -696,8 +739,20 @@ void MainWindow::removeLandmark(int landmark) {
   });
 }
 
-void MainWindow::importLandmarksFrom(const QString& path) {
-  changeLandmarks([&](std::vector<Landmark>& all) { addSurveyed(all, readLandmarks(path.toStdString())); });
+void MainWindow::importLandmarksFrom(const QString& path, int epsg, Units units) {
+  int system = map_.epsg;
+  changeLandmarks([&](std::vector<Landmark>& all) {
+    Map with;  // without the points
+    with.landmarks = all, with.origin = map_.origin, with.epsg = map_.epsg;
+    importControl(with, path.toStdString(), epsg, units);
+    all = std::move(with.landmarks);
+    system = with.epsg;
+  });
+  if (system == map_.epsg) return;
+  map_.epsg = system;
+  showMap(false);
+  updateControls();
+  redraw();
 }
 
 void MainWindow::adjustMap() {
@@ -716,7 +771,8 @@ void MainWindow::adjustMap() {
         errors_ = std::move(a.errors);
         adjusted_ = unsaved_ = true;
         showMap(true);
-        statusBar()->showMessage(QString("Adjusted: the path moved by up to %1 m").arg(a.largestMove, 0, 'f', 2));
+        statusBar()->showMessage(
+            QString("Adjusted: the path moved by up to %1 %2").arg(a.largestMove / unit().metres, 0, 'f', 2).arg(unit().label));
       });
 }
 
@@ -732,8 +788,14 @@ void MainWindow::resetMap() {
       const auto same = std::find_if(was.begin(), was.end(), [&](const TrajectoryPoint& p) { return p.time == time; });
       if (same != was.end()) s.keyframe = std::size_t(same - was.begin());
     }
+  // Without a system of its own, the map keeps that of the surveyed coordinates.
+  const int system = map_.epsg;
+  const bool surveyed = std::any_of(landmarks.begin(), landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); });
+  if (original_.unadjusted.empty())
+    for (auto& l : landmarks) l.used = false;
   map_ = original_;
   map_.landmarks = std::move(landmarks);
+  if (!map_.origin && surveyed) map_.epsg = system;
   base_ = map_;
   errors_.clear();
   doubt_.reset();
@@ -765,8 +827,10 @@ void MainWindow::undo() {
   undo_.pop_back();
   const bool moved = s.map.cloud != map_.cloud, elsewhere = s.map.origin != map_.origin;
   if (s.map.trajectory.size() != map_.trajectory.size()) selection_.reset();
+  const Units units = map_.units;
   map_ = std::move(s.map);
   base_ = std::move(s.base);
+  map_.units = base_.units = units;
   errors_ = std::move(s.errors);
   doubt_ = std::move(s.doubt);
   adjusted_ = s.adjusted;
@@ -919,7 +983,11 @@ void MainWindow::showMap(bool frame) {
   const QString title = title_ + (edited_ ? " (path edited)" : "") + (adjusted_ ? " (adjusted)" : "");
   mapInfo_->setText(QLocale(QLocale::English).toString(qulonglong(map_.cloud->size())) + " points\n" +
                     QString::number(map_.trajectory.size()) + " path positions\n" + title +
-                    (map_.epsg ? "\n" + QString::fromStdString(crsName(map_.epsg)) + QString(" (EPSG:%1)").arg(map_.epsg) : ""));
+                    (map_.epsg ? QString("\n%1%2 (EPSG:%3)")
+                                     .arg(map_.origin ? "" : "Control points in ", QString::fromStdString(crsName(map_.epsg)))
+                                     .arg(map_.epsg)
+                               : "") +
+                    "\nIn " + unit().name);
 }
 
 void MainWindow::showLandmarks() {
@@ -931,10 +999,11 @@ void MainWindow::showLandmarks() {
   auto advice = coverageAdvice(map_);
   if (doubt_)
     advice.insert(advice.begin(),
-                  {QString("Check %1: the other points put it %2 m from its surveyed position, where about %3 m is normal.")
+                  {QString("Check %1: the other points put it %2 %4 from its surveyed position, where about %3 %4 is normal.")
                        .arg(QString::fromStdString(doubt_->name))
-                       .arg(doubt_->distance, 0, 'f', 2)
-                       .arg(doubt_->expected, 0, 'f', 2)
+                       .arg(doubt_->distance / unit().metres, 0, 'f', 2)
+                       .arg(doubt_->expected / unit().metres, 0, 'f', 2)
+                       .arg(unit().label)
                        .toStdString(),
                    {}});
   if (doubt_)
@@ -974,13 +1043,13 @@ void MainWindow::clicked(int x, int y) {
     statusBar()->showMessage("No map point there: click directly on a point, or zoom in");
     return;
   }
-  const auto entry = askLandmark(this, map_.landmarks, nullptr);
+  const auto entry = askLandmark(this, map_.landmarks, nullptr, unit());
   if (!entry) return;
   addLandmark(*point, entry->name, entry->surveyed, entry->hasHeight);
 }
 
 void MainWindow::editLandmark(int landmark) {
-  if (const auto entry = askLandmark(this, map_.landmarks, &map_.landmarks.at(landmark)))
+  if (const auto entry = askLandmark(this, map_.landmarks, &map_.landmarks.at(landmark), unit()))
     setSurveyed(landmark, entry->surveyed, entry->hasHeight);
 }
 
@@ -1024,6 +1093,8 @@ void MainWindow::updateControls() {
   run_->setEnabled(run_state_ || (!busy_ && bag_));
   run_->setText(run_state_ ? "Stop" : "Run");
   settings_->setEnabled(!busy_ && bag_);
+  units_->setEnabled(!busy_);
+  units_->setUnits(map_.units);
   undoAction_->setEnabled(!busy_ && !undo_.empty());
   for (auto* w : std::initializer_list<QWidget*>{slice_, sliceFrom_, sliceTo_}) w->setEnabled(scene_.isFlat());
   const bool recorded = !map_.sizes.empty();
@@ -1097,54 +1168,20 @@ void MainWindow::chooseExport() {
 
 bool MainWindow::askSystem() {
   if (!map_.origin || map_.epsg != 0) return true;
-  bool ok = false;
-  const auto text = QInputDialog::getText(this, "Coordinate system",
-                                          "The EPSG code of your control points' coordinates, such as 32619.\n"
-                                          "Leave it empty to write the file without one.",
-                                          QLineEdit::Normal, {}, &ok);
-  if (!ok) return false;
-  if (text.trimmed().isEmpty()) return true;
-  const int epsg = text.trimmed().toInt(&ok);
-  nameSystem(ok ? epsg : -1);
-  if (map_.epsg != 0) return true;
-  QMessageBox::warning(this, "Coordinate system", statusBar()->currentMessage());
-  return false;
+  SystemDialog dialog("Coordinate system",
+                      "Which system are your control points' coordinates in? It is written into the file. Nothing moves.", 0,
+                      map_.units, place(), "Not stated", this);
+  if (dialog.exec() != QDialog::Accepted) return false;
+  if (dialog.epsg() != 0) nameSystem(dialog.epsg());
+  setUnits(dialog.units());
+  return true;
 }
 
 void MainWindow::chooseGeoreference() {
-  QDialog dialog(this);
-  dialog.setWindowTitle("Georeference with GPS");
-  auto* form = new QFormLayout(&dialog);
-  auto* about = new QLabel(
-      "Turns and shifts the whole map to fit the recording's GPS. It is as accurate as the GPS: for better results, use "
-      "control points. Heights are above the WGS 84 ellipsoid, not sea level.");
-  about->setWordWrap(true);
-  form->addRow(about);
-  auto* epsg = new QLineEdit(map_.epsg ? QString::number(map_.epsg) : "");
-  epsg->setPlaceholderText("automatic: UTM");
-  epsg->setToolTip("A projected system in metres, such as 32619 for UTM zone 19 north");
-  form->addRow("EPSG code", epsg);
-  QDoubleSpinBox* at[3];
-  const char* labels[] = {"Antenna x from lidar", "Antenna y from lidar", "Antenna z from lidar"};
-  for (int i = 0; i < 3; ++i) {
-    at[i] = new QDoubleSpinBox;
-    at[i]->setRange(-100, 100);
-    at[i]->setDecimals(3);
-    at[i]->setSuffix(" m");
-    at[i]->setValue(antenna_[i]);
-    at[i]->setToolTip("Along the lidar's axes. Without it, heights are off by the antenna's height above the lidar.");
-    form->addRow(labels[i], at[i]);
-  }
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-  form->addRow(buttons);
-  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  connect(epsg, &QLineEdit::textChanged, &dialog, [=](const QString& t) {
-    bool ok = false;
-    buttons->button(QDialogButtonBox::Ok)->setEnabled(t.trimmed().isEmpty() || (t.trimmed().toInt(&ok) > 0 && ok));
-  });
-  if (dialog.exec() == QDialog::Accepted)
-    georeferenceMap(epsg->text().trimmed().toInt(), {at[0]->value(), at[1]->value(), at[2]->value()});
+  GeoreferenceDialog dialog(map_.epsg, map_.units, place(), antenna_, this);
+  if (dialog.exec() != QDialog::Accepted) return;
+  setUnits(dialog.units());
+  georeferenceMap(dialog.epsg(), dialog.antenna());
 }
 
 void MainWindow::chooseReport() {
@@ -1210,7 +1247,14 @@ void MainWindow::chooseLandmarkExport() {
 void MainWindow::chooseLandmarkImport() {
   const auto path =
       QFileDialog::getOpenFileName(this, "Import surveyed coordinates (name,x,y,z or name,x,y)", {}, "CSV (*.csv *.txt)");
-  if (!path.isEmpty()) importLandmarksFrom(path);
+  if (path.isEmpty()) return;
+  SystemDialog dialog("Surveyed coordinates",
+                      "Which coordinate system and units are the numbers in this file in? If you choose the wrong units, the map "
+                      "cannot be adjusted to them.",
+                      map_.epsg, map_.units, place(), "Not stated", this);
+  if (dialog.exec() != QDialog::Accepted) return;
+  importLandmarksFrom(path, dialog.epsg(), dialog.units());
+  if (dialog.units() != Units::System) setUnits(dialog.units());
 }
 
 void MainWindow::chooseSave() {

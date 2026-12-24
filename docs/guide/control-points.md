@@ -6,7 +6,7 @@ A landmark is a point in the map that you can recognise. With surveyed coordinat
 the whole path so that the map meets those coordinates.
 
 ## 1. Prepare the coordinates
-A CSV file, one point per line, in metres:
+A CSV file, one point per line, in metres or US survey feet:
 
 ```text
 name,x,y,z
@@ -21,7 +21,8 @@ CP3,382260.430,4971011.905
 - The heading line is optional. Names cannot contain commas or quotes, or appear twice.
 
 ## 2. Bring them in
-Click **Import CSV…** in the Landmarks panel. They appear in the table, not yet placed in the map.
+Click **Import CSV…** in the Landmarks panel and choose the file, then its **coordinate system** and **units**. If the units are
+wrong, the map cannot be made to fit. They appear in the table, not yet placed in the map.
 
 ## 3. Show where they are
 1. Click **Place landmark**.

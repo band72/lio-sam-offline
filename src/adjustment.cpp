@@ -189,6 +189,9 @@ Adjustment adjust(const Map& map) {
     out.map.unadjusted[k].rollPitchYaw = path[k].rotation().rpy();
   }
   for (const auto& [l, target] : s.used) out.errors.push_back({l->name, errorOf(path, *l, target), errorOf(solved, *l, target)});
+  for (std::size_t i = 0; i < map.landmarks.size(); ++i)
+    out.map.landmarks[i].used =
+        std::any_of(s.used.begin(), s.used.end(), [&](const auto& u) { return u.first == &map.landmarks[i]; });
   std::vector<Eigen::Isometry3d> moves;
   for (std::size_t k = 0; k < solved.size(); ++k) {
     out.largestMove = std::max(out.largestMove, (solved[k].translation() - path[k].translation()).norm());

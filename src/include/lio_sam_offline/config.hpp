@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "lio_sam_offline/messages.hpp"
+#include "lio_sam_offline/units.hpp"
 
 namespace lio_sam_offline {
 
@@ -11,6 +12,7 @@ namespace lio_sam_offline {
 struct Config {
   std::string pointCloudTopic = "points", imuTopic = "imu/data";
   SensorType sensor = SensorType::Ouster;
+  Units units = Units::System;  // not in LIO-SAM-V2: of what comes out. The settings here are always in metres
   int N_SCAN = 64, Horizon_SCAN = 512, downsampleRate = 1;
   float lidarMinRange = 5.5f, lidarMaxRange = 1000.0f;
 

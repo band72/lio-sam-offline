@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "lio_sam_offline/las.hpp"
+#include "system_picker.hpp"
 #include "lio_sam_offline/bag_summary.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "lio_sam_offline/adjustment.hpp"
@@ -41,7 +42,8 @@ class MainWindow : public QMainWindow {
   void georeferenceMap(int epsg, const Eigen::Vector3d& antenna);
   void exportMapTo(const QString& path, const ElevationFilter& filter = {});  // .las, .ply or .pcd
   void exportReportTo(const QString& path, const ReportDetails& details);     // what is known here is filled in
-  void nameSystem(int epsg);  // of control point coordinates; for files, it moves nothing
+  void nameSystem(int epsg);   // of control point coordinates; for files, it moves nothing
+  void setUnits(Units units);  // of everything shown, exported and reported; nothing moves
   void exportTrajectoryTo(const QString& path);
   void exportLandmarksTo(const QString& path);
   void saveMapTo(const QString& folder);
@@ -52,9 +54,10 @@ class MainWindow : public QMainWindow {
   void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
   void setCheck(int landmark, bool check);  // Adjust ignores check points
   void removeLandmark(int landmark);
-  void importLandmarksFrom(const QString& path);  // surveyed coordinates from CSV
-  void adjustMap();                               // starts from the map before the last adjustment, with any path edits
-  void resetMap();                                // back to the map as opened, keeping the landmarks
+  // Surveyed coordinates from CSV, in this system and unit. See importControl().
+  void importLandmarksFrom(const QString& path, int epsg = 0, Units units = Units::System);
+  void adjustMap();  // starts from the map before the last adjustment, with any path edits
+  void resetMap();   // back to the map as opened, keeping the landmarks
 
   void setView(View view);  // Top is 2D, which also limits what editPath() may change
   void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
@@ -108,6 +111,8 @@ class MainWindow : public QMainWindow {
   void chooseExport();
   void chooseGeoreference();
   void chooseReport();
+  std::optional<Place> place() const;  // of the imported bag
+  LengthUnit unit() const { return unitOf(map_.units, map_.epsg); }
   bool askSystem();  // false if cancelled
   void chooseTrajectoryExport();
   void chooseLandmarkExport();
@@ -143,8 +148,9 @@ class MainWindow : public QMainWindow {
   QLabel *mapInfo_, *bagInfo_, *time_;
   QProgressBar* progress_;
   bool busy_ = false;
-  Map map_;       // as shown
-  Map base_;      // what Adjust starts from: as opened, plus path edits
+  Map map_;   // as shown
+  Map base_;  // what Adjust starts from: as opened, plus path edits
+  UnitsBox* units_;
   Map original_;  // as opened
   std::vector<State> undo_;
   std::optional<Stretch> selection_;

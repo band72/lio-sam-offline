@@ -8,7 +8,7 @@
 
 namespace lio_sam_offline {
 
-// Elevations are z in full coordinates, to the millimetre. Both ends belong to the range.
+// Elevations are z in full coordinates and the map's units, to a thousandth. Both ends belong to the range.
 struct ElevationRange {
   double low = -std::numeric_limits<double>::infinity(), high = std::numeric_limits<double>::infinity();
 };
@@ -22,12 +22,13 @@ std::size_t pointsLeft(const Map& map, const ElevationFilter& filter);
 // std::runtime_error if none are left or a range is upside down.
 Map clip(const Map& map, const ElevationFilter& filter);
 
-// Writes LAS 1.4 in full coordinates, to the millimetre, with the map's coordinate system if it has one.
+// Writes LAS 1.4 in full coordinates and the map's units, to a thousandth, with the map's coordinate system if it has one.
 // Each point's GPS time is that of its keyframe, if known. Replaces `path` only once complete.
 void exportLas(const Map& map, const std::string& path);
 
 // Writes .las, .ply or .pcd, chosen by extension. Only .las has full coordinates; the others are relative to
-// Map::origin.
+// shiftOf(). All are in the map's units.
+std::optional<Eigen::Vector3d> shiftOf(const Map& map);  // what to add to .ply and .pcd coordinates; none if nothing
 void exportMap(const Map& map, const std::string& path);
 
 }  // namespace lio_sam_offline

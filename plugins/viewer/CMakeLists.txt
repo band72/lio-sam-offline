@@ -8,7 +8,9 @@ endif()
 
 set(CMAKE_AUTOMOC ON)
 add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp landmark_panel.cpp landmark_panel.hpp
-            path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp scene.cpp scene.hpp settings_dialog.cpp settings_dialog.hpp)
+            path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp
+            ../georeference/georeference_dialog.cpp ../georeference/georeference_dialog.hpp
+            ../georeference/system_picker.cpp ../georeference/system_picker.hpp scene.cpp scene.hpp settings_dialog.cpp settings_dialog.hpp)
 target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt5::Widgets Qt5::Concurrent ${VTK_LIBRARIES})
 target_compile_options(lio_sam_viewer_ui PRIVATE -Wall -Wextra -Werror)

@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include "coordinates.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "text_file.hpp"
 
@@ -57,8 +58,10 @@ std::vector<Advice> coverageAdvice(const Map& map) {
   add(control.back().first, travelled.size() - 1, kLongGap / 2, "after " + control.back().second, 1);
   std::stable_sort(gaps.begin(), gaps.end(), [](const Gap& a, const Gap& b) { return a.excess > b.excess; });
   if (gaps.size() > kMostGaps) gaps.resize(kMostGaps);
+  const LengthUnit unit = unitOf(map.units, map.epsg);
   for (const auto& g : gaps)
-    out.push_back({"No control for " + format("%.0f", g.length) + " m of path " + g.where + ". Add a point there.",
+    out.push_back({"No control for " + format("%.0f", g.length / unit.metres) + " " + unit.label + " of path " + g.where +
+                       ". Add a point there.",
                    std::min(g.look, travelled.size() - 1)});
   return out;
 }

@@ -24,6 +24,7 @@ class Mapper {
 
   const std::vector<Keyframe>& keyframes() const { return map_.keyframes(); }
   const std::vector<Loop>& loops() const { return map_.loops(); }
+  Units units() const { return config_.units; }
   const ForcedClosure& forcedClosure() const { return forced_; }
   MapCloud globalMap() const { return map_.globalMap(); }
   std::size_t mapped() const { return mapped_; }

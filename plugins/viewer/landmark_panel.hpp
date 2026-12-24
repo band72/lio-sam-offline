@@ -1,4 +1,5 @@
 #pragma once
+#include "coordinates.hpp"
 #include <QWidget>
 #include <optional>
 
@@ -50,7 +51,8 @@ struct LandmarkEntry {
   bool hasHeight = true;
 };
 // Asks for a name and optional surveyed coordinates. Nothing if cancelled. With `fixedName`, only
-// the coordinates can be changed.
-std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Landmark>& existing, const Landmark* fixedName);
+// the coordinates can be changed. People see `unit`; the entry is in metres.
+std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Landmark>& existing, const Landmark* fixedName,
+                                         const LengthUnit& unit);
 
 }  // namespace lio_sam_offline

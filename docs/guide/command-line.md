@@ -4,12 +4,13 @@
 
 ```text
 lio-sam-offline info BAG (--sensor MODEL | --config PARAMS.yaml)
-lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER
-lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC]
-lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv]
+lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--units UNITS]
+lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC] [--units UNITS]
+lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
 lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]
-                       [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT]
-lio-sam-offline export MAP --out FILE [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]
+                       [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]
+lio-sam-offline export MAP --out FILE [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH] [--units UNITS]
+lio-sam-offline systems TEXT
 lio-sam-offline sensors
 lio-sam-offline settings MODEL --out PARAMS.yaml
 lio-sam-viewer [MAP]
@@ -20,14 +21,16 @@ lio-sam-viewer [MAP]
 | `info` | Counts scans, IMU samples and GPS fixes. Quick way to check a recording and its settings |
 | `process` | Builds a map into a new or empty folder. Shows progress |
 | `georeference` | Puts a map in real coordinates with [GPS](georeference.md) |
-| `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates |
+| `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
 | `report` | Writes the [survey report](report.md) |
 | `export` | Writes the map as `.las`, `.ply` or `.pcd`, or the path as `.csv` |
+| `systems` | Lists coordinate systems by name, place or code, such as `systems texas` |
 | `sensors` | Lists the models |
 | `settings` | Writes a model's settings to a file, for you to change |
 
 - `BAG` is a `.mcap` file, or a bag folder holding exactly one.
 - `MODEL` is a name from `sensors`, such as `livox/mid360`.
+- `UNITS` is `metres`, `us-survey-feet` or `system`, for [what comes out](georeference.md#units). Kept in the map folder.
 - `MAP` is a map folder, or a `.pcd` or `.ply` file.
 
 **Stopping:** Ctrl+C ends `process` early and saves the map so far. A second Ctrl+C stops at once without saving.
@@ -53,7 +56,7 @@ lio-sam-offline export maps/utm --out floor1.las --only-z 10,13.5
 lio-sam-offline export maps/utm --out no-ceiling.las --without-z 12.8,13.2
 lio-sam-offline export maps/utm --out below-20m.las --only-z ,20
 ```
-Metres, in the map's coordinates. Leave out a number for no limit on that side. Both options can be used together. See
+In the map's coordinates and units. Leave out a number for no limit on that side. Both options can be used together. See
 [Files and export](files.md#only-some-elevations).
 
 ## Several recordings

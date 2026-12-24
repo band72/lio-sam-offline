@@ -36,6 +36,11 @@ field for an explanation and its name in the settings file.
 | `mappingProcessInterval` | 0.15 s | Shortest time between scans used; 0 uses all. The sensor models use 0 |
 | `numberOfCores` | 4 | Processor cores. The map is the same for any number |
 
+### Units
+| In the file | Default | Meaning |
+|---|---|---|
+| `units` | system | Units of the results: `system`, `metres` or `us-survey-feet`. See [Units](georeference.md#units). All settings here stay in metres |
+
 ### Loop closure
 | In the file | Default | Meaning |
 |---|---|---|

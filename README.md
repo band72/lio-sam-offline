@@ -40,7 +40,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording a
 | **Reads** | ROS 2 `.mcap` recordings from Velodyne, Ouster and Livox. [RIEGL is not supported yet](plugins/sensors/riegl/README.md) |
 | **Maps** | Combines lidar and IMU, and corrects drift where the path returns to a place |
 | **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check |
-| **Places** | Puts the map in UTM or another coordinate system with GPS |
+| **Places** | Puts the map in any of some 5,000 coordinate systems with GPS, in metres or US survey feet |
 | **Reports** | A printable survey report with the errors at control and check points |
 | **Edits** | Moves, turns or deletes parts of the path in 2D or 3D, with Undo |
 | **Writes** | LAS, PLY and PCD maps; path and landmarks as CSV |
