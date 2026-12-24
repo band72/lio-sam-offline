@@ -37,9 +37,10 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [ ] Split `utility.hpp`: its non-inline functions and globals fail to link once all stages share one library
 - [ ] Replace custom messages with plain structs, and TF2 with Eigen
 - [x] `ImageProjection` (Velodyne and Ouster) and `FeatureExtraction`; checked against upstream's code on 999 campus scans (Velodyne)
-- [ ] `ImuPreintegration` and `MapOptimization`
+- [x] `MapOptimization`, without loop closure; from the same state, each step matches upstream's code to about 0.001 mm (200 campus scans; worst 5 mm, on a scan that does not converge). Over many scans tiny rounding differences grow to centimetres, so compare whole runs by trajectory error, not point by point
+- [ ] `ImuPreintegration`
 - [ ] Move the function-local `static` state into class members, so two runs in one process are independent
-- [ ] Replace the `std::vector<bool>` match flags, which parallel loops write to (a data race), with `std::vector<uint8_t>`
+- [x] Replace the `std::vector<bool>` match flags, which parallel loops write to (a data race), with `std::vector<uint8_t>`
 - [ ] Drive everything from bag time in one fixed order; process every scan, including the last two that LIO-SAM-V2 leaves queued
 - [ ] Write the map and trajectory as PCD with `std::filesystem`. Never delete an existing output folder
 - [ ] CLI: `process`, with progress output and non-zero exit codes on failure

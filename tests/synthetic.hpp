@@ -41,4 +41,22 @@ inline LidarScan roomScan(double start, double yawRate = 0) {
   return scan;
 }
 
+// A closed box (x +-10, y +-6, z +-1) with a pillar, seen by a still sensor at (x, y) facing `yaw`.
+inline LidarScan boxScan(double start, double x, double y, double yaw = 0) {
+  LidarScan scan;
+  scan.stampNs = std::llround(start * 1e9);
+  for (int col = 0; col < 1800; ++col) {
+    const double beam = -2 * M_PI * col / 1800 + 1e-4, c = std::cos(beam + yaw), s = std::sin(beam + yaw);
+    double wall = std::min(((c > 0 ? 10 : -10) - x) / c, ((s > 0 ? 6 : -6) - y) / s);
+    const double px = 5 - x, py = 2 - y, along = px * c + py * s, off = px * s - py * c;  // pillar, 0.5 m radius
+    if (along > 0 && std::abs(off) < 0.5) wall = std::min(wall, along - std::sqrt(0.25 - off * off));
+    for (int ring = 0; ring < 16; ++ring) {
+      const double rise = std::tan((-15 + 2 * ring) * M_PI / 180), flat = std::min(wall, 1 / std::abs(rise));
+      scan.points.push_back({float(flat * std::cos(beam)), float(flat * std::sin(beam)), float(flat * rise), 1,
+                             std::uint16_t(ring), float(0.1 * col / 1800)});
+    }
+  }
+  return scan;
+}
+
 }  // namespace lio_sam_offline
