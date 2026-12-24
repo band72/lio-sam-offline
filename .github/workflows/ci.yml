@@ -28,7 +28,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
             libgtsam-dev libpcl-dev libopencv-dev libeigen3-dev libyaml-cpp-dev liblz4-dev libzstd-dev libgtest-dev \
+            libmetis-dev libtbb-dev libsuitesparse-dev \
             qtbase5-dev libvtk9-qt-dev libgl1-mesa-dri
+          # libgtsam-dev refers to this unused test library but does not ship it; see README.md
+          sudo ar rcs /usr/lib/x86_64-linux-gnu/libCppUnitLite.a
       - run: cmake -S . -B build -G Ninja
       - run: cmake --build build
       - name: Check that the viewer was not skipped

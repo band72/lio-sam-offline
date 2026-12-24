@@ -57,13 +57,18 @@ git clone --recurse-submodules https://github.com/band72/lio-sam-offline.git
 
 ```bash
 sudo apt install build-essential cmake libgtsam-dev libpcl-dev libopencv-dev libeigen3-dev \
-                 libyaml-cpp-dev liblz4-dev libzstd-dev libgtest-dev pkg-config
+                 libyaml-cpp-dev liblz4-dev libzstd-dev libgtest-dev pkg-config \
+                 libmetis-dev libtbb-dev libsuitesparse-dev
+[ -e /usr/lib/x86_64-linux-gnu/libCppUnitLite.a ] || sudo ar rcs /usr/lib/x86_64-linux-gnu/libCppUnitLite.a   # see below
 cmake -S . -B build && cmake --build build -j4
 ctest --test-dir build
 build/lio-sam-offline info BAG --config PARAMS.yaml                   # summarize a bag
 build/lio-sam-offline process BAG --config PARAMS.yaml --out FOLDER   # build a map
 build/plugins/viewer/lio-sam-viewer FOLDER                            # view, adjust, export
 ```
+
+Ubuntu's `libgtsam-dev` refers to `libCppUnitLite.a`, a test library this project does not use, but does not include it,
+and CMake then refuses to use GTSAM. The `ar` line creates an empty one.
 
 The first configure downloads the MCAP library.
 
