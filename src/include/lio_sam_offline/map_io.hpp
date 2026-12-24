@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "lio_sam_offline/landmarks.hpp"
+#include "lio_sam_offline/misclosure.hpp"
+#include "lio_sam_offline/units.hpp"
 
 namespace lio_sam_offline {
 
@@ -36,10 +38,12 @@ struct Map {
   std::vector<Landmark> landmarks;
   // If set, the map is in survey coordinates minus this. Keeps large coordinates precise.
   std::optional<Eigen::Vector3d> origin;
-  int epsg = 0;  // the coordinate system, or 0 if unknown
+  int epsg = 0;                 // the coordinate system, or 0 if unknown. Without `origin`: that of the control points
+  Units units = Units::System;  // for people and other programs; everything here is in metres
   // The path before Adjust bent it, in the same coordinates. Adjust starts from it again, so that correcting a
   // control point leaves no trace of the mistake. Empty if not adjusted, or if the path was edited since.
   std::vector<TrajectoryPoint> unadjusted;
+  Misclosure misclosure;  // of the run that made the map; stays as it was measured, whatever is done to the map
 };
 
 // Survey coordinates minus this stay small enough for the map's 32-bit positions.
@@ -55,8 +59,8 @@ void saveMap(const Map& map, const std::string& dir);
 // Throws std::runtime_error unless `dir` could be used by saveMap(). Lets callers fail early.
 void checkOutputFolder(const std::string& dir);
 
-// CSV: time,x,y,z,roll,pitch,yaw in full coordinates, then latitude,longitude if the coordinate system is known. Replaces `path`
-// only once complete.
+// CSV: time,x,y,z,roll,pitch,yaw in full coordinates and the map's units, then latitude,longitude if the coordinate system is
+// known. Replaces `path` only once complete.
 void exportTrajectory(const Map& map, const std::string& path);
 
 // Writes binary .pcd or .ply, chosen by extension. An existing file is replaced only once the

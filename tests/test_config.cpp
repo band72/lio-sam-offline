@@ -64,6 +64,8 @@ TEST(Config, SavedSettingsReadBackTheSame) {
   c.extrinsicRot << 0, -1, 0, 1, 0, 0, 0, 0, 1;
   c.extrinsicTrans = {0.1, 0.2, 0.3};
   c.loopClosureEnableFlag = false;
+  c.misclosureDistribute = true;
+  c.misclosure = {0.1234, -0.5, 0.01};
   c.imuTopic = "/imu: odd # name";
   saveConfig(c, path);
   const Config r = loadConfig(path);
@@ -78,6 +80,8 @@ TEST(Config, SavedSettingsReadBackTheSame) {
   EXPECT_EQ(r.extrinsicRot, c.extrinsicRot);
   EXPECT_EQ(r.extrinsicTrans, c.extrinsicTrans);
   EXPECT_FALSE(r.loopClosureEnableFlag);
+  EXPECT_TRUE(r.misclosureDistribute);
+  EXPECT_EQ(r.misclosure, c.misclosure);
   EXPECT_EQ(r.numberOfCores, 7);
   EXPECT_EQ(r.imuTopic, c.imuTopic);
   EXPECT_TRUE(r.unknownKeys.empty());
@@ -85,6 +89,15 @@ TEST(Config, SavedSettingsReadBackTheSame) {
   std::filesystem::remove(path + "2");
 }
 
+TEST(Config, MisclosureNeedsAnAmountAndNoForcing) {
+  Config c;
+  c.misclosureDistribute = true;
+  EXPECT_THROW(checkConfig(c), std::runtime_error);
+  c.misclosure = {0.1, 0, 0};
+  EXPECT_NO_THROW(checkConfig(c));
+  c.loopClosureForce = true;
+  EXPECT_THROW(checkConfig(c), std::runtime_error);
+}
 TEST(Config, NamesASettingThatCannotWork) {
   Config c;
   EXPECT_NO_THROW(checkConfig(c));

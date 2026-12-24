@@ -1,11 +1,11 @@
-#include "lio_sam_offline/georeference.hpp"
+#include "georeference.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
 
-#include "lio_sam_offline/coordinates.hpp"
+#include "coordinates.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -169,6 +169,7 @@ Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, in
                                      [](const Landmark& l) { return l.surveyed && !l.check && !l.seen.empty(); });
   if (map.origin && (map.epsg == 0 || (!map.unadjusted.empty() && control >= 2)))
     throw std::runtime_error("this map already has the coordinates of its control points, which are more accurate than GPS");
+  if (epsg == 0 && !map.origin) epsg = map.epsg;
   const Pairs pairs = match(map, fixes, epsg, antenna);
   const Fit fit = fitTo(pairs);
   Georeferenced out{map, measure(pairs, fit)};
@@ -194,9 +195,10 @@ Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, in
 }
 
 GpsFit compareWithGps(const Map& map, const std::vector<GnssFix>& fixes, const Vector3d& antenna) {
-  const Pairs pairs = match(map, fixes, map.epsg, antenna);
-  if (map.epsg != 0) {
-    const Vector3d origin = map.origin.value_or(Vector3d::Zero());
+  const bool placed = map.origin && map.epsg != 0;
+  const Pairs pairs = match(map, fixes, placed ? map.epsg : 0, antenna);
+  if (placed) {
+    const Vector3d origin = *map.origin;
     return measure(pairs, [&](const Vector3d& p) -> Vector3d { return p + origin; });
   }
   const Fit fit = fitTo(pairs);
@@ -204,6 +206,19 @@ GpsFit compareWithGps(const Map& map, const std::vector<GnssFix>& fixes, const V
   out.used = fit.used;
   out.fitted = true;
   return out;
+}
+
+void importControl(Map& map, const std::string& csv, int epsg, Units units) {
+  const bool surveyed =
+      std::any_of(map.landmarks.begin(), map.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); });
+  if (epsg == 0) epsg = map.epsg;
+  if (epsg != 0) crsName(epsg);
+  if (map.epsg != 0 && epsg != map.epsg && (map.origin || surveyed))
+    throw std::runtime_error("these points are in " + crsName(epsg) + ", but " +
+                             (map.origin ? "the map is in " : "the points already here are in ") + crsName(map.epsg) +
+                             (map.origin ? "; georeference the map in the points' system first" : ""));
+  addSurveyed(map.landmarks, readLandmarks(csv, unitOf(units, epsg).metres));
+  map.epsg = epsg;
 }
 
 }  // namespace lio_sam_offline

@@ -13,17 +13,30 @@
 | Right: **Edit path** | [Moving and deleting](editing.md) parts of the path |
 | Bottom | Messages, the recording time, and progress |
 
-## Top, Side and Perspective
-The three buttons at the top middle of the map choose where you look from:
+## Top, Side, Perspective and FPV
+The four buttons at the top middle of the map choose where you look from:
 
 | Button | View |
 |---|---|
 | **Top** | Straight down. The same as **2D** |
 | **Side** | Level, to see heights, floors and drift in z. Click it again for the next side |
 | **Perspective** | Free view that you can turn. The same as **3D** |
+| **FPV** | First person: from the path, looking the way the scanner went. See [below](#fpv-first-person-view) |
 
 Top and Side have no perspective, so sizes are the same everywhere in the picture. What is in the middle stays in the middle when
 you change the view.
+
+### FPV: first person view
+You are where the scanner was. Use it to look into rooms, along walls and under trees, or to show a client around.
+
+| To | Do |
+|---|---|
+| Look around | Drag with the left button, or Left and Right (A and D) |
+| Move along the path | Wheel, Up and Down (W and S), or the slider at the bottom |
+| Travel by itself | **Play**, or Space. 5 m/s; it stops at the end |
+
+The bottom of the window shows the recording time at that place. While a map is being built, the view travels with the scanner
+until you move it yourself. Handles for editing are not shown in this view. It needs a path, so not for single `.pcd` or `.ply` files.
 
 ## 2D and 3D
 - **2D** looks straight down. Editing changes only x, y and heading, never height or tilt.

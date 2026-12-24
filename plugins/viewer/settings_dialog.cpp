@@ -5,6 +5,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -17,7 +18,9 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "imu_view.hpp"
 #include "sensors.hpp"
+#include "system_picker.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -37,16 +40,21 @@ double number(const QString& text, const QString& key) {
 
 }  // namespace
 
-SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QWidget* parent) : QDialog(parent), base_(current) {
+SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QWidget* parent, const Misclosure& measured,
+                               const LengthUnit& unit)
+    : QDialog(parent), base_(current) {
   setWindowTitle("SLAM settings");
   auto* column = new QVBoxLayout(this);
   auto* tabs = new QTabWidget;
   column->addWidget(tabs);
 
   QFormLayout* form = nullptr;
+  QHBoxLayout* row = nullptr;  // of the page: the form, and room beside it
   const auto page = [&](const QString& title) {
     auto* w = new QWidget;
-    form = new QFormLayout(w);
+    row = new QHBoxLayout(w);
+    form = new QFormLayout;
+    row->addLayout(form, 1);
     tabs->addTab(w, title);
   };
   const auto add = [&](QWidget* field, const char* key, const QString& label, const QString& tip) {
@@ -127,12 +135,45 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
        "0 uses every scan. Larger skips scans, which is faster but less accurate.");
   whole(AT(numberOfCores), "Processor cores", "More is faster. The map is the same for any number.");
 
+  page("Units");
+  auto* units = new UnitsBox;
+  add(units, "units", "Units of the results",
+      "For coordinates and lengths on screen, in exported files and in the survey report. The settings here stay in metres.");
+  fill_.push_back([=](const Config& c) { units->setUnits(c.units); });
+  read_.push_back([=](Config& c) { c.units = units->units(); });
+  connect(units, &UnitsBox::changed, this, &SettingsDialog::check);
+
   page("Loop closure");
   yes(AT(loopClosureEnableFlag), "Correct drift where the path returns",
       "Recognise places seen before and correct the path between.");
   yes(AT(loopClosureForce), "Force closure: the recording ends where it started",
       "Joins the end of the path to its start even if they do not match by themselves. Only for recordings that really return "
       "to within a few metres of the start: otherwise it bends the map wrongly.");
+  auto* found = new QLabel;
+  found->setObjectName("measuredMisclosure");
+  found->setWordWrap(true);
+  found->setText(
+      measured.how == Misclosure::NotMeasured ? "Not measured yet. Run maps the recording and measures it."
+      : measured.how == Misclosure::TooShort
+          ? "Not measured: the recording is too short."
+          : QString::fromStdString(describe(measured, unit)) +
+                (measured.measured() ? "" : " If it ends exactly on the start, the button gives the distance between them."));
+  form->addRow("Misclosure of this map", found);
+  yes(AT(misclosureDistribute), "Spread the misclosure along the path",
+      "The next Run takes the amount below out of the end of the path, and out of every earlier place in proportion to the "
+      "distance travelled (compass rule).");
+  matrix(AT(misclosure), "Misclosure to spread (m)",
+         "x, y, z: where the end was mapped minus where it should be. Each Run fills in what it measured, unless spreading is "
+         "turned on.");
+  auto* use = new QPushButton("Use the misclosure of this map");
+  use->setObjectName("useMeasured");
+  use->setEnabled(measured.how == Misclosure::NoMatch || measured.measured());
+  form->addRow("", use);
+  connect(use, &QPushButton::clicked, this, [this, measured] {
+    QStringList cells;
+    for (const double v : measured.error) cells << QString::number(v, 'f', 4);
+    findChild<QLineEdit*>("misclosure")->setText(cells.join(", "));
+  });
   real(AT(historyKeyframeSearchRadius), "Search within (m)", "How far off the path may have drifted and still be recognised.");
   real(AT(historyKeyframeSearchTimeDiff), "Only places seen before (s)", "Ignore places seen more recently than this.");
   whole(AT(historyKeyframeSearchNum), "Keyframes to compare, each side", "How much of the older map a scan is compared with.");
@@ -179,6 +220,33 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   matrix(AT(extrinsicTrans), "IMU position from lidar (m)", "x, y, z");
   matrix(AT(extrinsicRot), "IMU rotation to lidar", "A 3 by 3 rotation matrix, row by row.");
   matrix(AT(extrinsicRPY), "IMU attitude rotation", "The same for the IMU's own roll, pitch and yaw.");
+  for (const char* name : {"extrinsicTrans", "extrinsicRot", "extrinsicRPY"}) findChild<QLineEdit*>(name)->setMinimumWidth(210);
+  auto* view = new ImuView;
+  row->addSpacing(12);
+  row->addWidget(view, 1);
+  const std::vector<std::function<void(Config&)>> mounting(read_.end() - 3, read_.end());
+  auto* measures = findChild<QCheckBox*>("imuHasOrientation");
+  const auto draw = [=] {
+    Config c = base_;
+    try {
+      for (const auto& read : mounting) read(c);
+      view->setMounting({c.extrinsicRot, c.extrinsicRPY, c.extrinsicTrans, measures->isChecked()});
+    } catch (const std::exception& e) {
+      view->setProblem(QString::fromUtf8(e.what()));
+    }
+  };
+  connect(measures, &QCheckBox::toggled, view, draw);
+  for (const char* name : {"extrinsicTrans", "extrinsicRot", "extrinsicRPY"})
+    connect(findChild<QLineEdit*>(name), &QLineEdit::textChanged, view, draw);
+  connect(view, &ImuView::edited, this, [this](const Mounting& m) {
+    const auto put = [this](const char* name, const Eigen::Matrix3d& value) {
+      QStringList cells;
+      for (int i = 0; i < 9; ++i) cells << exact(value(i / 3, i % 3));
+      findChild<QLineEdit*>(name)->setText(cells.join(", "));
+    };
+    put("extrinsicRot", m.rot);
+    put("extrinsicRPY", m.rpy);
+  });
 
   page("Limits");
   real(AT(z_tollerance), "Height limit (m)", "Keeps the path within this of its starting height. 1000 means no limit.");

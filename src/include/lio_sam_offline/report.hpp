@@ -4,7 +4,7 @@
 #include <string>
 
 #include "lio_sam_offline/adjustment.hpp"
-#include "lio_sam_offline/georeference.hpp"
+#include "georeference.hpp"
 
 namespace lio_sam_offline {
 
@@ -17,7 +17,7 @@ struct ReportDetails {
   std::time_t written = 0;
 };
 
-// Root mean square errors in metres.
+// Root mean square errors, in the unit of the map's numbers.
 struct Accuracy {
   std::size_t points = 0, heights = 0;
   double x = 0, y = 0, horizontal = 0, height = 0;
@@ -25,7 +25,8 @@ struct Accuracy {
 // Over the placed landmarks with surveyed coordinates that are check points, or those that are not.
 Accuracy accuracy(const Map& map, bool checkPoints);
 
-// A web page that needs no other files: summary, plan, path, control and check points with their errors, and
+// A web page that needs no other files, in the map's units: summary, the landmarks used to place and correct the map
+// with their errors before and after, plan, path, control and check points, and
 // what weakens the result. Made to be printed.
 std::string surveyReport(const Map& map, const ReportDetails& details);
 void writeReport(const Map& map, const ReportDetails& details, const std::string& path);

@@ -13,7 +13,7 @@
 #include <filesystem>
 #include <stdexcept>
 
-#include "lio_sam_offline/coordinates.hpp"
+#include "coordinates.hpp"
 #include "text_file.hpp"
 
 namespace lio_sam_offline {
@@ -137,8 +137,22 @@ Map openMap(const std::string& path) {
   if (fs::exists(dir / "origin.csv"))
     readLines((dir / "origin.csv").string(), [&](std::size_t n, const std::string& line) {
       const auto cells = splitCells(line);
-      if (n == 2) map.origin = {std::stod(cells.at(0)), std::stod(cells.at(1)), std::stod(cells.at(2))};
-      if (n == 2 && cells.size() > 3) map.epsg = std::stoi(cells[3]);
+      if (n == 2 && !cells.at(0).empty()) map.origin = {std::stod(cells.at(0)), std::stod(cells.at(1)), std::stod(cells.at(2))};
+      if (n == 2 && cells.size() > 3 && !cells[3].empty()) map.epsg = std::stoi(cells[3]);
+      if (n == 2 && cells.size() > 4) map.units = unitsFrom(cells[4]);
+    });
+  if (fs::exists(dir / "misclosure.csv"))
+    readLines((dir / "misclosure.csv").string(), [&](std::size_t n, const std::string& line) {
+      if (n != 2) return;
+      const auto cells = splitCells(line);
+      const auto value = [&](std::size_t i) { return std::stod(cells.at(i)); };
+      map.misclosure.how = cells.at(0) == "clear"  ? Misclosure::ClearMatch
+                           : cells.at(0) == "weak" ? Misclosure::WeakMatch
+                           : cells.at(0) == "none" ? Misclosure::NoMatch
+                                                   : Misclosure::TooShort;
+      map.misclosure.error = {value(1), value(2), value(3)};
+      map.misclosure.corrected = {value(4), value(5), value(6)};
+      map.misclosure.length = value(7);
     });
   if (!map.sizes.empty() && fs::exists(dir / "unadjusted.pcd")) {
     auto before = readTrajectory(dir / "unadjusted.pcd", hasAttitude);
@@ -216,10 +230,20 @@ void saveMap(const Map& map, const std::string& dir) {
     }
     writeFile(at("keyframes.csv"), text);
   }
-  if (map.origin)
-    writeFile(at("origin.csv"), (map.epsg ? "x,y,z,epsg\n" : "x,y,z\n") +
-                                    format("%.4f,%.4f,%.4f", map.origin->x(), map.origin->y(), map.origin->z()) +
-                                    (map.epsg ? "," + std::to_string(map.epsg) : "") + "\n");
+  if (map.origin || map.epsg != 0 || map.units != Units::System)
+    writeFile(at("origin.csv"),
+              "x,y,z,epsg,units\n" +
+                  (map.origin ? format("%.4f,%.4f,%.4f", map.origin->x(), map.origin->y(), map.origin->z()) : ",,") + "," +
+                  (map.epsg ? std::to_string(map.epsg) : "") + "," + textOf(map.units) + "\n");
+  if (const auto& m = map.misclosure; m.how != Misclosure::NotMeasured)
+    writeFile(at("misclosure.csv"),
+              "match,x,y,z,corrected_x,corrected_y,corrected_z,path_length\n" +
+                  format("%s,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f\n",
+                         m.how == Misclosure::ClearMatch  ? "clear"
+                         : m.how == Misclosure::WeakMatch ? "weak"
+                         : m.how == Misclosure::NoMatch   ? "none"
+                                                          : "short",
+                         m.error.x(), m.error.y(), m.error.z(), m.corrected.x(), m.corrected.y(), m.corrected.z(), m.length));
   if (!map.unadjusted.empty()) saveTrajectory(map.unadjusted, at("unadjusted.pcd"));
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
@@ -229,14 +253,15 @@ void exportTrajectory(const Map& map, const std::string& path) {
   if (map.trajectory.empty()) throw std::runtime_error("this map has no trajectory to export");
   const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
   std::vector<Eigen::Vector3d> places;
-  if (map.epsg != 0) {
+  if (map.origin && map.epsg != 0) {
     for (const auto& t : map.trajectory) places.push_back(t.position + origin);
     places = fromGrid(places, map.epsg);
   }
+  const double metres = unitOf(map.units, map.epsg).metres;
   std::string text = std::string("time,x,y,z,roll,pitch,yaw") + (places.empty() ? "\n" : ",latitude,longitude\n");
   for (std::size_t i = 0; i < map.trajectory.size(); ++i) {
     const auto& t = map.trajectory[i];
-    const Eigen::Vector3d p = t.position + origin, &a = t.rollPitchYaw;
+    const Eigen::Vector3d p = (t.position + origin) / metres, &a = t.rollPitchYaw;
     text += format("%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f", t.time, p.x(), p.y(), p.z(), a.x(), a.y(), a.z());
     text += places.empty() ? "\n" : format(",%.9f,%.9f\n", places[i].x(), places[i].y());
   }

@@ -260,6 +260,118 @@ TEST(LoopClosure, ForcesOnlyWhenAskedAndReadToTheEnd) {
   EXPECT_EQ(run(true, false), ForcedClosure::NotAsked);
   EXPECT_EQ(run(false, true), ForcedClosure::NotAsked);
 }
+TEST(Misclosure, MeasuresTheSlipWithoutChangingThePath) {
+  auto c = slipConfig();
+  c.historyKeyframeSearchTimeDiff = 10;
+  c.loopClosureEnableFlag = false;
+  MapOptimization m(c);
+  slip(m, c);
+  const auto was = m.keyframes();
+  const auto found = m.misclosure();
+  EXPECT_EQ(found.how, Misclosure::ClearMatch);
+  const auto& last = was.back();
+  EXPECT_NEAR(found.error.x(), last.pose.x - (2 - 0.5 * (last.stampNs / 1e9 - 142)), 0.1);
+  EXPECT_NEAR(found.error.y(), last.pose.y, 0.1);
+  EXPECT_NEAR(found.error.z(), 0, 0.05);
+  EXPECT_GT(found.error.norm(), 2);
+  for (std::size_t i = 0; i < was.size(); ++i) ASSERT_EQ(was[i].pose.x, m.keyframes()[i].pose.x);
+
+  m.distribute(found.error);
+  EXPECT_NEAR(m.keyframes().back().pose.x, 2 - 0.5 * (last.stampNs / 1e9 - 142), 0.1);  // where it really was
+  EXPECT_NEAR(m.keyframes().back().pose.y, 0, 0.1);
+}
+TEST(Misclosure, IsSpreadByDistanceTravelled) {
+  auto c = slipConfig();
+  c.loopClosureEnableFlag = false;
+  MapOptimization m(c);
+  slip(m, c);
+  const auto was = m.keyframes();
+  const Eigen::Vector3d error(0.4, -0.2, 0.1);
+  m.distribute(error);
+  const auto& now = m.keyframes();
+  double total = 0, way = 0;
+  const auto step = [&](std::size_t i) {
+    const Pose &a = was[i - 1].pose, &b = was[i].pose;
+    return std::sqrt(std::pow(a.x - b.x, 2) + std::pow(a.y - b.y, 2) + std::pow(a.z - b.z, 2));
+  };
+  for (std::size_t i = 1; i < was.size(); ++i) total += step(i);
+  for (std::size_t i = 0; i < was.size(); ++i) {
+    if (i > 0) way += step(i);
+    ASSERT_NEAR(was[i].pose.x - now[i].pose.x, error.x() * way / total, 1e-5) << i;
+    ASSERT_NEAR(was[i].pose.y - now[i].pose.y, error.y() * way / total, 1e-5) << i;
+    ASSERT_NEAR(was[i].pose.z - now[i].pose.z, error.z() * way / total, 1e-5) << i;
+    ASSERT_EQ(was[i].pose.yaw, now[i].pose.yaw);
+  }
+}
+TEST(Misclosure, IsNotClaimedWhereTheEndLooksDifferent) {
+  auto c = slipConfig();
+  c.historyKeyframeSearchTimeDiff = 10;
+  c.loopClosureEnableFlag = false;
+  MapOptimization m(c);
+  EXPECT_EQ(m.misclosure().how, Misclosure::TooShort);
+  for (int i = 0; i <= 60; ++i) {
+    auto in = scanAt(c, 100 + i, 0, 0);
+    in.predicted->x = float(0.1 * i);
+    if (i > 5) in.features = {};
+    m.add(in);
+  }
+  const auto found = m.misclosure();
+  EXPECT_EQ(found.how, Misclosure::NoMatch);
+  EXPECT_NEAR(found.error.x(), m.keyframes().back().pose.x - m.keyframes().front().pose.x, 1e-4);
+}
+TEST(Misclosure, IsNotClaimedForARecordingThatEndsElsewhere) {
+  auto c = slipConfig();
+  c.historyKeyframeSearchTimeDiff = 10;
+  c.loopClosureEnableFlag = false;
+  MapOptimization m(c);
+  for (int i = 0; i <= 50; ++i) {  // 20 m on, in a room just like the first
+    auto in = scanAt(c, 100 + i, 0, 0);
+    in.predicted->x = float(0.4 * i);
+    if (i > 2 && i < 50) in.features = {};
+    m.add(in);
+  }
+  ASSERT_GT(m.keyframes().back().pose.x, 15);
+  const auto found = m.misclosure();
+  EXPECT_EQ(found.how, Misclosure::NoMatch) << found.error.transpose() << ", path " << found.length;
+}
+TEST(Misclosure, IsSpreadOnlyWhenAskedAndReadToTheEnd) {
+  Config c = boxConfig();
+  c.historyKeyframeSearchTimeDiff = 1;
+  c.surroundingkeyframeAddingDistThreshold = 0.1f;
+  c.loopClosureEnableFlag = false;
+  c.misclosure = {0.3, 0, -0.1};
+  const auto run = [&](bool distribute, bool complete) {
+    c.misclosureDistribute = distribute;
+    Mapper m(c);
+    for (int i = -50; i <= 1600; ++i) {  // out and back
+      m.addImu(imuAt(100 + i * 0.002));
+      if (i >= 0 && i % 50 == 0 && i < 1500) m.addScan(boxScan(100 + i * 0.002, 0.05 * (i < 750 ? i / 50 : 30 - i / 50), 0));
+    }
+    m.finish(complete);
+    return toMap(m);
+  };
+  const Map off = run(false, true), on = run(true, true), stopped = run(true, false);
+  EXPECT_EQ(off.misclosure.how, Misclosure::ClearMatch);
+  EXPECT_LT(off.misclosure.error.norm(), 0.05);
+  EXPECT_TRUE(off.misclosure.corrected.isZero() && !off.misclosure.worthSpreading());
+  EXPECT_LT((on.misclosure.corrected - c.misclosure).norm(), 1e-5);
+  EXPECT_LT((off.trajectory.back().position - on.trajectory.back().position - c.misclosure).norm(), 1e-5);
+  EXPECT_EQ(off.trajectory.front().position, on.trajectory.front().position);
+  EXPECT_NE(off.cloud->back().x, on.cloud->back().x);  // the points go along
+  EXPECT_EQ(stopped.misclosure.how, Misclosure::NotMeasured);
+  EXPECT_TRUE(stopped.misclosure.corrected.isZero());
+  EXPECT_EQ(off.trajectory.back().position, stopped.trajectory.back().position);
+}
+TEST(Misclosure, IsDescribedInTheMapsUnits) {
+  Misclosure m;
+  EXPECT_EQ(describe(m, unitOf(Units::Metres, 0)), "");
+  m.how = Misclosure::ClearMatch, m.error = {0.3, 0, 0.4}, m.length = 850;
+  EXPECT_EQ(describe(m, unitOf(Units::Metres, 0)), "Misclosure 0.500 m (1:1700).");
+  EXPECT_TRUE(m.worthSpreading());
+  m.corrected = {0.3, 0, 0.39};
+  EXPECT_EQ(describe(m, unitOf(Units::UsSurveyFeet, 0)),
+            "Misclosure 1.640 US ft (1:1700). 1.614 US ft spread along the path: 0.033 US ft left.");
+}
 TEST(LoopClosure, SearchesByRecordingTime) {
   auto c = slipConfig();
   c.loopClosureFrequency = 0.01f;  // every 100 s: the first search happens before there is a loop

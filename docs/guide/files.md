@@ -8,7 +8,7 @@ In the viewer, under **Export**:
 | | Format | Contains |
 |---|---|---|
 | **Map…** | `.las`, `.ply` or `.pcd` | All map points with intensity. [LAS](georeference.md#las-files) has full coordinates and suits survey software |
-| **Trajectory…** | `.csv` | `time,x,y,z,roll,pitch,yaw`: seconds, metres and radians. Also `latitude,longitude` if the coordinate system is known |
+| **Trajectory…** | `.csv` | `time,x,y,z,roll,pitch,yaw`: seconds, the map's [units](georeference.md#units), and radians. Also `latitude,longitude` if the coordinate system is known |
 | **Landmarks…** | `.csv` | Position in the map, surveyed position and error of each landmark |
 
 ### Only some elevations
@@ -18,7 +18,7 @@ After you choose the file name for **Map…**, the viewer asks which elevations 
 - **Leave out from … to …** cuts out a layer, such as a ceiling or treetops.
 
 With both, the layer is cut out of what is kept. The number of points left is shown as you type. Elevations are the z values of
-the exported LAS file, in metres: real ones after Adjust or Georeference, otherwise measured from where the recording
+the exported LAS file, in its units: real ones after Adjust or Georeference, otherwise measured from where the recording
 began. Only the file is clipped, never the map. The [height slice](viewer.md) in 2D is different: it only changes what you see, and
 is measured from the path.
 
@@ -34,14 +34,15 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 | `GlobalMap.pcd` | The map |
 | `transformations.pcd` | The path: one position and orientation per keyframe |
 | `keyframes.csv` | How many points each keyframe added, and its exact time in nanoseconds (`time_ns`) |
+| `misclosure.csv` | The [misclosure](settings.md#spreading-the-misclosure) of the run, in metres, and how much was spread. Only for runs that read the whole recording |
 | `landmarks.csv` | Landmarks, if there are any |
-| `origin.csv` | Real coordinates of the map's zero point and the EPSG code, after Adjust or Georeference |
+| `origin.csv` | Real coordinates of the map's zero point in metres and the EPSG code, after Adjust or Georeference; the chosen units |
 | `unadjusted.pcd` | The path before Adjust, so that it can start again |
 
 Keep them together. Editing needs the first three.
 
 ## Coordinates
 - **At first:** the map starts at 0, 0, 0 where the recording began, with z up.
-- **After Adjust or Georeference:** LAS and CSV exports are in full coordinates. PLY and PCD files are relative to the point in `origin.csv`, because their
-  numbers are too short for large coordinates. **Add those three values** when you open the map in another program;
+- **After Adjust or Georeference:** LAS and CSV exports are in full coordinates. PLY and PCD files are relative to a point nearby, because their
+  numbers are too short for large coordinates. The viewer and the command line say what to add when they export; add it when you open the map in another program;
   CloudCompare calls this *Global Shift*.

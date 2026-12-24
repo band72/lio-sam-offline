@@ -23,6 +23,18 @@ cd lio-sam-offline
 
 Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording and lidar, then **Run**.
 
+## Milestones
+
+| | Milestone | Guide |
+|---|---|---|
+| ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
+| ✅ | **Survey report**: errors at control and check points, landmarks used, misclosure | [Survey report](docs/guide/report.md) |
+| ✅ | **Export slices**: only chosen elevations, or all but those | [Files and export](docs/guide/files.md) |
+| ✅ | **IMU mounting picture**: see how the IMU sits on a car or backpack while you set its rotation | [Sensors](docs/guide/sensors.md#see-it-in-the-viewer) |
+| ⬜ | **RIEGL scanners** | [Why not yet](plugins/sensors/riegl/README.md) |
+
+✅ done, ⬜ to do. The full list is in [TODO.md](TODO.md).
+
 ## Guide
 
 | Getting a map | Improving it | Reference |
@@ -40,7 +52,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your `.mcap` recording a
 | **Reads** | ROS 2 `.mcap` recordings from Velodyne, Ouster and Livox. [RIEGL is not supported yet](plugins/sensors/riegl/README.md) |
 | **Maps** | Combines lidar and IMU, and corrects drift where the path returns to a place |
 | **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check |
-| **Places** | Puts the map in UTM or another coordinate system with GPS |
+| **Places** | Puts the map in any of some 5,000 coordinate systems with GPS, in metres or US survey feet |
 | **Reports** | A printable survey report with the errors at control and check points |
 | **Edits** | Moves, turns or deletes parts of the path in 2D or 3D, with Undo |
 | **Writes** | LAS, PLY and PCD maps; path and landmarks as CSV |

@@ -7,8 +7,8 @@
 #include <fstream>
 #include <sstream>
 
-#include "lio_sam_offline/coordinates.hpp"
-#include "lio_sam_offline/georeference.hpp"
+#include "coordinates.hpp"
+#include "georeference.hpp"
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "map_maker.hpp"
@@ -112,9 +112,123 @@ TEST(Coordinates, ConvertsBothWays) {
 }
 TEST(Coordinates, RefusesSystemsThatCannotWork) {
   EXPECT_NE(refusal([] { crsName(4326); }).find("no eastings"), std::string::npos);
-  EXPECT_NE(refusal([] { crsName(2249); }).find("metres"), std::string::npos);  // Massachusetts, in feet
+  EXPECT_NE(refusal([] { crsName(2222); }).find("US survey feet"), std::string::npos);  // Arizona, in international feet
+  EXPECT_NE(refusal([] { crsName(2065); }).find("mirrored"), std::string::npos);        // Krovak: south and west
   EXPECT_NE(refusal([] { crsName(999999); }).find("not a known"), std::string::npos);
   EXPECT_NE(refusal([] { toGrid({{42.36, -71.06, 0}}, 25832); }).find("not made for this place"), std::string::npos);
+}
+
+TEST(Coordinates, UsSurveyFeet) {
+  EXPECT_EQ(crsName(2249), "NAD83 / Massachusetts Mainland (ftUS)");
+  const Vector3d place(42.36, -71.06, 12);
+  // The same grid in feet and in metres: positions here are metres for both.
+  const Vector3d a = toGrid({place}, 2249)[0], b = toGrid({place}, 26986)[0];
+  EXPECT_LT((a - b).norm(), 1e-3);
+  EXPECT_LT((fromGrid({a}, 2249)[0] - place).norm(), 1e-8);
+  EXPECT_EQ(unitOf(Units::System, 2249).metres, 1200.0 / 3937);
+  EXPECT_EQ(unitOf(Units::Metres, 2249).metres, 1);
+  EXPECT_EQ(unitOf(Units::System, 32619).metres, 1);
+  EXPECT_EQ(unitOf(Units::UsSurveyFeet, 0).metres, 1200.0 / 3937);
+  EXPECT_NE(crsWkt(2249).find("US survey foot"), std::string::npos);
+  EXPECT_NE(crsWkt(2249).find("2249"), std::string::npos);
+  for (const auto& [epsg, units, unit] :
+       {std::tuple{32619, Units::UsSurveyFeet, "0.3048006096"}, {2249, Units::Metres, "\"metre\",1"}}) {
+    const std::string wkt = crsWkt(epsg, units);
+    EXPECT_NE(wkt.find(unit), std::string::npos) << wkt;
+    EXPECT_EQ(wkt.find("\"" + std::to_string(epsg) + "\""), std::string::npos) << wkt;  // no longer that system
+  }
+}
+TEST(Coordinates, ListsEverySystemThatWorks) {
+  const auto& all = coordinateSystems();
+  EXPECT_GT(all.size(), 4900u);
+  EXPECT_GT(std::count_if(all.begin(), all.end(), [](const auto& s) { return s.feet; }), 700);
+  const auto at = [&](int epsg) { return std::find_if(all.begin(), all.end(), [&](const auto& s) { return s.epsg == epsg; }); };
+  ASSERT_TRUE(at(2249) != all.end() && at(26986) != all.end() && at(32619) != all.end());
+  EXPECT_TRUE(at(2249)->feet && !at(26986)->feet && at(2249)->covers(42.36, -71.06) && !at(2249)->covers(48, 11));
+  EXPECT_TRUE(at(2222) == all.end() && at(2065) == all.end() && at(4326) == all.end());
+  // All of them, a few at a time to stay quick: each can really be used.
+  for (std::size_t i = 0; i < all.size(); i += 97) EXPECT_EQ(refusal([&] { crsWkt(all[i].epsg); }), "") << all[i].epsg;
+}
+
+TEST(Georeference, WorksInFeet) {
+  const Drive d;
+  const auto feet = georeference(d.map, d.fixes, 2249, kAntenna), metres = georeference(d.map, d.fixes, 26986, kAntenna);
+  EXPECT_NEAR(feet.fit.horizontalMedian, metres.fit.horizontalMedian, 1e-3);  // both in metres
+  for (std::size_t k : {0, 199})
+    EXPECT_LT(
+        (feet.map.trajectory[k].position + *feet.map.origin - metres.map.trajectory[k].position - *metres.map.origin).norm(),
+        0.002);
+  const Folder dir;
+  exportTrajectory(feet.map, dir("ft.csv"));
+  exportTrajectory(metres.map, dir("m.csv"));
+  const auto firstX = [&](const char* name) {
+    const std::string text = contents(dir(name));
+    const auto line = text.find('\n') + 1;
+    return std::stod(text.substr(text.find(',', line) + 1));
+  };
+  EXPECT_NEAR(firstX("ft.csv") * 1200 / 3937, firstX("m.csv"), 0.002);
+  exportMap(feet.map, dir("ft.las"));
+  exportMap(metres.map, dir("m.las"));
+  const std::string a = contents(dir("ft.las")), b = contents(dir("m.las"));
+  for (int k = 0; k < 6; ++k) EXPECT_NEAR(at<double>(a, 179 + 8 * k) * 1200 / 3937, at<double>(b, 179 + 8 * k), 0.003) << k;
+}
+TEST(Units, ConvertAnyMapBothWays) {
+  Drive d;
+  const Folder dir;
+  // Without a coordinate system.
+  d.map.units = Units::UsSurveyFeet;
+  EXPECT_NEAR(elevationsOf(d.map).high, 3.281, 1e-9);
+  EXPECT_EQ(clip(d.map, {ElevationRange{3, 4}, {}}).cloud->size(), 200u);
+  exportMap(d.map, dir("ft.ply"));
+  EXPECT_NEAR(openMap(dir("ft.ply")).cloud->points[150].x, d.map.cloud->points[150].x * 3937 / 1200, 1e-3);
+  // A metric system in feet, and a system in feet in metres.
+  Map m = georeference(d.map, d.fixes, 32619, kAntenna).map;
+  EXPECT_EQ(m.units, Units::UsSurveyFeet);
+  EXPECT_NEAR(shiftOf(m)->x() * 1200 / 3937, m.origin->x(), 1e-6);
+  saveMap(m, dir("map"));
+  const Map again = openMap(dir("map"));
+  EXPECT_EQ(again.units, Units::UsSurveyFeet);
+  EXPECT_LT((*again.origin - *m.origin).norm(), 1e-3);
+  EXPECT_NEAR(again.cloud->points[7].x, m.cloud->points[7].x, 1e-4);  // map folders stay in metres
+  exportMap(m, dir("ft.las"));
+  m.units = Units::Metres;
+  exportMap(m, dir("m.las"));
+  EXPECT_NEAR(at<double>(contents(dir("ft.las")), 179) * 1200 / 3937, at<double>(contents(dir("m.las")), 179), 0.002);
+  EXPECT_NE(contents(dir("ft.las")).find("US survey foot"), std::string::npos);
+  EXPECT_THROW(unitsFrom("feet"), std::runtime_error);
+}
+TEST(Units, ControlPointsInFeet) {
+  Drive d;
+  const Folder dir;
+  std::ofstream csv(dir("control.csv"));
+  std::vector<Landmark> want;
+  for (int k : {5, 60, 110, 195}) {
+    const Vector3d utm = d.onEarth * (d.map.trajectory[k].transform() * kPost);
+    const Vector3d g = toGrid(fromGrid({utm}, 32619), 2249)[0] * 3937 / 1200;
+    d.map.landmarks.push_back({"P" + std::to_string(k), {sightingOf(d.map, k)}, {}});
+    csv << std::fixed << "P" << k << "," << g.x() << "," << g.y() << "," << g.z() << "\n";
+  }
+  csv.close();
+  importControl(d.map, dir("control.csv"), 2249);
+  EXPECT_EQ(d.map.epsg, 2249);
+  EXPECT_FALSE(d.map.origin);
+  saveMap(d.map, dir("before"));  // not adjusted yet: the system is kept
+  const Map opened = openMap(dir("before"));
+  EXPECT_EQ(opened.epsg, 2249);
+  EXPECT_FALSE(opened.origin);
+  const auto a = adjust(opened);
+  for (const auto& e : a.errors) EXPECT_LT(e.after, 0.02) << e.name;
+  EXPECT_EQ(a.map.epsg, 2249);
+  EXPECT_LT((a.map.trajectory[100].position + *a.map.origin -
+             toGrid(fromGrid({d.onEarth * d.map.trajectory[100].position}, 32619), 2249)[0])
+                .norm(),
+            0.1);
+  writeLandmarks(a.map, dir("out.csv"), kUsSurveyFoot);
+  const auto back = readLandmarks(dir("out.csv"), kUsSurveyFoot);
+  EXPECT_LT((*back[0].surveyed - *a.map.landmarks[0].surveyed).norm(), 1e-3);
+  EXPECT_LT((back[0].seen[0].local - a.map.landmarks[0].seen[0].local).norm(), 1e-3);
+  Map other = a.map;
+  EXPECT_NE(refusal([&] { importControl(other, dir("control.csv"), 32619); }).find("Massachusetts"), std::string::npos);
 }
 
 TEST(Georeference, PutsTheMapInItsPlace) {
@@ -343,6 +457,73 @@ TEST(Report, StatesErrorsAndIsSafeHtml) {
   EXPECT_TRUE(has("not placed in the map, so not used: far"));
   EXPECT_TRUE(has("at least 20 check points"));
   EXPECT_TRUE(!has("nan") && !has("inf"));
+}
+TEST(Report, StatesTheMisclosureAndKeepsItWithTheMap) {
+  Drive d;
+  EXPECT_NE(surveyReport(d.map, {}).find("Not measured."), std::string::npos);
+  auto& c = d.map.misclosure;
+  c.how = Misclosure::WeakMatch, c.error = {0.3, 0.4, -0.1}, c.corrected = {0.3, 0.4, 0}, c.length = 1000;
+  const Folder dir;
+  saveMap(georeference(d.map, d.fixes, 0, kAntenna).map, dir("m"));
+  Map m = openMap(dir("m"));
+  EXPECT_EQ(m.misclosure.how, Misclosure::WeakMatch);
+  EXPECT_EQ(m.misclosure.error, c.error);
+  EXPECT_EQ(m.misclosure.corrected, c.corrected);
+  EXPECT_EQ(m.misclosure.length, 1000);
+  m.units = Units::Metres;
+  const std::string html = surveyReport(m, {});
+  const auto has = [](const std::string& in, const char* text) { return in.find(text) != std::string::npos; };
+  EXPECT_TRUE(has(html, "<td>Measured</td><td>0.500</td><td>0.100</td><td>0.510</td><td>1:1961</td>"));
+  EXPECT_TRUE(has(html, "<td>Left</td><td>0.000</td><td>0.100</td><td>0.100</td><td>1:10000</td>"));
+  EXPECT_TRUE(has(html, "weak match"));
+  m.units = Units::UsSurveyFeet;
+  EXPECT_TRUE(has(surveyReport(m, {}), "<td>Measured</td><td>1.640</td>"));
+}
+TEST(Report, ListsTheLandmarksUsedAndTheirErrors) {
+  Drive d;
+  for (int k : {5, 60, 195}) d.mark(k);
+  d.mark(110, true);
+  d.map.landmarks[1].surveyed->x() += 0.3;                                                 // so there is something to correct
+  d.map.landmarks.push_back({"tie", {sightingOf(d.map, 20), sightingOf(d.map, 40)}, {}});  // wrong, but only to be seen
+  d.map.landmarks.push_back({"alone", {sightingOf(d.map, 30)}, {}});
+  Map m = adjust(d.map).map;
+  std::vector<bool> used;
+  for (const auto& l : m.landmarks) used.push_back(l.used);
+  EXPECT_EQ(used, (std::vector<bool>{true, true, true, false, true, false}));
+  const Folder dir;
+  saveMap(m, dir("map"));
+  for (std::size_t i = 0; i < used.size(); ++i) EXPECT_EQ(openMap(dir("map")).landmarks[i].used, used[i]) << i;
+
+  const auto section = [](const std::string& html) {
+    const auto from = html.find("Landmarks used to place");
+    return html.substr(from, html.find("<h2>", from) - from);
+  };
+  const std::string metres = surveyReport(m, {}), list = section(metres);
+  for (const char* in : {"P5<", "P60<", "P195<", "tie<", "Seen 2 times, not surveyed", "Errors in metres"})
+    EXPECT_NE(list.find(in), std::string::npos) << in;
+  for (const char* out : {"P110", "alone"}) EXPECT_EQ(list.find(out), std::string::npos) << out;
+  EXPECT_NE(metres.find("3 control points"), std::string::npos);
+
+  // In feet, every error is larger by the same factor.
+  Map feet = m;
+  feet.units = Units::UsSurveyFeet;
+  const Accuracy a = accuracy(m, true);
+  const std::string html = surveyReport(feet, {});
+  char want[60];
+  std::snprintf(want, sizeof want, "%.3f US ft horizontal", 1.7308 * a.horizontal * 3937 / 1200);
+  EXPECT_NE(html.find(want), std::string::npos) << want;
+  EXPECT_NE(section(html).find("Errors in US survey feet"), std::string::npos);
+  EXPECT_NE(html.find("1200/3937"), std::string::npos);
+  EXPECT_EQ(html.find(" m "), std::string::npos) << html.substr(html.find(" m ") - 60, 120);
+
+  // Says so when a point's part has changed since.
+  m.landmarks[0].check = true;
+  m.landmarks[3].check = false;
+  const std::string changed = surveyReport(m, {});
+  EXPECT_NE(changed.find("Not independent: Adjust used P5"), std::string::npos);
+  EXPECT_NE(changed.find("has not been adjusted to: P110"), std::string::npos);
+  const std::string gps = surveyReport(georeference(d.map, d.fixes, 0, kAntenna).map, {});
+  EXPECT_NE(gps.find("GPS placed the map"), std::string::npos);
 }
 TEST(Report, DoesNotClaimAccuracyItCannotKnow) {
   Drive d;

@@ -13,8 +13,8 @@
 namespace lio_sam_offline {
 namespace {
 
-constexpr const char* kHeader = "name,x,y,z,survey_x,survey_y,survey_z,error,keyframe,local_x,local_y,local_z,use";
-constexpr std::size_t kColumns = 13;  // 12 in older files, without `use`
+constexpr const char* kHeader = "name,x,y,z,survey_x,survey_y,survey_z,error,keyframe,local_x,local_y,local_z,use,adjusted";
+constexpr std::size_t kColumns = 14;  // older files lack the last one or two
 
 double number(const std::string& text) {
   std::size_t used = 0;
@@ -56,12 +56,14 @@ void readPoint(const std::vector<std::string>& cells, std::vector<Landmark>& out
 
 // One line from writeLandmarks()
 void readSighting(const std::vector<std::string>& cells, std::vector<Landmark>& out) {
-  if (cells.size() != kColumns && cells.size() != kColumns - 1)
+  if (cells.size() > kColumns || cells.size() < kColumns - 2)
     throw std::runtime_error("expected " + std::to_string(kColumns) + " columns");
   auto l = std::find_if(out.begin(), out.end(), [&](const Landmark& o) { return o.name == cells[0]; });
   if (l == out.end()) l = out.insert(l, {cells[0], {}, {}});
   if (!cells[4].empty()) readSurveyed(cells, 4, *l);
-  if (cells.size() == kColumns) l->check = isCheck(cells[12]);
+  if (cells.size() >= kColumns - 1) l->check = isCheck(cells[12]);
+  // Older files do not say, so take it that Adjust was the last step.
+  l->used = cells.size() == kColumns ? cells[13] == "yes" : !l->check;
   if (cells[8].empty()) return;
   const double keyframe = number(cells[8]);
   if (keyframe < 0 || keyframe != std::floor(keyframe)) throw std::runtime_error("bad keyframe number");
@@ -106,13 +108,13 @@ void checkLandmarkName(const std::string& name) {
     throw std::runtime_error("landmark names cannot contain commas, quotes or line breaks");
 }
 
-std::vector<Landmark> readLandmarks(const std::string& path) {
+std::vector<Landmark> readLandmarks(const std::string& path, double metres) {
   std::vector<Landmark> out;
   bool ours = false;
   readLines(path, [&](std::size_t lineNumber, const std::string& line) {
     const auto cells = splitCells(line);
     if (lineNumber == 1) {
-      ours = line == kHeader || line + ",use" == kHeader;
+      ours = line == kHeader || line + ",adjusted" == kHeader || line + ",use,adjusted" == kHeader;
       std::string first = cells[0];
       std::transform(first.begin(), first.end(), first.begin(), [](unsigned char c) { return std::tolower(c); });
       if (first == "name") return;
@@ -121,27 +123,33 @@ std::vector<Landmark> readLandmarks(const std::string& path) {
     ours ? readSighting(cells, out) : readPoint(cells, out);
   });
   if (out.empty() && !ours) throw std::runtime_error(path + ": no landmarks found");
+  for (auto& l : out) {
+    if (l.surveyed) *l.surveyed *= metres;
+    for (auto& s : l.seen) s.local *= metres;
+  }
   return out;
 }
 
-void writeLandmarks(const Map& map, const std::string& path) {
+void writeLandmarks(const Map& map, const std::string& path, double metres) {
   const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
   std::string text = std::string(kHeader) + "\n";
   const auto row = [&](const Landmark& l, const Sighting* s) {
     checkLandmarkName(l.name);
     text += l.name;
     if (s) {
-      const Eigen::Vector3d p = positionOf(map, *s) + origin;
+      const Eigen::Vector3d p = (positionOf(map, *s) + origin) / metres;
       text += format(",%.4f,%.4f,%.4f", p.x(), p.y(), p.z());
     } else {
       text += ",,,";
     }
-    text += l.surveyed ? format(",%.4f,%.4f,", l.surveyed->x(), l.surveyed->y()) : ",,,";
-    if (l.surveyed && l.hasHeight) text += format("%.4f", l.surveyed->z());
+    text += l.surveyed ? format(",%.4f,%.4f,", l.surveyed->x() / metres, l.surveyed->y() / metres) : ",,,";
+    if (l.surveyed && l.hasHeight) text += format("%.4f", l.surveyed->z() / metres);
     const auto error = surveyError(map, l);
-    text += error ? format(",%.4f", *error) : ",";
-    text += s ? "," + std::to_string(s->keyframe) + format(",%.4f,%.4f,%.4f", s->local.x(), s->local.y(), s->local.z()) : ",,,,";
-    text += l.check ? ",check\n" : ",control\n";
+    text += error ? format(",%.4f", *error / metres) : ",";
+    text += s ? "," + std::to_string(s->keyframe) +
+                    format(",%.4f,%.4f,%.4f", s->local.x() / metres, s->local.y() / metres, s->local.z() / metres)
+              : ",,,,";
+    text += std::string(l.check ? ",check" : ",control") + (l.used ? ",yes\n" : ",no\n");
   };
   for (const auto& l : map.landmarks) {
     if (l.seen.empty()) row(l, nullptr);
@@ -156,8 +164,11 @@ void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& 
     const auto l = std::find_if(landmarks.begin(), landmarks.end(), [&](const Landmark& o) { return o.name == f.name; });
     if (l == landmarks.end())
       landmarks.push_back({f.name, {}, f.surveyed, f.hasHeight, f.check});
-    else
+    else {
+      const bool same = l->surveyed && (*l->surveyed - *f.surveyed).norm() < 1e-3 && l->hasHeight == f.hasHeight;
+      l->used = l->used && same;
       l->surveyed = f.surveyed, l->hasHeight = f.hasHeight, l->check = f.check;
+    }
   }
 }
 
@@ -185,6 +196,7 @@ std::vector<Landmark> carryLandmarks(const Map& from, const Map& to) {
       any = true;
     }
     l.seen = std::move(seen);
+    l.used = false;
     out.push_back(std::move(l));
   }
   if (!any) out.clear();

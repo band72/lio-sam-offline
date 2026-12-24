@@ -7,7 +7,7 @@
 #include <ctime>
 #include <stdexcept>
 
-#include "lio_sam_offline/coordinates.hpp"
+#include "coordinates.hpp"
 #include "text_file.hpp"
 
 namespace lio_sam_offline {
@@ -31,9 +31,11 @@ double gpsTime(const TrajectoryPoint& p) {
   return double(s - 315964800 + 18 - 1000000000) + double(ns % 1000000000) * 1e-9;
 }
 
-double elevation(const Map& map, const pcl::PointXYZI& p) {
-  return std::round((double(p.z) + (map.origin ? map.origin->z() : 0)) * 1000) / 1000;
-}
+struct Elevation {
+  double base, metres;
+  explicit Elevation(const Map& map) : base(map.origin ? map.origin->z() : 0), metres(unitOf(map.units, map.epsg).metres) {}
+  double operator()(const pcl::PointXYZI& p) const { return std::round((double(p.z) + base) / metres * 1000) / 1000; }
+};
 
 bool keeps(const ElevationFilter& f, double z) {
   const auto in = [z](const ElevationRange& r) { return z >= r.low && z <= r.high; };
@@ -45,8 +47,9 @@ bool keeps(const ElevationFilter& f, double z) {
 ElevationRange elevationsOf(const Map& map) {
   if (!map.cloud || map.cloud->empty()) throw std::runtime_error("the map has no points");
   ElevationRange r{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+  const Elevation elevation(map);
   for (const auto& p : *map.cloud) {
-    const double z = elevation(map, p);
+    const double z = elevation(p);
     r.low = std::min(r.low, z), r.high = std::max(r.high, z);
   }
   return r;
@@ -54,7 +57,8 @@ ElevationRange elevationsOf(const Map& map) {
 
 std::size_t pointsLeft(const Map& map, const ElevationFilter& filter) {
   if (!map.cloud) return 0;
-  return std::count_if(map.cloud->begin(), map.cloud->end(), [&](const auto& p) { return keeps(filter, elevation(map, p)); });
+  const Elevation elevation(map);
+  return std::count_if(map.cloud->begin(), map.cloud->end(), [&](const auto& p) { return keeps(filter, elevation(p)); });
 }
 
 Map clip(const Map& map, const ElevationFilter& filter) {
@@ -65,11 +69,12 @@ Map clip(const Map& map, const ElevationFilter& filter) {
   Map out = map;
   out.cloud.reset(new MapCloud);
   out.cloud->reserve(pointsLeft(map, filter));
+  const Elevation elevation(map);
   std::size_t i = 0;
   const auto take = [&](std::size_t n) {
     const std::size_t before = out.cloud->size();
     for (const std::size_t end = std::min(i + n, map.cloud->size()); i < end; ++i)
-      if (keeps(filter, elevation(map, (*map.cloud)[i]))) out.cloud->push_back((*map.cloud)[i]);
+      if (keeps(filter, elevation((*map.cloud)[i]))) out.cloud->push_back((*map.cloud)[i]);
     return std::uint32_t(out.cloud->size() - before);
   };
   for (auto part : {&KeyframeSize::corners, &KeyframeSize::surfaces})
@@ -77,7 +82,8 @@ Map clip(const Map& map, const ElevationFilter& filter) {
   take(map.cloud->size());  // all of them, if the map does not record its keyframes
   if (out.cloud->empty()) {
     char text[120];
-    std::snprintf(text, sizeof text, "no points are left: the map's elevations run from %.2f to %.2f m", all.low, all.high);
+    std::snprintf(text, sizeof text, "no points are left: the map's elevations run from %.2f to %.2f %s", all.low, all.high,
+                  unitOf(map.units, map.epsg).label);
     throw std::runtime_error(text);
   }
   return out;
@@ -86,17 +92,19 @@ Map clip(const Map& map, const ElevationFilter& filter) {
 void exportLas(const Map& map, const std::string& path) {
   if (!map.cloud || map.cloud->empty()) throw std::runtime_error("there are no points to export");
   const auto& cloud = *map.cloud;
-  const std::string wkt = map.epsg != 0 ? crsWkt(map.epsg) + '\0' : "";
+  const std::string wkt = map.origin && map.epsg != 0 ? crsWkt(map.epsg, map.units) + '\0' : "";
   const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
 
-  // Whole millimetres from `offset`, so that the header's limits are exactly those of the points.
+  const double metres = unitOf(map.units, map.epsg).metres;
+
+  // Whole thousandths from `offset`, so that the header's limits are exactly those of the points.
   Eigen::Vector3f low = cloud[0].getVector3fMap(), high = low;
   for (const auto& p : cloud) low = low.cwiseMin(p.getVector3fMap()), high = high.cwiseMax(p.getVector3fMap());
-  const Eigen::Vector3d offset = (low.cast<double>() + origin).array().floor();
-  if (!((high.cast<double>() + origin - offset).maxCoeff() < 2e6))
-    throw std::runtime_error("the map is too large for a LAS file");
+  const auto full = [&](const Eigen::Vector3f& p) -> Eigen::Vector3d { return (p.cast<double>() + origin) / metres; };
+  const Eigen::Vector3d offset = full(low).array().floor();
+  if (!((full(high) - offset).maxCoeff() < 2e6)) throw std::runtime_error("the map is too large for a LAS file");
   const auto grid = [&](const Eigen::Vector3f& p) -> Eigen::Array3i {
-    return ((p.cast<double>() + origin - offset).array() / kScale).round().cast<int>();
+    return ((full(p) - offset).array() / kScale).round().cast<int>();
   };
   const Eigen::Vector3d least = grid(low).cast<double>().matrix() * kScale + offset,
                         most = grid(high).cast<double>().matrix() * kScale + offset;
@@ -166,13 +174,22 @@ void exportLas(const Map& map, const std::string& path) {
   });
 }
 
+std::optional<Eigen::Vector3d> shiftOf(const Map& map) {
+  if (!map.origin || map.origin->isZero()) return std::nullopt;
+  return *map.origin / unitOf(map.units, map.epsg).metres;
+}
+
 void exportMap(const Map& map, const std::string& path) {
   if (!map.cloud) throw std::runtime_error("there are no points to export");
   std::string ext = std::filesystem::path(path).extension().string();
   std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
   if (ext == ".las") return exportLas(map, path);
   if (ext != ".ply" && ext != ".pcd") throw std::runtime_error(path + ": choose a .las, .ply or .pcd file name");
-  exportCloud(*map.cloud, path);
+  const double metres = unitOf(map.units, map.epsg).metres;
+  if (metres == 1) return exportCloud(*map.cloud, path);
+  MapCloud scaled = *map.cloud;
+  for (auto& p : scaled) p.getVector3fMap() = (p.getVector3fMap().cast<double>() / metres).cast<float>();
+  exportCloud(scaled, path);
 }
 
 }  // namespace lio_sam_offline

@@ -23,3 +23,7 @@ Set `loopClosureEnableFlag: false` to turn it off.
 Scans from the last 5 m are matched to the first 25 m, both from where they seem to be and from the start itself, and
 55% overlap is enough. If none match, the last position is put on the first. The link is much firmer than the steps
 along the path, because a single link with the same noise as `n` steps would leave 1/(n + 1) of the gap open.
+
+The same matching measures the misclosure after every complete run, without changing anything. An error above 10% of the
+path (and 3 m) is taken for a different place that looks alike. `misclosureDistribute: true` subtracts `misclosure` times distance
+travelled over total distance from each keyframe's position (the compass rule).

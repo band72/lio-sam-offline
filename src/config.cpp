@@ -105,6 +105,13 @@ static Config readConfig(const std::string& path, const std::function<YAML::Node
   else
     p.fail("sensor", "'" + sensor + "' is not 'velodyne', 'ouster' or 'livox'");
 
+  std::string units;
+  if (p.read("units", units)) try {
+      c.units = unitsFrom(units);
+    } catch (const std::exception& e) {
+      p.fail("units", e.what());
+    }
+
     // clang-format off
 #define READ(name) p.read(#name, c.name)
   READ(pointCloudTopic); READ(imuTopic);
@@ -117,6 +124,7 @@ static Config readConfig(const std::string& path, const std::function<YAML::Node
   READ(z_tollerance); READ(rotation_tollerance); READ(numberOfCores); READ(mappingProcessInterval);
   READ(surroundingkeyframeAddingDistThreshold); READ(surroundingkeyframeAddingAngleThreshold);
   READ(surroundingKeyframeDensity); READ(surroundingKeyframeSearchRadius);
+  READ(misclosureDistribute); READ(misclosure);
   READ(loopClosureEnableFlag); READ(loopClosureForce); READ(loopClosureFrequency); READ(surroundingKeyframeSize);
   READ(historyKeyframeSearchRadius); READ(historyKeyframeSearchTimeDiff); READ(historyKeyframeSearchNum);
   READ(historyKeyframeFitnessScore);
@@ -125,6 +133,15 @@ static Config readConfig(const std::string& path, const std::function<YAML::Node
 
   c.unknownKeys = p.unknown();
   return c;
+}
+
+Units unitsFrom(const std::string& text) {
+  for (const auto u : {Units::System, Units::Metres, Units::UsSurveyFeet})
+    if (text == textOf(u)) return u;
+  throw std::runtime_error("'" + text + "' is not 'system', 'metres' or 'us-survey-feet'");
+}
+const char* textOf(Units units) {
+  return units == Units::Metres ? "metres" : units == Units::UsSurveyFeet ? "us-survey-feet" : "system";
 }
 
 void checkConfig(const Config& c) {
@@ -167,6 +184,10 @@ void checkConfig(const Config& c) {
   NOT_NEGATIVE(historyKeyframeSearchTimeDiff);
   NOT_NEGATIVE(historyKeyframeSearchNum);
   POSITIVE(historyKeyframeFitnessScore);
+  need(c.misclosure.allFinite(), "misclosure", "must be three numbers");
+  need(!c.misclosureDistribute || !c.misclosure.isZero(), "misclosure", "is 0, so there is nothing to spread; Run measures it");
+  need(!c.misclosureDistribute || !c.loopClosureForce, "misclosureDistribute",
+       "cannot be used together with loopClosureForce; turn one of them off");
 #undef POSITIVE
 #undef NOT_NEGATIVE
 }
@@ -189,6 +210,7 @@ void saveConfig(const Config& c, const std::string& path) {
 #define WRITE(name) write(#name, c.name)
   WRITE(pointCloudTopic); WRITE(imuTopic);
   write("sensor", c.sensor == SensorType::Velodyne ? "velodyne" : c.sensor == SensorType::Ouster ? "ouster" : "livox");
+  write("units", std::string(textOf(c.units)));
   WRITE(N_SCAN); WRITE(Horizon_SCAN); WRITE(downsampleRate); WRITE(lidarMinRange); WRITE(lidarMaxRange);
   WRITE(imuAccNoise); WRITE(imuGyrNoise); WRITE(imuAccBiasN); WRITE(imuGyrBiasN); WRITE(imuGravity); WRITE(imuRPYWeight);
   matrix("extrinsicRot", c.extrinsicRot); matrix("extrinsicRPY", c.extrinsicRPY); matrix("extrinsicTrans", c.extrinsicTrans);
@@ -198,6 +220,7 @@ void saveConfig(const Config& c, const std::string& path) {
   WRITE(z_tollerance); WRITE(rotation_tollerance); WRITE(numberOfCores); WRITE(mappingProcessInterval);
   WRITE(surroundingkeyframeAddingDistThreshold); WRITE(surroundingkeyframeAddingAngleThreshold);
   WRITE(surroundingKeyframeDensity); WRITE(surroundingKeyframeSearchRadius);
+  WRITE(misclosureDistribute); matrix("misclosure", c.misclosure);
   WRITE(loopClosureEnableFlag); WRITE(loopClosureForce); WRITE(loopClosureFrequency); WRITE(surroundingKeyframeSize);
   WRITE(historyKeyframeSearchRadius); WRITE(historyKeyframeSearchTimeDiff); WRITE(historyKeyframeSearchNum);
   WRITE(historyKeyframeFitnessScore);

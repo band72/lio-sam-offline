@@ -65,5 +65,21 @@ extrinsicRPY: [0.0, 1.0, 0.0,   -1.0, 0.0, 0.0,   0.0, 0.0, 1.0]
 **Check it:** with the scanner level and still, the IMU's acceleration turned by `extrinsicRot` should be about
 `0, 0, +9.8`.
 
+### See it in the viewer
+**Settings… → IMU** draws the lidar and the IMU on a car or a person with a backpack, and redraws them as you type:
+
+![The IMU page of the settings: the numbers at the left, and at the right a car with the IMU and its axes](../images/imu-mounting.png)
+
+- The thick arrows are the IMU's axes according to `extrinsicRot`: x red, y green, z blue. The line below says the same in words.
+  Compare them with the axes printed on your IMU.
+- The front of the vehicle is the lidar's x axis. Drag to look from another side; double-click to go back.
+- **Turn 90° about the IMU's x, y or z** changes both matrices, so you need not work them out.
+- Dashed arrows appear if `extrinsicRPY` says something else than `extrinsicRot`. For most IMUs that is a mistake, and **Match the
+  attitude to the rotation** corrects it.
+- A matrix that cannot be a rotation, or that mirrors the IMU, is pointed out.
+
+Sizes and the distance between lidar and IMU are not to scale. The picture shows what the numbers say; it cannot know how the IMU is
+really mounted, so also do the check above.
+
 ## Adding a model or make
 See [plugins/sensors/README.md](../../plugins/sensors/README.md).

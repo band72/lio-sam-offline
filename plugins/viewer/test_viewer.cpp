@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QSignalSpy>
+#include <QStatusBar>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -18,11 +19,14 @@
 #include "../../tests/bag_writer.hpp"
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
-#include "lio_sam_offline/coordinates.hpp"
+#include "coordinates.hpp"
+#include "lio_sam_offline/imu.hpp"
 #include "main_window.hpp"
+#include "imu_view.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
 #include "export_dialog.hpp"
+#include "georeference_dialog.hpp"
 using namespace lio_sam_offline;
 
 class ViewerTest : public QObject {
@@ -549,6 +553,83 @@ class ViewerTest : public QObject {
     QVERIFY(button("viewTop")->isChecked());
   }
 
+  void firstPersonRidesThePath() {
+    Scene s;
+    s.setView(View::Fpv);
+    QVERIFY(s.view() == View::Perspective);  // there is no path to be on
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 10; ++i) path.push_back({double(i), {i * 2.0, 0, 1}});  // east, then north
+    for (int i = 1; i <= 10; ++i) path.push_back({10.0 + i, {20, i * 2.0, 1}});
+    s.window()->SetSize(800, 600);
+    s.setLine(Layer::Path, path);
+    s.setView(View::Fpv);
+    QVERIFY(s.view() == View::Fpv && !s.isFlat());
+    const Eigen::Vector2d middle(400, 300);
+    const auto seen = [&](double x, double y, double z) { return s.toPixels({x, y, z}); };
+    const double eye = 1.4;
+    QVERIFY((seen(30, 0, eye) - middle).norm() < 1);                     // straight ahead, along the path
+    QVERIFY(seen(10, 3, eye).x() < 400 && seen(10, -3, eye).x() > 400);  // left is left
+    QVERIFY(seen(10, 0, 3).y() > 300 && seen(-10, 0, eye).x() < -1e5);   // up is up; nothing from behind
+    s.ride(5);
+    QCOMPARE(s.along(), 2.5);
+    s.ride(-1);
+    QCOMPARE(s.along(), 2.0);
+    s.ride(25);  // round the corner
+    QCOMPARE(s.along(), 14.5);
+    QVERIFY((seen(20, 60, eye) - middle).norm() < 1);
+    s.look(M_PI / 2, 0);
+    QVERIFY((seen(-60, 9, eye) - middle).norm() < 1);  // west
+    s.look(0, 10);                                     // no farther than straight up
+    s.ride(1000);
+    QCOMPARE(s.along(), 20.0);
+    s.ride(-1000);
+    QCOMPARE(s.along(), 0.0);
+    s.setAlong(5);
+    s.setView(View::Top);  // from outside again, around the same place
+    QVERIFY((seen(10, 0, 1) - middle).norm() < 1);
+    s.setView(View::Fpv);
+    QCOMPARE(s.along(), 5.0);
+    s.lookAt({20, 9, 0});
+    QVERIFY(s.along() >= 14 && s.along() <= 15);
+    s.setLine(Layer::Path, {});
+    QVERIFY(s.view() == View::Perspective);
+  }
+
+  void firstPersonControls() {
+    MainWindow w;
+    auto* fpv = w.findChild<QToolButton*>("viewFpv");
+    auto* bar = w.findChild<QWidget*>("rideBar");
+    QVERIFY(!fpv->isEnabled() && bar->isHidden());
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    Scene& s = w.scene();
+    s.window()->SetSize(800, 600);
+    fpv->click();
+    QVERIFY(s.view() == View::Fpv && fpv->isChecked() && !bar->isHidden());
+    auto* slider = w.findChild<QSlider*>("rideSlider");
+    QCOMPARE(slider->maximum(), 100);
+    slider->setValue(30);
+    QCOMPARE(s.along(), 30.0);
+    QCOMPARE(w.findChild<QLabel*>("rideAt")->text(), QString("31 of 101"));
+    s.window()->GetInteractor()->InvokeEvent(vtkCommand::MouseWheelForwardEvent);
+    QVERIFY(s.along() > 30.5 && slider->value() == 31);
+    const double before = s.toPixels(w.map().trajectory[60].position).x();
+    drag(s.window()->GetInteractor(), {400, 300}, {500, 300});
+    QVERIFY(std::abs(s.toPixels(w.map().trajectory[60].position).x() - before - 100) < 25);  // the picture follows the mouse
+    QTest::keyClick(&w, Qt::Key_Down);
+    QVERIFY(slider->value() == 30);
+    QTest::keyClick(&w, Qt::Key_Space);
+    auto* play = w.findChild<QToolButton*>("play");
+    QVERIFY(play->isChecked());
+    QTRY_VERIFY(slider->value() > 31);
+    w.findChild<QToolButton*>("viewTop")->click();
+    QVERIFY(!play->isChecked() && bar->isHidden() && s.isFlat());
+    fpv->click();
+    slider->setValue(99);
+    play->click();
+    QTRY_VERIFY(!play->isChecked());  // stops at the end
+    QCOMPARE(slider->value(), 100);
+  }
+
   void settingsFormChangesOnlyWhatIsEdited() {
     Config c;
     c.imuAccNoise = 0.0001234567f;
@@ -569,6 +650,9 @@ class ViewerTest : public QObject {
     d.findChild<QLineEdit*>("extrinsicTrans")->setText("1, 2, 3.5");
     d.findChild<QCheckBox*>("loopClosureEnableFlag")->setChecked(false);
     d.findChild<QCheckBox*>("loopClosureForce")->setChecked(true);
+    auto* units = d.findChild<UnitsBox*>("units")->findChild<QComboBox*>();
+    units->setCurrentIndex(units->findText("US survey feet"));
+    QVERIFY(d.config().units == Units::UsSurveyFeet);
     QCOMPARE(d.config().mappingSurfLeafSize, 0.25f);
     QCOMPARE(d.config().extrinsicTrans.z(), 3.5);
     QVERIFY(!d.config().loopClosureEnableFlag && d.config().loopClosureForce && ok->isEnabled());
@@ -580,6 +664,120 @@ class ViewerTest : public QObject {
     d.findChild<QPushButton*>("restore")->click();
     QVERIFY(ok->isEnabled());
     QCOMPARE(d.config().mappingSurfLeafSize, c.mappingSurfLeafSize);
+  }
+
+  void imuMountingInWordsAndTurns() {
+    Mounting m;
+    QCOMPARE(axesInWords(m.rot), std::string("x forward; y left; z up"));
+    m = turned(m, 2);  // the example in docs/guide/sensors.md: 90° to the left as seen from above
+    Eigen::Matrix3d left, attitude;
+    left << 0, -1, 0, 1, 0, 0, 0, 0, 1;
+    attitude << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+    QVERIFY(m.rot == left && m.rpy == attitude);
+    QCOMPARE(axesInWords(m.rot), std::string("x left; y back; z up"));
+    // The words and the picture agree with what the program does to a measurement.
+    Config c;
+    c.extrinsicRot = m.rot, c.extrinsicRPY = m.rpy;
+    ImuSample raw;
+    raw.linearAcceleration = {1, 0, 0}, raw.angularVelocity.setZero(), raw.orientation = Eigen::Quaterniond(left);
+    const ImuSample seen = toLidarFrame(raw, c);
+    QCOMPARE(directionOf(seen.linearAcceleration), std::string("left"));
+    QVERIFY(seen.orientation.angularDistance(Eigen::Quaterniond::Identity()) < 1e-6);  // the lidar is level and ahead
+    QVERIFY(attitudeDisagreement(m) < 1e-6);
+    for (int axis = 0; axis < 3; ++axis) {
+      Mounting four = m;
+      for (int i = 0; i < 4; ++i) four = turned(four, axis);
+      QVERIFY(four.rot == m.rot && four.rpy == m.rpy);
+      QVERIFY(turned(m, axis).rot.col(axis) == m.rot.col(axis) && rotationProblem(turned(m, axis).rot).empty());
+    }
+    m.rpy.setIdentity();
+    QVERIFY(std::abs(attitudeDisagreement(m) - 90) < 1e-6);
+    QVERIFY(rotationProblem(2 * left).find("not a rotation") != std::string::npos);
+    left.col(2) *= -1;
+    QVERIFY(rotationProblem(left).find("mirrors") != std::string::npos);
+    QCOMPARE(directionOf({std::cos(0.5), std::sin(0.5), 0}), std::string("forward, 29° off"));
+    QCOMPARE(positionInWords({0.011, 0, -0.044}), std::string("0.011 m forward, 0.044 m down of the lidar"));
+  }
+
+  void imuPictureFollowsTheNumbers() {
+    Config c;
+    SettingsDialog d(c, c);
+    auto* picture = d.findChild<MountingPicture*>();
+    auto* rot = d.findChild<QLineEdit*>("extrinsicRot");
+    auto* rpy = d.findChild<QLineEdit*>("extrinsicRPY");
+    auto* words = d.findChild<QLabel*>("imuWords");
+    auto* problem = d.findChild<QLabel*>("imuProblem");
+    auto* match = d.findChild<QPushButton*>("matchAttitude");
+    QVERIFY(words->text().contains("x forward; y left; z up") && problem->text().isEmpty() && !match->isEnabled());
+    const QImage before = picture->grab().toImage();
+    const QSize size = picture->size();
+    const QPointF ahead = picture->arrow(0), left = picture->arrow(1);
+    rot->setText("0, -1, 0, 1, 0, 0, 0, 0, 1");
+    QVERIFY(words->text().contains("x left; y back; z up"));
+    QCOMPARE(picture->size(), size);
+    QVERIFY(picture->arrow(0) == left && (picture->arrow(1) + ahead).manhattanLength() < 1e-9);
+    QVERIFY(picture->arrow(2).y() < -10);  // up on the screen
+    QVERIFY(picture->grab().toImage() != before);
+    QVERIFY(problem->text().contains("90°") && match->isEnabled());
+    match->click();
+    QCOMPARE(rpy->text(), QString("0, 1, 0, -1, 0, 0, 0, 0, 1"));
+    QVERIFY(problem->text().isEmpty());
+    d.findChild<QPushButton*>("turnImuZ")->click();
+    QCOMPARE(rot->text(), QString("-1, 0, 0, 0, -1, 0, 0, 0, 1"));
+    QCOMPARE(d.config().extrinsicRPY(0, 0), -1.0);
+    rpy->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");
+    QVERIFY(problem->text().contains("180°"));
+    d.findChild<QCheckBox*>("imuHasOrientation")->setChecked(false);  // then it is not used
+    QVERIFY(problem->text().isEmpty());
+    rot->setText("1, 0, 0, 0, 1");  // while typing
+    QVERIFY(problem->text().contains("extrinsicRot") && !d.findChild<QPushButton*>("turnImuX")->isEnabled());
+    rot->setText("1, 0, 0, 0, 1, 0, 0, 0, 2");
+    QVERIFY(problem->text().contains("not a rotation"));
+    d.findChild<QPushButton*>("restore")->click();
+    QVERIFY(problem->text().isEmpty() && words->text().contains("x forward"));
+    const QImage car = picture->grab().toImage();
+    d.findChild<QComboBox*>("vehicle")->setCurrentIndex(1);
+    const QImage pack = picture->grab().toImage();
+    QVERIFY(car != pack);
+    QTest::mousePress(picture, Qt::LeftButton, {}, {100, 100});
+    QMouseEvent move(QEvent::MouseMove, QPointF(160, 120), Qt::LeftButton, Qt::LeftButton, {});
+    QApplication::sendEvent(picture, &move);
+    QVERIFY(picture->grab().toImage() != pack);
+    QTest::mouseDClick(picture, Qt::LeftButton);
+    QVERIFY(picture->grab().toImage() == pack);
+  }
+
+  void misclosureIsOfferedAndSpread() {
+    Misclosure found;
+    found.how = Misclosure::ClearMatch, found.error = {0.12344, -0.5, 0}, found.length = 500;
+    Config c;
+    SettingsDialog d(c, c, nullptr, found, unitOf(Units::UsSurveyFeet, 0));
+    QVERIFY(d.findChild<QLabel*>("measuredMisclosure")->text().contains("1:971"));
+    auto* ok = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+    auto* spread = d.findChild<QCheckBox*>("misclosureDistribute");
+    spread->setChecked(true);
+    QVERIFY(!ok->isEnabled());  // no amount yet
+    d.findChild<QPushButton*>("useMeasured")->click();
+    QVERIFY(ok->isEnabled());
+    QCOMPARE(d.config().misclosure.x(), 0.1234);
+    d.findChild<QCheckBox*>("loopClosureForce")->setChecked(true);
+    QVERIFY(!ok->isEnabled());  // one or the other
+    SettingsDialog none(c, c);
+    QVERIFY(!none.findChild<QPushButton*>("useMeasured")->isEnabled());
+
+    MainWindow w;  // and through a run
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    const Eigen::Vector3d end = w.map().trajectory.back().position, start = w.map().trajectory.front().position;
+    c = w.config();
+    c.misclosureDistribute = true;
+    c.misclosure = {0.2, 0.1, 0};
+    QCOMPARE(result(w, [&] { w.setConfig(c); }), QString());
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QVERIFY((end - w.map().trajectory.back().position - c.misclosure).norm() < 1e-5);
+    QVERIFY(w.map().trajectory.front().position == start);
+    QVERIFY(w.statusBar()->currentMessage().contains("0.224 m spread along the path"));
+    QCOMPARE(w.config().misclosure.x(), 0.2);  // the amount being used stays
   }
 
   void runUsesChangedSettings() {
@@ -618,7 +816,7 @@ class ViewerTest : public QObject {
     QVERIFY(enabled(w, "report") && !enabled(w, "georeference"));
     QCOMPARE(result(w, [&] { w.importBagAt(at("gps.mcap"), at("box.yaml")); }), QString());
     QVERIFY(enabled(w, "georeference"));
-    QVERIFY(result(w, [&] { w.georeferenceMap(2249, {0, 0, 0}); }).contains("metres"));
+    QVERIFY(result(w, [&] { w.georeferenceMap(2222, {0, 0, 0}); }).contains("US survey feet"));
     QVERIFY(!w.map().origin);
     QCOMPARE(result(w, [&] { w.georeferenceMap(0, {0, 0, 0}); }), QString());
     QCOMPARE(w.map().epsg, 32619);
@@ -638,6 +836,74 @@ class ViewerTest : public QObject {
     QVERIFY(pressable(w, "reset"));
     QCOMPARE(result(w, [&] { w.undo(); }), QString());
     QVERIFY(!w.map().origin && w.map().epsg == 0);
+  }
+
+  void choosesACoordinateSystem() {
+    const Place boston{42.36, -71.06};
+    GeoreferenceDialog d(0, Units::System, boston, {0, 0, 0.5});
+    auto* list = d.findChild<QComboBox*>("system");
+    auto* near = d.findChild<QCheckBox*>("near");
+    auto* ok = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+    QCOMPARE(d.epsg(), 0);
+    QVERIFY(list->currentText().contains("UTM zone 19N") && ok->isEnabled());
+    QCOMPARE(d.antenna().z(), 0.5);
+    QVERIFY(near->isChecked() && list->count() > 10 && list->count() < 200);
+    QVERIFY(list->findData(2249) > 0 && list->findData(26986) > 0 && list->findData(25832) < 0);  // not Germany's
+    list->setCurrentIndex(list->findData(2249));
+    QCOMPARE(d.epsg(), 2249);
+    QVERIFY(d.findChild<QLabel*>("aboutSystem")->text().startsWith("In US survey feet"));
+    near->setChecked(false);
+    QCOMPARE(d.epsg(), 2249);  // stays chosen
+    QVERIFY(list->count() > 4900 && list->findData(25832) > 0);
+    list->setEditText("nonsense");
+    QVERIFY(!ok->isEnabled());
+    list->setEditText("4326");  // latitude and longitude
+    QVERIFY(!ok->isEnabled() && d.findChild<QLabel*>("aboutSystem")->text().contains("no eastings"));
+    list->setEditText("26986");
+    QVERIFY(ok->isEnabled());
+    QCOMPARE(d.epsg(), 26986);
+    d.findChild<UnitsBox*>("units")->setUnits(Units::UsSurveyFeet);
+    QVERIFY(d.units() == Units::UsSurveyFeet);
+    GeoreferenceDialog anywhere(2249, Units::Metres, {}, {0, 0, 0});  // no GPS to say where
+    QVERIFY(anywhere.epsg() == 2249 && anywhere.units() == Units::Metres);
+  }
+
+  void unitsChangeWhatIsShownNotTheMap() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    auto* table = w.findChild<QTableWidget*>("landmarkTable");
+    const Eigen::Vector3d known = *w.map().landmarks[1].surveyed;
+    const double before = w.map().trajectory[30].position.x();
+    auto* units = w.findChild<UnitsBox*>("units");
+    auto* box = units->findChild<QComboBox*>();
+    box->setCurrentIndex(box->findText("US survey feet"));
+    QVERIFY(w.map().units == Units::UsSurveyFeet && w.config().units == Units::UsSurveyFeet);
+    QVERIFY(std::abs(table->item(1, 4)->text().section(',', 0, 0).toDouble() - known.x() * 3937 / 1200) < 0.001);
+    QVERIFY(table->horizontalHeaderItem(2)->text().contains("US ft"));
+    QVERIFY(*w.map().landmarks[1].surveyed == known);
+    QCOMPARE(w.map().trajectory[30].position.x(), before);
+    // Kept by the steps that replace the map.
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(w.map().units == Units::UsSurveyFeet && w.map().landmarks[0].used);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(w.map().units == Units::UsSurveyFeet);
+    QCOMPARE(result(w, [&] { w.exportReportTo(at("ft.html"), {}); }), QString());
+    QFile f(at("ft.html"));
+    QVERIFY(f.open(QIODevice::ReadOnly) && f.readAll().contains("US survey feet (1 foot"));
+
+    // A file in feet, in a system in feet.
+    std::ofstream(at("feet.csv").toStdString()) << "S1,775000,2960000,10\n";
+    w.setUnits(Units::System);
+    QVERIFY(result(w, [&] { w.importLandmarksFrom(at("feet.csv"), 2222); }).contains("feet"));
+    MainWindow other;
+    QCOMPARE(result(other, [&] { other.openMapAt(driftedFolder()); }), QString());
+    QCOMPARE(result(other, [&] { other.importLandmarksFrom(at("feet.csv"), 2249); }), QString());
+    QCOMPARE(other.map().epsg, 2249);
+    QVERIFY(std::abs(other.map().landmarks[0].surveyed->x() - 775000.0 * 1200 / 3937) < 1e-6);
+    QVERIFY(other.findChild<QTableWidget*>("landmarkTable")->item(0, 4)->text().startsWith("775000.000"));
+    QCOMPARE(result(other, [&] { other.undo(); }), QString());
+    QCOMPARE(other.map().epsg, 0);
   }
 
   void checkPointsAndAdjustingAgain() {

@@ -18,13 +18,15 @@ class Mapper {
 
   void addImu(const ImuSample& raw);
   void addScan(LidarScan scan);
-  // Handles scans still waiting for IMU data, then loopClosureForce. Not `complete`: the recording was not read to
-  // its end, so there is no closure to force.
+  // Handles scans still waiting for IMU data, then measures the misclosure and applies loopClosureForce or
+  // misclosureDistribute. Not `complete`: the recording was not read to its end, so there is no closure.
   void finish(bool complete = true);
 
   const std::vector<Keyframe>& keyframes() const { return map_.keyframes(); }
   const std::vector<Loop>& loops() const { return map_.loops(); }
+  Units units() const { return config_.units; }
   const ForcedClosure& forcedClosure() const { return forced_; }
+  const Misclosure& misclosure() const { return misclosure_; }
   MapCloud globalMap() const { return map_.globalMap(); }
   std::size_t mapped() const { return mapped_; }
   std::size_t skipped() const { return skipped_; }  // for example, scans without IMU data around them
@@ -41,6 +43,7 @@ class Mapper {
   std::deque<LidarScan> waiting_;
   std::int64_t lastImuNs_ = INT64_MIN;
   ForcedClosure forced_;
+  Misclosure misclosure_;
   std::size_t mapped_ = 0, skipped_ = 0;
 };
 

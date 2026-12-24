@@ -49,11 +49,12 @@ const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
 
 add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/report.cpp
   src/bag_reader.cpp src/bag_summary.cpp
-  src/coordinates.cpp src/feature_extraction.cpp src/georeference.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
-  src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/mcap_impl.cpp
+  src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
+  src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
+  plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp
   plugins/sensors/sensors.cpp plugins/sensors/velodyne/velodyne.cpp plugins/sensors/ouster/ouster.cpp
   plugins/sensors/livox/livox.cpp ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp)
-target_include_directories(lio_sam PUBLIC plugins/sensors)
+target_include_directories(lio_sam PUBLIC plugins/sensors plugins/georeference)
 target_include_directories(lio_sam PUBLIC src/include)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
 target_link_libraries(lio_sam

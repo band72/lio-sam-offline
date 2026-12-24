@@ -11,19 +11,21 @@ browser. To make a PDF, print it from there.
 **Command line:**
 
 ```bash
-lio-sam-offline report maps/final --out report.html --bag survey.mcap --project "Dock 4" --surveyor "A. Person"
+lio-sam-offline report maps/final --out report.html --bag survey.mcap --project "Dock 4" --surveyor "A. Person" --units us-survey-feet
 ```
 
-`--bag` is optional and adds the comparison with GPS.
+`--bag` is optional and adds the comparison with GPS. `--units` is too: the report is in the map's [units](georeference.md#units),
+metres or US survey feet, and says which.
 
 ## What is in it
 
 | Part | Contains |
 |---|---|
-| Heading | Project, recording, coordinate system, method |
+| Heading | Project, recording, coordinate system, units, method, and what placed the map on Earth: control points or GPS |
 | Accuracy | Root mean square errors at control and check points, and the 95% figure |
+| Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place |
 | Plan | The path, the points, and their errors as enlarged red lines |
-| Trajectory | Times, length, extent, largest correction, comparison with GPS |
+| Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS |
 | Control points, check points | Surveyed coordinates and the differences ΔE, ΔN, ΔH for each |
 | Landmarks seen more than once | How well the map agrees with itself |
 | Remarks | Doubtful points, and long stretches without control |
@@ -36,6 +38,9 @@ surveyed too, but Adjust ignores it. Its error is a fair measure of the map.
 Select a point in the Landmarks panel and click **Check only**. Do this for some of your points, spread over the area. The 95%
 figure is calculated from check points only, following the NSSDA standard, which asks for at least 20 of them. With fewer,
 the report says that it is an indication.
+
+The report warns if a check point was used by the last Adjust, or if a surveyed point has not been used yet. **Adjust map** again
+to put that right. Maps adjusted with version 0.1.0 do not record which points were used; the report assumes all control points were.
 
 ## Adjust and run again
 Nothing is final until you are satisfied:
