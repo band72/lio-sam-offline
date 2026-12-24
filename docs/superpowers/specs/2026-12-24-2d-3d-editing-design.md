@@ -16,7 +16,7 @@
 - Adjust starts from the map as edited by hand. Reset returns to the map as opened.
 - A turn is about the middle of the stretch, around the map's axes.
 - Undo keeps at most 10 steps and about 2 GB of maps.
-- After Adjust every point fits, even a mistyped one. So the disagreement check leaves out each point in turn and measures where the others put it. It needs four points and names only the worst, because one bad point spoils its neighbours too.
+- After Adjust every point fits, even a mistyped one. So the disagreement check leaves out each point in turn and measures where the others put it, compared with how uncertain that is. It needs four points and names only the worst, because one bad point spoils its neighbours too.
 - All logic that changes a map is in `liblio_sam`.
 
 **Approaches considered**

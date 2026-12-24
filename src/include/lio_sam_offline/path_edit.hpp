@@ -1,0 +1,40 @@
+#pragma once
+#include <cstddef>
+#include <vector>
+
+#include "lio_sam_offline/map_io.hpp"
+
+namespace lio_sam_offline {
+
+// Keyframes between two ends, both included. The ends may be in either order.
+struct Stretch {
+  std::size_t a, b;
+  std::size_t first() const { return a < b ? a : b; }
+  std::size_t last() const { return a < b ? b : a; }
+};
+
+// A shift, and a turn about the middle of the stretch, both along the map's axes.
+struct PathChange {
+  Eigen::Vector3d shift = Eigen::Vector3d::Zero();  // metres
+  Eigen::Vector3d turn = Eigen::Vector3d::Zero();   // axis times angle in radians
+  // Only what can be seen from above: x, y and heading.
+  PathChange flat() const { return {{shift.x(), shift.y(), 0}, {0, 0, turn.z()}}; }
+};
+
+// The point a stretch turns about: the average of its positions.
+Eigen::Vector3d middleOf(const Map& map, const Stretch& stretch);
+
+// The path after a change that applies fully to the stretch and fades to nothing over `fade` metres of
+// path on each side. The one from moveStretch(), without the cost of moving the points.
+std::vector<TrajectoryPoint> movedPath(const Map& map, const Stretch& stretch, const PathChange& change, double fade);
+
+// Both return a new map and leave the input alone. They throw std::runtime_error if the map does not
+// record its scans or the stretch is not on the path.
+Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade);
+// Removes the keyframes, their points and what they saw of landmarks. At least two keyframes must remain.
+Map deleteStretch(const Map& map, const Stretch& stretch);
+
+// Moves each keyframe's points by that keyframe's entry. The cloud is replaced, not changed in place.
+void movePoints(Map& map, const std::vector<Eigen::Isometry3d>& moves);
+
+}  // namespace lio_sam_offline

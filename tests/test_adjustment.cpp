@@ -147,3 +147,56 @@ TEST(Adjustment, SaysWhatIsMissing) {
   loop.map.sizes.clear();
   EXPECT_NE(refusal(loop.map).find("process the bag again"), std::string::npos);
 }
+
+TEST(Adjustment, WithoutHeightsOnlyPlanChanges) {
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) {
+    loop.mark(k);
+    loop.map.landmarks.back().surveyed->z() = 0;
+    loop.map.landmarks.back().hasHeight = false;
+  }
+  const Adjustment a = adjust(loop.map);
+  for (std::size_t i = 0; i < loop.truth.size(); ++i) {
+    const Vector3d at = a.map.trajectory[i].position + *a.map.origin;
+    EXPECT_LT((at - loop.survey * loop.truth[i].position).head<2>().norm(), 0.2);
+    EXPECT_NEAR(at.z(), loop.measured[i].position.z(), 0.1);
+  }
+  for (const auto& e : a.errors) EXPECT_LT(e.after, 0.05) << e.name;
+  EXPECT_LT(*surveyError(a.map, a.map.landmarks[0]), 0.05);
+}
+TEST(Adjustment, OneKnownHeightSetsTheLevel) {
+  Loop loop;
+  for (int k : {0, 100, 200}) {
+    loop.mark(k);
+    if (k != 100) loop.map.landmarks.back().surveyed->z() = 0, loop.map.landmarks.back().hasHeight = false;
+  }
+  const Map m = adjust(loop.map).map;
+  EXPECT_NEAR(m.trajectory[100].position.z() + m.origin->z(), (loop.survey * loop.truth[100].position).z(), 0.1);
+}
+TEST(Advice, NamesTheMistypedPoint) {
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
+  EXPECT_FALSE(doubtfulPoint(loop.map));
+  loop.map.landmarks[2].surveyed->x() += 2;
+  const auto doubt = doubtfulPoint(loop.map);
+  ASSERT_TRUE(doubt);
+  EXPECT_EQ(doubt->name, "P100");
+  EXPECT_NEAR(doubt->distance, 2, 0.5);
+  loop.map.landmarks.resize(3);
+  EXPECT_FALSE(doubtfulPoint(loop.map));  // too few to tell
+}
+TEST(Advice, FindsLongStretchesWithoutControl) {
+  Loop loop;                                      // 251 m
+  EXPECT_TRUE(coverageAdvice(loop.map).empty());  // nothing placed yet: the panel already says what to do
+  for (int k : {0, 40, 200}) loop.mark(k);
+  auto advice = coverageAdvice(loop.map);
+  ASSERT_EQ(advice.size(), 2u);
+  EXPECT_NE(advice[0].text.find("160 m of path between P40 and P200"), std::string::npos) << advice[0].text;
+  EXPECT_NEAR(double(advice[0].keyframe.value()), 120, 2);
+  EXPECT_NE(advice[1].text.find("after P200"), std::string::npos);
+  EXPECT_EQ(advice[1].keyframe.value(), 251u);
+  for (int k : {120, 251}) loop.mark(k);
+  EXPECT_TRUE(coverageAdvice(loop.map).empty());
+  for (auto& l : loop.map.landmarks) l.hasHeight = false;
+  EXPECT_NE(coverageAdvice(loop.map).at(0).text.find("height"), std::string::npos);
+}

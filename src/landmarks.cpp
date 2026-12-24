@@ -31,12 +31,20 @@ Eigen::Vector3d numbers(const std::vector<std::string>& cells, std::size_t first
   return {number(cells.at(first)), number(cells.at(first + 1)), number(cells.at(first + 2))};
 }
 
-// One surveyed point: name,x,y,z
+// Reads x,y,z where z may be missing.
+void readSurveyed(const std::vector<std::string>& cells, std::size_t first, Landmark& l) {
+  l.hasHeight = cells.size() > first + 2 && !cells[first + 2].empty();
+  l.surveyed = {number(cells.at(first)), number(cells.at(first + 1)), l.hasHeight ? number(cells[first + 2]) : 0};
+}
+
+// One surveyed point: name,x,y,z or name,x,y
 void readPoint(const std::vector<std::string>& cells, std::vector<Landmark>& out) {
-  if (cells.size() != 4) throw std::runtime_error("expected name,x,y,z");
+  if (cells.size() != 3 && cells.size() != 4) throw std::runtime_error("expected name,x,y,z or name,x,y");
   for (const auto& l : out)
     if (l.name == cells[0]) throw std::runtime_error("'" + cells[0] + "' appears twice");
-  out.push_back({cells[0], {}, numbers(cells, 1)});
+  Landmark l{cells[0], {}, {}};
+  readSurveyed(cells, 1, l);
+  out.push_back(l);
 }
 
 // One line from writeLandmarks()
@@ -44,7 +52,7 @@ void readSighting(const std::vector<std::string>& cells, std::vector<Landmark>& 
   if (cells.size() != kColumns) throw std::runtime_error("expected " + std::to_string(kColumns) + " columns");
   auto l = std::find_if(out.begin(), out.end(), [&](const Landmark& o) { return o.name == cells[0]; });
   if (l == out.end()) l = out.insert(l, {cells[0], {}, {}});
-  if (!cells[4].empty()) l->surveyed = numbers(cells, 4);
+  if (!cells[4].empty()) readSurveyed(cells, 4, *l);
   if (cells[8].empty()) return;
   const double keyframe = number(cells[8]);
   if (keyframe < 0 || keyframe != std::floor(keyframe)) throw std::runtime_error("bad keyframe number");
@@ -72,7 +80,9 @@ std::optional<double> surveyError(const Map& map, const Landmark& l) {
   if (!map.origin || !l.surveyed || l.seen.empty()) return std::nullopt;
   Eigen::Vector3d mean = Eigen::Vector3d::Zero();
   for (const auto& s : l.seen) mean += positionOf(map, s) / double(l.seen.size());
-  return (mean + *map.origin - *l.surveyed).norm();
+  Eigen::Vector3d off = mean + *map.origin - *l.surveyed;
+  if (!l.hasHeight) off.z() = 0;
+  return off.norm();
 }
 
 void checkLandmarkName(const std::string& name) {
@@ -111,7 +121,8 @@ void writeLandmarks(const Map& map, const std::string& path) {
     } else {
       text += ",,,";
     }
-    text += l.surveyed ? format(",%.4f,%.4f,%.4f", l.surveyed->x(), l.surveyed->y(), l.surveyed->z()) : ",,,";
+    text += l.surveyed ? format(",%.4f,%.4f,", l.surveyed->x(), l.surveyed->y()) : ",,,";
+    if (l.surveyed && l.hasHeight) text += format("%.4f", l.surveyed->z());
     const auto error = surveyError(map, l);
     text += error ? format(",%.4f", *error) : ",";
     text += s ? "," + std::to_string(s->keyframe) + format(",%.4f,%.4f,%.4f", s->local.x(), s->local.y(), s->local.z()) : ",,,,";
@@ -129,9 +140,9 @@ void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& 
     if (!f.surveyed) continue;
     const auto l = std::find_if(landmarks.begin(), landmarks.end(), [&](const Landmark& o) { return o.name == f.name; });
     if (l == landmarks.end())
-      landmarks.push_back({f.name, {}, f.surveyed});
+      landmarks.push_back({f.name, {}, f.surveyed, f.hasHeight});
     else
-      l->surveyed = f.surveyed;
+      l->surveyed = f.surveyed, l->hasHeight = f.hasHeight;
   }
 }
 

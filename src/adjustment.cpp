@@ -1,9 +1,12 @@
 #include "lio_sam_offline/adjustment.hpp"
 
+#include "lio_sam_offline/path_edit.hpp"
+
 #include <gtsam/geometry/Pose3.h>
 #include <gtsam/inference/Symbol.h>
 #include <gtsam/nonlinear/ExpressionFactor.h>
 #include <gtsam/nonlinear/LevenbergMarquardtOptimizer.h>
+#include <gtsam/nonlinear/Marginals.h>
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 #include <gtsam/slam/BetweenFactor.h>
 #include <gtsam/slam/expressions.h>
@@ -38,14 +41,14 @@ Vector3d middle(const std::vector<gtsam::Pose3>& path, const Landmark& l) {
 
 double errorOf(const std::vector<gtsam::Pose3>& path, const Landmark& l, const std::optional<Vector3d>& target) {
   const Vector3d at = middle(path, l);
-  if (target) return (at - *target).norm();
+  if (target) return l.hasHeight ? (at - *target).norm() : (at - *target).head<2>().norm();
   double worst = 0;
   for (const auto& s : l.seen) worst = std::max(worst, (path[s.keyframe].transformFrom(s.local) - at).norm());
   return worst;
 }
 
-// Heading and shift, without tilt, that best move `from` onto `to`.
-gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vector3d>& to) {
+// Heading and shift, without tilt, that best move `from` onto `to`. Heights only count where `hasHeight`.
+gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vector3d>& to, const std::vector<bool>& hasHeight) {
   Vector3d a = Vector3d::Zero(), b = a;
   for (std::size_t i = 0; i < from.size(); ++i) a += from[i] / double(from.size()), b += to[i] / double(to.size());
   double dot = 0, cross = 0;
@@ -55,7 +58,12 @@ gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vecto
     cross += p.x() * q.y() - p.y() * q.x();
   }
   const auto turn = gtsam::Rot3::Yaw(std::atan2(cross, dot));
-  return {turn, b - turn.rotate(a)};
+  Vector3d shift = b - turn.rotate(a);
+  double rise = 0, heights = 0;
+  for (std::size_t i = 0; i < from.size(); ++i)
+    if (hasHeight[i]) rise += to[i].z() - from[i].z(), ++heights;
+  shift.z() = heights > 0 ? rise / heights : 0;
+  return {turn, shift};
 }
 
 double spread(const std::vector<Vector3d>& points) {
@@ -71,27 +79,26 @@ Vector3d chooseOrigin(const Vector3d& near) {
   return (near / 100).array().round() * 100;
 }
 
-void movePoints(Map& map, const std::vector<Eigen::Isometry3d>& moves) {
-  map.cloud.reset(new MapCloud(*map.cloud));
-  std::size_t i = 0;
-  for (const auto count : {&KeyframeSize::corners, &KeyframeSize::surfaces})
-    for (std::size_t k = 0; k < map.sizes.size(); ++k)
-      for (std::uint32_t n = 0; n < map.sizes[k].*count; ++n, ++i) {
-        auto& p = (*map.cloud)[i];
-        p.getVector3fMap() = (moves[k] * p.getVector3fMap().cast<double>()).cast<float>();
-      }
-}
+struct Solution {
+  std::vector<gtsam::Pose3> before, after;                                // `before`: only turned and shifted into place
+  std::vector<std::pair<const Landmark*, std::optional<Vector3d>>> used;  // with where each should be
+  std::optional<Vector3d> origin;
+  Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();  // how uncertain the position of `about` is
+};
 
-}  // namespace
-
-Adjustment adjust(const Map& map) {
+Solution solve(const Map& map, const Sighting* about = nullptr) {
   if (map.sizes.empty() || map.sizes.size() != map.trajectory.size())
     throw std::runtime_error("this map does not record which scan each point came from; process the bag again to adjust it");
 
   std::vector<const Landmark*> surveyed, used;
   std::vector<Vector3d> targets;
+  std::vector<bool> hasHeight;
   for (const auto& l : map.landmarks)
-    if (l.surveyed && !l.seen.empty()) surveyed.push_back(&l), targets.push_back(*l.surveyed);
+    if (l.surveyed && !l.seen.empty()) {
+      surveyed.push_back(&l);
+      targets.push_back(*l.surveyed);
+      hasHeight.push_back(l.hasHeight);
+    }
   const bool bySurvey = surveyed.size() >= 2 && spread(targets) > kMinimumSpread;
   for (const auto& l : map.landmarks)
     if (l.seen.size() >= 2 || (bySurvey && l.surveyed && !l.seen.empty())) used.push_back(&l);
@@ -101,29 +108,36 @@ Adjustment adjust(const Map& map) {
                                  : "Adjust needs at least two landmarks that are placed in the map and have surveyed "
                                    "coordinates, or one landmark seen twice");
 
-  Adjustment out{map, {}, 0};
-  std::vector<gtsam::Pose3> path;
+  Solution out;
+  out.origin = map.origin;
+  auto& path = out.before;
   for (const auto& p : map.trajectory) path.push_back(pose(p));
   if (bySurvey) {
-    if (!out.map.origin) out.map.origin = chooseOrigin(targets[0]);
+    if (!out.origin) {
+      Vector3d near = targets[0];
+      for (std::size_t i = targets.size(); i-- > 0;)
+        if (hasHeight[i]) near.z() = targets[i].z();
+      out.origin = chooseOrigin(near);
+    }
     std::vector<Vector3d> from;
     for (std::size_t i = 0; i < surveyed.size(); ++i) {
-      targets[i] -= *out.map.origin;
+      targets[i] -= *out.origin;
       from.push_back(middle(path, *surveyed[i]));
     }
-    const auto fit = levelFit(from, targets);
+    const auto fit = levelFit(from, targets, hasHeight);
     for (auto& p : path) p = fit * p;
   }
   const auto target = [&](const Landmark& l) -> std::optional<Vector3d> {
     if (!bySurvey || !l.surveyed) return std::nullopt;
-    return *l.surveyed - *out.map.origin;
+    return *l.surveyed - *out.origin;
   };
 
   using gtsam::noiseModel::Diagonal, gtsam::noiseModel::Isotropic;
   gtsam::NonlinearFactorGraph graph;
   gtsam::Values start;
   gtsam::Vector6 hold = gtsam::Vector6::Constant(1e-4);
-  if (bySurvey) hold << kLevelRadians, kLevelRadians, 10, 1e3, 1e3, 1e3;  // the landmarks place it
+  const bool anyHeight = std::count(hasHeight.begin(), hasHeight.end(), true) > 0;
+  if (bySurvey) hold << kLevelRadians, kLevelRadians, 10, 1e3, 1e3, anyHeight ? 1e3 : 1e-4;  // the landmarks place it
   graph.addPrior(X(0), path[0], Diagonal::Sigmas(hold));
   for (std::size_t k = 0; k < path.size(); ++k) {
     start.insert(X(k), path[k]);
@@ -136,22 +150,41 @@ Adjustment adjust(const Map& map) {
   }
   for (std::size_t i = 0; i < used.size(); ++i) {
     const auto goal = target(*used[i]);
-    start.insert<gtsam::Point3>(L(i), goal ? *goal : middle(path, *used[i]));
-    if (goal) graph.addPrior<gtsam::Point3>(L(i), *goal, Isotropic::Sigma(3, kSurveyMetres));
+    Vector3d at = goal ? *goal : middle(path, *used[i]);
+    if (!used[i]->hasHeight) at.z() = middle(path, *used[i]).z();
+    start.insert<gtsam::Point3>(L(i), at);
+    const Vector3d sigmas(kSurveyMetres, kSurveyMetres, used[i]->hasHeight ? kSurveyMetres : 1e3);
+    if (goal) graph.addPrior<gtsam::Point3>(L(i), at, Diagonal::Sigmas(sigmas));
     for (const auto& s : used[i]->seen)
       graph.addExpressionFactor<gtsam::Point3>(Isotropic::Sigma(3, kSightingMetres), s.local,
                                                gtsam::transformTo(gtsam::Pose3_(X(s.keyframe)), gtsam::Point3_(L(i))));
   }
 
-  std::vector<gtsam::Pose3> solved;
   try {
     const auto result = gtsam::LevenbergMarquardtOptimizer(graph, start).optimize();
-    for (std::size_t k = 0; k < path.size(); ++k) solved.push_back(result.at<gtsam::Pose3>(X(k)));
+    for (std::size_t k = 0; k < path.size(); ++k) out.after.push_back(result.at<gtsam::Pose3>(X(k)));
+    if (about) {
+      gtsam::Matrix36 byPose;
+      out.after.at(about->keyframe).transformFrom(about->local, byPose);
+      out.covariance = byPose * gtsam::Marginals(graph, result).marginalCovariance(X(about->keyframe)) * byPose.transpose() +
+                       Eigen::Matrix3d::Identity() * (kSightingMetres * kSightingMetres + kSurveyMetres * kSurveyMetres);
+    }
   } catch (const std::exception& e) {
     throw std::runtime_error(std::string("the map could not be adjusted: ") + e.what());
   }
 
-  for (const auto* l : used) out.errors.push_back({l->name, errorOf(path, *l, target(*l)), errorOf(solved, *l, target(*l))});
+  for (const auto* l : used) out.used.emplace_back(l, target(*l));
+  return out;
+}
+
+}  // namespace
+
+Adjustment adjust(const Map& map) {
+  const Solution s = solve(map);
+  const auto &path = s.before, &solved = s.after;
+  Adjustment out{map, {}, 0};
+  out.map.origin = s.origin;
+  for (const auto& [l, target] : s.used) out.errors.push_back({l->name, errorOf(path, *l, target), errorOf(solved, *l, target)});
   std::vector<Eigen::Isometry3d> moves;
   for (std::size_t k = 0; k < solved.size(); ++k) {
     out.largestMove = std::max(out.largestMove, (solved[k].translation() - path[k].translation()).norm());
@@ -162,6 +195,38 @@ Adjustment adjust(const Map& map) {
   }
   movePoints(out.map, moves);
   return out;
+}
+
+std::optional<Doubt> doubtfulPoint(const Map& map) {
+  constexpr double kNoticeable = 0.1, kUnlikely = 3;  // metres; times the expected error
+  std::vector<const Landmark*> placed;
+  for (const auto& l : map.landmarks)
+    if (l.surveyed && !l.seen.empty()) placed.push_back(&l);
+  if (placed.size() < 4) return std::nullopt;
+
+  struct Miss {
+    double distance = 0, expected = 0, surprise = 0;
+  };
+  std::vector<Miss> misses(placed.size());
+#pragma omp parallel for schedule(dynamic)
+  for (std::size_t i = 0; i < placed.size(); ++i) {
+    const Landmark& l = *placed[i];
+    Map without = map;  // the points are shared, not copied
+    without.landmarks[std::size_t(&l - map.landmarks.data())].surveyed.reset();
+    try {
+      const Solution s = solve(without, &l.seen[0]);
+      const int axes = l.hasHeight ? 3 : 2;
+      const Eigen::VectorXd off = (middle(s.after, l) - (*l.surveyed - s.origin.value())).head(axes);
+      const Eigen::MatrixXd spread = s.covariance.topLeftCorner(axes, axes);
+      misses[i] = {off.norm(), std::sqrt(spread.trace()), std::sqrt(off.dot(spread.ldlt().solve(off)))};
+    } catch (const std::exception&) {
+      // The others alone cannot place the map, so they say nothing about this one.
+    }
+  }
+  const auto worst =
+      std::max_element(misses.begin(), misses.end(), [](const Miss& a, const Miss& b) { return a.surprise < b.surprise; });
+  if (worst->distance < kNoticeable || worst->surprise < kUnlikely) return std::nullopt;
+  return Doubt{placed[std::size_t(worst - misses.begin())]->name, worst->distance, worst->expected};
 }
 
 }  // namespace lio_sam_offline

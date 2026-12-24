@@ -19,6 +19,7 @@ struct Landmark {
   std::string name;
   std::vector<Sighting> seen;               // empty: not located in the map yet
   std::optional<Eigen::Vector3d> surveyed;  // full survey coordinates
+  bool hasHeight = true;                    // false: only x and y were surveyed, and z means nothing
 };
 
 // The sighting behind point number `point` of the map cloud.
@@ -26,14 +27,15 @@ struct Landmark {
 Sighting sightingOf(const Map& map, std::size_t point);
 Eigen::Vector3d positionOf(const Map& map, const Sighting& sighting);  // in the map cloud's coordinates
 
-// Distance between a landmark's average map position and its surveyed position.
+// Distance between a landmark's average map position and its surveyed position; horizontal if the
+// height was not surveyed.
 // Nothing if either is missing, or if the map is not in survey coordinates yet.
 std::optional<double> surveyError(const Map& map, const Landmark& landmark);
 
 // Throws std::runtime_error if the name is empty or would break a CSV file.
 void checkLandmarkName(const std::string& name);
 
-// Reads surveyed points (name,x,y,z with or without a header line) or a file from writeLandmarks().
+// Reads surveyed points (name,x,y,z with or without a header line; z may be left out) or a file from writeLandmarks().
 // Throws std::runtime_error naming the line that cannot be read.
 std::vector<Landmark> readLandmarks(const std::string& path);
 
