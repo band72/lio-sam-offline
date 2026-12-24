@@ -7,7 +7,8 @@ A refactor of [LIO-SAM-V2](https://github.com/band72/LIO-SAM-V2) for post-proces
 single offline program for **Linux**. It will read ROS 1/ROS 2 bags directly and write PCD/PLY/LAS maps, with no
 ROS 2, DDS or RViz at runtime.
 
-> **Status: early development.** It can read a config and a ROS 2 `.mcap` bag, but cannot build maps yet.
+> **Status: early development.** It can read ROS 2 `.mcap` bags, and view and export
+> existing LIO-SAM maps, but cannot build maps yet.
 > See [TODO.md](TODO.md).
 
 ## Target usage
@@ -18,7 +19,7 @@ lio-sam-offline export   maps/run1/  --las --georef gnss --epsg auto
 lio-sam-offline densify  maps/run1/  survey.bag  --voxel 0.02
 ```
 
-A desktop GUI on top of the same library may follow later.
+There is also an optional [desktop viewer](plugins/viewer/) built on the same library.
 
 ## Design
 
@@ -30,7 +31,7 @@ bag reader (ROS 2 / ROS 1)  →  time-ordered IMU + lidar stream
 ```
 
 - Runtime dependencies: **GTSAM 4.2, PCL, OpenCV, Eigen**, and a bag reader. No ROS.
-- Visualization: export to CloudCompare or similar, with an optional lightweight viewer later.
+- Visualization: the optional viewer (Qt 5 and VTK), or export to CloudCompare or similar.
 - Deterministic: the same bag and config should always produce the same map, unlike real-time playback.
 
 ## Repository layout
@@ -40,6 +41,7 @@ bag reader (ROS 2 / ROS 1)  →  time-ordered IMU + lidar stream
 | `upstream/` | Git submodule → `LIO-SAM-V2` (`ros2` branch). Reference for the algorithms; **not modified here**. |
 | `src/` | `liblio_sam`: SLAM core refactored out of the ROS nodes |
 | `apps/` | `lio-sam-offline` command-line tool |
+| `plugins/viewer/` | Optional desktop viewer: import, open and export |
 | `python/` | Ported processing tools: bag conversion, LAS export, georeferencing, densify |
 | `tests/` | Regression tests against LIO-SAM-V2 results on sample bags |
 | `docs/` | Architecture notes, user guide |

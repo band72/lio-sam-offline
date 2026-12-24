@@ -1,10 +1,8 @@
-#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <string>
 
-#include "lio_sam_offline/bag_reader.hpp"
-#include "lio_sam_offline/config.hpp"
+#include "lio_sam_offline/bag_summary.hpp"
 
 using namespace lio_sam_offline;
 
@@ -15,27 +13,9 @@ int info(const std::string& bag, const std::string& configPath) {
   for (const auto& key : config.unknownKeys)
     std::fprintf(stderr, "warning: %s: unknown setting '%s'\n", configPath.c_str(), key.c_str());
 
-  std::size_t scans = 0, imu = 0, fixes = 0, points = 0;
-  int maxRing = -1;
-  float maxTime = 0;
-  std::int64_t first = 0, last = 0;
-  BagHandlers h;
-  h.lidarTopic = config.pointCloudTopic;
-  h.imuTopic = config.imuTopic;
-  h.onLidar = [&](const LidarScan& s) {
-    if (!scans++) first = s.stampNs;
-    last = s.stampNs;
-    points += s.points.size();
-    for (const auto& p : s.points) {
-      maxRing = std::max(maxRing, int{p.ring});
-      maxTime = std::max(maxTime, p.time);
-    }
-  };
-  h.onImu = [&](const ImuSample&) { ++imu; };
-  h.onGnss = [&](const GnssFix&) { ++fixes; };
-  readBag(bag, h);
+  const BagSummary s = summarizeBag(bag, config);
   std::printf("lidar scans: %zu (%zu points, rings 0-%d, up to %.3f s per scan)\nIMU samples: %zu\nGNSS fixes: %zu\nlidar span: %.1f s\n",
-              scans, points, maxRing, maxTime, imu, fixes, static_cast<double>(last - first) * 1e-9);
+              s.scans, s.points, s.maxRing, s.maxPointTime, s.imuSamples, s.fixes.size(), s.lidarSpan);
   return 0;
 }
 

@@ -1,0 +1,145 @@
+#include "scene.hpp"
+
+#include <vtkAxesActor.h>
+#include <vtkCamera.h>
+#include <vtkCellArray.h>
+#include <vtkColorTransferFunction.h>
+#include <vtkFloatArray.h>
+#include <vtkIdTypeArray.h>
+#include <vtkInteractorStyleTrackballCamera.h>
+#include <vtkPointData.h>
+#include <vtkPoints.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataMapper.h>
+#include <vtkProperty.h>
+
+#include <algorithm>
+#include <numeric>
+
+namespace lio_sam_offline {
+namespace {
+
+vtkPolyDataMapper* mapperOf(vtkActor* actor) { return vtkPolyDataMapper::SafeDownCast(actor->GetMapper()); }
+
+}  // namespace
+
+Scene::Scene() {
+  renderer_->SetBackground(0.10, 0.11, 0.13);
+  window_->AddRenderer(renderer_);
+  for (auto& a : actors_) {
+    vtkNew<vtkPolyDataMapper> mapper;
+    vtkNew<vtkPolyData> empty;
+    mapper->SetInputData(empty);
+    mapper->ScalarVisibilityOff();
+    a->SetMapper(mapper);
+    a->GetProperty()->LightingOff();
+    renderer_->AddActor(a);
+  }
+  actor(Layer::Map)->GetProperty()->SetPointSize(2);
+  actor(Layer::Path)->GetProperty()->SetColor(1.0, 0.45, 0.2);
+  actor(Layer::Path)->GetProperty()->SetLineWidth(3);
+  actor(Layer::Gps)->GetProperty()->SetColor(1.0, 1.0, 1.0);
+  actor(Layer::Gps)->GetProperty()->SetLineWidth(2);
+}
+
+void Scene::attach(vtkRenderWindowInteractor* interactor) {
+  vtkNew<vtkInteractorStyleTrackballCamera> style;
+  interactor->SetInteractorStyle(style);
+  vtkNew<vtkAxesActor> axes;
+  axes_->SetOrientationMarker(axes);
+  axes_->SetInteractor(interactor);
+  axes_->SetViewport(0, 0, 0.15, 0.2);
+  axes_->EnabledOn();
+  axes_->InteractiveOff();
+}
+
+void Scene::setMap(const MapCloud::Ptr& cloud) {
+  cloud_ = cloud;
+  const auto n = static_cast<vtkIdType>(cloud->size());
+  vtkNew<vtkFloatArray> xyz;
+  xyz->SetNumberOfComponents(3);
+  xyz->SetNumberOfTuples(n);
+  for (vtkIdType i = 0; i < n; ++i) {
+    const auto& p = (*cloud)[i];
+    xyz->SetTuple3(i, p.x, p.y, p.z);
+  }
+  vtkNew<vtkPoints> points;
+  points->SetData(xyz);
+
+  // One cell holding every point, which draws far faster than a cell per point.
+  vtkNew<vtkIdTypeArray> ids, offsets;
+  ids->SetNumberOfValues(n);
+  std::iota(ids->GetPointer(0), ids->GetPointer(0) + n, vtkIdType{0});
+  offsets->InsertNextValue(0);
+  offsets->InsertNextValue(n);
+  vtkNew<vtkCellArray> cells;
+  cells->SetData(offsets, ids);
+
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetVerts(cells);
+  mapperOf(actor(Layer::Map))->SetInputData(data);
+  colorMap();
+}
+
+void Scene::colorMap() {
+  if (!cloud_) return;
+  const auto n = static_cast<vtkIdType>(cloud_->size());
+  vtkNew<vtkFloatArray> values;
+  values->SetNumberOfValues(n);
+  for (vtkIdType i = 0; i < n; ++i)
+    values->SetValue(i, colorBy_ == ColorBy::Height ? (*cloud_)[i].z : (*cloud_)[i].intensity);
+
+  // Spread the colours over the middle 96% so a few stray points don't wash them out.
+  std::vector<float> sorted(values->GetPointer(0), values->GetPointer(0) + n);
+  const auto at = [&](double fraction) {
+    auto it = sorted.begin() + static_cast<std::ptrdiff_t>(fraction * static_cast<double>(n - 1));
+    std::nth_element(sorted.begin(), it, sorted.end());
+    return double{*it};
+  };
+  const double low = at(0.02), high = std::max(at(0.98), low + 1e-3);
+
+  static constexpr double kViridis[][3] = {
+      {0.267, 0.005, 0.329}, {0.229, 0.322, 0.546}, {0.128, 0.567, 0.551}, {0.369, 0.789, 0.383}, {0.993, 0.906, 0.144}};
+  vtkNew<vtkColorTransferFunction> colors;
+  for (int i = 0; i < 5; ++i) colors->AddRGBPoint(low + (high - low) * i / 4, kViridis[i][0], kViridis[i][1], kViridis[i][2]);
+
+  auto* mapper = mapperOf(actor(Layer::Map));
+  mapper->GetInput()->GetPointData()->SetScalars(values);
+  mapper->SetLookupTable(colors);
+  mapper->UseLookupTableScalarRangeOn();
+  mapper->ScalarVisibilityOn();
+}
+
+void Scene::setLine(Layer layer, const std::vector<TrajectoryPoint>& track) {
+  vtkNew<vtkPoints> points;
+  vtkNew<vtkCellArray> cells;
+  if (!track.empty()) cells->InsertNextCell(static_cast<int>(track.size()));
+  for (const auto& p : track) cells->InsertCellPoint(points->InsertNextPoint(p.position.data()));
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetLines(cells);
+  mapperOf(actor(layer))->SetInputData(data);
+}
+
+void Scene::setVisible(Layer layer, bool visible) { actor(layer)->SetVisibility(visible); }
+
+vtkIdType Scene::pointCount(Layer layer) { return mapperOf(actor(layer))->GetInput()->GetNumberOfPoints(); }
+
+void Scene::setColorBy(ColorBy mode) {
+  colorBy_ = mode;
+  colorMap();
+}
+
+void Scene::setPointSize(int pixels) { actor(Layer::Map)->GetProperty()->SetPointSize(static_cast<float>(pixels)); }
+
+void Scene::frameAll() {
+  auto* camera = renderer_->GetActiveCamera();
+  camera->SetFocalPoint(0, 0, 0);
+  camera->SetPosition(0, -1, 1.2);
+  camera->SetViewUp(0, 0, 1);
+  renderer_->ResetCamera();
+  camera->Zoom(1.4);
+}
+
+}  // namespace lio_sam_offline

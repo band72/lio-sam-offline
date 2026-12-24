@@ -31,6 +31,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] YAML config loader that accepts the existing `params*.yaml` files. It must honour `sensor:`, and report unknown keys
 - [x] Bag reader for ROS 2 `.mcap` first, with no ROS dependency
 - [ ] `docs/architecture.md`: map each ROS topic between the nodes to a direct call, and define the processing order
+- [x] Viewer plugin (`plugins/viewer/`): import a bag, open and export PCD/PLY maps
 
 ## Phase 3: Core (`src/`), no loop closure yet
 - [ ] Split `utility.hpp`: its non-inline functions and globals fail to link once all stages share one library
@@ -42,6 +43,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [ ] Write the map and trajectory as PCD with `std::filesystem`. Never delete an existing output folder
 - [ ] CLI: `process`, with progress output and non-zero exit codes on failure
 - [ ] Unit tests per stage
+- [ ] Viewer: enable Run, with progress, a growing map and Cancel
 
 **Milestone:** the campus bag produces a PCD map that is identical on every run.
 
@@ -56,13 +58,12 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 
 - [ ] Save sensor calibration (Ouster clock offset, IMU-to-lidar rotation) in the run folder; `densify` needs it to read the raw bag
 - [ ] Georeferencing: fit the finished map to GNSS (from `georeference_map.py`)
-- [ ] Writers: PLY, LAS/LAZ
+- [ ] Writers: LAS/LAZ (PLY is done), including in the viewer
 - [ ] Dense map builder (from `densify_map.py`)
 - [ ] CLI: `export` and `densify`
 - [ ] More inputs: ROS 1 `.bag`, ROS 2 sqlite3, and the Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
 
 ## Later
-- [ ] Desktop GUI on top of the same library
 - [ ] Packaging: `.deb` and/or AppImage
 - [ ] GPS factor inside the optimizer. It needs a NavSatFix-to-local conversion, which LIO-SAM-V2 leaves to an external node that it does not launch
 - [ ] Surveyed landmarks from a CSV file

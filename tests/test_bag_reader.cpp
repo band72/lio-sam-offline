@@ -6,6 +6,7 @@
 
 #include "cdr_writer.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
+#include "lio_sam_offline/bag_summary.hpp"
 using namespace lio_sam_offline;
 namespace fs = std::filesystem;
 
@@ -48,3 +49,13 @@ TEST_F(BagReader, MissingTopicFailsAndNamesIt) {
   catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("/nope"), std::string::npos); }
 }
 TEST_F(BagReader, MissingFileFails) { EXPECT_THROW(readBag("/nonexistent.mcap", {}), std::runtime_error); }
+TEST_F(BagReader, SummarizesBag) {
+  Config c;
+  c.pointCloudTopic = "/points"; c.imuTopic = "/imu";
+  auto s = summarizeBag(dir.string(), c);
+  EXPECT_EQ(s.scans, 1u);
+  EXPECT_EQ(s.points, 1u);
+  EXPECT_EQ(s.imuSamples, 2u);
+  EXPECT_EQ(s.maxRing, 5);
+  EXPECT_TRUE(s.fixes.empty());
+}

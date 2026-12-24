@@ -26,7 +26,8 @@ FetchContent_Declare(mcap
   SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(mcap)
 
-add_library(lio_sam STATIC src/config.cpp src/messages.cpp src/bag_reader.cpp src/mcap_impl.cpp)
+add_library(lio_sam STATIC src/config.cpp src/messages.cpp src/bag_reader.cpp src/bag_summary.cpp
+  src/gnss.cpp src/map_io.cpp src/mcap_impl.cpp)
 target_include_directories(lio_sam PUBLIC src/include)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
 target_link_libraries(lio_sam
@@ -44,9 +45,15 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
-  add_executable(lio_sam_tests tests/test_config.cpp tests/test_messages.cpp tests/test_bag_reader.cpp)
+  add_executable(lio_sam_tests tests/test_config.cpp tests/test_messages.cpp tests/test_bag_reader.cpp
+    tests/test_gnss.cpp tests/test_map_io.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
   target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD)
   target_compile_options(lio_sam_tests PRIVATE -Wall -Wextra -Werror)
   gtest_discover_tests(lio_sam_tests)
+endif()
+
+option(LIO_SAM_BUILD_VIEWER "Build the desktop viewer if Qt 5 and VTK are available" ON)
+if(LIO_SAM_BUILD_VIEWER)
+  add_subdirectory(plugins/viewer)
 endif()
