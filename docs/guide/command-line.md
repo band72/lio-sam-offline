@@ -28,7 +28,7 @@ lio-sam-viewer [MAP]
 | `sensors` | Lists the models |
 | `settings` | Writes a model's settings to a file, for you to change |
 
-- `BAG` is a `.mcap` file, or a bag folder holding exactly one.
+- `BAG` is a `.mcap`, `.db3` or `.bag` file, or a folder with one [recording](recordings.md), which may be split into parts.
 - `MODEL` is a name from `sensors`, such as `livox/mid360`.
 - `UNITS` is `metres`, `us-survey-feet` or `system`, for [what comes out](georeference.md#units). Kept in the map folder.
 - `MAP` is a map folder, or a `.pcd` or `.ply` file.

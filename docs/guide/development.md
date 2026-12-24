@@ -18,7 +18,7 @@
 ## How it works
 
 ```text
-bag reader  →  scans and IMU samples in recorded order
+bag reader  →  scans and IMU samples in recorded order                 src/bag_*.cpp, one for each format
   sensor reader        points with ring and time                      plugins/sensors/
   ImageProjection      removes the scanner's movement within a scan
   FeatureExtraction    finds edges and surfaces

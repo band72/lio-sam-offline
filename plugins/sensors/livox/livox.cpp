@@ -13,8 +13,8 @@ bool keep(std::uint8_t tag) { return ((tag >> 4) & 3) <= 1; }
 
 // livox_ros_driver2/msg/CustomMsg: Header, uint64 timebase, uint32 point_num, uint8 lidar_id, uint8[3] rsvd,
 // CustomPoint[] {uint32 offset_time (ns), float32 x y z, uint8 reflectivity tag line}.
-LidarScan decodeCustom(const std::byte* data, std::size_t size) {
-  Cdr in(data, size);
+LidarScan decodeCustom(const std::byte* data, std::size_t size, Encoding encoding) {
+  Cdr in(data, size, encoding);
   LidarScan scan;
   scan.sensor = SensorType::Livox;
   scan.stampNs = in.headerStamp();

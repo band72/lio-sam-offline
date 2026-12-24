@@ -1,11 +1,11 @@
 # Quick start
 
-[Guide](README.md) · Before: [Install](install.md) · Next: [Sensors](sensors.md)
+[Guide](README.md) · Before: [Install](install.md) · Next: [Recordings](recordings.md)
 
 From a recording to a map in five steps.
 
 ## What you need
-A ROS 2 recording in one `.mcap` file, with:
+A ROS 1 or ROS 2 recording (`.bag`, `.db3` or `.mcap`; see [Recordings](recordings.md)) with:
 
 - **Lidar scans** from a [supported sensor](sensors.md).
 - **IMU data**, 200 samples a second or more if possible.
@@ -16,7 +16,7 @@ already been. Returning lets the program find and correct drift.
 
 ## In the viewer
 1. Start **LIO-SAM Viewer** from the desktop.
-2. **Import bag…** Choose the `.mcap` file, then the lidar that recorded it. The left panel shows how many lidar scans, IMU
+2. **Import bag…** Choose the recording, or any part of a split one, then the lidar that recorded it. The left panel shows how many lidar scans, IMU
    samples and GPS fixes there are.
 3. **Settings…** On the **IMU** page, check how the IMU is mounted. A wrong mounting is the most common reason for a bad
    map. See [Sensors](sensors.md#how-the-imu-is-mounted).

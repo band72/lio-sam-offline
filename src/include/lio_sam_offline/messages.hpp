@@ -6,6 +6,9 @@
 
 namespace lio_sam_offline {
 
+// How messages are written: CDR in ROS 2, and a packed form in ROS 1.
+enum class Encoding { Ros2, Ros1 };
+
 enum class SensorType { Velodyne, Ouster, Livox };
 
 struct ImuSample {
@@ -32,9 +35,10 @@ struct GnssFix {
   double latitude = 0, longitude = 0, altitude = 0;
 };
 
-// Decode ROS 2 CDR payloads. Throw std::runtime_error on truncated or unusable data.
-ImuSample decodeImu(const std::byte* data, std::size_t size);
-LidarScan decodePointCloud2(const std::byte* data, std::size_t size);  // of any make in plugins/sensors
-GnssFix decodeNavSatFix(const std::byte* data, std::size_t size);
+// Decode message payloads. Throw std::runtime_error on truncated or unusable data.
+ImuSample decodeImu(const std::byte* data, std::size_t size, Encoding encoding = Encoding::Ros2);
+LidarScan decodePointCloud2(const std::byte* data, std::size_t size,
+                            Encoding encoding = Encoding::Ros2);  // of any make in plugins/sensors
+GnssFix decodeNavSatFix(const std::byte* data, std::size_t size, Encoding encoding = Encoding::Ros2);
 
 }  // namespace lio_sam_offline

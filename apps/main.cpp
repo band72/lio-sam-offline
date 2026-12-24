@@ -54,6 +54,10 @@ Config load(const std::string& path) {
 
 int info(const std::string& bag, const Config& config) {
   const BagSummary s = summarizeBag(bag, config);
+  if (const auto files = recordingFiles(bag); files.size() > 1) {
+    std::printf("one recording in %zu files:\n", files.size());
+    for (const auto& f : files) std::printf("  %s\n", f.c_str());
+  }
   std::printf(
       "lidar scans: %zu (%zu points, rings 0-%d, up to %.3f s per scan)\nIMU samples: %zu\nGNSS fixes: %zu\nlidar span: %.1f s\n",
       s.scans, s.points, s.maxRing, s.maxPointTime, s.imuSamples, s.fixes.size(), s.lidarSpan);

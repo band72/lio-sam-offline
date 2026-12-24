@@ -451,12 +451,13 @@ void MainWindow::importWith(const QString& bag, std::function<Config()> settings
     Config config;
     BagSummary summary;
     std::vector<std::string> unknownKeys;
+    std::size_t files;
   };
   inBackground<Imported>(
       "Reading " + bag + " …",
       [b = bag.toStdString(), settings] {
         const Config c = settings();
-        return Imported{c, summarizeBag(b, c), c.unknownKeys};
+        return Imported{c, summarizeBag(b, c), c.unknownKeys, recordingFiles(b).size()};
       },
       [this, bag, message](Imported in) {
         if (bag != bagPath_ || !bag_) imported_ = in.config;
@@ -471,6 +472,7 @@ void MainWindow::importWith(const QString& bag, std::function<Config()> settings
                            .arg(bag_->lidarSpan, 0, 'f', 0)
                            .arg(bag_->imuSamples)
                            .arg(bag_->fixes.size());
+        if (in.files > 1) text += QString("\nIn %1 files, read as one recording").arg(in.files);
         for (const auto& key : in.unknownKeys) text += "\nUnknown setting: " + QString::fromStdString(key);
         bagInfo_->setText(text);
         showGps();
@@ -1247,7 +1249,8 @@ void MainWindow::chooseMapFile() {
 }
 
 void MainWindow::chooseBag() {
-  const auto bag = QFileDialog::getOpenFileName(this, "Import bag: choose the recording", {}, "ROS 2 bags (*.mcap)");
+  const auto bag = QFileDialog::getOpenFileName(this, "Import bag: choose the recording, or any part of it", {},
+                                                "Recordings (*.mcap *.db3 *.bag *.mcap.zstd *.db3.zstd *.bag.active)");
   if (bag.isEmpty()) return;
   QStringList models;
   for (const auto& p : sensorPresets()) models << QString::fromStdString(p.label);

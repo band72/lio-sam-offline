@@ -780,6 +780,21 @@ class ViewerTest : public QObject {
     QCOMPARE(w.config().misclosure.x(), 0.2);  // the amount being used stays
   }
 
+  void importsAllPartsOfARecording() {
+    MainWindow w;
+    importBox(w);  // for its settings file
+    for (int part = 0; part < 2; ++part) {
+      std::vector<LidarScan> scans;
+      std::vector<ImuSample> imu;
+      for (int i = 0; i < 10; ++i)
+        scans.push_back(boxScan(100 + part + 0.1 * i, 0, 0)), imu.push_back(imuAt(100 + part + 0.1 * i));
+      writeBag(at(part == 0 ? "part_0.mcap" : "part_1.mcap").toStdString(), scans, imu);
+    }
+    QCOMPARE(result(w, [&] { w.importBagAt(at("part_1.mcap"), at("box.yaml")); }), QString());
+    const QString text = w.findChild<QLabel*>("bagInfo")->text();
+    QVERIFY(text.contains("20 lidar scans") && text.contains("In 2 files"));
+  }
+
   void runUsesChangedSettings() {
     MainWindow w;
     QVERIFY(!enabled(w, "settings"));

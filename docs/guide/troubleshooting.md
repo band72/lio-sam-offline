@@ -7,8 +7,11 @@
 | Message | What to do |
 |---|---|
 | A topic is not in the recording | The message lists the topics there are. Set the right one in **Settings…** or your settings file |
-| `split bags are not supported yet` | Join the parts first, for example with `ros2 bag convert` |
-| `no .mcap file found` | SQLite (`.db3`) and ROS 1 (`.bag`) recordings must be converted to MCAP first |
+| `holds separate recordings` | The folder has several recordings. Choose the file itself |
+| `raw packets, which must be turned into point clouds first` | The scanner's driver was not running fully while recording. See [Recordings](recordings.md#what-must-be-in-it) |
+| `the end is missing` | The file was copied only in part. Copy it again |
+| `the recording is damaged` | Copy it again. If that does not help, `rosbag reindex` (ROS 1) or `ros2 bag reindex` may |
+| `no room to decompress it` | A `.zstd` recording is unpacked in the temporary folder first. Free some space, or set `TMPDIR` to a larger disk |
 | `this recording is not from a Livox`, or the reverse | Choose the right make |
 | `point cloud has no … field` | The driver was not set to record a ring and a time for each point. Both are needed; change the driver's settings and record again |
 | `the IMU data has no orientation` | Turn off **IMU measures orientation** |
