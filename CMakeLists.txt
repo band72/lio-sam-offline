@@ -1,0 +1,52 @@
+cmake_minimum_required(VERSION 3.24)
+project(lio_sam_offline VERSION 0.1.0 LANGUAGES C CXX)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(OpenMP REQUIRED)
+find_package(Eigen3 REQUIRED)
+find_package(PCL REQUIRED COMPONENTS common io filters kdtree search registration)
+find_package(OpenCV REQUIRED COMPONENTS core)
+find_package(GTSAM 4.2 REQUIRED)
+find_package(yaml-cpp REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LZ4 REQUIRED IMPORTED_TARGET liblz4)
+pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
+
+# MCAP C++ library (header-only), releases/cpp/v2.2.0
+include(FetchContent)
+FetchContent_Declare(mcap
+  URL https://github.com/foxglove/mcap/archive/9b4d3e36c7f7742541df33e0cff35c95de6af2a1.tar.gz
+  URL_HASH SHA256=8143569e8a641200b8ff64a90ababbcd53cbc1e0f49d910c1aae32808847acda
+  SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(mcap)
+
+add_library(lio_sam STATIC src/config.cpp src/messages.cpp src/bag_reader.cpp src/mcap_impl.cpp)
+target_include_directories(lio_sam PUBLIC src/include)
+target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
+target_link_libraries(lio_sam
+  PUBLIC Eigen3::Eigen OpenMP::OpenMP_CXX gtsam ${PCL_LIBRARIES} ${OpenCV_LIBS}
+  PRIVATE yaml-cpp::yaml-cpp PkgConfig::LZ4 PkgConfig::ZSTD)
+target_include_directories(lio_sam SYSTEM PUBLIC ${PCL_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS})
+target_compile_options(lio_sam PRIVATE -Wall -Wextra -Werror)
+set_source_files_properties(src/mcap_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
+
+add_executable(lio-sam-offline apps/main.cpp)
+target_link_libraries(lio-sam-offline PRIVATE lio_sam)
+target_compile_options(lio-sam-offline PRIVATE -Wall -Wextra -Werror)
+
+include(CTest)
+if(BUILD_TESTING)
+  find_package(GTest REQUIRED)
+  include(GoogleTest)
+  add_executable(lio_sam_tests tests/test_config.cpp tests/test_messages.cpp tests/test_bag_reader.cpp)
+  target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
+  target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD)
+  target_compile_options(lio_sam_tests PRIVATE -Wall -Wextra -Werror)
+  gtest_discover_tests(lio_sam_tests)
+endif()

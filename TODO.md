@@ -25,11 +25,11 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [ ] Do the same for the Ouster sample bags once they are located
 
 ## Phase 2: Skeleton
-- [ ] CMake project with `liblio_sam`, `lio-sam-offline` and tests, linking GTSAM, PCL, OpenCV and Eigen from the start
-- [ ] Request OpenMP explicitly (LIO-SAM-V2 never does)
+- [x] CMake project with `liblio_sam`, `lio-sam-offline` and tests, linking GTSAM, PCL, OpenCV and Eigen from the start
+- [x] Request OpenMP explicitly (LIO-SAM-V2 never does)
 - [ ] CI on `ubuntu-24.04`: build and test, warnings as errors, `clang-format`
-- [ ] YAML config loader that accepts the existing `params*.yaml` files. It must honour `sensor:`, and report unknown keys
-- [ ] Bag reader for ROS 2 `.mcap` first, with no ROS dependency
+- [x] YAML config loader that accepts the existing `params*.yaml` files. It must honour `sensor:`, and report unknown keys
+- [x] Bag reader for ROS 2 `.mcap` first, with no ROS dependency
 - [ ] `docs/architecture.md`: map each ROS topic between the nodes to a direct call, and define the processing order
 
 ## Phase 3: Core (`src/`), no loop closure yet

@@ -1,0 +1,47 @@
+#pragma once
+#include <Eigen/Geometry>
+#include <string>
+#include <vector>
+
+namespace lio_sam_offline {
+
+enum class SensorType { Velodyne, Ouster };
+
+// Settings from a LIO-SAM-V2 params*.yaml file. Names and defaults match upstream.
+struct Config {
+  std::string pointCloudTopic = "points", imuTopic = "imu/data";
+  SensorType sensor = SensorType::Ouster;
+  int N_SCAN = 64, Horizon_SCAN = 512, downsampleRate = 1;
+  float lidarMinRange = 5.5f, lidarMaxRange = 1000.0f;
+
+  float imuAccNoise = 9e-4f, imuGyrNoise = 1.6e-4f, imuAccBiasN = 5e-4f, imuGyrBiasN = 7e-5f;
+  float imuGravity = 9.80511f, imuRPYWeight = 0.01f;
+  Eigen::Matrix3d extrinsicRot = Eigen::Matrix3d::Identity(), extrinsicRPY = Eigen::Matrix3d::Identity();
+  Eigen::Vector3d extrinsicTrans = Eigen::Vector3d::Zero();
+  bool useImuHeadingInitialization = false;
+
+  float edgeThreshold = 1.0f, surfThreshold = 0.1f;
+  int edgeFeatureMinValidNum = 10, surfFeatureMinValidNum = 100;
+  float odometrySurfLeafSize = 0.4f, mappingCornerLeafSize = 0.2f, mappingSurfLeafSize = 0.4f;
+  float z_tollerance = 1000.0f, rotation_tollerance = 1000.0f;
+  int numberOfCores = 4;
+  double mappingProcessInterval = 0.15;
+
+  float surroundingkeyframeAddingDistThreshold = 1.0f, surroundingkeyframeAddingAngleThreshold = 0.2f;
+  float surroundingKeyframeDensity = 2.0f, surroundingKeyframeSearchRadius = 50.0f;
+  bool loopClosureEnableFlag = true;
+  float loopClosureFrequency = 1.0f;
+  int surroundingKeyframeSize = 50;
+  float historyKeyframeSearchRadius = 15.0f, historyKeyframeSearchTimeDiff = 30.0f;
+  int historyKeyframeSearchNum = 25;
+  float historyKeyframeFitnessScore = 0.3f;
+
+  // Keys in the file that nothing recognises (probably typos).
+  std::vector<std::string> unknownKeys;
+};
+
+// Throws std::runtime_error naming the file and key when a value is missing or invalid.
+// `sensor` is required: guessing it silently produces a wrong map.
+Config loadConfig(const std::string& path);
+
+}  // namespace lio_sam_offline

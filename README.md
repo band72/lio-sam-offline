@@ -7,7 +7,8 @@ A refactor of [LIO-SAM-V2](https://github.com/band72/LIO-SAM-V2) for post-proces
 single offline program for **Linux**. It will read ROS 1/ROS 2 bags directly and write PCD/PLY/LAS maps, with no
 ROS 2, DDS or RViz at runtime.
 
-> **Status: planning / scaffolding.** Nothing is built yet. See [TODO.md](TODO.md).
+> **Status: early development.** It can read a config and a ROS 2 `.mcap` bag, but cannot build maps yet.
+> See [TODO.md](TODO.md).
 
 ## Target usage
 
@@ -48,6 +49,18 @@ bag reader (ROS 2 / ROS 1)  →  time-ordered IMU + lidar stream
 ```bash
 git clone --recurse-submodules https://github.com/band72/lio-sam-offline.git
 ```
+
+## Building
+
+```bash
+sudo apt install build-essential cmake libgtsam-dev libpcl-dev libopencv-dev libeigen3-dev \
+                 libyaml-cpp-dev liblz4-dev libzstd-dev libgtest-dev pkg-config
+cmake -S . -B build && cmake --build build -j4
+ctest --test-dir build
+build/lio-sam-offline info BAG --config PARAMS.yaml    # summarize a bag
+```
+
+The first configure downloads the MCAP library.
 
 ## Platform
 

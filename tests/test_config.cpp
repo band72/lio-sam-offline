@@ -1,0 +1,51 @@
+#include <gtest/gtest.h>
+#include <unistd.h>
+
+#include <filesystem>
+#include <fstream>
+
+#include "lio_sam_offline/config.hpp"
+using namespace lio_sam_offline;
+
+static Config load(const std::string& body) {
+  auto p = std::filesystem::temp_directory_path() / ("lio_cfg_" + std::to_string(getpid()) + ".yaml");
+  std::ofstream(p) << "/**:\n  ros__parameters:\n" << body;
+  struct Cleanup { std::filesystem::path p; ~Cleanup() { std::filesystem::remove(p); } } c{p};
+  return loadConfig(p.string());
+}
+
+TEST(Config, HonoursVelodyneSensor) { EXPECT_EQ(load("    sensor: velodyne\n").sensor, SensorType::Velodyne); }
+TEST(Config, HonoursOusterSensor) { EXPECT_EQ(load("    sensor: ouster\n").sensor, SensorType::Ouster); }
+TEST(Config, RejectsUnknownSensor) { EXPECT_THROW(load("    sensor: livox\n"), std::runtime_error); }
+TEST(Config, RequiresSensor) { EXPECT_THROW(load("    N_SCAN: 16\n"), std::runtime_error); }
+
+TEST(Config, ReadsValuesAndKeepsDefaultsForTheRest) {
+  auto c = load("    sensor: velodyne\n    N_SCAN: 16\n    lidarMinRange: 1.0\n    loopClosureEnableFlag: false\n    imuTopic: \"/imu_correct\"\n");
+  EXPECT_EQ(c.N_SCAN, 16);
+  EXPECT_FLOAT_EQ(c.lidarMinRange, 1.0f);
+  EXPECT_FALSE(c.loopClosureEnableFlag);
+  EXPECT_EQ(c.imuTopic, "/imu_correct");
+  EXPECT_FLOAT_EQ(c.mappingSurfLeafSize, 0.4f);
+}
+
+TEST(Config, ReadsExtrinsicRotationRowByRow) {
+  auto c = load("    sensor: ouster\n    extrinsicRot: [0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]\n");
+  EXPECT_DOUBLE_EQ(c.extrinsicRot(0, 1), -1.0);
+  EXPECT_DOUBLE_EQ(c.extrinsicRot(1, 0), 1.0);
+}
+
+TEST(Config, RejectsExtrinsicOfWrongLength) {
+  EXPECT_THROW(load("    sensor: ouster\n    extrinsicTrans: [1.0, 2.0]\n"), std::runtime_error);
+}
+
+TEST(Config, ErrorNamesTheBadKey) {
+  try { load("    sensor: ouster\n    N_SCAN: many\n"); FAIL() << "no error"; }
+  catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("N_SCAN"), std::string::npos); }
+}
+
+TEST(Config, ReportsUnknownKeysButNotUnusedUpstreamOnes) {
+  auto c = load("    sensor: ouster\n    use_sim_time: true\n    mapFrame: map\n    lidarMinRnage: 2.0\n");
+  EXPECT_EQ(c.unknownKeys, std::vector<std::string>{"lidarMinRnage"});
+}
+
+TEST(Config, MissingFileFails) { EXPECT_THROW(loadConfig("/nonexistent.yaml"), std::runtime_error); }
