@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format-18
+      - run: git ls-files -z '*.cpp' '*.hpp' | xargs -0 clang-format-18 --dry-run -Werror
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
+            libgtsam-dev libpcl-dev libopencv-dev libeigen3-dev libyaml-cpp-dev liblz4-dev libzstd-dev libgtest-dev \
+            qtbase5-dev libvtk9-qt-dev libgl1-mesa-dri
+      - run: cmake -S . -B build -G Ninja
+      - run: cmake --build build
+      - name: Check that the viewer was not skipped
+        run: test -x build/plugins/viewer/lio_sam_viewer_tests
+      - run: ctest --test-dir build --output-on-failure -j "$(nproc)"

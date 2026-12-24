@@ -27,7 +27,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 ## Phase 2: Skeleton
 - [x] CMake project with `liblio_sam`, `lio-sam-offline` and tests, linking GTSAM, PCL, OpenCV and Eigen from the start
 - [x] Request OpenMP explicitly (LIO-SAM-V2 never does)
-- [ ] CI on `ubuntu-24.04`: build and test, warnings as errors, `clang-format`
+- [x] CI on `ubuntu-24.04`: build and test, warnings as errors, `clang-format`
 - [x] YAML config loader that accepts the existing `params*.yaml` files. It must honour `sensor:`, and report unknown keys
 - [x] Bag reader for ROS 2 `.mcap` first, with no ROS dependency
 - [ ] `docs/architecture.md`: map each ROS topic between the nodes to a direct call, and define the processing order
@@ -52,7 +52,8 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 ## Phase 4: Loop closure and validation
 - [x] Loop closure, triggered by recording time instead of a wall-clock thread ([how it works](src/README.md#loop-closure))
 - [ ] Try loop closure on a recording with large drift and several revisits; the campus bag has little of either
-- [ ] Automatic regression check on the campus bag: median GPS error below 0.35 m, and the same path as the last accepted result
+- [x] Automatic regression check on the campus bag: median GPS error below 0.35 m, and the same path as the last accepted result ([how to run it](tests/README.md#campus-regression-check))
+- [ ] Run that check in CI. It needs somewhere to host the 1.7 GB bag, or a self-hosted runner
 - [x] Determinism: identical maps across runs, including with different `numberOfCores`
 - [ ] Performance: faster than real time on a typical laptop. Reached on the 12-core workstation with 1 m keyframes; 0.1 m took 720 s, measured with other runs sharing the machine
 

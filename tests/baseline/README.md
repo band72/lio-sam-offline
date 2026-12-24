@@ -17,6 +17,9 @@ Reference results from LIO-SAM-V2 (`80252e9`, `ros2` branch) on the campus bag (
 
 ## Tools
 ```bash
+# map the campus bag, then check the GPS error and that the path is unchanged; see ../README.md
+tests/baseline/check_campus.py BAG_FOLDER
+
 # compare trajectories (needs numpy; --bag also needs rosbags and pyproj)
 tests/baseline/evaluate.py --bag BAG_FOLDER MAP_FOLDER tests/baseline/trajectories/ref1.csv
 

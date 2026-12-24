@@ -58,6 +58,12 @@ def distances(a, b):
     return np.linalg.norm(b - ((a - a.mean(0)) @ (u @ flip @ v).T + b.mean(0)), axis=1)
 
 
+def gps_error(trajectory, fixes):
+    """Horizontal distance from each GPS fix taken during the trajectory."""
+    seen = fixes[(fixes[:, 0] >= trajectory[0, 0]) & (fixes[:, 0] <= trajectory[-1, 0])]
+    return distances(at(trajectory, seen[:, 0], 2), seen[:, 1:])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("trajectories", nargs="+", type=Path)
@@ -72,8 +78,7 @@ def main():
         steps = at(t, np.arange(t[0, 0], t[-1, 0]), 3)
         line = f"{name:16s}{len(t):10d}{np.linalg.norm(np.diff(steps, axis=0), axis=1).sum():9.1f}"
         if fixes is not None:
-            seen = fixes[(fixes[:, 0] >= t[0, 0]) & (fixes[:, 0] <= t[-1, 0])]
-            error = distances(at(t, seen[:, 0], 2), seen[:, 1:])
+            error = gps_error(t, fixes)
             line += f"{np.median(error):12.2f}{np.percentile(error, 95):7.2f}{error.max():7.2f}"
         print(line)
 

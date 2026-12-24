@@ -55,6 +55,14 @@ if(BUILD_TESTING)
   target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD)
   target_compile_options(lio_sam_tests PRIVATE -Wall -Wextra -Werror)
   gtest_discover_tests(lio_sam_tests)
+
+  # Too large for the repository, so this check only runs where the bag is available.
+  set(LIO_SAM_CAMPUS_BAG "" CACHE PATH "Campus sample bag folder; adds the 'campus' regression test (about 5 minutes)")
+  if(LIO_SAM_CAMPUS_BAG)
+    add_test(NAME campus COMMAND ${CMAKE_SOURCE_DIR}/tests/baseline/check_campus.py ${LIO_SAM_CAMPUS_BAG}
+                                 --program $<TARGET_FILE:lio-sam-offline>)
+    set_tests_properties(campus PROPERTIES TIMEOUT 1800 PROCESSORS 4)
+  endif()
 endif()
 
 option(LIO_SAM_BUILD_VIEWER "Build the desktop viewer if Qt 5 and VTK are available" ON)
