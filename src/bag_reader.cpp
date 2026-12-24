@@ -65,4 +65,15 @@ void readBag(const std::string& path, const BagHandlers& handlers) {
   check(problem);
 }
 
+std::size_t countMessages(const std::string& path, const std::string& topic) {
+  mcap::McapReader reader;
+  if (!reader.open(findMcap(path).string()).ok() || !reader.readSummary(mcap::ReadSummaryMethod::NoFallbackScan).ok())
+    return 0;
+  std::size_t count = 0;
+  if (const auto statistics = reader.statistics())
+    for (const auto& [id, messages] : statistics->channelMessageCounts)
+      if (const auto channel = reader.channel(id); channel && channel->topic == topic) count += messages;
+  return count;
+}
+
 }  // namespace lio_sam_offline

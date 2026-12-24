@@ -18,4 +18,7 @@ struct BagHandlers {
 // Throws std::runtime_error if it cannot be read or a requested lidar/IMU topic is absent.
 void readBag(const std::string& path, const BagHandlers& handlers);
 
+// Messages recorded on `topic`, or 0 if the bag does not say. Does not read the messages.
+std::size_t countMessages(const std::string& path, const std::string& topic);
+
 }  // namespace lio_sam_offline

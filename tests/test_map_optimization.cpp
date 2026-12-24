@@ -7,16 +7,6 @@ using namespace lio_sam_offline;
 
 namespace {
 
-Config boxConfig() {
-  Config c = vlp16();
-  c.mappingProcessInterval = 0;
-  c.odometrySurfLeafSize = c.mappingSurfLeafSize = 0.2f;
-  c.mappingCornerLeafSize = 0.1f;
-  c.edgeFeatureMinValidNum = 3;
-  c.surroundingkeyframeAddingDistThreshold = 0.3f;
-  return c;
-}
-
 MappingInput seenFrom(const Config& c, double t, double x, double y, double yaw = 0) {
   ImageProjection p(c);
   for (int i = -10; i <= 60; ++i) p.addImu(imuAt(t + i * 0.002));

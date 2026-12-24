@@ -59,4 +59,15 @@ inline LidarScan boxScan(double start, double x, double y, double yaw = 0) {
   return scan;
 }
 
+// Settings suited to boxScan().
+inline Config boxConfig() {
+  Config c = vlp16();
+  c.mappingProcessInterval = 0;
+  c.odometrySurfLeafSize = c.mappingSurfLeafSize = 0.2f;
+  c.mappingCornerLeafSize = 0.1f;
+  c.edgeFeatureMinValidNum = 3;
+  c.surroundingkeyframeAddingDistThreshold = 0.3f;
+  return c;
+}
+
 }  // namespace lio_sam_offline

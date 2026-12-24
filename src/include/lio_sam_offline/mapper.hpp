@@ -1,0 +1,57 @@
+#pragma once
+#include <deque>
+#include <functional>
+
+#include "lio_sam_offline/config.hpp"
+#include "lio_sam_offline/image_projection.hpp"
+#include "lio_sam_offline/imu_preintegration.hpp"
+#include "lio_sam_offline/map_optimization.hpp"
+
+namespace lio_sam_offline {
+
+// The whole pipeline. Feed it sensor data in recorded order, then call finish().
+// Work happens in a fixed order that depends only on the data, so results are repeatable.
+class Mapper {
+ public:
+  explicit Mapper(const Config& config);
+
+  void addImu(const ImuSample& raw);
+  void addScan(LidarScan scan);
+  void finish();  // handles scans still waiting for IMU data
+
+  const std::vector<Keyframe>& keyframes() const { return map_.keyframes(); }
+  MapCloud globalMap() const { return map_.globalMap(); }
+  std::size_t mapped() const { return mapped_; }
+  std::size_t skipped() const { return skipped_; }  // for example, scans without IMU data around them
+
+ private:
+  void processReady();
+  void process(const LidarScan& scan);
+
+  Config config_;
+  ImageProjection projection_;
+  ImuPreintegration preintegration_;
+  MapOptimization map_;
+  std::deque<LidarScan> waiting_;
+  std::int64_t lastImuNs_ = INT64_MIN;
+  std::size_t mapped_ = 0, skipped_ = 0;
+};
+
+struct RunProgress {
+  std::size_t scansRead = 0, scansTotal = 0;  // total is 0 if the bag does not say
+  const Mapper& mapper;
+};
+
+// Maps a whole bag. `onProgress` (optional) is called after each scan is read; returning false stops
+// early, keeping the map so far.
+void mapBag(const std::string& bag, const Config& config, Mapper& mapper,
+            const std::function<bool(const RunProgress&)>& onProgress);
+
+// Writes GlobalMap.pcd and transformations.pcd, the layout openMap() and LIO-SAM's tools read.
+// `dir` must be new or empty: existing results are never overwritten.
+void saveMapFolder(const std::string& dir, const Mapper& mapper);
+
+// Throws std::runtime_error unless `dir` could be used by saveMapFolder(). Lets callers fail early.
+void checkOutputFolder(const std::string& dir);
+
+}  // namespace lio_sam_offline

@@ -7,6 +7,7 @@
 #include "cdr_writer.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/bag_summary.hpp"
+#include "lio_sam_offline/mapper.hpp"
 using namespace lio_sam_offline;
 namespace fs = std::filesystem;
 
@@ -58,4 +59,29 @@ TEST_F(BagReader, SummarizesBag) {
   EXPECT_EQ(s.imuSamples, 2u);
   EXPECT_EQ(s.maxRing, 5);
   EXPECT_TRUE(s.fixes.empty());
+}
+TEST_F(BagReader, CountsMessagesWithoutReadingThem) {
+  EXPECT_EQ(countMessages(dir.string(), "/imu"), 2u);
+  EXPECT_EQ(countMessages(dir.string(), "/nope"), 0u);
+}
+TEST_F(BagReader, MappingReportsProgress) {
+  Config c;
+  c.pointCloudTopic = "/points"; c.imuTopic = "/imu";
+  Mapper mapper(c);
+  std::vector<std::size_t> read;
+  mapBag(dir.string(), c, mapper, [&](const RunProgress& p) {
+    EXPECT_EQ(p.scansTotal, 1u);
+    read.push_back(p.scansRead);
+    return true;
+  });
+  EXPECT_EQ(read, std::vector<std::size_t>{1});
+  EXPECT_EQ(mapper.mapped() + mapper.skipped(), 1u);
+}
+TEST_F(BagReader, MappingStopsWhenAsked) {
+  Config c;
+  c.pointCloudTopic = "/points"; c.imuTopic = "/imu";
+  Mapper mapper(c);
+  mapBag(dir.string(), c, mapper, [](const RunProgress&) { return false; });
+  EXPECT_EQ(mapper.mapped(), 0u);  // stopped before the IMU data that the scan needs
+  EXPECT_EQ(mapper.skipped(), 1u);
 }
