@@ -4,13 +4,10 @@
 
 A refactor of [LIO-SAM-V2](https://github.com/band72/LIO-SAM-V2) for post-processing. Its four SLAM nodes
 (IMU preintegration, image projection, feature extraction, map optimization) become one library driven by a
-single offline program. It reads ROS 1/ROS 2 bags directly and writes PCD/PLY/LAS maps, with no ROS 2, DDS,
-RViz or Qt at runtime. It builds natively on **Windows, Linux and macOS**.
+single offline program for **Linux**. It will read ROS 1/ROS 2 bags directly and write PCD/PLY/LAS maps, with no
+ROS 2, DDS or RViz at runtime.
 
 > **Status: planning / scaffolding.** Nothing is built yet. See [TODO.md](TODO.md).
-
-This is **Route C** of the [Windows packaging analysis](https://github.com/band72/LIO-SAM-V2/blob/main/Enabling%20Windows%20Capable%20Solution.md):
-estimated **3+ months**, medium risk, and the lowest long-term maintenance of the three Windows options.
 
 ## Target usage
 
@@ -20,12 +17,12 @@ lio-sam-offline export   maps/run1/  --las --georef gnss --epsg auto
 lio-sam-offline densify  maps/run1/  survey.bag  --voxel 0.02
 ```
 
-Plus a desktop GUI (bag picker, config, progress, export) on top of the same library.
+A desktop GUI on top of the same library may follow later.
 
 ## Design
 
 ```
-bag reader (rosbag2 / ROS 1)  →  time-ordered IMU + lidar stream
+bag reader (ROS 2 / ROS 1)  →  time-ordered IMU + lidar stream
         →  liblio_sam: ImuPreintegration · ImageProjection · FeatureExtraction · MapOptimization
            (plain C++ classes, direct calls instead of ROS topics, deterministic and faster than real time)
         →  map + trajectory  →  PCD / PLY / LAS (georeferenced)
@@ -33,7 +30,7 @@ bag reader (rosbag2 / ROS 1)  →  time-ordered IMU + lidar stream
 
 - Runtime dependencies: **GTSAM 4.2, PCL, OpenCV, Eigen**, and a bag reader. No ROS.
 - Visualization: export to CloudCompare or similar, with an optional lightweight viewer later.
-- Deterministic: the same bag and config always produce the same map, unlike real-time playback.
+- Deterministic: the same bag and config should always produce the same map, unlike real-time playback.
 
 ## Repository layout
 
@@ -41,7 +38,7 @@ bag reader (rosbag2 / ROS 1)  →  time-ordered IMU + lidar stream
 |---|---|
 | `upstream/` | Git submodule → `LIO-SAM-V2` (`ros2` branch). Reference for the algorithms; **not modified here**. |
 | `src/` | `liblio_sam`: SLAM core refactored out of the ROS nodes |
-| `apps/` | `lio-sam-offline` command-line tool and the GUI |
+| `apps/` | `lio-sam-offline` command-line tool |
 | `python/` | Ported processing tools: bag conversion, LAS export, georeferencing, densify |
 | `tests/` | Regression tests against LIO-SAM-V2 results on sample bags |
 | `docs/` | Architecture notes, user guide |
@@ -52,15 +49,10 @@ bag reader (rosbag2 / ROS 1)  →  time-ordered IMU + lidar stream
 git clone --recurse-submodules https://github.com/band72/lio-sam-offline.git
 ```
 
-## Build platforms
+## Platform
 
-| Platform | Target | Toolchain |
-|---|---|---|
-| Windows | Windows 11 25H2/26H2 x64 (Windows 10 22H2 while ESU lasts) | MSVC v143 (VS 2022) |
-| Linux | Ubuntu 22.04 / 24.04 LTS x86_64 (AppImage for other distros) | GCC 11+ |
-| macOS | macOS 14+ on Apple Silicon (arm64) | Apple Clang (Xcode 16+) |
-
-All built with CMake + vcpkg (manifest mode). Full details: see [TODO.md](TODO.md#target-platforms-and-versions-reviewed-2026-11).
+Ubuntu 24.04 LTS (x86_64), built with GCC and CMake against Ubuntu's own GTSAM 4.2, PCL, OpenCV and Eigen
+packages. Windows and macOS are out of scope. Details: [TODO.md](TODO.md#target-platform-decided-2026-12).
 
 ## License and attribution
 
