@@ -38,11 +38,15 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
   std::function<bool()> flat;                        // the view may be moved but not turned
   std::function<bool(int, int)> grab;                // true: something was taken hold of
   std::function<void(int, int, bool done)> dragged;  // that thing, not the view
+  std::function<bool()> riding;                      // first person: the mouse looks around and the wheel moves
+  std::function<void(int, int)> look;                // pixels right and up
+  std::function<void(int)> ride;                     // steps forward
 
   void OnLeftButtonDown() override {
     this->Interactor->GetEventPosition(pressed_);
     if ((holding_ = grab(pressed_[0], pressed_[1]))) return;
     touched();
+    if ((looking_ = riding())) return;
     if (!flat()) return Superclass::OnLeftButtonDown();
     this->FindPokedRenderer(pressed_[0], pressed_[1]);
     if (!this->CurrentRenderer) return;
@@ -50,8 +54,13 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
     this->StartPan();
   }
   void OnMouseMove() override {
-    if (!holding_) return Superclass::OnMouseMove();
     const int* at = this->Interactor->GetEventPosition();
+    if (looking_) {
+      const int* before = this->Interactor->GetLastEventPosition();
+      look(at[0] - before[0], at[1] - before[1]);
+      return this->Interactor->Render();
+    }
+    if (!holding_) return Superclass::OnMouseMove();
     dragged(at[0], at[1], false);
   }
   void OnLeftButtonUp() override {
@@ -62,17 +71,33 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
       dragged(at[0], at[1], true);
       return;
     }
-    Superclass::OnLeftButtonUp();
+    looking_ ? void(looking_ = false) : Superclass::OnLeftButtonUp();
     if (std::abs(at[0] - pressed_[0]) <= 3 && std::abs(at[1] - pressed_[1]) <= 3) clicked(at[0], at[1]);
   }
-  void OnMiddleButtonDown() override { touched(), Superclass::OnMiddleButtonDown(); }
-  void OnRightButtonDown() override { touched(), Superclass::OnRightButtonDown(); }
-  void OnMouseWheelForward() override { touched(), Superclass::OnMouseWheelForward(); }
-  void OnMouseWheelBackward() override { touched(), Superclass::OnMouseWheelBackward(); }
+  void OnMiddleButtonDown() override {
+    touched();
+    if (!riding()) Superclass::OnMiddleButtonDown();
+  }
+  void OnRightButtonDown() override {
+    touched();
+    if (!riding()) Superclass::OnRightButtonDown();
+  }
+  void OnMouseWheelForward() override {
+    touched();
+    riding() ? step(1) : Superclass::OnMouseWheelForward();
+  }
+  void OnMouseWheelBackward() override {
+    touched();
+    riding() ? step(-1) : Superclass::OnMouseWheelBackward();
+  }
 
  private:
+  void step(int forward) {
+    ride(forward);
+    this->Interactor->Render();
+  }
   int pressed_[2] = {-100, -100};
-  bool holding_ = false;
+  bool holding_ = false, looking_ = false;
 };
 vtkStandardNewMacro(ClickableStyle);
 
@@ -148,7 +173,17 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
     if (onClick_) onClick_(x, y);
   };
   style->touched = [this] { touched_ = true; };
-  style->flat = [this] { return view_ != View::Perspective; };
+  style->flat = [this] { return view_ == View::Top || view_ == View::Side; };
+  style->riding = [this] { return view_ == View::Fpv; };
+  style->look = [this](int right, int up) {
+    // As if holding the picture: it follows the mouse.
+    const double angle = renderer_->GetActiveCamera()->GetViewAngle() * M_PI / 180 / std::max(1, window_->GetSize()[1]);
+    look(right * angle, -up * angle);
+  };
+  style->ride = [this](int steps) {
+    ride(steps);
+    if (onRide_) onRide_();
+  };
   style->grab = [this](int x, int y) { return grab(x, y); };
   style->dragged = [this](int x, int y, bool done) {
     const PathChange change = dragged(x, y);
@@ -256,6 +291,11 @@ void Scene::setLine(Layer layer, const std::vector<TrajectoryPoint>& track) {
   data->SetPoints(points);
   data->SetLines(cells);
   mapperOf(actor(layer))->SetInputData(data);
+  if (layer != Layer::Path) return;
+  track_.clear();
+  for (const auto& p : track) track_.push_back(p.position);
+  if (track_.empty() && view_ == View::Fpv) setView(View::Perspective);
+  setAlong(along_);
 }
 
 void Scene::setLandmarks(const std::vector<std::pair<std::string, Eigen::Vector3d>>& landmarks) {
@@ -387,8 +427,10 @@ std::vector<Scene::Handle> Scene::handles() const {
 }
 
 void Scene::drawHandles() {
-  handlesActor_->SetVisibility(centre_.has_value());
-  if (!centre_) return;
+  // Not in first person: the view would move with the path it is on.
+  const bool shown = centre_.has_value() && view_ != View::Fpv;
+  handlesActor_->SetVisibility(shown);
+  if (!shown) return;
   static constexpr unsigned char kColors[][3] = {{255, 90, 90}, {110, 230, 110}, {110, 160, 255}};
   vtkNew<vtkPoints> points;
   vtkNew<vtkCellArray> lines;
@@ -417,7 +459,7 @@ void Scene::setHandles(std::optional<Eigen::Vector3d> centre) {
 
 bool Scene::grab(int x, int y) {
   held_.reset();
-  if (!centre_) return false;
+  if (!centre_ || view_ == View::Fpv) return false;
   const double size = handleSize();
   const Eigen::Vector2d mouse(x, y);
   // Inside the small square, moving freely is what is meant even if an arrow is as close.
@@ -472,15 +514,36 @@ Eigen::Vector3d Scene::eyeDirection() const {
   return kSides[side_];
 }
 
-int Scene::facing() const { return view_ == View::Perspective ? -1 : view_ == View::Top ? 2 : side_ % 2 == 0 ? 1 : 0; }
+int Scene::facing() const {
+  return view_ == View::Perspective || view_ == View::Fpv ? -1 : view_ == View::Top ? 2 : side_ % 2 == 0 ? 1 : 0;
+}
 
 void Scene::setView(View view) {
   if (view == view_ && view != View::Side) return;
   auto* camera = renderer_->GetActiveCamera();
-  const Eigen::Vector3d middle(camera->GetFocalPoint());
+  if (view == View::Fpv) {
+    if (track_.empty()) return;
+    outsideAngle_ = camera->GetViewAngle();
+    lookLeft_ = lookUp_ = 0;
+    view_ = view;
+    camera->SetParallelProjection(false);
+    camera->SetViewAngle(70);
+    camera->SetViewUp(0, 0, 1);
+    renderer_->SetNearClippingPlaneTolerance(0.0002);  // or walls close by would be cut open
+    placeEye();
+    drawHandles();
+    return;
+  }
+  constexpr double kAround = 25;  // metres to see around the place one was at
+  const bool inside = view_ == View::Fpv;
+  if (inside) {
+    camera->SetViewAngle(outsideAngle_);
+    renderer_->SetNearClippingPlaneTolerance(0);  // automatic
+  }
+  const Eigen::Vector3d middle = inside && !track_.empty() ? placeAt(along_) : Eigen::Vector3d(camera->GetFocalPoint());
   const double half = std::tan(camera->GetViewAngle() * M_PI / 360);
   // The same width of the map stays in view.
-  const double scale = view_ == View::Perspective ? camera->GetDistance() * half : camera->GetParallelScale();
+  const double scale = inside ? kAround : view_ == View::Perspective ? camera->GetDistance() * half : camera->GetParallelScale();
   side_ = view == View::Side && view_ == View::Side ? (side_ + 1) % 4 : 0;
   view_ = view;
   double distance = scale / half;
@@ -496,13 +559,76 @@ void Scene::setView(View view) {
   const Eigen::Vector3d eye = middle + eyeDirection() * distance;
   camera->SetParallelProjection(view != View::Perspective);
   camera->SetParallelScale(scale);
+  camera->SetFocalPoint(middle.data());
   camera->SetPosition(eye.data());
   camera->SetViewUp(0, isFlat() ? 1 : 0, isFlat() ? 0 : 1);
   renderer_->ResetCameraClippingRange();
   drawHandles();
 }
 
+Eigen::Vector3d Scene::placeAt(double position) const {
+  const std::size_t i = std::min(std::size_t(position), track_.size() - 1), next = std::min(i + 1, track_.size() - 1);
+  return track_[i] + (position - double(i)) * (track_[next] - track_[i]);
+}
+
+void Scene::setAlong(double position) {
+  along_ = track_.empty() ? 0 : std::clamp(position, 0.0, double(track_.size() - 1));
+  if (view_ == View::Fpv) placeEye();
+}
+
+void Scene::ride(double metres) {
+  if (track_.empty()) return;
+  double at = along_, left = std::abs(metres);
+  const double end = metres > 0 ? double(track_.size() - 1) : 0;
+  while (left > 0 && at != end) {
+    const double next = metres > 0 ? std::floor(at) + 1 : std::ceil(at) - 1;
+    const double length = (placeAt(next) - placeAt(at)).norm();
+    if (length > left) {
+      at += (next - at) * left / length;
+      break;
+    }
+    left -= length;
+    at = next;
+  }
+  setAlong(at);
+}
+
+void Scene::look(double left, double up) {
+  constexpr double kSteepest = 1.5;  // just short of straight up, where left and right lose their meaning
+  lookLeft_ = std::remainder(lookLeft_ + left, 2 * M_PI);
+  lookUp_ = std::clamp(lookUp_ + up, -kSteepest, kSteepest);
+  if (view_ == View::Fpv) placeEye();
+}
+
+// The way the path goes rather than the scanner's own heading, which depends on how it was mounted.
+void Scene::placeEye() {
+  constexpr double kSmooth = 2, kAbove = 0.4;  // metres; the line of the path would run through the eye otherwise
+  const Eigen::Vector3d here = placeAt(along_);
+  const auto beyond = [&](int step) {  // the first position that far off, or the last there is
+    long i = long(step > 0 ? std::ceil(along_) : std::floor(along_));
+    const long end = step > 0 ? long(track_.size()) - 1 : 0;
+    while (i != end && (track_[std::size_t(i)] - here).head<2>().norm() < kSmooth) i += step;
+    return track_[std::size_t(i)];
+  };
+  const Eigen::Vector3d way = beyond(1) - beyond(-1);
+  const double heading = (way.head<2>().norm() > 0.01 ? std::atan2(way.y(), way.x()) : 0) + lookLeft_;
+  const Eigen::Vector3d ahead(std::cos(heading) * std::cos(lookUp_), std::sin(heading) * std::cos(lookUp_), std::sin(lookUp_));
+  const Eigen::Vector3d eye = here + Eigen::Vector3d(0, 0, kAbove), target = eye + ahead;
+  auto* camera = renderer_->GetActiveCamera();
+  camera->SetPosition(eye.data());
+  camera->SetFocalPoint(target.data());
+  camera->SetViewUp(0, 0, 1);
+  renderer_->ResetCameraClippingRange();
+}
+
 void Scene::lookAt(const Eigen::Vector3d& place) {
+  if (view_ == View::Fpv) {  // go to the nearest part of the path
+    std::size_t best = 0;
+    for (std::size_t i = 1; i < track_.size(); ++i)
+      if ((track_[i] - place).norm() < (track_[best] - place).norm()) best = i;
+    touched_ = true;
+    return setAlong(double(best));
+  }
   auto* camera = renderer_->GetActiveCamera();
   const Eigen::Vector3d move = place - Eigen::Vector3d(camera->GetFocalPoint());
   const Eigen::Vector3d eye = Eigen::Vector3d(camera->GetPosition()) + move;
@@ -529,6 +655,7 @@ void Scene::setPointSize(int pixels) { actor(Layer::Map)->GetProperty()->SetPoin
 
 void Scene::frameAll() {
   touched_ = false;
+  if (view_ == View::Fpv) return placeEye();
   auto* camera = renderer_->GetActiveCamera();
   camera->SetFocalPoint(0, 0, 0);
   camera->SetPosition(eyeDirection().eval().data());

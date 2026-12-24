@@ -550,6 +550,83 @@ class ViewerTest : public QObject {
     QVERIFY(button("viewTop")->isChecked());
   }
 
+  void firstPersonRidesThePath() {
+    Scene s;
+    s.setView(View::Fpv);
+    QVERIFY(s.view() == View::Perspective);  // there is no path to be on
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 10; ++i) path.push_back({double(i), {i * 2.0, 0, 1}});  // east, then north
+    for (int i = 1; i <= 10; ++i) path.push_back({10.0 + i, {20, i * 2.0, 1}});
+    s.window()->SetSize(800, 600);
+    s.setLine(Layer::Path, path);
+    s.setView(View::Fpv);
+    QVERIFY(s.view() == View::Fpv && !s.isFlat());
+    const Eigen::Vector2d middle(400, 300);
+    const auto seen = [&](double x, double y, double z) { return s.toPixels({x, y, z}); };
+    const double eye = 1.4;
+    QVERIFY((seen(30, 0, eye) - middle).norm() < 1);                     // straight ahead, along the path
+    QVERIFY(seen(10, 3, eye).x() < 400 && seen(10, -3, eye).x() > 400);  // left is left
+    QVERIFY(seen(10, 0, 3).y() > 300 && seen(-10, 0, eye).x() < -1e5);   // up is up; nothing from behind
+    s.ride(5);
+    QCOMPARE(s.along(), 2.5);
+    s.ride(-1);
+    QCOMPARE(s.along(), 2.0);
+    s.ride(25);  // round the corner
+    QCOMPARE(s.along(), 14.5);
+    QVERIFY((seen(20, 60, eye) - middle).norm() < 1);
+    s.look(M_PI / 2, 0);
+    QVERIFY((seen(-60, 9, eye) - middle).norm() < 1);  // west
+    s.look(0, 10);                                     // no farther than straight up
+    s.ride(1000);
+    QCOMPARE(s.along(), 20.0);
+    s.ride(-1000);
+    QCOMPARE(s.along(), 0.0);
+    s.setAlong(5);
+    s.setView(View::Top);  // from outside again, around the same place
+    QVERIFY((seen(10, 0, 1) - middle).norm() < 1);
+    s.setView(View::Fpv);
+    QCOMPARE(s.along(), 5.0);
+    s.lookAt({20, 9, 0});
+    QVERIFY(s.along() >= 14 && s.along() <= 15);
+    s.setLine(Layer::Path, {});
+    QVERIFY(s.view() == View::Perspective);
+  }
+
+  void firstPersonControls() {
+    MainWindow w;
+    auto* fpv = w.findChild<QToolButton*>("viewFpv");
+    auto* bar = w.findChild<QWidget*>("rideBar");
+    QVERIFY(!fpv->isEnabled() && bar->isHidden());
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    Scene& s = w.scene();
+    s.window()->SetSize(800, 600);
+    fpv->click();
+    QVERIFY(s.view() == View::Fpv && fpv->isChecked() && !bar->isHidden());
+    auto* slider = w.findChild<QSlider*>("rideSlider");
+    QCOMPARE(slider->maximum(), 100);
+    slider->setValue(30);
+    QCOMPARE(s.along(), 30.0);
+    QCOMPARE(w.findChild<QLabel*>("rideAt")->text(), QString("31 of 101"));
+    s.window()->GetInteractor()->InvokeEvent(vtkCommand::MouseWheelForwardEvent);
+    QVERIFY(s.along() > 30.5 && slider->value() == 31);
+    const double before = s.toPixels(w.map().trajectory[60].position).x();
+    drag(s.window()->GetInteractor(), {400, 300}, {500, 300});
+    QVERIFY(std::abs(s.toPixels(w.map().trajectory[60].position).x() - before - 100) < 25);  // the picture follows the mouse
+    QTest::keyClick(&w, Qt::Key_Down);
+    QVERIFY(slider->value() == 30);
+    QTest::keyClick(&w, Qt::Key_Space);
+    auto* play = w.findChild<QToolButton*>("play");
+    QVERIFY(play->isChecked());
+    QTRY_VERIFY(slider->value() > 31);
+    w.findChild<QToolButton*>("viewTop")->click();
+    QVERIFY(!play->isChecked() && bar->isHidden() && s.isFlat());
+    fpv->click();
+    slider->setValue(99);
+    play->click();
+    QTRY_VERIFY(!play->isChecked());  // stops at the end
+    QCOMPARE(slider->value(), 100);
+  }
+
   void settingsFormChangesOnlyWhatIsEdited() {
     Config c;
     c.imuAccNoise = 0.0001234567f;

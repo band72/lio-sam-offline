@@ -1,4 +1,5 @@
 #pragma once
+#include <QElapsedTimer>
 #include <QMainWindow>
 #include <functional>
 #include <memory>
@@ -19,6 +20,9 @@ class QProgressBar;
 class QTimer;
 class QToolButton;
 class QVTKOpenGLNativeWidget;
+
+class QFrame;
+class QSlider;
 
 namespace lio_sam_offline {
 
@@ -139,7 +143,7 @@ class MainWindow : public QMainWindow {
   QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *save_, *undoAction_,
       *georeference_, *report_, *settings_, *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
-  QToolButton* viewButtons_[3];  // in the order of View
+  QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;
@@ -151,6 +155,15 @@ class MainWindow : public QMainWindow {
   Map map_;   // as shown
   Map base_;  // what Adjust starts from: as opened, plus path edits
   UnitsBox* units_;
+  void showRide();  // the controls of the first person view
+  void play(bool on);
+  bool rideKey(int key);
+  QFrame* rideBar_;
+  QToolButton* play_;
+  QSlider* rideSlider_;
+  QLabel* rideAt_;
+  QTimer* rideTimer_;
+  QElapsedTimer rideClock_;
   Map original_;  // as opened
   std::vector<State> undo_;
   std::optional<Stretch> selection_;

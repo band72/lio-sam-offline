@@ -27,6 +27,8 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QTimer>
@@ -126,7 +128,51 @@ MainWindow::MainWindow() {
   button(View::Top, "viewTop", "Top", "Straight down, with north or the map's y axis up. The same as 2D.");
   button(View::Side, "viewSide", "Side", "Level, to see heights. Click again for the next side.");
   button(View::Perspective, "viewPerspective", "Perspective", "Free view that can be turned. The same as 3D.");
+  button(View::Fpv, "viewFpv", "FPV",
+         "First person: travel along the path and see what the scanner saw. Drag to look around; the wheel or the arrow keys "
+         "move; Space plays.");
   viewButtons_[int(View::Perspective)]->setChecked(true);
+
+  rideBar_ = new QFrame(view_);
+  rideBar_->setObjectName("rideBar");
+  rideBar_->setStyleSheet(
+      "#rideBar{background:rgba(30,33,38,215);border:1px solid #555;border-radius:6px}QLabel{color:#ddd}"
+      "QToolButton{color:#ddd;background:transparent;border:0;border-radius:4px;padding:5px 14px}"
+      "QToolButton:hover{background:#444a54}QToolButton:checked{color:white;background:#2f6fb5}");
+  auto* ride = new QHBoxLayout(rideBar_);
+  ride->setContentsMargins(3, 3, 10, 3);
+  play_ = new QToolButton;
+  play_->setObjectName("play");
+  play_->setText("Play");
+  play_->setCheckable(true);
+  play_->setFocusPolicy(Qt::NoFocus);
+  play_->setToolTip("Travel along the path at 5 m/s");
+  rideSlider_ = new QSlider(Qt::Horizontal);
+  rideSlider_->setObjectName("rideSlider");
+  rideSlider_->setFocusPolicy(Qt::NoFocus);
+  rideSlider_->setMinimumWidth(320);
+  rideAt_ = new QLabel;
+  rideAt_->setObjectName("rideAt");
+  ride->addWidget(play_);
+  ride->addWidget(rideSlider_);
+  ride->addWidget(rideAt_);
+  rideBar_->hide();
+  rideTimer_ = new QTimer(this);
+  rideTimer_->setInterval(33);
+  connect(play_, &QToolButton::toggled, this, &MainWindow::play);
+  connect(rideTimer_, &QTimer::timeout, this, [this] {
+    constexpr double kSpeed = 5, kLongestStep = 0.25;  // m/s, s: a slow computer shows fewer pictures, not leaps
+    scene_.ride(kSpeed * std::min(kLongestStep, double(rideClock_.restart()) * 1e-3));
+    if (scene_.along() >= double(scene_.pathSize()) - 1) play_->setChecked(false);
+    showRide();
+    redraw();
+  });
+  connect(rideSlider_, &QSlider::valueChanged, this, [this](int position) {
+    scene_.setAlong(position);
+    showRide();
+    redraw();
+  });
+  scene_.onRide([this] { showRide(); });
   view_->installEventFilter(this);
 
   const auto action = [this](const char* name, const QString& text, void (MainWindow::*slot)()) {
@@ -467,6 +513,8 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   unsaved_ = unsaved;
   landmarks_->stopPlacing();
   title_ = title;
+  play_->setChecked(false);
+  scene_.setAlong(0);
   map_.trajectory.empty() ? time_->clear() : showTime(map_.trajectory.front());
   showMap(true);
 }
@@ -542,7 +590,10 @@ void MainWindow::showProgress() {
     scene_.setLine(Layer::Gps, {});
     scene_.setLandmarks({});
     scene_.setSelection({});
-    if (!scene_.viewTouched()) scene_.frameAll();
+    if (!scene_.viewTouched()) {
+      scene_.frameAll();
+      scene_.setAlong(double(path.size()));  // first person: with the scanner
+    }
     updateControls();
     redraw();
   }
@@ -847,14 +898,18 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event) {
   if (object == view_ && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
     viewBar_->adjustSize();
     viewBar_->move((view_->width() - viewBar_->width()) / 2, 8);
+    showRide();
   }
+  if (object == view_ && event->type() == QEvent::KeyPress && rideKey(static_cast<QKeyEvent*>(event)->key())) return true;
   return QMainWindow::eventFilter(object, event);
 }
 
 void MainWindow::setView(View view) {
   (view == View::Top ? view2d_ : view3d_)->setChecked(true);
-  viewButtons_[int(view)]->setChecked(true);
   scene_.setView(view);
+  viewButtons_[int(scene_.view())]->setChecked(true);  // FPV needs a path
+  if (scene_.view() != View::Fpv) play_->setChecked(false);
+  showRide();
   showSlice();
   showSelection();
   updateControls();
@@ -968,6 +1023,7 @@ void MainWindow::deleteSelected() {
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* event) {
+  if (rideKey(event->key())) return;
   if (event->key() != Qt::Key_Escape) return QMainWindow::keyPressEvent(event);
   landmarks_->stopPlacing();
   path_->stopSelecting();
@@ -1066,6 +1122,48 @@ bool MainWindow::mayDiscard(bool landmarksStay) {
 
 void MainWindow::closeEvent(QCloseEvent* event) { event->setAccepted(mayDiscard()); }
 
+void MainWindow::showRide() {
+  const bool on = scene_.view() == View::Fpv;
+  rideBar_->setVisible(on);
+  if (!on) return;
+  const QSignalBlocker quiet(rideSlider_);
+  rideSlider_->setRange(0, int(scene_.pathSize()) - 1);
+  rideSlider_->setValue(int(std::lround(scene_.along())));
+  rideAt_->setText(QString("%1 of %2").arg(rideSlider_->value() + 1).arg(scene_.pathSize()));
+  rideBar_->adjustSize();
+  rideBar_->move((view_->width() - rideBar_->width()) / 2, view_->height() - rideBar_->height() - 8);
+  if (!busy_ && std::size_t(rideSlider_->value()) < map_.trajectory.size())
+    showTime(map_.trajectory[std::size_t(rideSlider_->value())]);
+}
+
+void MainWindow::play(bool on) {
+  play_->setText(on ? "Pause" : "Play");
+  if (!on) return rideTimer_->stop();
+  if (scene_.along() >= double(scene_.pathSize()) - 1) scene_.setAlong(0);
+  rideClock_.start();
+  rideTimer_->start();
+}
+
+bool MainWindow::rideKey(int key) {
+  if (scene_.view() != View::Fpv) return false;
+  constexpr double kTurn = 0.1;  // radians
+  switch (key) {
+    case Qt::Key_Up:
+    case Qt::Key_W: scene_.ride(1); break;
+    case Qt::Key_Down:
+    case Qt::Key_S: scene_.ride(-1); break;
+    case Qt::Key_Left:
+    case Qt::Key_A: scene_.look(kTurn, 0); break;
+    case Qt::Key_Right:
+    case Qt::Key_D: scene_.look(-kTurn, 0); break;
+    case Qt::Key_Space: play_->toggle(); break;
+    default: return false;
+  }
+  showRide();
+  redraw();
+  return true;
+}
+
 void MainWindow::redraw() {
   // QWidget::update() would only repaint the previous image.
   if (view_->isVisible()) scene_.window()->Render();
@@ -1114,6 +1212,9 @@ void MainWindow::updateControls() {
   path_->setState(!busy_ && recorded, selection_.has_value(), scene_.isFlat(), stretch);
   if (busy_) scene_.setHandles({});
   if (!busy_ && selection_) scene_.setHandles(middleOf(map_, *selection_));
+  viewButtons_[int(View::Fpv)]->setEnabled(scene_.pathSize() > 1);
+  viewButtons_[int(scene_.view())]->setChecked(true);
+  showRide();
   save_->setEnabled(!busy_ && map_.cloud);
   report_->setEnabled(!busy_ && map_.trajectory.size() >= 2);
   georeference_->setEnabled(!busy_ && !map_.trajectory.empty() && bag_ && !bag_->fixes.empty());

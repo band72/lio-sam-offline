@@ -21,7 +21,7 @@ namespace lio_sam_offline {
 enum class Layer { Map, Path, Gps, Landmarks };
 constexpr int kLayers = 4;
 enum class ColorBy { Height, Intensity };
-enum class View { Perspective, Top, Side };
+enum class View { Perspective, Top, Side, Fpv };
 
 // What the 3D view shows. Knows nothing about files or buttons.
 class Scene {
@@ -50,6 +50,7 @@ class Scene {
 
   // Top looks straight down with y up, and Side looks level with z up; neither has perspective or can be turned.
   // Choosing Side again goes on to the next side. Keeps what is in the middle of the picture.
+  // Fpv is what the scanner saw: from the path, looking the way it went. Needs a path; without one nothing changes.
   void setView(View view);
   View view() const { return view_; }
   void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
@@ -57,6 +58,14 @@ class Scene {
   // Shows and picks only points between these heights. Nothing: all points.
   void setSlice(std::optional<std::pair<float, float>> slice);
   std::size_t shownPoints() const { return shown_; }
+  // Where on the path the first person view is: a position number, or between two. Kept while in other views.
+  void setAlong(double position);
+  double along() const { return along_; }
+  std::size_t pathSize() const { return track_.size(); }
+  void ride(double metres);           // along the path, backwards if negative
+  void look(double left, double up);  // turns the first person view by these angles in radians
+  // Called when the mouse wheel has moved the first person view.
+  void onRide(std::function<void()> callback) { onRide_ = std::move(callback); }
   void lookAt(const Eigen::Vector3d& place);  // moves the view without turning it
 
   // Highlights part of the path, drawn over everything else. Empty clears it.
@@ -75,6 +84,8 @@ class Scene {
   Eigen::Vector3d eyeDirection() const;  // from what is looked at to the camera
   int facing() const;                    // the axis that points at the viewer, or -1 in perspective
   vtkActor* actor(Layer layer) { return actors_[static_cast<int>(layer)]; }
+  Eigen::Vector3d placeAt(double position) const;
+  void placeEye();
   void colorMap();
   void showPoints();  // those within the slice
   bool within(std::size_t point) const;
@@ -95,9 +106,13 @@ class Scene {
   std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> names_;
   std::function<void(int, int)> onClick_;
   std::function<void(const PathChange&, bool)> onDrag_;
+  std::function<void()> onRide_;
   bool touched_ = false;
   View view_ = View::Perspective;
   int side_ = 0;  // quarter turns from looking along y
+  std::vector<Eigen::Vector3d> track_;
+  double along_ = 0, lookLeft_ = 0, lookUp_ = 0;  // for Fpv; radians from the way the path goes
+  double outsideAngle_ = 30;                      // the other views' lens, in degrees
   std::vector<float> heights_;
   std::optional<std::pair<float, float>> slice_;
   std::size_t shown_ = 0;
