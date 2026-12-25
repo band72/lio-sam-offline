@@ -666,6 +666,58 @@ class ViewerTest : public QObject {
     QCOMPARE(d.config().mappingSurfLeafSize, c.mappingSurfLeafSize);
   }
 
+  void presetsFillInOnlyTheTuning() {
+    Config c = presetConfig("velodyne/vlp16");
+    c.imuTopic = "/mine";
+    SettingsDialog d(c, c);
+    auto* preset = d.findChild<QComboBox*>("preset");
+    const auto choose = [&](const char* label) {
+      preset->setCurrentText(label);
+      emit preset->activated(preset->currentIndex());
+    };
+    const auto text = [&](const Config& config) {
+      saveConfig(config, at("preset.yaml").toStdString());
+      QFile f(at("preset.yaml"));
+      return f.open(QIODevice::ReadOnly) ? QString(f.readAll()) : QString();
+    };
+    QCOMPARE(preset->currentText(), QString("Your own values"));
+
+    d.findChild<QLineEdit*>("imuGravity")->setText("9.79");  // other edits stay
+    choose("Medium accuracy, fast");
+    Config expected = c;
+    expected.imuGravity = 9.79f;
+    expected.lidarMaxRange = 50, expected.odometrySurfLeafSize = expected.mappingSurfLeafSize = 0.3f;
+    expected.mappingCornerLeafSize = 0.15f, expected.mappingProcessInterval = 0.1;
+    expected.surroundingkeyframeAddingDistThreshold = 0.5f, expected.surroundingkeyframeAddingAngleThreshold = 0.1f;
+    expected.surroundingKeyframeSearchRadius = 30, expected.historyKeyframeSearchRadius = 10;
+    expected.historyKeyframeSearchNum = 15;
+    QCOMPARE(text(d.config()), text(expected));
+    QCOMPARE(preset->currentText(), QString("Medium accuracy, fast"));
+    QVERIFY(!d.findChild<QLabel*>("aboutPreset")->text().isEmpty());
+
+    // The name shown follows the values, also when the form is opened again.
+    SettingsDialog again(d.config(), c);
+    QCOMPARE(again.findChild<QComboBox*>("preset")->currentText(), QString("Medium accuracy, fast"));
+    d.findChild<QLineEdit*>("mappingSurfLeafSize")->setText("0.35");
+    QCOMPARE(preset->currentText(), QString("Your own values"));
+    choose("Survey grade");
+    QCOMPARE(d.config().surroundingkeyframeAddingDistThreshold, 0.1f);
+    QCOMPARE(d.config().lidarMaxRange, c.lidarMaxRange);
+    d.findChild<QPushButton*>("restore")->click();
+    QCOMPARE(text(d.config()), text(c));
+
+    // Never beyond the range of the sensor, and always settings that can work.
+    for (const auto& sensor : sensorPresets()) {
+      const Config s = presetConfig(sensor.name);
+      SettingsDialog form(s, s);
+      for (int i = 1; i < form.findChild<QComboBox*>("preset")->count(); ++i) {
+        emit form.findChild<QComboBox*>("preset")->activated(i);
+        QVERIFY(form.config().lidarMaxRange <= s.lidarMaxRange);
+        QCOMPARE(form.findChild<QComboBox*>("preset")->currentIndex(), i);
+      }
+    }
+  }
+
   void imuMountingInWordsAndTurns() {
     Mounting m;
     QCOMPARE(axesInWords(m.rot), std::string("x forward; y left; z up"));

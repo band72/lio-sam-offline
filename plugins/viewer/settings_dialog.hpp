@@ -5,7 +5,9 @@
 
 #include "lio_sam_offline/config.hpp"
 #include "lio_sam_offline/misclosure.hpp"
+#include "presets.hpp"
 
+class QComboBox;
 class QLabel;
 
 namespace lio_sam_offline {
@@ -26,12 +28,15 @@ class SettingsDialog : public QDialog {
 
  private:
   void check();
+  void usePreset(int index);
   void load();
   void save();
 
   Config base_;  // carries what the form does not show
   std::vector<std::function<void(const Config&)>> fill_;
   std::vector<std::function<void(Config&)>> read_;
+  std::vector<TuningPreset> presets_;
+  QComboBox* preset_;
   QLabel* problem_;
 };
 
