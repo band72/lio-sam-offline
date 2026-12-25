@@ -11,6 +11,7 @@
 | [plugins/viewer/](../../plugins/viewer/) | The desktop viewer |
 | [plugins/sensors/](../../plugins/sensors/) | Readers and settings for each make of lidar |
 | [plugins/georeference/](../../plugins/georeference/) | Coordinate systems, units and GPS |
+| [plugins/params/](../../plugins/params/) | Presets for tuning the mapping |
 | [tests/](../../tests/) | Unit tests and the campus regression check |
 | [docs/superpowers/](../superpowers/) | Design documents and plans |
 | `upstream/` | Submodule with LIO-SAM-V2, for reference only. Fetch it with `git submodule update --init` |

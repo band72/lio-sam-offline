@@ -42,9 +42,28 @@ double number(const QString& text, const QString& key) {
 
 SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QWidget* parent, const Misclosure& measured,
                                const LengthUnit& unit)
-    : QDialog(parent), base_(current) {
+    : QDialog(parent), base_(current), presets_(tuningPresets(imported)) {
   setWindowTitle("SLAM settings");
   auto* column = new QVBoxLayout(this);
+  auto* top = new QHBoxLayout;
+  column->addLayout(top);
+  preset_ = new QComboBox;
+  preset_->setObjectName("preset");
+  preset_->setToolTip(
+      "Fills in values that go together: spacings, keyframes, search distances and the farthest point.\nIt does not change the "
+      "lidar's model, the IMU or anything else.");
+  preset_->addItem("Your own values");
+  for (const auto& p : presets_) {
+    preset_->addItem(QString::fromStdString(p.label));
+    preset_->setItemData(preset_->count() - 1, QString::fromStdString(p.about), Qt::ToolTipRole);
+  }
+  auto* about = new QLabel;
+  about->setObjectName("aboutPreset");
+  about->setWordWrap(true);
+  top->addWidget(new QLabel("Preset"));
+  top->addWidget(preset_);
+  top->addWidget(about, 1);
+  connect(preset_, QOverload<int>::of(&QComboBox::activated), this, &SettingsDialog::usePreset);
   auto* tabs = new QTabWidget;
   column->addWidget(tabs);
 
@@ -286,7 +305,34 @@ void SettingsDialog::show(const Config& config) {
   check();
 }
 
+void SettingsDialog::usePreset(int index) {
+  if (index > 0)
+    for (const auto& [name, value] : presets_[index - 1].values) {
+      auto* field = findChild<QWidget*>(QString::fromStdString(name));
+      if (auto* count = qobject_cast<QSpinBox*>(field))
+        count->setValue(int(value));
+      else
+        qobject_cast<QLineEdit*>(field)->setText(exact(value));
+    }
+  check();
+}
+
 void SettingsDialog::check() {
+  // Name the preset that the fields agree with, if any.
+  int match = 0;
+  for (int i = 0; i < int(presets_.size()) && !match; ++i) {
+    bool same = true;
+    for (const auto& [name, value] : presets_[i].values) {
+      auto* field = findChild<QWidget*>(QString::fromStdString(name));
+      const auto* count = qobject_cast<QSpinBox*>(field);
+      const auto* line = qobject_cast<QLineEdit*>(field);
+      same = same && (count ? count->value() == int(value) : line && line->text().trimmed() == exact(value));
+    }
+    if (same) match = i + 1;
+  }
+  preset_->setCurrentIndex(match);
+  findChild<QLabel*>("aboutPreset")->setText(match ? QString::fromStdString(presets_[match - 1].about) : QString());
+
   QString problem;
   try {
     config();

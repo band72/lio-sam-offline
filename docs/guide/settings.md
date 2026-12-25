@@ -9,6 +9,38 @@ field for an explanation and its name in the settings file.
 - **Load…** and **Save as…** read and write a settings file. Changes are lost when you close the viewer unless you save them.
 - A value that cannot work is named at the bottom, and **OK** stays off until it is fixed.
 
+## Presets
+
+**Preset**, at the top, fills in ten tuning values at once. Everything else stays as it is, including the lidar model, IMU noise and
+IMU mounting. You can still change any value afterwards; the list then shows **Your own values**. **Restore** goes back.
+
+Measured on our campus recording (Velodyne, 4043 scans), against the values the sensor model starts with:
+
+| Preset | Time | Map folder | Keyframes | Middle GPS error |
+|---|---|---|---|---|
+| None (sensor model) | 369 s | 53 MB | 585 | 0.319 m |
+| Medium accuracy, fast | 364 s | 104 MB | 1135 | 0.318 m |
+| Medium accuracy, slow | 468 s | 204 MB | 2226 | 0.304 m |
+| Survey grade | 878 s | 519 MB | 3968 | 0.302 m |
+
+**The names promise more than we measured.** The path was about equally accurate with all of them: 2 cm is too little to tell apart
+with this GPS and one recording. What you get is a denser map. For survey accuracy, use [control points](control-points.md).
+All four ran at the same time with 2 cores each, so compare the times with each other only.
+
+| In the file | Survey grade | Medium, slow | Medium, fast |
+|---|---|---|---|
+| `surroundingkeyframeAddingDistThreshold` | 0.1 m | 0.2 m | 0.5 m |
+| `surroundingkeyframeAddingAngleThreshold` | 0.05 rad | 0.05 rad | 0.1 rad |
+| `odometrySurfLeafSize`, `mappingSurfLeafSize` | 0.2 m | 0.3 m | 0.3 m |
+| `mappingCornerLeafSize` | 0.1 m | 0.15 m | 0.15 m |
+| `mappingProcessInterval` | 0 s | 0 s | 0.1 s |
+| `surroundingKeyframeSearchRadius` | 50 m | 50 m | 30 m |
+| `historyKeyframeSearchRadius` | 15 m | 15 m | 10 m |
+| `historyKeyframeSearchNum` | 25 | 25 | 15 |
+| `lidarMaxRange` | 1000 m | 50 m | 50 m |
+
+The two medium presets drop points beyond 50 m. The range is never set beyond that of the imported sensor.
+
 ## What to change first
 
 | To… | Change |
