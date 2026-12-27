@@ -8,8 +8,8 @@ Build the map in a desktop viewer or on the command line, correct it with contro
 [LIO-SAM](https://github.com/TixiaoShan/LIO-SAM), rebuilt for processing recordings: the same recording and settings always give
 the same map.
 
-> **Early development.** Checked on one real recording, from a Velodyne VLP-16. Ouster and Livox support is tested only with
-> made-up data. What is planned: [TODO.md](TODO.md).
+> **Early development.** Checked on one real recording, from a Velodyne VLP-16, and on an Ouster OS1-64 standing still.
+> Livox support is tested only with made-up data. What is planned: [TODO.md](TODO.md).
 
 ## Start here
 

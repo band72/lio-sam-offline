@@ -12,6 +12,8 @@ ROS is not needed to read any of these.
 
 What counts is what is in the file, not its name. Nothing is ever written to a recording.
 
+**To record an Ouster without ROS,** on Linux or Windows, use the [recorder](../../plugins/recorder/README.md).
+
 ## Recordings in several parts
 Long recordings are often split into numbered files. Choose the folder **or any one of the parts**: all of them are read as one
 recording. The left panel, and `lio-sam-offline info`, say how many files that is.
