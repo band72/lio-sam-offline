@@ -4,7 +4,8 @@ Goal: one ROS-free Linux command that turns a recorded bag into a repeatable sur
 
 ## Target platform (decided 2026-12)
 
-**Linux only.** Windows and macOS are out of scope.
+**Linux only.** Windows has its own projects: [lio-sam-win](https://github.com/band72/lio-sam-win), without ROS, and
+[lio-sam-wsl](https://github.com/band72/lio-sam-wsl), with ROS 2 inside WSL2. macOS is out of scope.
 
 | | |
 |---|---|
@@ -106,6 +107,6 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [ ] Migration note for LIO-SAM-V2 users
 
 ## Out of scope
-- Windows and macOS
+- Windows in this repository (see [Target platform](#target-platform-decided-2026-12)), and macOS
 - Live mapping and sensor recording
 - Automatic target detection (`targetDetector`). It publishes a target's position relative to the sensor, but the optimizer uses it as the vehicle's absolute position in the map, which distorts the map. It needs a redesign, not a port
