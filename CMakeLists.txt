@@ -72,6 +72,10 @@ target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/in
 target_link_libraries(lio_sam
   PUBLIC Eigen3::Eigen OpenMP::OpenMP_CXX gtsam ${PCL_LIBRARIES} ${OpenCV_LIBS}
   PRIVATE PROJ::proj yaml-cpp::yaml-cpp PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)
+if(GTSAM_USE_TBB)  # src/big_stack.cpp keeps GTSAM's work in one thread
+  find_package(TBB CONFIG REQUIRED COMPONENTS tbb)
+  target_link_libraries(lio_sam PUBLIC TBB::tbb)
+endif()
 target_include_directories(lio_sam SYSTEM PUBLIC ${PCL_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS})
 target_compile_options(lio_sam PRIVATE ${LIO_SAM_WARNINGS})
 if(MSVC)

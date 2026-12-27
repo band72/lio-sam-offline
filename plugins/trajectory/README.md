@@ -33,7 +33,8 @@ How to use it: [docs/guide/trajectory.md](../../docs/guide/trajectory.md).
   better that way. A long stretch that is wrong by the same amount is not found: that is just what an error that wanders looks like.
 - **Accuracy** of each keyframe comes from the marginals of the solution. It is as true as the accuracy given for the input.
 - **Stack.** GTSAM calls itself once per keyframe. [`withBigStack()`](../../src/big_stack.hpp) gives it 512 MB, as the 1 MB of
-  Windows overflows at about 600 keyframes.
+  Windows overflows at about 600 keyframes. GTSAM would also share the work with TBB's threads, whose stacks are small, so it is
+  kept in that one thread.
 
 Tests: [test_track.cpp](../../tests/test_track.cpp), [test_track_file.cpp](../../tests/test_track_file.cpp),
 [test_track_check.cpp](../../tests/test_track_check.cpp), and the viewer's tests.

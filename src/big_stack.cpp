@@ -1,5 +1,10 @@
 #include "big_stack.hpp"
 
+#include <gtsam/config.h>
+#ifdef GTSAM_USE_TBB
+#include <tbb/task_arena.h>
+#endif
+
 #include <exception>
 #include <stdexcept>
 
@@ -20,7 +25,12 @@ struct Task {
   std::exception_ptr error;
   void run() {
     try {
+#ifdef GTSAM_USE_TBB
+      tbb::task_arena alone(1);
+      alone.execute(work);
+#else
       work();
+#endif
     } catch (...) {
       error = std::current_exception();
     }

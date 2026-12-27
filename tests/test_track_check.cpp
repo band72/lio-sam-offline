@@ -1,9 +1,17 @@
 #include <gtest/gtest.h>
+#include <gtsam/config.h>
+#ifdef GTSAM_USE_TBB
+#include <tbb/parallel_for.h>
+#endif
 
 #include <filesystem>
 #include <fstream>
+#include <atomic>
+#include <chrono>
 #include <random>
+#include <thread>
 
+#include "../src/big_stack.hpp"
 #include "drive.hpp"
 #include "georeference.hpp"
 #include "lio_sam_offline/adjustment.hpp"
@@ -243,6 +251,22 @@ TEST(TrackCorrect, OneControlPointCountsToo) {
   EXPECT_LT(surveyOffset(m, m.landmarks[0])->norm(), 0.1);
   EXPECT_TRUE(has(surveyReport(m, {}), "1 control point and a reference trajectory"));
 }
+#ifdef GTSAM_USE_TBB
+TEST(BigStack, KeepsTheWorkInItsThread) {
+  // GTSAM shares its work with TBB's threads, whose small stacks overflow. That depends on which of them is free, so a long
+  // recording does not always show it.
+  std::atomic<int> elsewhere{0};
+  withBigStack([&] {
+    const auto here = std::this_thread::get_id();
+    tbb::parallel_for(0, 200, [&](int) {
+      if (std::this_thread::get_id() != here) ++elsewhere;
+      std::this_thread::sleep_for(std::chrono::microseconds(200));
+    });
+  });
+  EXPECT_EQ(elsewhere, 0);
+  EXPECT_THROW(withBigStack([] { throw std::runtime_error("passed on"); }), std::runtime_error);
+}
+#endif
 TEST(TrackCorrect, LongRecordings) {
   // Recursion as deep as the path is long needs more stack than programs get.
   std::vector<TrajectoryPoint> path;
