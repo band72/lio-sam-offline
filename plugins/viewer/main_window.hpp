@@ -72,8 +72,9 @@ class MainWindow : public QMainWindow {
   void removeLandmark(int landmark);
   // Surveyed coordinates from CSV, in this system and unit. See importControl().
   void importLandmarksFrom(const QString& path, int epsg = 0, Units units = Units::System);
-  void adjustMap();  // starts from the map before the last adjustment, with any path edits
-  void resetMap();   // back to the map as opened, keeping the landmarks
+  void moveWholeMap();  // the last step: onto the control points, without bending the path
+  void adjustMap();     // starts from the map before the last adjustment, with any path edits
+  void resetMap();      // back to the map as opened, keeping the landmarks
 
   void setView(View view);  // Top is 2D, which also limits what editPath() may change
   void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
@@ -145,6 +146,7 @@ class MainWindow : public QMainWindow {
   void chooseLandmarkImport();
   void clicked(int x, int y);
   void editLandmark(int landmark);
+  bool canReset() const { return adjusted_ || edited_ || map_.origin != original_.origin || map_.cloud != original_.cloud; }
   bool mayDiscard(bool landmarksStay = false);  // asks if landmarks or an adjustment would be lost
   void showMap(bool frame);
   void showLandmarks();

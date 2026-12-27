@@ -192,7 +192,7 @@ Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, in
   }
   out.map.origin = origin;
   out.map.accuracy.clear();  // that was of where it was before
-  out.map.history.placed = false;
+  out.map.history.placed = out.map.history.movedWhole = false;
   out.map.history.placedBy.clear();
   out.map.history.levelledBy.clear();
   out.map.epsg = pairs.epsg;

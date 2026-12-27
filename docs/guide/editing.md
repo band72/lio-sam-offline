@@ -5,7 +5,8 @@
 You can move, turn or delete a part of the path. Its map points go with it.
 
 > **If you have control points, use [Adjust map](control-points.md) first.** It corrects the whole path from measurements. Moving
-> by hand is for what remains, such as one part that slipped, or a stretch to remove.
+> by hand is for what remains, such as one part that slipped, or a stretch to remove. When all is done, you can
+> [move the whole map to control](control-points.md#5-last-step-move-the-whole-map-to-control) without bending it again.
 
 ## Select a part
 1. In **Edit path**, click **Select stretch**. The view changes to 2D the first time.

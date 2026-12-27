@@ -165,6 +165,27 @@ std::string usedTable(const Map& map, const LengthUnit& unit) {
          "without surveyed coordinates: how far apart the places are where the map shows it.</p>\n";
 }
 
+// What the last step left at the control points that it moved the whole map onto.
+std::string wholeMoveTable(const Map& map, const LengthUnit& unit) {
+  Rows rows;
+  for (const auto& l : map.landmarks) {
+    if (!heldByWholeMove(map, l)) continue;
+    const auto off = surveyOffset(map, l);
+    if (!off) continue;
+    rows.push_back({safe(l.name),
+                    !correctsHeight(l)       ? "Horizontal"
+                    : !correctsHorizontal(l) ? "Height"
+                                             : "Horizontal and height",
+                    difference(off->x()), difference(off->y()), l.hasHeight ? difference(off->z()) : "–",
+                    number(off->head<2>().norm())});
+  }
+  if (rows.empty()) return "";
+  return "<h3>Moving the whole map onto control</h3>\n" + table({"Point", "Used for", "ΔE", "ΔN", "ΔH", "Horizontal"}, rows) +
+         "<p class=note>What is left, in " + unit.name +
+         ", map minus survey. As the last step, the finished map was shifted and turned as a whole onto these points. That does not "
+         "bend the path, so what is left shows errors in the shape of the map, in the survey, and in where the points were placed.</p>\n";
+}
+
 // Horizontal, height, total and the ratio to the length of the path.
 std::string misclosureTable(const Misclosure& c, const LengthUnit& unit) {
   if (c.how == Misclosure::NotMeasured) return "<p>Not measured.</p>\n";
@@ -490,6 +511,8 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
               ? "The path had been corrected to a reference trajectory, so all these errors are what was left after that. "
           : bent ? "Earlier adjustments had already bent the path, so all these errors are what was left after them. "
                  : "") +
+         (history.movedWhole ? "Last, the whole map was shifted and turned onto control points, which does not change its shape. "
+                             : "") +
          "The errors include how exactly each point was picked in the map, and the errors of the survey.</p>\n";
 }
 
@@ -559,6 +582,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   const auto& history = map.history;
   const bool fitted = !history.landmarks.empty() || !history.lastAdjust.empty() ||
                       std::any_of(all.begin(), all.end(), [](const Landmark& l) { return l.used; });
+  const bool whole = history.movedWhole;
   std::string placedBy = "Not placed: see Coordinate system";
   const std::size_t placing = history.placedBy.size();
   const bool byHeight =
@@ -574,7 +598,8 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   else if (map.origin)
     placedBy = "Control points that have changed since";
   if (const std::size_t n = history.levelledBy.size(); map.origin && n > 0)
-    placedBy += "; heights from " + std::to_string(n) + (n == 1 ? " control point" : " control points");
+    placedBy += (whole && byHeight ? "; heights also from " : "; heights from ") + std::to_string(n) +
+                (n == 1 ? " control point" : " control points");
   char written[40] = "";
   if (details.written != 0) std::strftime(written, sizeof written, "%Y-%m-%d %H:%M %Z", std::localtime(&details.written));
 
@@ -597,6 +622,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                             : history.placed && byHeight  ? "Those of the control points and the reference trajectory"
                             : history.placed              ? "Those of the reference trajectory"
                             : byHeight                    ? "Those of the control points"
+                            : placing > 0 && whole        ? "As they were before: no control point corrects them"
                             : placing > 0   ? "Not measured: no control point had one, so they are as they were before Adjust"
                             : map.epsg != 0 ? "Above the WGS 84 ellipsoid, not sea level"
                                             : ""},
@@ -604,7 +630,8 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                                (history.corrected ? ", then corrected to a reference trajectory" : "") +
                                (!map.unadjusted.empty()        ? ", then adjusted to landmarks"
                                 : !history.corrected && fitted ? ", then adjusted to landmarks and edited"
-                                                               : "")},
+                                                               : "") +
+                               (whole ? ", then moved as a whole onto control points" : "")},
                 {"Notes", safe(details.notes)}});
 
   std::string notUsed, forGood, lastUsed, placers;
@@ -614,7 +641,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
     const auto add = [&](std::string& names) { names += (names.empty() ? "" : ", ") + safe(l.name); };
     if (!l.check) {
       left += correctsHorizontal(l);
-      if (!l.used) add(notUsed);
+      if (!l.used && !heldByWholeMove(map, l)) add(notUsed);
       continue;
     }
     switch (influenceOf(map, l)) {
@@ -625,17 +652,18 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
     }
   }
   const bool independent = forGood.empty() && lastUsed.empty() && placers.empty();
-  out += "<h2>Accuracy</h2>\n" +
-         accuracyTable(map.origin ? control : Accuracy{}, map.origin ? check : Accuracy{}, notUsed.empty(), independent, unit);
+  out += "<h2>Accuracy</h2>\n" + accuracyTable(map.origin ? control : Accuracy{}, map.origin ? check : Accuracy{},
+                                               notUsed.empty() && !whole, independent, unit);
   const auto warn = [&](const std::string& text) { out += "<p class=warn>" + text + "</p>\n"; };
   if (!forGood.empty())
     warn("Not independent: " + forGood +
          " helped to bend the path before being a check point, and adjusting again does not undo that. For a real check, make "
          "the map again from one that has not been corrected or edited since, with it as a check point from the start.");
   const std::string again = left >= 2 ? "Adjust the map again." : "Adjust the map again, to at least two other control points.";
+  const std::string redo = whole ? "Move the map onto the other control points again." : again;
   if (!lastUsed.empty()) warn("Not independent: Adjust used " + lastUsed + " before it became a check point. " + again);
   if (!placers.empty())
-    warn("Not independent: the map was shifted and turned onto " + placers + " before it became a check point. " + again);
+    warn("Not independent: the map was shifted and turned onto " + placers + " before it became a check point. " + redo);
   if (!notUsed.empty()) warn("Surveyed and placed, but the map has not been adjusted to: " + notUsed + ".");
   if (!map.origin)
     warn(
@@ -679,19 +707,21 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
       warn("The check points are off in the same direction, on average ΔE " + difference(check.mean.x()) + ", ΔN " +
            difference(check.mean.y()) + (check.heights > 0 ? ", ΔH " + difference(check.mean.z()) : "") + m +
            ". Find the cause of this systematic error, such as another height system or a wrong antenna offset.");
-  } else if (control.points > 0 && fitted)
+  } else if (control.points > 0 && (fitted || whole))
     warn(
         "No independent check points. The map was fitted to the control points, so their small errors do not show how accurate it is elsewhere.");
   else if (control.points == 0)
     warn("No surveyed points are placed in the map, so its accuracy was not measured.");
 
   out += "<h2>Landmarks used to place and correct the map</h2>\n";
-  const std::string used = usedTable(map, unit);
-  out += !used.empty()       ? used
-         : history.corrected ? "<p>None. The path was corrected to a reference trajectory.</p>\n"
+  const std::string movedOnto = wholeMoveTable(map, unit), used = usedTable(map, unit);
+  out += !used.empty()        ? used
+         : !movedOnto.empty() ? ""
+         : history.corrected  ? "<p>None. The path was corrected to a reference trajectory.</p>\n"
          : map.origin && map.epsg != 0
              ? "<p>None. GPS placed the map; its errors are under “Compared with GPS” if the recording was given.</p>\n"
              : "<p>None.</p>\n";
+  out += movedOnto;
 
   out += "<h2>Plan</h2>\n" + plan(map, unit);
 

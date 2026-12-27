@@ -7,6 +7,7 @@ lio-sam-offline info BAG (--sensor MODEL | --config PARAMS.yaml)
 lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--units UNITS]
 lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC] [--units UNITS]
 lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
+lio-sam-offline move-to-control MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
 lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]
                        [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]
                        [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]
@@ -28,6 +29,7 @@ lio-sam-viewer [MAP]
 | `process` | Builds a map into a new or empty folder. Shows progress |
 | `georeference` | Puts a map in real coordinates with [GPS](georeference.md) |
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
+| `move-to-control` | The [last step](control-points.md#5-last-step-move-the-whole-map-to-control): shifts and turns the whole map onto the landmarks, without bending it, and lists what is left at each. Options as for `adjust` |
 | `report` | Writes the [survey report](report.md). `--point-errors` also writes the [errors at surveyed points](report.md#trajectory-errors-at-surveyed-points) as a table |
 | `export` | Writes the map as `.las`, `.ply` or `.pcd`, or the path as `.csv`, `.sbet`, `.tum`, `.dxf`, `.kml` or `.geojson` |
 | `compare` | Measures the path against a [reference](trajectory.md#compare-it-with-a-reference) |

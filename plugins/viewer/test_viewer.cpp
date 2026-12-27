@@ -249,6 +249,64 @@ class ViewerTest : public QObject {
     QVERIFY(!pressable(w, "reset"));
   }
 
+  void movesTheWholeMapAsTheLastStep() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    // How far the middle is from the line between the ends: 0.5 m as recorded, 0 in truth.
+    const auto bend = [](const MainWindow& of) {
+      const auto& t = of.map().trajectory;
+      return (t[50].position - (t[0].position + t[100].position) / 2).norm();
+    };
+    const auto text = [&] { return w.statusBar()->currentMessage(); };
+    QVERIFY(!pressable(w, "moveWhole"));
+    addThree(w);
+    QVERIFY(pressable(w, "moveWhole") && !pressable(w, "reset"));
+    QCOMPARE(result(w, [&] { w.findChild<QPushButton*>("moveWhole")->click(); }), QString());
+    QVERIFY(std::abs(bend(w) - 0.5) < 1e-6);
+    QVERIFY(w.map().history.movedWhole && w.map().origin);
+    QVERIFY2(text().contains("now has the coordinates") && text().contains("Left at 3 control points: up to 0.3"),
+             qPrintable(text()));
+    QVERIFY(pressable(w, "reset"));
+    auto* table = w.findChild<QTableWidget*>("landmarkTable");
+    QVERIFY(table->item(1, 2)->text().section(' ', -1).toDouble() > 0.3);
+
+    // Moving again finds nothing to do; Adjust bends it, and moving after that keeps the new shape.
+    QCOMPARE(result(w, [&] { w.moveWholeMap(); }), QString());
+    QVERIFY2(text().contains("shifted by 0.000 m, height 0.000 m, and turned by"), qPrintable(text()));
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    const double adjusted = bend(w);
+    QVERIFY(adjusted < 0.1 && !w.map().history.movedWhole);
+    QCOMPARE(result(w, [&] { w.moveWholeMap(); }), QString());
+    QVERIFY(std::abs(bend(w) - adjusted) < 1e-6 && w.map().history.movedWhole);
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("whole")); }), QString());
+    MainWindow other;
+    QCOMPARE(result(other, [&] { other.openMapAt(at("whole")); }), QString());
+    QVERIFY(other.map().history.movedWhole && std::abs(bend(other) - adjusted) < 1e-3);
+    QVERIFY(!pressable(other, "reset"));
+    QCOMPARE(result(other, [&] { other.moveWholeMap(); }), QString());
+    QVERIFY(pressable(other, "reset"));  // though its origin is the same
+    QCOMPARE(result(other, [&] { other.undo(); }), QString());
+    QVERIFY(!pressable(other, "reset"));
+
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!w.map().history.movedWhole && std::abs(bend(w) - adjusted) < 1e-6);
+    QCOMPARE(result(w, [&] { w.resetMap(); }), QString());
+    QVERIFY(std::abs(bend(w) - 0.5) < 1e-6 && !w.map().origin && !pressable(w, "reset"));
+    QCOMPARE(int(w.map().landmarks.size()), 3);
+    if (qEnvironmentVariableIsSet("WHOLE_PICTURE")) {
+      QCOMPARE(result(w, [&] { w.moveWholeMap(); }), QString());
+      w.grab().save(qEnvironmentVariable("WHOLE_PICTURE"));
+    }
+  }
+
+  void movingTheWholeMapExplainsWhatIsMissing() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(0, "A", Eigen::Vector3d(0, 1, 0)); }), QString());
+    QVERIFY(result(w, [&] { w.moveWholeMap(); }).contains("at least two"));
+    QVERIFY(!w.map().origin && !pressable(w, "reset"));
+  }
+
   void adjustExplainsWhatIsMissing() {
     MainWindow w;
     QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());

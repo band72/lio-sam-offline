@@ -84,6 +84,7 @@ Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   out.trajectory = std::move(path);
   out.unadjusted.clear();  // Adjust starts from the edited path
   out.accuracy.clear();
+  out.history.movedWhole = false;
   std::vector<Eigen::Isometry3d> moves;
   for (std::size_t k = 0; k < out.trajectory.size(); ++k)
     moves.push_back(out.trajectory[k].transform() * map.trajectory[k].transform().inverse());
