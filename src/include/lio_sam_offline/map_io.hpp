@@ -45,12 +45,20 @@ struct KeyframeSize {
   std::uint32_t corners, surfaces;
 };
 
+// A landmark as it was when it helped to shape or place the path.
+struct ShapingPoint {
+  std::string name;
+  std::optional<Eigen::Vector3d> surveyed;
+  bool hasHeight = false;
+};
+
 // What has shaped or placed the path, which the path itself does not show.
 struct PathHistory {
-  bool corrected = false;               // bent to a reference trajectory
-  bool placed = false;                  // the coordinates are still those of that reference
-  std::vector<std::string> landmarks;   // bent the path that Adjust starts from, so adjusting again does not undo it
-  std::vector<std::string> lastAdjust;  // used by the last Adjust
+  bool corrected = false;                // bent to a reference trajectory
+  bool placed = false;                   // the coordinates are still those of that reference
+  std::vector<ShapingPoint> placedBy;    // the survey coordinates come from these control points
+  std::vector<ShapingPoint> landmarks;   // bent the path that Adjust starts from, so adjusting again does not undo it
+  std::vector<ShapingPoint> lastAdjust;  // used by the last Adjust
 };
 
 struct Map {

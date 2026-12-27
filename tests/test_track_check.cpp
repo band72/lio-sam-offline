@@ -242,6 +242,124 @@ TEST(TrackCorrect, ReportRemembersTheReference) {
   mark(placed, {20, 280});
   EXPECT_THROW(georeference(correct(placed, accurate()).map, fixesOf(accurate())), std::runtime_error);
 }
+TEST(PathHistory, PointsThatPlacedTheMapStayDependent) {
+  Map map = driveMap(0.5);
+  mark(map, {20, 80, 150, 280});
+  Landmark tie;
+  tie.name = "T1";
+  for (const std::uint32_t k : {40u, 42u}) {
+    const Vector3d corner = map.trajectory[40].transform() * Vector3d(0, 2, 0);
+    tie.seen.push_back({k, map.trajectory[k].transform().inverse() * corner});
+  }
+  map.landmarks.push_back(tie);
+  const Saved saved, again;
+  saveMap(adjust(map).map, saved.path);
+  Map m = openMap(saved.path);
+  for (auto& l : m.landmarks) l.check = l.name != "T1";
+  EXPECT_TRUE(has(surveyReport(m, {}), "Adjust used P20, P80, P150, P280 before"));
+  EXPECT_TRUE(has(surveyReport(m, {}), "to at least two other control points"));
+  // The tie alone can be adjusted to, but it does not say where the map is. So that still comes from the others.
+  m = adjust(m).map;
+  saveMap(m, again.path);
+  for (const Map& now : {m, openMap(again.path)}) {
+    const std::string html = surveyReport(now, {});
+    EXPECT_TRUE(has(html, "shifted and turned onto P20, P80, P150, P280"));
+    EXPECT_TRUE(has(html, "4 control points") && has(html, "Those of the control points"));
+    EXPECT_FALSE(has(html, "(independent)") || has(html, "95% confidence") || has(html, "GPS in the") || has(html, "WGS 84 ell"));
+  }
+  // Placed onto others, they are a fair test.
+  for (auto& l : m.landmarks) l.check = l.name == "P80" || l.name == "P150";
+  m = adjust(m).map;
+  EXPECT_TRUE(has(surveyReport(m, {}), "(independent)") && has(surveyReport(m, {}), "2 control points"));
+}
+TEST(PathHistory, OnlyPointsThatPlacedTheMapAreSaidTo) {
+  Map map = driveMap(0.5);
+  mark(map, {20, 150});
+  EXPECT_TRUE(has(surveyReport(map, {}), "GPS in the recording"));  // not adjusted to them
+  EXPECT_TRUE(has(surveyReport(map, {}), "WGS 84 ellipsoid"));
+  map.landmarks.pop_back();
+  auto& only = map.landmarks[0];  // seen twice, so it ties the path to itself
+  only.seen.push_back({21, map.trajectory[21].transform().inverse() * (map.trajectory[20].transform() * Vector3d(0, 2, 0))});
+  const Map tied = adjust(map).map;
+  EXPECT_TRUE(tied.landmarks[0].used);
+  EXPECT_TRUE(has(surveyReport(tied, {}), "GPS in the recording") && has(surveyReport(tied, {}), "WGS 84 ellipsoid"));
+  Map later = correct(driveMap(0.5), accurate()).map;
+  mark(later, {20, 280});
+  EXPECT_FALSE(has(surveyReport(later, {}), "Those of the control points"));
+  // Heights that no control point had stay as they were.
+  Map flat = driveMap(0.5);
+  mark(flat, {20, 280});
+  for (auto& l : flat.landmarks) l.hasHeight = false;
+  EXPECT_TRUE(has(surveyReport(adjust(flat).map, {}), "no control point had one"));
+  // GPS afterwards, with the control points as check points: then it is GPS that places the map.
+  for (auto& l : flat.landmarks) l.check = true;
+  const Map gps = georeference(flat, fixesOf(accurate())).map;
+  EXPECT_TRUE(has(surveyReport(gps, {}), "GPS in the recording"));
+}
+TEST(PathHistory, FittedPointsAreNoTestAfterAnEditEither) {
+  Map map = driveMap(0.5);
+  mark(map, {20, 150, 280});
+  const Map adjusted = adjust(map).map;
+  const Map edited = moveStretch(adjusted, {100, 110}, {{0, 0, 0.1}, Vector3d::Zero()}, 5);
+  for (const Map& m : {adjusted, edited, correct(map, accurate()).map})
+    EXPECT_TRUE(has(surveyReport(m, {}), "No independent check points"));
+  EXPECT_TRUE(has(surveyReport(edited, {}), "adjusted to landmarks and edited"));
+  EXPECT_TRUE(has(surveyReport(edited, {}), "had already bent the path"));
+  EXPECT_FALSE(has(surveyReport(map, {}), "No independent check points"));  // nothing was fitted
+}
+TEST(PathHistory, AnotherNameDoesNotMakeAPointIndependent) {
+  Map map = driveMap(0.5);
+  mark(map, {20, 80, 150, 280});
+  const Saved saved;
+  saveMap(correct(map, accurate()).map, saved.path);
+  Map m = openMap(saved.path);
+  m.landmarks[1].check = m.landmarks[2].check = true, m.landmarks[2].used = false;
+  m.landmarks[2].name = "New";
+  EXPECT_TRUE(has(surveyReport(m, {}), "Not independent: P80, New helped"));
+}
+TEST(PathHistory, OfOlderMaps) {
+  Map map = driveMap(0.5);
+  mark(map, {20, 150, 280});
+  const Saved saved;
+  saveMap(adjust(map).map, saved.path);
+  std::filesystem::remove(saved.path + "/history.csv");
+  EXPECT_TRUE(has(surveyReport(openMap(saved.path), {}), "3 control points"));
+}
+TEST(Report, FindsABlunderAmongFewCheckPoints) {
+  Map map = driveMap();
+  mark(map, {20, 50, 80, 110, 140, 170, 200, 230}, true);
+  EXPECT_TRUE(has(surveyReport(map, {}), "ASPRS Positional"));
+  for (std::size_t i = 0; i < 8; ++i) map.landmarks[i].surveyed->x() += 0.02 * std::sin(double(i));
+  EXPECT_FALSE(has(surveyReport(map, {}), "Off by more"));
+  map.landmarks[3].surveyed->x() += 5;
+  EXPECT_TRUE(has(surveyReport(map, {}), "other check points: P110."));
+  EXPECT_FALSE(has(surveyReport(map, {}), "ASPRS Positional"));
+}
+TEST(TrackCorrect, TurnsTheLeverBetweenKeyframes) {
+  // Straight on while turning by 23 degrees per keyframe, with the positions halfway.
+  std::vector<TrajectoryPoint> path;
+  Track t;
+  t.frame = Track::Grid, t.epsg = kDriveSystem;
+  const Vector3d lever(1.5, 0.7, 2);
+  for (int k = 0; k < 200; ++k) {
+    const auto at = [&](double s) {
+      return TrajectoryPoint{kDriveStart + s, {s, 0.3 * s, 0}, {0, 0, std::remainder(0.4 * s, 2 * M_PI)}};
+    };
+    path.push_back(at(k));
+    const auto half = at(k + 0.5);
+    TrackPoint p;
+    p.time = half.time, p.position = half.transform() * lever + kDriveOrigin, p.sigma = Vector3d::Constant(0.01);
+    t.points.push_back(p);
+  }
+  Map map = makeMap(path, {{0, 2, 0}}, {{1, 0, 0}});
+  map.origin = kDriveOrigin, map.epsg = kDriveSystem;
+  CorrectOptions options;
+  options.lever = lever;
+  const Map c = correct(map, t, options).map;
+  double worst = 0;
+  for (std::size_t k = 0; k < path.size(); ++k) worst = std::max(worst, (c.trajectory[k].position - path[k].position).norm());
+  EXPECT_LT(worst, 0.002);
+}
 TEST(TrackCorrect, OneControlPointCountsToo) {
   Map map = driveMap();
   mark(map, {150});

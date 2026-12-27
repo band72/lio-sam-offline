@@ -167,7 +167,8 @@ GpsFit measure(const Pairs& pairs, const F& place) {
 Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, int epsg, const Vector3d& antenna) {
   const auto control = std::count_if(map.landmarks.begin(), map.landmarks.end(),
                                      [](const Landmark& l) { return l.surveyed && !l.check && !l.seen.empty(); });
-  if (map.origin && (map.epsg == 0 || ((!map.unadjusted.empty() || map.history.placed) && control >= 2)))
+  if (map.origin &&
+      (map.epsg == 0 || ((!map.unadjusted.empty() || map.history.placed || !map.history.placedBy.empty()) && control >= 2)))
     throw std::runtime_error("this map already has the coordinates of its control points, which are more accurate than GPS");
   if (epsg == 0 && !map.origin) epsg = map.epsg;
   const Pairs pairs = match(map, fixes, epsg, antenna);
@@ -192,6 +193,7 @@ Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, in
   out.map.origin = origin;
   out.map.accuracy.clear();  // that was of where it was before
   out.map.history.placed = false;
+  out.map.history.placedBy.clear();
   out.map.epsg = pairs.epsg;
   return out;
 }

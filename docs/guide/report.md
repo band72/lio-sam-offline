@@ -47,8 +47,9 @@ Shows which parts of the path to trust. There is one line for each time that the
 control points, so **after Adjust** only the check points are a fair test. A check point that helped to bend the path earlier is
 marked as not independent. If the path was corrected to a [reference](trajectory.md#correct-the-path-to-it) first, the report says that these are the errors left after that.
 
-If the error keeps growing over four or more points in a row, the report names the stretch. That is how drift looks, and more
-control points help most there.
+If the horizontal or the height error keeps growing from point to point, the report names the stretch. That is how drift looks, and
+more control points help most there. It takes 5 points in a row to say so, or 6 of 30, as fewer often grow by chance. So no such
+line does not mean that there is no drift.
 
 A point that was passed twice has a line for each pass. The table of control points shows their average, which can hide two
 errors in opposite directions.
@@ -76,7 +77,8 @@ Edition (2023), as horizontal, vertical and 3D root mean square errors in centim
   `--survey-accuracy 0.010,0.015`: horizontal and height, in metres. Better than half of what you expect of the map is a good rule.
 - **No systematic error left.** The report warns if the check points are all off in the same direction.
 - **No blunders.** If a check point is off by more than three times the root mean square error, the report names it and makes no
-  ASPRS statement. Find out why first: a mistake in its survey, its name or its place in the map, or a real fault of the map.
+  ASPRS statement. With fewer than ten points no error can be that large, so more than six times that of the others counts too. Find
+  out why first: a mistake in its survey, its name or its place in the map, or a real fault of the map.
 
 The vertical statement is for open, hard ground; put your check points there. The report states what was measured. Whether that is
 enough for your project is for you, or a licensed surveyor, to decide.
@@ -85,8 +87,10 @@ The report warns if a check point was used by the last Adjust, or if a surveyed 
 to put that right.
 
 That does not help once you have edited the path, or corrected it to a reference, after the point was used: Adjust then starts from a
-path that the point has already bent. The map remembers this, the report says so, and it states no accuracy at 95% and none for
-ASPRS. Choose your check points before you start, or go back to the map as it was before.
+path that the point has already bent. The map remembers such points by name and by coordinates. The report names them, and states no
+accuracy at 95% and none for ASPRS. Choose your check points before you start, or go back to the map as it was before.
+
+It is the same for points that the map was shifted and turned onto. Adjusting to at least two other control points puts that right.
 
 Maps adjusted with version 0.1.0 do not record which points were used; the report assumes all control points were.
 

@@ -373,18 +373,24 @@ Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const
     out.map.landmarks[i].used =
         std::any_of(s.used.begin(), s.used.end(), [&](const auto& u) { return u.first == &map.landmarks[i]; });
   auto& history = out.map.history;
+  const auto asItIs = [](const Landmark& l) { return ShapingPoint{l.name, l.surveyed, l.surveyed && l.hasHeight}; };
   if (map.unadjusted.empty()) {  // so this starts from what the last Adjust made
-    const auto add = [&](const std::string& name) {
-      if (std::find(history.landmarks.begin(), history.landmarks.end(), name) == history.landmarks.end())
-        history.landmarks.push_back(name);
+    const auto add = [&](const ShapingPoint& p) {
+      if (std::none_of(history.landmarks.begin(), history.landmarks.end(), [&](const auto& o) { return o.name == p.name; }))
+        history.landmarks.push_back(p);
     };
-    for (const auto& name : history.lastAdjust) add(name);
+    for (const auto& p : history.lastAdjust) add(p);
     for (const auto& l : map.landmarks)
-      if (l.used) add(l.name);  // maps from before this was recorded
+      if (l.used) add(asItIs(l));
   }
   if (s.placing) history.placed = false;
+  if (s.placing || !known.empty()) {
+    history.placedBy.clear();
+    for (const auto& [l, target] : s.used)
+      if (target) history.placedBy.push_back(asItIs(*l));
+  }
   history.lastAdjust.clear();
-  for (const auto& u : s.used) history.lastAdjust.push_back(u.first->name);
+  for (const auto& u : s.used) history.lastAdjust.push_back(asItIs(*u.first));
   std::vector<Eigen::Isometry3d> moves;
   for (std::size_t k = 0; k < solved.size(); ++k) {
     out.largestMove = std::max(out.largestMove, (solved[k].translation() - path[k].translation()).norm());
