@@ -21,7 +21,10 @@ Vector2d directionAt(const std::vector<TrajectoryPoint>& path, std::size_t k) {
   return ahead.norm() > 0 ? Vector2d(ahead.normalized()) : ahead;
 }
 
-double sizeOf(const PointError& e) { return e.before.value_or(e.error).norm(); }
+double sizeOf(const PointError& e) {
+  const Vector3d v = e.before.value_or(e.error);
+  return std::hypot(e.horizontal ? v.head<2>().norm() : 0, e.vertical ? v.z() : 0);
+}
 
 }  // namespace
 
@@ -50,6 +53,9 @@ std::vector<PointError> pointErrors(const Map& map) {
       PointError e{l.name,
                    l.check,
                    l.hasHeight,
+                   l.horizontal,
+                   l.hasHeight && l.vertical,
+                   useOf(l),
                    shaped,
                    i + 1,
                    seen.size(),
@@ -82,9 +88,8 @@ void writePointErrors(const Map& map, const std::string& path) {
   };
   for (const auto& e : pointErrors(map)) {
     checkLandmarkName(e.name);
-    text += e.name + (e.check ? ",check," : ",control,") + (e.shaped ? "yes," : "no,") + std::to_string(e.pass) + "," +
-            std::to_string(e.keyframe) + format(",%.6f,%.3f,%.3f,", e.time, e.distance / unit, e.range / unit) +
-            offsets(e.error, e.hasHeight) +
+    text += e.name + "," + e.use + "," + (e.shaped ? "yes," : "no,") + std::to_string(e.pass) + "," + std::to_string(e.keyframe) +
+            format(",%.6f,%.3f,%.3f,", e.time, e.distance / unit, e.range / unit) + offsets(e.error, e.hasHeight) +
             format(",%.4f,%.4f,%.4f,", e.error.head<2>().norm() / unit, e.ahead / unit, e.left / unit) +
             (e.before ? offsets(*e.before, e.hasHeight) : ",,") + "\n";
   }

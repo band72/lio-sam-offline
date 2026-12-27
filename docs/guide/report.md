@@ -67,6 +67,9 @@ Select a point in the Landmarks panel and click **Check only**. Do this for some
 figure is calculated from check points only, following the NSSDA standard, which asks for at least 20 of them. With fewer,
 the report says that it is an indication.
 
+A control point that corrects [only horizontally or only the height](control-points.md#horizontal-vertical-or-both) is listed as
+such. Its other error is still shown in the point's own line, but it is not counted in the totals and graphs.
+
 ### ASPRS statements
 The report also states the accuracy in the words of the *ASPRS Positional Accuracy Standards for Digital Geospatial Data*, 2nd
 Edition (2023), as horizontal, vertical and 3D root mean square errors in centimetres. That standard asks for:

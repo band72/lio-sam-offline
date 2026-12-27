@@ -173,6 +173,77 @@ TEST(Adjustment, OneKnownHeightSetsTheLevel) {
   const Map m = adjust(loop.map).map;
   EXPECT_NEAR(m.trajectory[100].position.z() + m.origin->z(), (loop.survey * loop.truth[100].position).z(), 0.1);
 }
+TEST(Adjustment, HorizontalOnlyLeavesTheHeightOut) {
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
+  Landmark& l = loop.map.landmarks[2];
+  l.surveyed->z() += 5;  // from another height system
+  setCorrections(l, true, false);
+  const Adjustment a = adjust(loop.map);
+  EXPECT_LT(loop.worst(a.map), 0.2);
+  EXPECT_LT(a.errors[2].after, 0.05);
+  const Vector3d off = surveyOffset(a.map, a.map.landmarks[2]).value();
+  EXPECT_LT(off.head<2>().norm(), 0.05);
+  EXPECT_NEAR(off.z(), -5, 0.2);  // still told
+  EXPECT_LT(*surveyError(a.map, a.map.landmarks[2]), 0.05);
+  EXPECT_TRUE(a.map.landmarks[2].used);
+  EXPECT_FALSE(doubtfulPoint(loop.map));
+}
+TEST(Adjustment, HeightOnlyLeavesXAndYOut) {
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
+  loop.map.landmarks[2].surveyed->x() += 5;
+  for (auto& l : loop.map.landmarks) setCorrections(l, true, false);
+  setCorrections(loop.map.landmarks[2], false, true);  // the only height, and no say in x and y
+  const Adjustment a = adjust(loop.map);
+  for (std::size_t i = 0; i < loop.truth.size(); ++i)
+    EXPECT_LT((a.map.trajectory[i].position + *a.map.origin - loop.survey * loop.truth[i].position).head<2>().norm(), 0.2) << i;
+  EXPECT_NEAR(a.map.trajectory[100].position.z() + a.map.origin->z(), (loop.survey * loop.truth[100].position).z(), 0.1);
+  EXPECT_LT(a.errors[2].after, 0.05);
+  EXPECT_FALSE(doubtfulPoint(loop.map));  // nothing else says how high it should be
+}
+TEST(Adjustment, HeightsAloneNeedAPlacedMap) {
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
+  Map placed = loop.map;
+  for (auto& l : placed.landmarks) setCorrections(l, true, false);
+  placed = adjust(placed).map;
+  placed.unadjusted.clear();  // so this is where the next one starts
+  for (auto* m : {&loop.map, &placed})
+    for (auto& l : m->landmarks) l.surveyed->x() += 3, setCorrections(l, false, true);
+  EXPECT_NE(refusal(loop.map).find("heights alone"), std::string::npos) << refusal(loop.map);
+  const Adjustment a = adjust(placed);
+  for (std::size_t i = 0; i < loop.truth.size(); ++i) {
+    const Vector3d is = a.map.trajectory[i].position + *a.map.origin;
+    EXPECT_NEAR(is.z(), (loop.survey * loop.truth[i].position).z(), 0.15) << i;
+    EXPECT_LT((is - placed.trajectory[i].position - *placed.origin).head<2>().norm(), 0.05) << i;
+  }
+  for (const auto& e : a.errors) EXPECT_LT(e.after, 0.05) << e.name;
+  EXPECT_TRUE(a.map.accuracy.empty());  // says nothing about x and y
+  setCorrections(placed.landmarks[0], true, true);
+  EXPECT_NE(refusal(placed).find("at least two"), std::string::npos);  // one point does not say which way it points
+}
+TEST(Advice, SaysWhichPartIsNotCorrected) {
+  Loop loop;
+  for (int k : {0, 60, 120, 190, 251}) loop.mark(k);
+  EXPECT_TRUE(coverageAdvice(loop.map).empty());
+  auto& all = loop.map.landmarks;
+  const auto says = [&](const char* text) {
+    for (const auto& a : coverageAdvice(loop.map))
+      if (a.text.find(text) != std::string::npos) return true;
+    return false;
+  };
+  for (auto& l : all) setCorrections(l, true, false);
+  EXPECT_TRUE(says("V is not ticked"));
+  EXPECT_FALSE(says("has a height"));
+  for (int i : {1, 2, 3}) setCorrections(all[std::size_t(i)], false, true);
+  EXPECT_TRUE(says("Only two control points correct horizontally"));
+  EXPECT_TRUE(says("No horizontal control for 251 m of path between P0 and P251"));
+  setCorrections(all[4], false, true);
+  EXPECT_TRUE(says("it takes two to place the map"));
+  setCorrections(all[0], false, true);
+  EXPECT_TRUE(says("H is not ticked"));
+}
 TEST(Advice, NamesTheMistypedPoint) {
   Loop loop;
   for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);

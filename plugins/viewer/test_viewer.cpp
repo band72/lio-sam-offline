@@ -1011,6 +1011,66 @@ class ViewerTest : public QObject {
     QCOMPARE(w.map().epsg, 32619);  // remembered
   }
 
+  void ticksSayWhatAPointCorrects() {
+    MainWindow w;
+    w.resize(1600, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    QCOMPARE(result(w, [&] { w.addLandmark(25, "odd", Eigen::Vector3d(25, 1, 4)); }), QString());  // 4 m too high
+    QCOMPARE(result(w, [&] { w.addLandmark(75, "flat", Eigen::Vector3d(75, 1, 0), false); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(80, "loose", {}); }), QString());
+    auto* table = w.findChild<QTableWidget*>("landmarkTable");
+    QCOMPARE(table->horizontalHeaderItem(5)->text() + table->horizontalHeaderItem(6)->text(), QString("HV"));
+    const auto ticks = [&](int row) {
+      QString out;
+      for (int c : {5, 6})
+        out += !table->item(row, c)->data(Qt::CheckStateRole).isValid() ? '-'
+               : table->item(row, c)->checkState() == Qt::Checked       ? 'x'
+                                                                        : 'o';
+      return out;
+    };
+    const auto click = [&](int row, int column) {
+      table->scrollToItem(table->item(row, column));
+      QStyleOptionViewItem o;
+      o.initFrom(table);
+      o.rect = table->visualItemRect(table->item(row, column));
+      o.features = QStyleOptionViewItem::HasCheckIndicator;
+      const QPoint box = table->style()->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &o, table).center();
+      return result(w, [&] { QTest::mouseClick(table->viewport(), Qt::LeftButton, {}, box); });
+    };
+    for (int c : {5, 6}) QVERIFY(table->columnViewportPosition(c) + table->columnWidth(c) <= table->viewport()->width());
+    QCOMPARE(ticks(3) + ticks(4) + ticks(5), QString("xxx---"));
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(w.map().trajectory[25].position.z() > 1);
+    QCOMPARE(click(3, 6), QString());  // horizontal only
+    QCOMPARE(ticks(3), QString("xo"));
+    QVERIFY(correctsHorizontal(w.map().landmarks[3]) && !correctsHeight(w.map().landmarks[3]));
+    QCOMPARE(table->item(3, 3)->text(), QString("control"));
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(std::abs(w.map().trajectory[25].position.z()) < 0.2);
+    QVERIFY(table->item(3, 0) && table->item(3, 2)->toolTip().contains("not counted"));
+    QVERIFY(table->item(3, 2)->text().section(' ', -1).toDouble() < 0.1);
+    QCOMPARE(click(3, 5), QString());  // neither
+    QCOMPARE(ticks(3), QString("oo"));
+    QVERIFY(w.map().landmarks[3].check);
+    QCOMPARE(table->item(3, 3)->text(), QString("check"));
+    QCOMPARE(click(3, 6), QString());  // height only
+    QVERIFY(!correctsHorizontal(w.map().landmarks[3]) && correctsHeight(w.map().landmarks[3]));
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QCOMPARE(ticks(3), QString("oo"));
+    QCOMPARE(result(w, [&] { w.setCorrections(3, true, false); }), QString());
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("ticks")); }), QString());
+    MainWindow other;
+    QCOMPARE(result(other, [&] { other.openMapAt(at("ticks")); }), QString());
+    QCOMPARE(QString(useOf(other.map().landmarks[3])), QString("horizontal"));
+    // Without its height, a point that corrected only that has nothing left to correct.
+    QCOMPARE(result(w, [&] { w.setCorrections(3, false, true); }), QString());
+    QCOMPARE(result(w, [&] { w.setSurveyed(3, Eigen::Vector3d(25, 1, 0), false); }), QString());
+    QVERIFY(w.map().landmarks[3].check);
+    if (qEnvironmentVariableIsSet("LANDMARK_PICTURE")) w.grab().save(qEnvironmentVariable("LANDMARK_PICTURE"));
+  }
+
   void runningAgainKeepsLandmarks() {
     MainWindow w;
     importBox(w);

@@ -37,10 +37,11 @@ void readSurveyed(const std::vector<std::string>& cells, std::size_t first, Land
   l.surveyed = {number(cells.at(first)), number(cells.at(first + 1)), l.hasHeight ? number(cells[first + 2]) : 0};
 }
 
-bool isCheck(const std::string& use) {
-  if (use == "check") return true;
-  if (use.empty() || use == "control") return false;
-  throw std::runtime_error("'" + use + "' is not 'control' or 'check'");
+void readUse(const std::string& use, Landmark& l) {
+  if (use == "vertical" && l.surveyed && !l.hasHeight) throw std::runtime_error("'vertical' needs a height");
+  if (!use.empty() && use != "control" && use != "horizontal" && use != "vertical" && use != "check")
+    throw std::runtime_error("'" + use + "' is not 'control', 'horizontal', 'vertical' or 'check'");
+  setCorrections(l, use != "vertical" && use != "check", use != "horizontal" && use != "check");
 }
 
 // One surveyed point: name,x,y,z or name,x,y or name,x,y,z,use
@@ -50,7 +51,7 @@ void readPoint(const std::vector<std::string>& cells, std::vector<Landmark>& out
     if (l.name == cells[0]) throw std::runtime_error("'" + cells[0] + "' appears twice");
   Landmark l{cells[0], {}, {}};
   readSurveyed(cells, 1, l);
-  if (cells.size() == 5) l.check = isCheck(cells[4]);
+  if (cells.size() == 5) readUse(cells[4], l);
   out.push_back(l);
 }
 
@@ -61,7 +62,7 @@ void readSighting(const std::vector<std::string>& cells, std::vector<Landmark>& 
   auto l = std::find_if(out.begin(), out.end(), [&](const Landmark& o) { return o.name == cells[0]; });
   if (l == out.end()) l = out.insert(l, {cells[0], {}, {}});
   if (!cells[4].empty()) readSurveyed(cells, 4, *l);
-  if (cells.size() >= kColumns - 1) l->check = isCheck(cells[12]);
+  if (cells.size() >= kColumns - 1) readUse(cells[12], *l);
   // Older files do not say, so take it that Adjust was the last step.
   l->used = cells.size() == kColumns ? cells[13] == "yes" : !l->check;
   if (cells[8].empty()) return;
@@ -71,6 +72,24 @@ void readSighting(const std::vector<std::string>& cells, std::vector<Landmark>& 
 }
 
 }  // namespace
+
+bool correctsHorizontal(const Landmark& l) { return l.surveyed && !l.check && l.horizontal; }
+bool correctsHeight(const Landmark& l) { return l.surveyed && !l.check && l.hasHeight && l.vertical; }
+
+void setCorrections(Landmark& l, bool horizontal, bool height) {
+  height = height && (l.hasHeight || !l.surveyed);
+  l.check = !horizontal && !height;
+  if (l.check) horizontal = height = true;  // all of its error counts
+  if (!l.hasHeight) height = true;          // for when one is entered
+  if (l.horizontal != horizontal || l.vertical != height) l.used = false;
+  l.horizontal = horizontal, l.vertical = height;
+}
+
+const char* useOf(const Landmark& l) {
+  if (l.check) return "check";
+  if (!l.horizontal) return "vertical";
+  return l.vertical ? "control" : "horizontal";
+}
 
 Sighting sightingOf(const Map& map, std::size_t point) {
   if (map.sizes.empty())
@@ -99,7 +118,7 @@ std::optional<Eigen::Vector3d> surveyOffset(const Map& map, const Landmark& l) {
 std::optional<double> surveyError(const Map& map, const Landmark& l) {
   const auto off = surveyOffset(map, l);
   if (!off) return std::nullopt;
-  return off->norm();
+  return std::hypot(l.horizontal ? off->head<2>().norm() : 0, l.vertical ? off->z() : 0);
 }
 
 void checkLandmarkName(const std::string& name) {
@@ -149,7 +168,7 @@ void writeLandmarks(const Map& map, const std::string& path, double metres) {
     text += s ? "," + std::to_string(s->keyframe) +
                     format(",%.4f,%.4f,%.4f", s->local.x() / metres, s->local.y() / metres, s->local.z() / metres)
               : ",,,,";
-    text += std::string(l.check ? ",check" : ",control") + (l.used ? ",yes\n" : ",no\n");
+    text += "," + std::string(useOf(l)) + (l.used ? ",yes\n" : ",no\n");
   };
   for (const auto& l : map.landmarks) {
     if (l.seen.empty()) row(l, nullptr);
@@ -163,11 +182,13 @@ void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& 
     if (!f.surveyed) continue;
     const auto l = std::find_if(landmarks.begin(), landmarks.end(), [&](const Landmark& o) { return o.name == f.name; });
     if (l == landmarks.end())
-      landmarks.push_back({f.name, {}, f.surveyed, f.hasHeight, f.check});
+      landmarks.push_back({f.name, {}, f.surveyed, f.hasHeight, f.check, false, f.horizontal, f.vertical});
     else {
-      const bool same = l->surveyed && (*l->surveyed - *f.surveyed).norm() < 1e-3 && l->hasHeight == f.hasHeight;
+      const bool same = l->surveyed && (*l->surveyed - *f.surveyed).norm() < 1e-3 && l->hasHeight == f.hasHeight &&
+                        l->horizontal == f.horizontal && l->vertical == f.vertical;
       l->used = l->used && same;
       l->surveyed = f.surveyed, l->hasHeight = f.hasHeight, l->check = f.check;
+      l->horizontal = f.horizontal, l->vertical = f.vertical;
     }
   }
 }

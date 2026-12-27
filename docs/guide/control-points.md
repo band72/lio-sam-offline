@@ -17,8 +17,8 @@ CP3,382260.430,4971011.905
 
 - x is easting and y is northing. Use a projected system such as UTM, not latitude and longitude.
 - Leave out z if the height is not known, as for CP3.
-- A fifth column may say `check` or `control`; a check point is not used to adjust. Without it, all points in the file are control
-  points, also those that were check points in the map.
+- A fifth column may say what the point is for: `control`, `horizontal` (only x and y), `vertical` (only the height), or `check`
+  (not used to adjust). Without it, all points in the file are full control points, whatever they were in the map.
 - The heading line is optional. Names cannot contain commas or quotes, or appear twice.
 
 ## 2. Bring them in
@@ -39,6 +39,23 @@ Click **Adjust map**. The table shows each point's error. Change anything and cl
 You need at least two control points, or one landmark placed on two visits. **Use five or more, spread along the whole path**: two or three can leave a long path no
 better than before.
 
+### Horizontal, vertical, or both
+Each surveyed point has two boxes in the table, before its coordinates:
+
+| H | V | Adjust uses |
+|---|---|---|
+| ✓ | ✓ | Its x, y and height |
+| ✓ |   | Only x and y. Good for a point whose height is uncertain or in another height system |
+|   | ✓ | Only the height. Good for a level mark, or a point that is hard to place exactly in the map |
+|   |   | Nothing: it is a check point |
+
+- Click **Adjust map** again after a change.
+- V shows a dash if the point has no surveyed height.
+- What you leave out does not count in the point's error, or in the totals of the report. Rest the mouse on the error to see both
+  parts.
+- At least two points need H, because heights do not say where the map is. If the map is placed already, by GPS or a reference
+  trajectory, all points may have only V; then only the heights change.
+
 ## Recommendations
 The list under the table says what would help most. Double-click a line to look at the place.
 
@@ -47,6 +64,8 @@ The list under the table says what would help most. Double-click a line to look 
 | No control for … m of path | Add a point there. Shown for more than 100 m between control points, or 50 m before the first or after the last |
 | With only two control points, a mistyped coordinate cannot be noticed | Add a third |
 | All … points are used in Adjust | Set one or more to **Check only** |
+| Only two control points correct horizontally | Tick H for a third |
+| V is not ticked for any control point | Heights will not be corrected. Tick V where the height can be trusted |
 | No control point has a height | Heights will not be corrected. Add z to some points if you need them |
 | Check CP3: the other points put it … m from its surveyed position | Look for a typing mistake, or a point placed on the wrong object |
 
@@ -54,7 +73,7 @@ The last appears after **Adjust map**, and is worked out by leaving each point o
 
 ## How accurate is it?
 The error after adjusting is always small, because the map was fitted to those very points. For a fair answer, **leave a few
-surveyed points out**: select each and click **Check only**. Adjust then ignores it, and its error in the table is a real test of
+surveyed points out**: select each and click **Check only**, or untick both H and V. Adjust then ignores it, and its error in the table is a real test of
 the map. The [survey report](report.md) lists these points separately.
 
 After adjusting, the map is in the coordinates of your control points. See [Files and export](files.md#coordinates).

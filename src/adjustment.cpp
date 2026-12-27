@@ -89,18 +89,24 @@ Vector3d middle(const std::vector<gtsam::Pose3>& path, const Landmark& l) {
 
 double errorOf(const std::vector<gtsam::Pose3>& path, const Landmark& l, const std::optional<Vector3d>& target) {
   const Vector3d at = middle(path, l);
-  if (target) return l.hasHeight ? (at - *target).norm() : (at - *target).head<2>().norm();
+  if (target)
+    return std::hypot(correctsHorizontal(l) ? (at - *target).head<2>().norm() : 0, correctsHeight(l) ? at.z() - target->z() : 0);
   double worst = 0;
   for (const auto& s : l.seen) worst = std::max(worst, (path[s.keyframe].transformFrom(s.local) - at).norm());
   return worst;
 }
 
-// Heading and shift, without tilt, that best move `from` onto `to`. Heights only count where `hasHeight`.
-gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vector3d>& to, const std::vector<bool>& hasHeight) {
+// Heading and shift, without tilt, that best move `from` onto `to`, using what each landmark corrects.
+gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vector3d>& to,
+                      const std::vector<const Landmark*>& landmarks) {
   Vector3d a = Vector3d::Zero(), b = a;
-  for (std::size_t i = 0; i < from.size(); ++i) a += from[i] / double(from.size()), b += to[i] / double(to.size());
+  double flat = 0;
+  for (std::size_t i = 0; i < from.size(); ++i)
+    if (correctsHorizontal(*landmarks[i])) a += from[i], b += to[i], ++flat;
+  if (flat > 0) a /= flat, b /= flat;
   double dot = 0, cross = 0;
   for (std::size_t i = 0; i < from.size(); ++i) {
+    if (!correctsHorizontal(*landmarks[i])) continue;
     const Vector3d p = from[i] - a, q = to[i] - b;
     dot += p.x() * q.x() + p.y() * q.y();
     cross += p.x() * q.y() - p.y() * q.x();
@@ -109,7 +115,7 @@ gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vecto
   Vector3d shift = b - turn.rotate(a);
   double rise = 0, heights = 0;
   for (std::size_t i = 0; i < from.size(); ++i)
-    if (hasHeight[i]) rise += to[i].z() - from[i].z(), ++heights;
+    if (correctsHeight(*landmarks[i])) rise += to[i].z() - from[i].z(), ++heights;
   shift.z() = heights > 0 ? rise / heights : 0;
   return {turn, shift};
 }
@@ -128,7 +134,8 @@ struct Solution {
   Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();  // how uncertain the position of `about` is
   std::vector<PathAccuracy> accuracy;                    // if asked for and the path was tied to survey coordinates
   std::vector<std::size_t> rejected;
-  bool placing = false;  // the surveyed points alone say where the map is
+  bool placing = false;    // the surveyed points alone say where the map is
+  bool levelling = false;  // they say how high it is
 };
 
 struct Known {
@@ -180,35 +187,42 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
     throw std::runtime_error("this map does not record which scan each point came from; process the bag again to adjust it");
 
   std::vector<const Landmark*> surveyed, used;
-  std::vector<Vector3d> targets;
-  std::vector<bool> hasHeight;
+  std::vector<Vector3d> targets, flat;  // flat: those that count horizontally
+  bool anyHeight = false;
   for (const auto& l : map.landmarks)
-    if (l.surveyed && !l.check && !l.seen.empty()) {
+    if (!l.seen.empty() && (correctsHorizontal(l) || correctsHeight(l))) {
       surveyed.push_back(&l);
       targets.push_back(*l.surveyed);
-      hasHeight.push_back(l.hasHeight);
+      if (correctsHorizontal(l)) flat.push_back(*l.surveyed);
+      anyHeight = anyHeight || correctsHeight(l);
     }
-  const bool placing = surveyed.size() >= 2 && spread(targets) > kMinimumSpread;
-  // A map that is placed already, as it is for known positions, can use a single one too.
-  const bool bySurvey = placing || (map.origin && !known.positions.empty() && !surveyed.empty());
+  const bool placing = flat.size() >= 2 && spread(flat) > kMinimumSpread;
+  // A map that is placed already can have only its heights corrected.
+  const bool onlyHeights = map.origin && known.positions.empty() && flat.empty() && anyHeight;
+  // And if it is, as it always is for known positions, those can do with a single point.
+  const bool bySurvey = placing || onlyHeights || (map.origin && !known.positions.empty() && !surveyed.empty());
   for (const auto& l : map.landmarks)
     if (!l.check && (l.seen.size() >= 2 || (bySurvey && l.surveyed && !l.seen.empty()))) used.push_back(&l);
   if (used.empty() && known.positions.empty())
-    throw std::runtime_error(surveyed.size() >= 2
-                                 ? "the surveyed landmarks must be more than 1 m apart horizontally"
-                                 : "Adjust needs at least two landmarks that are placed in the map and have surveyed "
-                                   "coordinates, or one landmark seen twice");
+    throw std::runtime_error(
+        flat.size() >= 2 ? "the surveyed landmarks must be more than 1 m apart horizontally"
+        : surveyed.size() > flat.size() && surveyed.size() >= 2
+            ? "heights alone do not say where the map is: let at least two landmarks correct it horizontally "
+              "(H) too"
+            : "Adjust needs at least two landmarks that are placed in the map and have surveyed "
+              "coordinates, or one landmark seen twice");
 
   Solution out;
   out.placing = placing;
+  out.levelling = bySurvey && anyHeight;
   out.origin = map.origin;
   auto& path = out.before;
   for (const auto& p : map.unadjusted.empty() ? map.trajectory : map.unadjusted) path.push_back(pose(p));
   if (bySurvey) {
     if (!out.origin) {
-      Vector3d nearby = targets[0];
+      Vector3d nearby(flat[0].x(), flat[0].y(), 0);
       for (std::size_t i = targets.size(); i-- > 0;)
-        if (hasHeight[i]) nearby.z() = targets[i].z();
+        if (correctsHeight(*surveyed[i])) nearby.z() = targets[i].z();
       out.origin = chooseOrigin(nearby);
     }
     std::vector<Vector3d> from;
@@ -216,12 +230,12 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
       targets[i] -= *out.origin;
       from.push_back(middle(path, *surveyed[i]));
     }
-    auto fit = levelFit(from, targets, hasHeight);
+    auto fit = levelFit(from, targets, surveyed);
     if (map.origin && map.epsg != 0)
       if (const double off = (fit * path[0].translation() - path[0].translation()).head<2>().norm(); off > kSameSystem)
         throw std::runtime_error("the control points are " + std::to_string(std::lround(off / 1000)) +
                                  " km from where GPS put the map: their coordinates are in another system");
-    if (!placing) fit = gtsam::Pose3();  // the known positions say better which way it points
+    if (!placing && !onlyHeights) fit = gtsam::Pose3();  // the known positions say better which way it points
     for (auto& p : path) p = fit * p;
   }
   const auto target = [&](const Landmark& l) -> std::optional<Vector3d> {
@@ -233,10 +247,10 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
   gtsam::NonlinearFactorGraph graph;
   gtsam::Values start;
   gtsam::Vector6 hold = gtsam::Vector6::Constant(1e-4);
-  const bool anyHeight = std::count(hasHeight.begin(), hasHeight.end(), true) > 0;
   const bool tied = bySurvey || !known.positions.empty();
   if (tied)
     hold << kLevelRadians, kLevelRadians, 10, 1e3, 1e3, anyHeight || !known.positions.empty() ? 1e3 : 1e-4;  // they place it
+  if (onlyHeights) hold.segment<3>(2).setConstant(1e-4);  // heading, x and y: not they
   graph.addPrior(X(0), path[0], Diagonal::Sigmas(hold));
   for (std::size_t k = 0; k < path.size(); ++k) {
     start.insert(X(k), path[k]);
@@ -250,10 +264,14 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
   for (std::size_t i = 0; i < used.size(); ++i) {
     const auto goal = target(*used[i]);
     Vector3d at = goal ? *goal : middle(path, *used[i]);
-    if (!used[i]->hasHeight) at.z() = middle(path, *used[i]).z();
+    const Vector3d now = middle(path, *used[i]);
+    if (goal && !correctsHorizontal(*used[i])) at.head<2>() = now.head<2>();
+    if (goal && !correctsHeight(*used[i])) at.z() = now.z();
     start.insert<gtsam::Point3>(L(i), at);
-    // Without a height, 10 m says next to nothing. GTSAM refuses to solve with much more: over 4096 times the others.
-    const Vector3d sigmas(kSurveyMetres, kSurveyMetres, used[i]->hasHeight ? kSurveyMetres : 10);
+    // For what is not to be corrected, 10 m says next to nothing. GTSAM refuses to solve with much more: over 4096 times
+    // the others.
+    const double plan = correctsHorizontal(*used[i]) ? kSurveyMetres : 10, height = correctsHeight(*used[i]) ? kSurveyMetres : 10;
+    const Vector3d sigmas(plan, plan, height);
     if (goal) graph.addPrior<gtsam::Point3>(L(i), at, Diagonal::Sigmas(sigmas));
     for (const auto& s : used[i]->seen)
       graph.addExpressionFactor<gtsam::Point3>(Isotropic::Sigma(3, kSightingMetres), s.local,
@@ -325,7 +343,7 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
     }
     for (std::size_t i = 0; i < positions.size(); ++i)
       if (misfit(result, i) > kOutlier) out.rejected.push_back(positions[i].keyframe);
-    if (wantAccuracy && tied) out.accuracy = accuracyOf(whole, result, path.size());
+    if (wantAccuracy && tied && !onlyHeights) out.accuracy = accuracyOf(whole, result, path.size());
     if (!anyHeight && known.positions.empty())
       for (auto& a : out.accuracy) a.position.z() = 0;  // nothing measured it: `hold` just keeps it where it was
     for (std::size_t k = 0; k < path.size(); ++k) out.after.push_back(result.at<gtsam::Pose3>(X(k)));
@@ -402,7 +420,7 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
   constexpr double kNoticeable = 0.1, kUnlikely = 3;  // metres; times the expected error
   std::vector<const Landmark*> placed;
   for (const auto& l : map.landmarks)
-    if (l.surveyed && !l.check && !l.seen.empty()) placed.push_back(&l);
+    if (!l.seen.empty() && (correctsHorizontal(l) || correctsHeight(l))) placed.push_back(&l);
   if (placed.size() < 4) return std::nullopt;
 
   struct Miss {
@@ -416,9 +434,12 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
     without.landmarks[std::size_t(&l - map.landmarks.data())].surveyed.reset();
     try {
       const Solution s = solve(without, &l.seen[0]);
-      const int axes = l.hasHeight ? 3 : 2;
-      const Eigen::VectorXd off = (middle(s.after, l) - (*l.surveyed - s.origin.value())).head(axes);
-      const Eigen::MatrixXd spread = s.covariance.topLeftCorner(axes, axes);
+      // Only what the others say too: without a height among them, theirs is just where the path was.
+      const bool plan = s.placing && correctsHorizontal(l), height = s.levelling && correctsHeight(l);
+      if (!plan && !height) continue;
+      const int first = plan ? 0 : 2, axes = (plan ? 2 : 0) + (height ? 1 : 0);
+      const Eigen::VectorXd off = (middle(s.after, l) - (*l.surveyed - s.origin.value())).segment(first, axes);
+      const Eigen::MatrixXd spread = s.covariance.block(first, first, axes, axes);
       const double surprise = std::sqrt(off.dot(spread.ldlt().solve(off)));
       misses[std::size_t(i)] = {off.norm(), off.norm() / std::max(surprise, 1e-9),
                                 surprise};  // expected: in the direction it is off

@@ -14,8 +14,10 @@ namespace lio_sam_offline {
 struct PointError {
   std::string name;
   bool check, hasHeight;
-  bool shaped;               // it helped to bend the path, now or earlier, so its error is no fair test of the map
-  std::size_t pass, passes;  // 1 for the first time that the point was seen, of so many
+  bool horizontal, vertical;  // which parts count: see Landmark
+  std::string use;            // see useOf()
+  bool shaped;                // it helped to bend the path, now or earlier, so its error is no fair test of the map
+  std::size_t pass, passes;   // 1 for the first time that the point was seen, of so many
   std::size_t keyframe;
   double time;                  // seconds, as in the trajectory
   double sinceStart, distance;  // seconds and metres along the path from its start

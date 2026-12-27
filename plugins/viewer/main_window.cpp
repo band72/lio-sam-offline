@@ -336,6 +336,8 @@ MainWindow::MainWindow() {
   connect(landmarks_, &LandmarkPanel::importRequested, this, &MainWindow::chooseLandmarkImport);
   connect(landmarks_, &LandmarkPanel::editRequested, this, &MainWindow::editLandmark);
   connect(landmarks_, &LandmarkPanel::checkToggled, this, &MainWindow::setCheck);
+  // Queued, because it replaces the very box that was clicked.
+  connect(landmarks_, &LandmarkPanel::correctionsChanged, this, &MainWindow::setCorrections, Qt::QueuedConnection);
   connect(landmarks_, &LandmarkPanel::removeRequested, this, &MainWindow::removeLandmark);
   connect(landmarks_, &LandmarkPanel::adjustRequested, this, &MainWindow::adjustMap);
   connect(landmarks_, &LandmarkPanel::resetRequested, this, &MainWindow::resetMap);
@@ -962,6 +964,14 @@ void MainWindow::changeLandmarks(const std::function<void(std::vector<Landmark>&
   emit finished();
 }
 
+namespace {
+// Without a height any more, a point that corrected only that becomes a check point.
+void setPosition(Landmark& l, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight) {
+  l.surveyed = surveyed, l.hasHeight = hasHeight;
+  setCorrections(l, !l.check && l.horizontal, !l.check && l.vertical);
+}
+}  // namespace
+
 void MainWindow::addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
                              bool hasHeight) {
   changeLandmarks([&](std::vector<Landmark>& all) {
@@ -971,21 +981,23 @@ void MainWindow::addLandmark(std::size_t point, const QString& name, const std::
     auto l = std::find_if(all.begin(), all.end(), [&](const Landmark& o) { return o.name == n; });
     if (l == all.end()) l = all.insert(l, {n, {}, {}});
     l->seen.push_back(seen);
-    if (surveyed) l->surveyed = surveyed, l->hasHeight = hasHeight;
+    if (surveyed) setPosition(*l, surveyed, hasHeight);
     l->used = false;
   });
 }
 
 void MainWindow::setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight) {
   changeLandmarks([&](std::vector<Landmark>& all) {
-    all.at(landmark).surveyed = surveyed;
-    all.at(landmark).hasHeight = hasHeight;
+    setPosition(all.at(landmark), surveyed, hasHeight);
     all.at(landmark).used = false;
   });
 }
+void MainWindow::setCorrections(int landmark, bool horizontal, bool height) {
+  changeLandmarks([&](std::vector<Landmark>& all) { lio_sam_offline::setCorrections(all.at(landmark), horizontal, height); });
+}
 
 void MainWindow::setCheck(int landmark, bool check) {
-  changeLandmarks([&](std::vector<Landmark>& all) { all.at(landmark).check = check; });
+  changeLandmarks([&](std::vector<Landmark>& all) { lio_sam_offline::setCorrections(all.at(landmark), !check, !check); });
 }
 
 void MainWindow::removeLandmark(int landmark) {

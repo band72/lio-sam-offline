@@ -136,6 +136,7 @@ TEST(PointErrors, FindAnErrorThatKeepsGrowing) {
     for (std::size_t i = 0; i < sizes.size(); ++i) {
       PointError e{};
       e.name = "P" + std::to_string(i), e.distance = 50 * double(i), e.error = {0, sizes[i], 0};
+      e.horizontal = e.vertical = true;
       out.push_back(e);
     }
     return out;
@@ -210,4 +211,33 @@ TEST(PointErrors, ReportNamesTheReferencesOwnSystem) {
   EXPECT_FALSE(has(surveyReport(m, d), "converted from"));
   m.origin.reset();
   EXPECT_EQ(convertedFrom(other, m), "");  // the shapes are compared
+}
+TEST(PointErrors, PartsLeftOutAreShownButNotCounted) {
+  Map m = outAndBack();
+  m.landmarks = {seenAt(m, "both", {{20, {0.1, 0, 0.2}}}, {-3, 20, 4}), seenAt(m, "flat", {{40, {0.1, 0, 7.25}}}, {-3, 40, 4}),
+                 seenAt(m, "high", {{60, {8.25, 0, 0.2}}}, {-3, 60, 4})};
+  setCorrections(m.landmarks[1], true, false);
+  setCorrections(m.landmarks[2], false, true);
+  const Accuracy a = accuracy(m, false);
+  EXPECT_TRUE(a.points == 3 && a.horizontals == 2 && a.heights == 2);
+  EXPECT_NEAR(a.horizontal, 0.1, 1e-6);
+  EXPECT_NEAR(a.height, 0.2, 1e-6);
+  const auto e = pointErrors(m);
+  EXPECT_NEAR(e[1].error.z(), 7.25, 1e-6);
+  EXPECT_FALSE(e[1].vertical || e[2].horizontal);
+
+  const File file;
+  writePointErrors(m, file.path);
+  std::string text;
+  readLines(file.path, [&](std::size_t, const std::string& line) { text += line + "\n"; });
+  EXPECT_TRUE(has(text, "both,control,") && has(text, "flat,horizontal,") && has(text, "high,vertical,")) << text;
+
+  for (auto& l : m.landmarks) l.used = true;
+  const std::string html = surveyReport(m, {});
+  // Three passes: typical and largest error of what counts.
+  EXPECT_TRUE(has(html, "<td>Control points</td><td>3</td><td>0.100</td><td>0.100</td><td>0.200</td><td>0.200</td>"));
+  EXPECT_TRUE(has(html, "Control, horizontal only") && has(html, "Control point, height only") && has(html, "Corrects"));
+  EXPECT_TRUE(has(html, "7.25") && has(html, "8.25"));  // in the lines of the points themselves
+  for (auto& l : m.landmarks) setCorrections(l, true, true);
+  EXPECT_FALSE(has(surveyReport(m, {}), "Corrects"));
 }

@@ -184,8 +184,13 @@ int adjustMap(const std::string& path, const Options& options) {
   const Adjustment result = adjust(map);
   saveMap(result.map, out);
   const LengthUnit u = unitOf(result.map.units, result.map.epsg);
-  for (const auto& e : result.errors)
-    std::printf("%-16s %8.3f %s -> %.3f %s\n", e.name.c_str(), e.before / u.metres, u.label, e.after / u.metres, u.label);
+  for (const auto& e : result.errors) {
+    const char* part = "";
+    for (const auto& l : result.map.landmarks)
+      if (l.name == e.name && l.surveyed && l.hasHeight && !l.check && l.horizontal != l.vertical)
+        part = l.horizontal ? "  (horizontal only)" : "  (height only)";
+    std::printf("%-16s %8.3f %s -> %.3f %s%s\n", e.name.c_str(), e.before / u.metres, u.label, e.after / u.metres, u.label, part);
+  }
   for (const auto& l : result.map.landmarks)
     if (const auto e = surveyError(result.map, l); e && l.check)
       std::printf("%-16s %8s    %s %.3f %s  (check point)\n", l.name.c_str(), "",
