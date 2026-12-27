@@ -21,9 +21,9 @@ Vector2d directionAt(const std::vector<TrajectoryPoint>& path, std::size_t k) {
   return ahead.norm() > 0 ? Vector2d(ahead.normalized()) : ahead;
 }
 
-double sizeOf(const PointError& e) {
+double sizeOf(const PointError& e, bool height) {
   const Vector3d v = e.before.value_or(e.error);
-  return std::hypot(e.horizontal ? v.head<2>().norm() : 0, e.vertical ? v.z() : 0);
+  return height ? std::abs(v.z()) : v.head<2>().norm();
 }
 
 }  // namespace
@@ -35,12 +35,9 @@ std::vector<PointError> pointErrors(const Map& map) {
   std::vector<double> travelled(path.size(), 0);
   for (std::size_t k = 1; k < path.size(); ++k)
     travelled[k] = travelled[k - 1] + (path[k].position - path[k - 1].position).norm();
-  const auto in = [](const std::vector<std::string>& names, const std::string& name) {
-    return std::find(names.begin(), names.end(), name) != names.end();
-  };
   for (const auto& l : map.landmarks) {
     if (!l.surveyed) continue;
-    const bool shaped = l.used || in(map.history.landmarks, l.name) || in(map.history.lastAdjust, l.name);
+    const bool shaped = influenceOf(map, l) != Influence::None;
     const auto errorOn = [&](const std::vector<TrajectoryPoint>& where, const Sighting& s) {
       Vector3d e = where.at(s.keyframe).transform() * s.local + *map.origin - *l.surveyed;
       if (!l.hasHeight) e.z() = 0;
@@ -54,7 +51,7 @@ std::vector<PointError> pointErrors(const Map& map) {
                    l.check,
                    l.hasHeight,
                    l.horizontal,
-                   l.hasHeight && l.vertical,
+                   l.vertical,
                    useOf(l),
                    shaped,
                    i + 1,
@@ -97,18 +94,27 @@ void writePointErrors(const Map& map, const std::string& path) {
 }
 
 std::optional<Growth> growingError(const std::vector<PointError>& errors) {
-  constexpr std::size_t kFewest = 4;  // three in a row happen by chance
+  constexpr double kChance = 0.04;    // of seeing such a run anywhere in errors that are only random
   constexpr double kSmallest = 0.02;  // metres of growth; less is how exactly points are picked
-  std::vector<double> sizes;
-  for (const auto& e : errors) sizes.push_back(sizeOf(e));
   std::optional<Growth> best;
-  for (std::size_t first = 0, last; first < errors.size(); first = last + 1) {
-    for (last = first;
-         last + 1 < errors.size() && sizes[last + 1] > sizes[last] && errors[last + 1].distance > errors[last].distance;)
-      ++last;
-    const double grown = sizes[last] - sizes[first];
-    if (last - first + 1 < kFewest || grown < kSmallest || grown < sizes[last] / 2) continue;
-    if (!best || last - first > best->last - best->first) best = Growth{first, last, sizes[first], sizes[last]};
+  for (const bool height : {false, true}) {
+    std::vector<std::size_t> at;
+    for (std::size_t i = 0; i < errors.size(); ++i)
+      if (height ? errors[i].countsHeight() : errors[i].horizontal) at.push_back(i);
+    // Of `run` random numbers in a row, one order in run! is a growing one, and there are so many places for it.
+    std::size_t fewest = 2;
+    for (double orders = 2; fewest <= at.size() && double(at.size() - fewest + 1) / orders > kChance;
+         orders *= double(++fewest)) {
+    }
+    const auto size = [&](std::size_t i) { return sizeOf(errors[at[i]], height); };
+    for (std::size_t first = 0, last; first < at.size(); first = last + 1) {
+      for (last = first;
+           last + 1 < at.size() && size(last + 1) > size(last) && errors[at[last + 1]].distance > errors[at[last]].distance;)
+        ++last;
+      const double grown = size(last) - size(first);
+      if (last - first + 1 < fewest || grown < kSmallest || grown < size(last) / 2) continue;
+      if (!best || grown > best->to - best->from) best = Growth{at[first], at[last], size(first), size(last), height};
+    }
   }
   return best;
 }

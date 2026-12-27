@@ -14,10 +14,10 @@ namespace lio_sam_offline {
 struct PointError {
   std::string name;
   bool check, hasHeight;
-  bool horizontal, vertical;  // which parts count: see Landmark
-  std::string use;            // see useOf()
-  bool shaped;                // it helped to bend the path, now or earlier, so its error is no fair test of the map
-  std::size_t pass, passes;   // 1 for the first time that the point was seen, of so many
+  bool horizontal = true, vertical = true;  // which parts count: see Landmark
+  std::string use;                          // see useOf()
+  bool shaped;               // it helped to bend or place the path, now or earlier, so its error is no fair test of the map
+  std::size_t pass, passes;  // 1 for the first time that the point was seen, of so many
   std::size_t keyframe;
   double time;                  // seconds, as in the trajectory
   double sinceStart, distance;  // seconds and metres along the path from its start
@@ -27,16 +27,20 @@ struct PointError {
   // With the map only turned and shifted into place, before Adjust bent it. Empty if it did not. This is the error of the path
   // itself, unless something else had bent that before: see Map::history.
   std::optional<Eigen::Vector3d> before;
+
+  bool countsHeight() const { return hasHeight && vertical; }
 };
 // In order along the path. Empty for a map without survey coordinates.
 std::vector<PointError> pointErrors(const Map& map);
 void writePointErrors(const Map& map, const std::string& path);  // as CSV, in the map's units
 
-// The longest stretch over which the error gets larger from each point to the next, if that is unlikely to be chance.
+// The stretch over which the horizontal or the height error grows most, getting larger from each point to the next. Only if
+// so many points in a row are unlikely to do so by chance, among as many points as there are.
 // Before Adjust, if that is known. Drift looks like this.
 struct Growth {
   std::size_t first, last;  // in `errors`
   double from, to;          // metres
+  bool height;              // of the height error, not the horizontal one
 };
 std::optional<Growth> growingError(const std::vector<PointError>& errors);
 

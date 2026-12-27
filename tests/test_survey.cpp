@@ -574,3 +574,23 @@ TEST(Report, DoesNotClaimAccuracyItCannotKnow) {
   EXPECT_EQ(html.find("NSSDA"), std::string::npos);
   EXPECT_NE(html.find("its name was not given"), std::string::npos);
 }
+TEST(Report, HeightsAloneFromControlOnAMapPlacedByGps) {
+  Drive d;
+  for (int k : {5, 60, 150, 195}) d.mark(k);
+  for (auto& l : d.map.landmarks) setCorrections(l, false, true);
+  const Map m = adjust(georeference(d.map, d.fixes, 0, kAntenna).map).map;
+  const Folder dir;
+  saveMap(m, dir("m"));
+  const Map again = openMap(dir("m"));
+  ASSERT_EQ(again.history.levelledBy.size(), 4u);
+  EXPECT_TRUE(again.history.placedBy.empty() && again.history.levelledBy[0].hasHeight);
+  EXPECT_FALSE(correctsHorizontal(again.landmarks[0]));
+  const std::string html = surveyReport(again, {});
+  EXPECT_NE(html.find("GPS in the recording; heights from 4 control points"), std::string::npos);
+  EXPECT_NE(html.find("Those of the control points"), std::string::npos);
+  // Placing it with x and y too replaces that.
+  Map both = again;
+  for (auto& l : both.landmarks) setCorrections(l, true, true);
+  const auto h = adjust(both).map.history;
+  EXPECT_TRUE(h.levelledBy.empty() && h.placedBy.size() == 4);
+}

@@ -90,8 +90,11 @@ std::vector<KnownPosition> knownPositions(const Map& map, const Reference& r, co
       out.pop_back();
     }
     closest = away;
-    const Vector3d from = path[a].transform() * lever, to = path[b].transform() * lever;
-    out.push_back({k, p.time, p.position, sigmaOf(p), path[k].transform().inverse() * (from + part * (to - from)) - lever});
+    const Eigen::Isometry3d from = path[a].transform(), to = path[b].transform();
+    // Turning the sensor on the way, and not only its two ends: the point goes round it.
+    const Eigen::Quaterniond turned = Eigen::Quaterniond(from.linear()).slerp(part, Eigen::Quaterniond(to.linear()));
+    const Vector3d there = from.translation() + part * (to.translation() - from.translation()) + turned * lever;
+    out.push_back({k, p.time, p.position, sigmaOf(p), path[k].transform().inverse() * there - lever});
   }
   return out;
 }

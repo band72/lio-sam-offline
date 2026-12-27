@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <random>
 
 #include "../src/platform.hpp"
 #include "../src/text_file.hpp"
@@ -114,7 +115,7 @@ TEST(PointErrors, AreHonestAboutWhatShapedThePath) {
   for (const std::size_t k : {5, 50, 95})
     m.landmarks.push_back(seenAt(m, "P" + std::to_string(k), {{k, {0.01, 0, 0}}}, m.trajectory[k].transform() * kPost));
   m.landmarks[1].check = m.landmarks[2].check = true;
-  m.history.landmarks = {"P50"};  // bent the path before it became a check point
+  m.history.landmarks = {{"P50", {}, false}};  // bent the path before it became a check point
   const auto e = pointErrors(m);
   EXPECT_TRUE(!e[0].shaped && e[1].shaped && !e[2].shaped);
   const std::string html = surveyReport(m, {});
@@ -136,24 +137,49 @@ TEST(PointErrors, FindAnErrorThatKeepsGrowing) {
     for (std::size_t i = 0; i < sizes.size(); ++i) {
       PointError e{};
       e.name = "P" + std::to_string(i), e.distance = 50 * double(i), e.error = {0, sizes[i], 0};
-      e.horizontal = e.vertical = true;
       out.push_back(e);
     }
     return out;
   };
-  const auto g = growingError(with({0.05, 0.01, 0.04, 0.09, 0.2, 0.03, 0.05}));
+  const auto g = growingError(with({0.05, 0.01, 0.04, 0.09, 0.15, 0.2, 0.05}));
   ASSERT_TRUE(g);
-  EXPECT_TRUE(g->first == 1 && g->last == 4);
+  EXPECT_TRUE(g->first == 1 && g->last == 5 && !g->height);
   EXPECT_NEAR(g->to, 0.2, 1e-9);
-  EXPECT_FALSE(growingError(with({0.01, 0.05, 0.1, 0.02, 0.05, 0.1})));   // three in a row happen by chance
-  EXPECT_FALSE(growingError(with({0.001, 0.002, 0.003, 0.004, 0.005})));  // as exact as points are picked
-  EXPECT_FALSE(growingError(with({0.20, 0.21, 0.22, 0.23, 0.24})));       // off all along, which is not drift
+  EXPECT_FALSE(growingError(with({0.01, 0.05, 0.1, 0.15, 0.02, 0.05, 0.1})));  // four in a row happen by chance
+  EXPECT_FALSE(growingError(with({0.001, 0.002, 0.003, 0.004, 0.005})));       // as exact as points are picked
+  EXPECT_FALSE(growingError(with({0.20, 0.21, 0.22, 0.23, 0.24})));            // off all along, which is not drift
   EXPECT_FALSE(growingError({}));
-  auto before = with({0.3, 0.1, 0.1, 0.1});  // what Adjust left does not matter if the path itself is known
-  for (std::size_t i = 0; i < 4; ++i) before[i].before = Vector3d(0.1 * double(i), 0, 0);
+  auto before = with({0.3, 0.1, 0.1, 0.1, 0.1});  // what Adjust left does not matter if the path itself is known
+  for (std::size_t i = 0; i < 5; ++i) before[i].before = Vector3d(0.1 * double(i), 0, 0);
   EXPECT_TRUE(growingError(before));
   for (auto& e : before) e.distance = 7;  // all seen from one place
   EXPECT_FALSE(growingError(before));
+}
+TEST(PointErrors, ChanceIsNotDrift) {
+  std::mt19937 random(5);
+  std::normal_distribution<double> error(0, 0.05);
+  for (const std::size_t n : {5u, 10u, 30u, 60u}) {
+    int found = 0;
+    for (int i = 0; i < 1000; ++i) {
+      std::vector<PointError> all(n);
+      for (std::size_t k = 0; k < n; ++k)
+        all[k].distance = double(k), all[k].hasHeight = true, all[k].error = {error(random), error(random), error(random)};
+      found += growingError(all).has_value();
+    }
+    EXPECT_LT(found, 80) << n;
+  }
+}
+TEST(PointErrors, HeightsAreJudgedByThemselves) {
+  // Every other point has no height. The horizontal errors do not grow.
+  std::vector<PointError> all(12);
+  for (std::size_t k = 0; k < all.size(); ++k) {
+    all[k].distance = double(k), all[k].hasHeight = k % 2 == 0;
+    all[k].error = {0.03, 0, all[k].hasHeight ? 0.02 * double(k) : 0};
+  }
+  const auto g = growingError(all);
+  ASSERT_TRUE(g);
+  EXPECT_TRUE(g->height && g->first == 0 && g->last == 10);
+  EXPECT_NEAR(g->to, 0.2, 1e-9);
 }
 TEST(PointErrors, ReportSaysWhereTheErrorGrows) {
   Map m = outAndBack();
@@ -161,8 +187,8 @@ TEST(PointErrors, ReportSaysWhereTheErrorGrows) {
     const std::size_t k = std::size_t(10 + 20 * i);
     m.landmarks.push_back(seenAt(m, "P" + std::to_string(i), {{k, {0.05 * i, 0, 0}}}, m.trajectory[k].transform() * kPost));
   }
-  EXPECT_TRUE(
-      has(surveyReport(m, {}), "The error keeps growing from P0 (10 m along the path) to P4 (90 m): from 0.000 to 0.200 m"));
+  EXPECT_TRUE(has(surveyReport(m, {}),
+                  "The horizontal error keeps growing from P0 (10 m along the path) to P4 (90 m): from 0.000 to 0.200 m"));
   m.units = Units::UsSurveyFeet;
   const std::string feet = surveyReport(m, {});
   EXPECT_TRUE(has(feet, "from 0.000 to 0.656 US ft"));
@@ -224,7 +250,7 @@ TEST(PointErrors, PartsLeftOutAreShownButNotCounted) {
   EXPECT_NEAR(a.height, 0.2, 1e-6);
   const auto e = pointErrors(m);
   EXPECT_NEAR(e[1].error.z(), 7.25, 1e-6);
-  EXPECT_FALSE(e[1].vertical || e[2].horizontal);
+  EXPECT_FALSE(e[1].countsHeight() || e[2].horizontal);
 
   const File file;
   writePointErrors(m, file.path);

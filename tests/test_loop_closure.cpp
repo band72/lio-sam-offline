@@ -389,3 +389,25 @@ TEST(LoopClosure, SameResultEveryRun) {
   ASSERT_EQ(a.loops().size(), b.loops().size());
   for (std::size_t i = 0; i < a.keyframes().size(); ++i) ASSERT_EQ(a.keyframes()[i].pose.x, b.keyframes()[i].pose.x);
 }
+TEST(LoopClosure, LongRecordings) {
+  // Correcting the whole path recurses as deep as it is long, which needs more stack than programs get. And a start
+  // held too loosely drowns in rounding errors, which GTSAM refuses to solve.
+  Config c = boxConfig();
+  c.loopClosureEnableFlag = false;
+  MapOptimization m(c);
+  constexpr int kCount = 6000, kStep = 20;
+  const double radius = kCount * kStep / (2 * M_PI);  // once round, ending 5 m from the start
+  for (int i = 0; i < kCount; ++i) {
+    const double turn = 2 * M_PI * i / kCount;
+    Pose p;
+    p.x = float(radius * std::sin(turn) + 5.0 * i / kCount), p.y = float(radius * (1 - std::cos(turn))), p.yaw = float(turn);
+    MappingInput in;
+    in.stampNs = (1000LL + i) * 1000000000, in.imuAvailable = true, in.predicted = p;
+    in.imuRollPitchYaw = {0, 0, float(turn)};
+    m.add(in);
+  }
+  ASSERT_GT(m.keyframes().size(), std::size_t(kCount - 5));
+  EXPECT_EQ(m.forceClosure().how, ForcedClosure::PositionOnly);
+  EXPECT_NEAR(m.keyframes().back().pose.x, 0, 0.02);
+  EXPECT_NEAR(m.keyframes().back().pose.y, 0, 0.02);
+}

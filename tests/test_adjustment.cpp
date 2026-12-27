@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "lio_sam_offline/adjustment.hpp"
+#include "lio_sam_offline/report.hpp"
 #include "map_maker.hpp"
 using namespace lio_sam_offline;
 using Eigen::Vector3d;
@@ -220,6 +221,14 @@ TEST(Adjustment, HeightsAloneNeedAPlacedMap) {
   }
   for (const auto& e : a.errors) EXPECT_LT(e.after, 0.05) << e.name;
   EXPECT_TRUE(a.map.accuracy.empty());  // says nothing about x and y
+  const auto& h = a.map.history;
+  EXPECT_TRUE(h.placedBy.size() == 6 && !h.placedBy[0].hasHeight);  // still the ones that placed it
+  EXPECT_TRUE(h.levelledBy.size() == 6 && h.levelledBy[0].hasHeight);
+  EXPECT_NE(surveyReport(a.map, {}).find("6 control points; heights from 6 control points"), std::string::npos);
+  Map gone = a.map;
+  gone.landmarks[0].check = true, gone.landmarks[0].used = false, gone.history.lastAdjust.clear(), gone.history.landmarks.clear();
+  gone.history.placedBy.clear();
+  EXPECT_EQ(influenceOf(gone, gone.landmarks[0]), Influence::Placed);
   setCorrections(placed.landmarks[0], true, true);
   EXPECT_NE(refusal(placed).find("at least two"), std::string::npos);  // one point does not say which way it points
 }
@@ -255,6 +264,20 @@ TEST(Advice, NamesTheMistypedPoint) {
   EXPECT_NEAR(doubt->distance, 2, 0.5);
   loop.map.landmarks.resize(3);
   EXPECT_FALSE(doubtfulPoint(loop.map));  // too few to tell
+}
+TEST(Advice, NamesTheMistypedPointHoweverWrong) {
+  // A point far off also bends the path for its neighbours, which must not be blamed.
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
+  for (std::size_t i = 0; i < 6; ++i)
+    for (const double off : {20., 200.})
+      for (const int axis : {0, 2}) {
+        Map map = loop.map;
+        (*map.landmarks[i].surveyed)[axis] += off;
+        const auto doubt = doubtfulPoint(map);
+        ASSERT_TRUE(doubt) << map.landmarks[i].name << " off by " << off << " along " << axis;
+        EXPECT_EQ(doubt->name, map.landmarks[i].name) << "off by " << off << " along " << axis;
+      }
 }
 TEST(Advice, FindsLongStretchesWithoutControl) {
   Loop loop;                                      // 251 m

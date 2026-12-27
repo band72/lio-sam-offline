@@ -168,14 +168,22 @@ Map open(const std::string& path, bool withCloud) {
       if (n == 2 && cells.size() > 3 && !cells[3].empty()) map.epsg = std::stoi(cells[3]);
       if (n == 2 && cells.size() > 4) map.units = unitsFrom(cells[4]);
     });
-  if (fs::exists(dir / "history.csv"))
+  const bool remembered = fs::exists(dir / "history.csv");
+  if (remembered)
     readLines((dir / "history.csv").string(), [&](std::size_t n, const std::string& line) {
       const auto cells = splitCells(line);
       if (n == 1) return;
-      if (cells[0] == "corrected") map.history.corrected = true;
-      if (cells[0] == "placed") map.history.placed = true;
-      if (cells[0] == "shaped_by") map.history.landmarks.push_back(cells.at(1));
-      if (cells[0] == "adjusted_to") map.history.lastAdjust.push_back(cells.at(1));
+      const auto cell = [&](std::size_t i) { return i < cells.size() ? cells[i] : std::string(); };
+      auto& h = map.history;
+      ShapingPoint p{cell(1), {}, !cell(4).empty()};
+      if (!cell(2).empty() && !cell(3).empty())
+        p.surveyed = {std::stod(cell(2)), std::stod(cell(3)), p.hasHeight ? std::stod(cell(4)) : 0};
+      if (cells[0] == "corrected") h.corrected = true;
+      if (cells[0] == "placed") h.placed = true;
+      if (cells[0] == "placed_by") h.placedBy.push_back(p);
+      if (cells[0] == "levelled_by") h.levelledBy.push_back(p);
+      if (cells[0] == "shaped_by") h.landmarks.push_back(p);
+      if (cells[0] == "adjusted_to") h.lastAdjust.push_back(p);
     });
   if (fs::exists(dir / "misclosure.csv"))
     readLines((dir / "misclosure.csv").string(), [&](std::size_t n, const std::string& line) {
@@ -200,6 +208,15 @@ Map open(const std::string& path, bool withCloud) {
       for (const auto& s : l.seen)
         if (s.keyframe >= map.trajectory.size())
           throw std::runtime_error((dir / "landmarks.csv").string() + ": '" + l.name + "' does not belong to this map");
+    if (!remembered) {  // from before this was recorded
+      auto& h = map.history;
+      for (const auto& l : map.landmarks)
+        if (l.used) h.lastAdjust.push_back({l.name, l.surveyed, l.surveyed && l.hasHeight && l.vertical});
+      if (map.origin)
+        std::copy_if(h.lastAdjust.begin(), h.lastAdjust.end(), std::back_inserter(h.placedBy),
+                     [](const ShapingPoint& p) { return p.surveyed.has_value(); });
+      if (h.placedBy.size() < 2) h.placedBy.clear();
+    }
   }
   return map;
 }
@@ -306,13 +323,23 @@ void saveMap(const Map& map, const std::string& dir) {
                      a.attitude.y(), a.attitude.z());
     writeFile(at("accuracy.csv"), text);
   }
-  if (const auto& h = map.history; h.corrected || h.placed || !h.landmarks.empty() || !h.lastAdjust.empty()) {
-    std::string text = "what,landmark\n";
-    if (h.corrected) text += "corrected,\n";
-    if (h.placed) text += "placed,\n";
-    for (const auto& name : h.landmarks) text += "shaped_by," + name + "\n";
-    for (const auto& name : h.lastAdjust) text += "adjusted_to," + name + "\n";
-    writeFile(at("history.csv"), text);
+  {
+    const auto& h = map.history;
+    std::string text = "what,landmark,easting,northing,height\n";
+    const std::size_t nothing = text.size();
+    if (h.corrected) text += "corrected,,,,\n";
+    if (h.placed) text += "placed,,,,\n";
+    const auto add = [&](const char* what, const std::vector<ShapingPoint>& points) {
+      for (const auto& p : points)
+        text += std::string(what) + "," + p.name +
+                (p.surveyed ? format(",%.4f,%.4f,", p.surveyed->x(), p.surveyed->y()) : ",,,") +
+                (p.surveyed && p.hasHeight ? format("%.4f", p.surveyed->z()) : "") + "\n";
+    };
+    add("placed_by", h.placedBy);
+    add("levelled_by", h.levelledBy);
+    add("shaped_by", h.landmarks);
+    add("adjusted_to", h.lastAdjust);
+    if (text.size() > nothing || !map.landmarks.empty()) writeFile(at("history.csv"), text);
   }
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
