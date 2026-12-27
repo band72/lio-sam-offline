@@ -77,9 +77,11 @@ std::vector<float> heightsAbovePath(const Map& map) {
   return out;
 }
 
-Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade) {
+namespace {
+// The map with its points moved along to this path.
+Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   Map out = map;
-  out.trajectory = movedPath(map, stretch, change, fade);
+  out.trajectory = std::move(path);
   out.unadjusted.clear();  // Adjust starts from the edited path
   out.accuracy.clear();
   std::vector<Eigen::Isometry3d> moves;
@@ -87,6 +89,51 @@ Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change
     moves.push_back(out.trajectory[k].transform() * map.trajectory[k].transform().inverse());
   movePoints(out, moves);
   return out;
+}
+}  // namespace
+
+Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade) {
+  return withPath(map, movedPath(map, stretch, change, fade));
+}
+
+Map smoothStretch(const Map& map, const Stretch& s, double metres) {
+  check(map, s);
+  if (!(metres > 0)) throw std::runtime_error("smooth over a length above 0");
+  const auto& path = map.trajectory;
+  std::vector<double> at(path.size(), 0);
+  for (std::size_t k = 1; k < path.size(); ++k) at[k] = at[k - 1] + (path[k].position - path[k - 1].position).norm();
+  auto out = path;
+  for (std::size_t k = s.first(); k <= s.last(); ++k) {
+    const double inside = std::min(at[k] - at[s.first()], at[s.last()] - at[k]);
+    const double share = inside >= metres ? 1 : std::pow(inside / metres, 2) * (3 - 2 * inside / metres);
+    if (share <= 0) continue;
+    // The parabola that fits best around it, seen from it: a plain average would cut corners.
+    const Eigen::Matrix3d here = path[k].transform().linear();
+    Eigen::Matrix3d normal = Eigen::Matrix3d::Zero();
+    Eigen::Matrix<double, 3, 6> right = Eigen::Matrix<double, 3, 6>::Zero();
+    std::size_t used = 0;
+    const auto add = [&](std::size_t i) {
+      const double x = (at[i] - at[k]) / metres, taper = 1 - std::abs(x * x * x), weight = taper * taper * taper;
+      const Eigen::AngleAxisd turn(Eigen::Matrix3d(here.transpose() * path[i].transform().linear()));
+      Eigen::Matrix<double, 6, 1> value;
+      value << path[i].position - path[k].position, turn.angle() * turn.axis();
+      const Vector3d row(1, x, x * x);
+      normal += weight * row * row.transpose();
+      right += weight * row * value.transpose();
+      ++used;
+    };
+    for (std::size_t i = k; i < path.size() && at[i] - at[k] < metres; ++i) add(i);
+    for (std::size_t i = k; i-- > 0 && at[k] - at[i] < metres;) add(i);
+    if (used < 5) continue;  // the parabola would go through all of them
+    const Eigen::FullPivLU<Eigen::Matrix3d> solver(normal);
+    if (!solver.isInvertible()) continue;
+    const Eigen::Matrix<double, 6, 1> change = share * solver.solve(right).row(0).transpose();
+    out[k].position += change.head<3>();
+    const Vector3d turn = change.tail<3>();
+    if (const double angle = turn.norm(); angle > 0)
+      out[k].rollPitchYaw = rollPitchYawOf(here * Eigen::AngleAxisd(angle, turn / angle).toRotationMatrix());
+  }
+  return withPath(map, std::move(out));
 }
 
 Map deleteStretch(const Map& map, const Stretch& s) {

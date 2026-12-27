@@ -27,6 +27,13 @@
 #include "settings_dialog.hpp"
 #include "export_dialog.hpp"
 #include "georeference_dialog.hpp"
+#include "../../tests/drive.hpp"
+#include "track_file.hpp"
+#include "track_graph.hpp"
+#include "trajectory_dialogs.hpp"
+#include "trajectory_panel.hpp"
+#include <QRadioButton>
+#include <QTableView>
 using namespace lio_sam_offline;
 
 class ViewerTest : public QObject {
@@ -1120,6 +1127,157 @@ class ViewerTest : public QObject {
   void closingWhileLoadingIsSafe() {
     MainWindow w;
     w.openMapAt(dir_.path());
+  }
+
+ private:
+  // The drive of tests/drive.hpp that drifts 0.5 m per 100 m, as a map folder, and its true path as a file.
+  QString driveFolder(bool placed = true) {
+    const QString folder = at(placed ? "drive" : "drive-unplaced");
+    if (!QFile::exists(folder)) saveMap(driveMap(0.5, placed), folder.toStdString());
+    return folder;
+  }
+  QString driveReference(const char* name = "truth.sbet") {
+    Track t = driveTrack(0.1);
+    for (auto& p : t.points) p.sigma = Eigen::Vector3d::Constant(0.02);
+    writeTrack(t, at(name).toStdString());
+    return at(name);
+  }
+
+ private slots:
+  void comparesWithAReferenceAndCorrectsThePath() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    QVERIFY(!pressable(w, "correctPath"));
+    QCOMPARE(w.scene().pointCount(Layer::Reference), 0);
+    QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
+    QVERIFY(w.comparison());
+    QVERIFY(w.scene().pointCount(Layer::Reference) > 2900);
+    const double before = w.comparison()->horizontal.largest;
+    QVERIFY2(before > 5, qPrintable(QString::number(before)));
+    QVERIFY(w.findChild<QLabel*>("referenceInfo")->text().startsWith("truth.sbet"));
+    QCOMPARE(w.findChild<QComboBox*>("graphOf")->currentText(), QString("Off the reference"));
+    QVERIFY(pressable(w, "correctPath"));
+    QCOMPARE(result(w, [&] { w.correctPath(0); }), QString());
+    QVERIFY(w.comparison()->horizontal.largest < 0.05);
+    QCOMPARE(w.map().accuracy.size(), w.map().trajectory.size());
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QCOMPARE(w.comparison()->horizontal.largest, before);
+    w.clearReference();
+    QVERIFY(!w.comparison());
+    QCOMPARE(w.scene().pointCount(Layer::Reference), 0);
+    QVERIFY(!pressable(w, "correctPath"));
+  }
+  void findsTheTimeOffsetOfAReference() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    ReferenceSettings s;
+    s.findOffset = true;
+    s.file.clock = Clock::UtcWeek;  // wrong by the 18 leap seconds
+    QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference(), s); }), QString());
+    QVERIFY(w.statusBar()->currentMessage().contains("Time offset found: -1"));
+    QVERIFY(std::abs(w.comparison()->along.median) < 1);
+    s = {};
+    s.timeOffset = 5000;
+    QVERIFY(result(w, [&] { w.importReferenceFrom(driveReference(), s); }).contains("not from the same time"));
+    QVERIFY(w.comparison());  // the one before stays
+  }
+  void placesAMapWithAReference() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder(false)); }), QString());
+    QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
+    QVERIFY(w.comparison()->fitted);
+    QCOMPARE(result(w, [&] { w.correctPath(0); }), QString());
+    QCOMPARE(w.map().epsg, kDriveSystem);
+    QVERIFY(!w.comparison()->fitted);
+    QVERIFY(w.comparison()->horizontal.largest < 0.05);
+  }
+  void typingACoordinateMovesThePosition() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    auto* model = w.findChild<QTableView*>("positions")->model();
+    QCOMPARE(model->rowCount(), 301);
+    const auto cell = model->index(100, 4);  // the height
+    const double height = model->data(cell).toString().toDouble();
+    QVERIFY(model->flags(cell) & Qt::ItemIsEditable);
+    QVERIFY(!(model->flags(model->index(100, 1)) & Qt::ItemIsEditable));
+    QCOMPARE(result(w, [&] { model->setData(cell, QString::number(height + 2, 'f', 3), Qt::EditRole); }), QString());
+    QVERIFY(std::abs(w.map().trajectory[100].position.z() + kDriveOrigin.z() - height - 2) < 1e-3);
+    QVERIFY(std::abs(model->data(model->index(100, 4)).toString().toDouble() - height - 2) < 1e-3);
+    QVERIFY(enabled(w, "undo"));
+  }
+  void smoothsAStretch() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    w.selectStretch(50, 80);
+    QVERIFY(pressable(w, "smoothStretch"));
+    QCOMPARE(result(w, [&] { w.findChild<QPushButton*>("smoothStretch")->click(); }), QString());
+    QVERIFY(w.selection());
+    w.setFlat(true);
+    QVERIFY(!pressable(w, "smoothStretch"));
+  }
+  void graphSelectsWhatIsDraggedOver() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    auto* graph = w.findChild<TrackGraph*>("trackGraph");
+    graph->resize(800, 200);
+    int a = 300, b = 500;
+    const int from = graph->positionAt(a), to = graph->positionAt(b);
+    QVERIFY(to > from + 20);
+    QTest::mousePress(graph, Qt::LeftButton, {}, {a, 100});
+    QTest::mouseMove(graph, {400, 100});
+    QTest::mouseMove(graph, {b, 100});
+    QTest::mouseRelease(graph, Qt::LeftButton, {}, {b, 100});
+    QVERIFY(w.selection());
+    QCOMPARE(int(w.selection()->first()), from);
+    QCOMPARE(int(w.selection()->last()), to);
+    const auto whole = graph->shown();
+    QWheelEvent wheel(QPointF(400, 100), graph->mapToGlobal(QPoint(400, 100)), {}, {0, 120}, Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(graph, &wheel);
+    QVERIFY(graph->shown().second - graph->shown().first < 0.9 * (whole.second - whole.first));
+    QTest::mouseDClick(graph, Qt::LeftButton, {}, {400, 100});
+    QCOMPARE(graph->shown(), whole);
+    // Every graph can be drawn, with and without a reference.
+    auto* what = w.findChild<QComboBox*>("graphOf");
+    for (int round = 0; round < 2; ++round) {
+      for (int i = 0; i < what->count(); ++i) {
+        what->setCurrentIndex(i);
+        QVERIFY(!graph->grab().isNull());
+      }
+      if (round == 0) QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
+    }
+  }
+  void exportsThePathInEveryFormat() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    for (const auto& f : trackFormats()) {
+      const QString path = at((std::string("path") + f.extension).c_str());
+      QCOMPARE(result(w, [&] { w.exportTrajectoryTo(path, {Sampling::FixedRate, 10}); }), QString());
+      QVERIFY(QFile::exists(path));
+      QVERIFY(w.statusBar()->currentMessage().contains("3,001") || w.statusBar()->currentMessage().contains("3001"));
+    }
+  }
+  void trajectoryDialogsAskOnlyWhatIsNotKnown() {
+    const Map map = driveMap();
+    Track t = readTrack(driveReference().toStdString());
+    ReferenceDialog places("truth.sbet", t, map, {});
+    QVERIFY(places.findChild<QWidget*>("units")->isHidden());
+    QCOMPARE(int(*places.settings().file.clock), int(Clock::GpsWeek));
+    places.findChild<QCheckBox*>("findOffset")->setChecked(true);
+    QVERIFY(places.settings().findOffset);
+    t.frame = Track::Local;
+    ReferenceDialog local("path.tum", t, map, {});
+    QVERIFY(!local.findChild<QWidget*>("units")->isHidden());
+    QCOMPARE(local.settings().file.epsg, kDriveSystem);  // that of the map, to begin with
+    CorrectDialog known(t, nullptr, true, unitOf(Units::Metres, 0));
+    QCOMPARE(known.sigma(), 0.0);
+    known.findChild<QRadioButton*>("sigmaTyped")->setChecked(true);
+    QCOMPARE(known.sigma(), 0.05);
+    PathExportDialog positions(map);
+    QVERIFY(!positions.findChild<QRadioButton*>("scans")->isEnabled());
+    QCOMPARE(int(positions.sampling().how), int(Sampling::Keyframes));
+    positions.findChild<QRadioButton*>("fixed")->setChecked(true);
+    QCOMPARE(positions.sampling().rate, 100.0);
   }
 };
 

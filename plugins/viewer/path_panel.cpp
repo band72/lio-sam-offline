@@ -22,6 +22,7 @@ PathPanel::PathPanel(QWidget* parent) : QWidget(parent) {
   clear_ = button("clearSelection", "Clear", "Select nothing");
   move_ = button("moveStretch", "Move", "Move and turn the stretch by these amounts");
   delete_ = button("deleteStretch", "Delete stretch", "Remove this part of the path and its map points");
+  smooth_ = button("smoothStretch", "Smooth", "Take jitter out of the stretch. Bends that are longer than this stay.");
   info_ = new QLabel;
   info_->setObjectName("pathInfo");
   info_->setWordWrap(true);
@@ -54,12 +55,17 @@ PathPanel::PathPanel(QWidget* parent) : QWidget(parent) {
   fade_->setToolTip("The change fades out over this much path on each side, so there is no jump");
   grid->addWidget(move_, 6, 0, 1, 2);
   grid->addWidget(delete_, 6, 2, 1, 2);
+  smoothOver_ = number("smoothOver", "Over (m)", 7, 0, 1000, 1, 1);
+  smoothOver_->setMinimum(0.5);
+  smoothOver_->setValue(5);
+  grid->addWidget(smooth_, 7, 2, 1, 2);
   column->addLayout(grid);
 
   connect(select_, &QPushButton::toggled, this, &PathPanel::selectingToggled);
   connect(clear_, &QPushButton::clicked, this, &PathPanel::clearRequested);
   connect(move_, &QPushButton::clicked, this, &PathPanel::moveRequested);
   connect(delete_, &QPushButton::clicked, this, &PathPanel::deleteRequested);
+  connect(smooth_, &QPushButton::clicked, this, &PathPanel::smoothRequested);
 }
 
 bool PathPanel::selecting() const { return select_->isEnabled() && select_->isChecked(); }
@@ -68,6 +74,8 @@ void PathPanel::stopSelecting() { select_->setChecked(false); }
 void PathPanel::setState(bool usable, bool selected, bool flat, const QString& info) {
   select_->setEnabled(usable);
   for (auto* w : {clear_, move_, delete_}) w->setEnabled(usable && selected);
+  // Smoothing changes heights and tilt too, which 2D leaves alone.
+  for (auto* w : std::initializer_list<QWidget*>{smooth_, smoothOver_}) w->setEnabled(usable && selected && !flat);
   for (int i = 0; i < 3; ++i) {
     const bool seen = !flat || i < 2, turns = !flat || i == 2;
     shift_[i]->setEnabled(usable && selected && seen);
@@ -96,5 +104,6 @@ PathChange PathPanel::change() const {
 }
 
 double PathPanel::fade() const { return fade_->value(); }
+double PathPanel::smoothOver() const { return smoothOver_->value(); }
 
 }  // namespace lio_sam_offline

@@ -139,11 +139,13 @@ Scene::Scene() {
   actor(Layer::Path)->GetProperty()->SetLineWidth(3);
   actor(Layer::Gps)->GetProperty()->SetColor(1.0, 1.0, 1.0);
   actor(Layer::Gps)->GetProperty()->SetLineWidth(2);
+  actor(Layer::Reference)->GetProperty()->SetColor(0.3, 0.8, 1.0);
+  actor(Layer::Reference)->GetProperty()->SetLineWidth(2);
   actor(Layer::Landmarks)->GetProperty()->SetColor(1.0, 0.25, 0.6);
   actor(Layer::Landmarks)->GetProperty()->SetPointSize(12);
   bringForward(actor(Layer::Landmarks));
 
-  for (auto* a : {selection_.Get(), handlesActor_.Get()}) {
+  for (auto* a : {selection_.Get(), handlesActor_.Get(), marker_.Get()}) {
     vtkNew<vtkPolyDataMapper> mapper;
     vtkNew<vtkPolyData> empty;
     mapper->SetInputData(empty);
@@ -153,6 +155,10 @@ Scene::Scene() {
     bringForward(a);
   }
   mapperOf(selection_)->ScalarVisibilityOff();
+  mapperOf(marker_)->ScalarVisibilityOff();
+  marker_->GetProperty()->SetColor(1.0, 1.0, 1.0);
+  marker_->GetProperty()->SetPointSize(14);
+  marker_->VisibilityOff();
   selection_->GetProperty()->SetColor(1.0, 0.95, 0.3);
   selection_->GetProperty()->SetLineWidth(6);
   handlesActor_->GetProperty()->SetLineWidth(4);
@@ -296,6 +302,19 @@ void Scene::setLine(Layer layer, const std::vector<TrajectoryPoint>& track) {
   for (const auto& p : track) track_.push_back(p.position);
   if (track_.empty() && view_ == View::Fpv) setView(View::Perspective);
   setAlong(along_);
+}
+
+void Scene::setMarker(std::optional<Eigen::Vector3d> place) {
+  marker_->SetVisibility(place.has_value());
+  if (!place) return;
+  vtkNew<vtkPoints> points;
+  vtkNew<vtkCellArray> cells;
+  const vtkIdType id = points->InsertNextPoint(place->data());
+  cells->InsertNextCell(1, &id);
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetVerts(cells);
+  mapperOf(marker_)->SetInputData(data);
 }
 
 void Scene::setLandmarks(const std::vector<std::pair<std::string, Eigen::Vector3d>>& landmarks) {

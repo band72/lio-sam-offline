@@ -102,3 +102,28 @@ TEST(PathEdit, RefusesWhatItCannotDo) {
   m.sizes.clear();
   EXPECT_THROW(moveStretch(m, {0, 1}, {}, 1), std::runtime_error);
 }
+
+TEST(PathEdit, SmoothsJitterButKeepsBends) {
+  // A bend of 40 m radius with 5 cm and 0.01 radians of jitter.
+  std::vector<TrajectoryPoint> clean, rough;
+  for (int i = 0; i <= 100; ++i) {
+    const double a = i / 40.0, sign = i % 2 ? 1 : -1;
+    clean.push_back({double(i), {40 * std::sin(a), 40 - 40 * std::cos(a), 0}, {0, 0, std::remainder(a, 2 * M_PI)}});
+    rough.push_back(clean.back());
+    rough.back().position.z() += 0.05 * sign;
+    rough.back().rollPitchYaw.x() += 0.01 * sign;
+  }
+  const Map m = makeMap(rough, {{0, 2, 0}}, {{1, 0, 0}, {0, 0, 1}}), out = smoothStretch(m, {10, 90}, 8);
+  for (std::size_t k = 0; k <= 100; ++k) {
+    const double off = (out.trajectory[k].position - clean[k].position).norm(),
+                 tilt = std::abs(out.trajectory[k].rollPitchYaw.x());
+    if (k <= 10 || k >= 90) {
+      EXPECT_EQ(out.trajectory[k].position, m.trajectory[k].position);
+    } else if (k >= 18 && k <= 82) {
+      EXPECT_LT(off, 0.01) << k;
+      EXPECT_LT(tilt, 0.002) << k;
+    }
+  }
+  expectPointsFollow(out);
+  EXPECT_THROW(smoothStretch(m, {10, 90}, 0), std::runtime_error);
+}

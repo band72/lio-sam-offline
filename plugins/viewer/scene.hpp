@@ -18,8 +18,8 @@
 
 namespace lio_sam_offline {
 
-enum class Layer { Map, Path, Gps, Landmarks };
-constexpr int kLayers = 4;
+enum class Layer { Map, Path, Gps, Landmarks, Reference };
+constexpr int kLayers = 5;
 enum class ColorBy { Height, Intensity };
 enum class View { Perspective, Top, Side, Fpv };
 
@@ -34,7 +34,7 @@ class Scene {
 
   // `heights`: one per point, for the height slice. Without them the slice uses z.
   void setMap(const MapCloud::Ptr& cloud, std::vector<float> heights = {});
-  void setLine(Layer layer, const std::vector<TrajectoryPoint>& points);  // Path or Gps; empty clears it
+  void setLine(Layer layer, const std::vector<TrajectoryPoint>& points);  // Path, Gps or Reference; empty clears it
   void setLandmarks(const std::vector<std::pair<std::string, Eigen::Vector3d>>& landmarks);
   void setVisible(Layer layer, bool visible);
   bool isVisible(Layer layer) { return actor(layer)->GetVisibility(); }
@@ -70,6 +70,8 @@ class Scene {
 
   // Highlights part of the path, drawn over everything else. Empty clears it.
   void setSelection(const std::vector<TrajectoryPoint>& points);
+  // Marks one place, such as the path position pointed at in a graph.
+  void setMarker(std::optional<Eigen::Vector3d> place);
   // Handles to move and turn the selection: what can be seen in the top or side view, every axis otherwise.
   void setHandles(std::optional<Eigen::Vector3d> centre);
   // Called while a handle is dragged, and once more with `done` when it is let go.
@@ -102,7 +104,7 @@ class Scene {
 
   vtkNew<vtkGenericOpenGLRenderWindow> window_;
   vtkNew<vtkRenderer> renderer_;
-  vtkNew<vtkActor> actors_[kLayers], selection_, handlesActor_;
+  vtkNew<vtkActor> actors_[kLayers], selection_, handlesActor_, marker_;
   std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> names_;
   std::function<void(int, int)> onClick_;
   std::function<void(const PathChange&, bool)> onDrag_;
