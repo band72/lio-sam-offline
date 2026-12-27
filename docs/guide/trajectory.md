@@ -28,7 +28,8 @@ GNSS/INS.
 1. **Import reference…** and choose the file. Or **Use the bag's GPS**.
 2. Check the coordinate system, the clock and the lever arm. The program fills in what the file says.
    - **Times are:** what the file's times count. SBET files use GPS seconds of the week; that is converted, leap seconds included.
-   - **Time offset:** if the two clocks differ, tick **Find it by comparing the shapes**. This needs turns or changes of speed.
+   - **Time offset:** if the two clocks differ, tick **Find it by comparing the shapes**. This needs turns or changes of speed,
+     and no repeated laps. If the map has drifted by metres, the result can be wrong by some tenths of a second: a known offset is better.
    - **Its point, x, y, z from lidar:** where the point that the file describes sits, such as the antenna, measured from the lidar
      along its own axes: x forward, y left, z up.
 3. Read the difference in the graph and the summary. If the map has no coordinates yet, only the shapes are compared.
@@ -37,13 +38,19 @@ GNSS/INS.
 **Correct path…** bends the path to the reference and takes the map points along:
 
 - Each position counts as much as its accuracy says. Where the reference has a gap, the scans keep the shape.
-- Positions that contradict the rest, such as GPS reflected by buildings, are left out. The message says how many.
-- Surveyed control points in the map count as well.
+- Positions that contradict the rest, such as GPS reflected by buildings, are left out. The message says how many, and the
+  command line also where.
+- The reference may have long pauses between its positions: the scans know the way there.
+- Surveyed control points in the map count as well, even a single one.
 - Afterwards **Estimated accuracy** shows how well each position is known.
 
 A reference can only make the map better where it is better than the map. Plain GPS is good for placing a map, but
 its errors of metres are larger than those of a good run. Tell the program the real accuracy of the reference: a number that is too
 small bends the map to errors.
+
+**What it cannot find:** a reference that is wrong for a long stretch, and enters and leaves it smoothly. Tried with one stated as
+good to 2 cm, the path followed an error of 1 m that lasted 90 s, and one of 0.3 m that lasted 30 s. The estimated accuracy did not
+show it. So look at the quality that the GNSS software gives, and put check points where the sky was poor.
 
 **Undo** goes back. Correcting again starts from the corrected path; **Undo** first to start over.
 
@@ -55,7 +62,7 @@ small bends the map to errors.
 
 | Format | Import | Export | Notes |
 |---|---|---|---|
-| SBET (`.sbet`, `.out`) with SMRMSG accuracy | ✅ | ✅ | Applanix POSPac and most lidar software. The accuracy file is found by its name (`sbet_…` and `smrmsg_…`, or the same name ending in `.smrmsg`) |
+| SBET (`.sbet`, `.out`) with SMRMSG accuracy | ✅ | ✅ (`.sbet`) | Applanix POSPac and most lidar software. The accuracy file is found by its name (`sbet_…` and `smrmsg_…`, or the same name ending in `.smrmsg`) |
 | RTKLIB solution (`.pos`) | ✅ | | With its accuracy and kind of solution |
 | NMEA log with GGA sentences | ✅ | | Accuracy as usual for each kind of solution |
 | Text with named columns (`.csv`, `.txt`) | ✅ | ✅ | See below |

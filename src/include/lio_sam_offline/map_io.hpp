@@ -45,6 +45,14 @@ struct KeyframeSize {
   std::uint32_t corners, surfaces;
 };
 
+// What has shaped or placed the path, which the path itself does not show.
+struct PathHistory {
+  bool corrected = false;               // bent to a reference trajectory
+  bool placed = false;                  // the coordinates are still those of that reference
+  std::vector<std::string> landmarks;   // bent the path that Adjust starts from, so adjusting again does not undo it
+  std::vector<std::string> lastAdjust;  // used by the last Adjust
+};
+
 struct Map {
   MapCloud::Ptr cloud;                      // all keyframes' corners in order, then all their surfaces
   std::vector<TrajectoryPoint> trajectory;  // one per keyframe; empty when opened from a single file
@@ -59,8 +67,10 @@ struct Map {
   std::vector<TrajectoryPoint> unadjusted;
   // Every scan after the first keyframe, in order; those that became keyframes as well. Empty in older maps.
   std::vector<ScanPose> scans;
-  // One per keyframe, estimated by adjust(). Empty if not adjusted, or if the path was edited since.
+  // One per keyframe, estimated by adjust(). A height of 0 is unknown. All empty if not adjusted, or if the path was edited
+  // since.
   std::vector<PathAccuracy> accuracy;
+  PathHistory history;
   Misclosure misclosure;  // of the run that made the map; stays as it was measured, whatever is done to the map
 };
 

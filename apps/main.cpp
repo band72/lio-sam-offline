@@ -38,7 +38,7 @@ constexpr const char* kUsage =
     "       lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]\n"
     "                              [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]\n"
-    "       lio-sam-offline export MAP --out FILE.las|.ply|.pcd|.csv [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]\n"
+    "       lio-sam-offline export MAP --out FILE.las|.ply|.pcd [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]\n"
     "                              [--units UNITS]\n"
     "       lio-sam-offline export MAP --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--positions keyframes|scans|PER_SECOND]\n"
     "                              [--epsg CODE] [--units UNITS]\n"
@@ -299,6 +299,8 @@ int compareWith(const std::string& path, const std::string& other, const Options
   line("north", c.north, u.metres);
   line("along", c.along, u.metres);
   line("across", c.across, u.metres);
+  if (c.horizontal.median > 10000)
+    std::printf("They are far apart: is this the same place, and are the coordinate system and unit right?\n");
   if (reference.attitude) line("heading, deg", c.heading, 3.14159265358979323846 / 180);
   for (const auto& d : c.drift)
     std::printf("over %.0f %s of path the difference changes by %.3f %s typically, %.3f %s in 95%%\n", d.metres / u.metres,
@@ -320,6 +322,9 @@ int correctWith(const std::string& path, const std::string& other, const Options
   if (c.placed) std::printf("coordinate system: %s (EPSG:%d)\n", crsName(c.map.epsg).c_str(), c.map.epsg);
   std::printf("reference: %zu positions used, %zu contradicting the rest left out; accuracy taken as %.3f %s\n", c.used,
               c.rejected, c.sigma / u.metres, u.label);
+  const auto at = [&](std::size_t k) { return c.map.trajectory[k].time - c.map.trajectory[0].time; };
+  for (const auto& [first, last] : c.leftOut)
+    std::printf("  left out: positions %zu to %zu, %.0f to %.0f s from the start\n", first, last, at(first), at(last));
   std::vector<double> flat, up;
   for (const auto& a : c.map.accuracy) flat.push_back(a.position.head<2>().norm()), up.push_back(a.position.z());
   std::printf(

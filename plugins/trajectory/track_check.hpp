@@ -63,9 +63,11 @@ struct CorrectOptions {
 struct Corrected {
   Map map;
   std::size_t used = 0, rejected = 0;  // reference positions
-  double largestMove = 0;              // metres
-  double sigma = 0;                    // typical accuracy that the reference was given, in metres
-  bool placed = false;                 // the map had no coordinates before
+  // Where the rejected ones are: first and last keyframe of each such stretch.
+  std::vector<std::pair<std::size_t, std::size_t>> leftOut;
+  double largestMove = 0;  // metres
+  double sigma = 0;        // typical accuracy that the reference was given, in metres
+  bool placed = false;     // the map had no coordinates before
 };
 // Bends the path to a more accurate trajectory, such as post-processed GNSS/INS, and tells how accurate each keyframe is
 // then. Surveyed landmarks count as well. Throws std::runtime_error, saying why, if the two do not fit together.

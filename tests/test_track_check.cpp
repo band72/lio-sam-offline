@@ -2,10 +2,12 @@
 
 #include <filesystem>
 #include <fstream>
+#include <random>
 
 #include "drive.hpp"
 #include "georeference.hpp"
 #include "lio_sam_offline/adjustment.hpp"
+#include "lio_sam_offline/path_edit.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "track_check.hpp"
 using namespace lio_sam_offline;
@@ -161,6 +163,193 @@ TEST(TrackCorrect, LaterAdjustmentsKeepIt) {
   const Corrected c = correct(map, t);
   EXPECT_LT(worstError(c.map), 0.05);
   EXPECT_LT(worstError(adjust(c.map).map), 0.05);
+}
+namespace {
+// Control points seen exactly, at these seconds of the drive.
+void mark(Map& map, std::initializer_list<int> seconds, bool check = false) {
+  for (const int k : seconds) {
+    Landmark l;
+    l.name = "P" + std::to_string(k), l.check = check;
+    l.surveyed = driveAt(k).transform() * Vector3d(0, 2, 0) + kDriveOrigin;
+    l.seen.push_back({std::uint32_t(k), Vector3d(0, 2, 0)});
+    map.landmarks.push_back(l);
+  }
+}
+Track accurate(double interval = 0.2, double noise = 0.01, double sigma = 0.02) {
+  Track t = driveTrack(interval, noise);
+  for (auto& p : t.points) p.sigma = Vector3d::Constant(sigma);
+  return t;
+}
+bool has(const std::string& in, const std::string& text) { return in.find(text) != std::string::npos; }
+struct Saved {
+  std::string path =
+      (std::filesystem::temp_directory_path() / ("lio-sam-history-" + std::to_string(std::random_device{}()))).string();
+  ~Saved() { std::filesystem::remove_all(path); }
+};
+}  // namespace
+
+TEST(TrackCorrect, PointsThatShapedThePathStayDependent) {
+  Map map = driveMap(0.5);
+  mark(map, {20, 80, 150, 220, 280});
+  Map c = correct(map, accurate(0.2, 0.01, 0.5)).map;
+  c.landmarks[1].check = c.landmarks[3].check = true;
+  // Adjusting again starts from the path that they have bent already.
+  const Map again = adjust(c).map;
+  const Saved saved;
+  saveMap(again, saved.path);
+  for (const Map& m : {c, again, openMap(saved.path)}) {
+    const std::string html = surveyReport(m, {});
+    EXPECT_TRUE(has(html, "Not independent") && has(html, "P80, P220"));
+    EXPECT_FALSE(has(html, "(independent)") || has(html, "ASPRS Positional") || has(html, "95% confidence"));
+  }
+  // The same for an edit after Adjust, even if the coordinates were changed in between.
+  Map edited = adjust(map).map;
+  edited.landmarks[1].used = false;
+  edited = moveStretch(edited, {100, 110}, {{0, 0, 0.1}, Vector3d::Zero()}, 5);
+  edited.landmarks[1].check = true;
+  EXPECT_TRUE(has(surveyReport(adjust(edited).map, {}), "Not independent"));
+  // But not if Adjust can start from the path before.
+  Map clean = adjust(map).map;
+  clean.landmarks[1].check = true;
+  EXPECT_TRUE(has(surveyReport(clean, {}), "Not independent"));
+  EXPECT_FALSE(has(surveyReport(adjust(clean).map, {}), "Not independent"));
+}
+TEST(TrackCorrect, ReportRemembersTheReference) {
+  Map map = driveMap(0.5);
+  const Map corrected = correct(map, accurate()).map;
+  const Map edited = moveStretch(corrected, {100, 110}, {{0, 0, 0.1}, Vector3d::Zero()}, 5);
+  EXPECT_TRUE(edited.accuracy.empty());
+  const Saved saved;
+  saveMap(edited, saved.path);
+  for (const Map& m : {edited, openMap(saved.path)}) {
+    const std::string html = surveyReport(m, {});
+    EXPECT_TRUE(has(html, "corrected to a reference trajectory") && has(html, "Those of the reference trajectory"));
+    EXPECT_FALSE(has(html, "GPS in the recording") || has(html, "WGS 84 ellipsoid"));
+  }
+  Map with = corrected;
+  mark(with, {20, 280});
+  EXPECT_TRUE(has(surveyReport(adjust(with).map, {}), "corrected to a reference trajectory, then adjusted to landmarks"));
+  // Plain GPS does not replace control points.
+  Map placed = driveMap(0.5);
+  mark(placed, {20, 280});
+  EXPECT_THROW(georeference(correct(placed, accurate()).map, fixesOf(accurate())), std::runtime_error);
+}
+TEST(TrackCorrect, OneControlPointCountsToo) {
+  Map map = driveMap();
+  mark(map, {150});
+  Track t = accurate(0.2, 0, 0.5);
+  for (auto& p : t.points) p.position.z() += 0.4;
+  const Map m = correct(map, t).map;
+  EXPECT_LT(surveyOffset(m, m.landmarks[0])->norm(), 0.1);
+  EXPECT_TRUE(has(surveyReport(m, {}), "1 control point and a reference trajectory"));
+}
+TEST(TrackCorrect, LongRecordings) {
+  // Recursion as deep as the path is long needs more stack than programs get.
+  std::vector<TrajectoryPoint> path;
+  Track t;
+  t.frame = Track::Grid, t.epsg = kDriveSystem;
+  for (int k = 0; k < 6000; ++k) {
+    path.push_back({kDriveStart + k, {double(k), 50 * std::sin(k * 0.01), 0}, {0, 0, 0.1}});
+    TrackPoint p;
+    p.time = path.back().time, p.position = path.back().position + kDriveOrigin, p.sigma = Vector3d::Constant(0.02);
+    t.points.push_back(p);
+    path.back().position.y() += 0.0005 * k;
+  }
+  Map map = makeMap(path, {{0, 2, 0}}, {{1, 0, 0}});
+  map.origin = kDriveOrigin, map.epsg = kDriveSystem;
+  const Map c = correct(map, t).map;
+  EXPECT_NEAR(c.trajectory[5000].position.y(), 50 * std::sin(50.0), 0.05);
+}
+TEST(TrackCorrect, SparseReferences) {
+  for (const bool placed : {true, false}) {
+    const Corrected c = correct(driveMap(0.1, placed), accurate(10, 0.01));
+    double worst = 0;
+    std::size_t beyond = 0;
+    for (std::size_t k = 0; k < c.map.trajectory.size(); ++k) {
+      const Vector3d off = c.map.trajectory[k].position + *c.map.origin - driveAt(double(k)).position - kDriveOrigin;
+      worst = std::max(worst, off.norm());
+      beyond += off.norm() > 3 * c.map.accuracy[k].position.norm();
+    }
+    EXPECT_LT(worst, 0.25) << placed;
+    EXPECT_LT(beyond, 10u) << placed;
+  }
+}
+TEST(TrackCorrect, PositionsBetweenKeyframes) {
+  // They have to be carried to the keyframe, in a map that has turned by up to 9 degrees.
+  Map map = driveMap();
+  const auto was = map.trajectory;
+  for (std::size_t k = 1; k < was.size(); ++k) {
+    const double turn = 0.0005 * double(k);
+    map.trajectory[k].position =
+        map.trajectory[k - 1].position + Eigen::AngleAxisd(turn, Vector3d::UnitZ()) * (was[k].position - was[k - 1].position);
+    map.trajectory[k].rollPitchYaw.z() += turn;
+  }
+  for (const double interval : {1.0, 3.0}) {
+    Track t;
+    t.frame = Track::Grid, t.epsg = kDriveSystem;
+    for (double s = 0.4; s < kDriveSeconds; s += interval) {
+      TrackPoint p;
+      p.time = kDriveStart + s, p.position = driveAt(s).position + kDriveOrigin, p.sigma = Vector3d::Constant(0.02);
+      t.points.push_back(p);
+    }
+    const Corrected c = correct(map, t);
+    EXPECT_EQ(c.rejected, 0u) << interval;
+    EXPECT_LT(worstError(c.map), 0.015 + 0.025 * interval) << interval;
+  }
+}
+TEST(TrackCorrect, NoiseWithinTheStatedAccuracy) {
+  // Independent from one position to the next, instead of wandering. Of such errors 3% are beyond the limit of three sigmas.
+  for (const double noise : {0.02, 0.05, 0.1}) {
+    const Corrected c = correct(driveMap(0.3), accurate(1, noise, noise));
+    EXPECT_LT(c.rejected, 15u) << noise;
+    EXPECT_LT(usualError(c.map), 1.5 * noise) << noise;
+  }
+}
+TEST(TrackCorrect, SaysWhereItLeftPositionsOut) {
+  Track t = accurate();
+  for (auto& p : t.points)
+    if (const double s = p.time - kDriveStart; s > 100 && s < 115) p.position += Vector3d(2, -1, 3);
+  const Corrected c = correct(driveMap(0.3), t);
+  ASSERT_EQ(c.leftOut.size(), 1u);
+  EXPECT_NEAR(double(c.leftOut[0].first), 101, 2);
+  EXPECT_NEAR(double(c.leftOut[0].second), 114, 2);
+}
+TEST(TrackCorrect, HeightsWithoutControlAreUnknown) {
+  Map map = driveMap(0.5);
+  mark(map, {20, 150, 280});
+  EXPECT_GT(adjust(map).map.accuracy[150].position.z(), 0);
+  for (auto& l : map.landmarks) l.hasHeight = false;
+  const Map m = adjust(map).map;
+  EXPECT_GT(m.accuracy[150].position.x(), 0);
+  EXPECT_EQ(m.accuracy[150].position.z(), 0);  // not known, rather than millimetres
+  const std::string html = surveyReport(m, {});
+  EXPECT_TRUE(has(html, "Estimated accuracy"));
+  EXPECT_FALSE(has(html, "± height"));
+}
+TEST(TrackCheck, LapsDoNotTellTheTimeOffset) {
+  // Round and round, the shape is the same one lap later.
+  std::vector<TrajectoryPoint> path;
+  Track t;
+  t.frame = Track::Grid, t.epsg = kDriveSystem;
+  std::mt19937 random(3);
+  std::normal_distribution<double> error(0, 0.03);
+  for (int i = -500; i < 3500; ++i) {
+    const double s = i * 0.1, a = s * 2 * M_PI / 30;
+    TrackPoint p;
+    p.time = kDriveStart + s, p.position = Vector3d(30 * std::cos(a), 20 * std::sin(a), 0) + kDriveOrigin;
+    if (i >= 0 && i < 3000 && i % 10 == 0)
+      path.push_back({p.time + 3, p.position - kDriveOrigin + Vector3d(error(random), error(random), error(random)), {0, 0, a}});
+    t.points.push_back(p);
+  }
+  Map map = makeMap(path, {{0, 2, 0}}, {{1, 0, 0}});
+  map.origin = kDriveOrigin, map.epsg = kDriveSystem;
+  EXPECT_FALSE(findTimeOffset(map, t).certain);
+}
+TEST(PathCheck, FindsAPositionThatSticksOut) {
+  Map map = driveMap();
+  map.trajectory[150].position.z() += 20;
+  ASSERT_FALSE(checkPath(map).empty());
+  EXPECT_EQ(checkPath(map)[0].last, 150u);
 }
 TEST(TrackCorrect, SaysWhyItCannot) {
   Track local = driveTrack();

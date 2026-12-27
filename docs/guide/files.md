@@ -40,7 +40,8 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 | `landmarks.csv` | Landmarks, if there are any |
 | `origin.csv` | Real coordinates of the map's zero point in metres and the EPSG code, after Adjust or Georeference; the chosen units |
 | `unadjusted.pcd` | The path before Adjust, so that it can start again |
-| `accuracy.csv` | Estimated accuracy of each keyframe in metres and radians, after Adjust or [Correct path](trajectory.md#correct-the-path-to-it) |
+| `accuracy.csv` | Estimated accuracy of each keyframe in metres and radians, after Adjust or [Correct path](trajectory.md#correct-the-path-to-it). A height of 0 means unknown |
+| `history.csv` | Whether a reference corrected and placed the path, and which landmarks have bent it, for the [report](report.md#asprs-statements) |
 
 Keep them together. Editing needs the first three.
 

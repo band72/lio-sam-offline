@@ -58,7 +58,7 @@ const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
 }
 ]])
 
-add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/report.cpp
+add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/big_stack.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/report.cpp
   src/bag_reader.cpp src/bag_mcap.cpp src/bag_ros1.cpp src/bag_sqlite.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp

@@ -100,7 +100,9 @@ class PositionTable : public QAbstractTableModel {
       case Pitch:
       case Yaw: return number(p.rollPitchYaw[index.column() - Roll] * kDegrees, 3);
       case SigmaFlat: return known ? number(map_->accuracy[k].position.head<2>().norm() / unit_.metres, 3) : QVariant();
-      case SigmaUp: return known ? number(map_->accuracy[k].position.z() / unit_.metres, 3) : QVariant();
+      case SigmaUp:
+        return known && map_->accuracy[k].position.z() > 0 ? number(map_->accuracy[k].position.z() / unit_.metres, 3)
+                                                           : QVariant();
       case OffFlat: return off_[k] ? number(off_[k]->horizontal() / unit_.metres, 3) : QVariant();
       case OffUp: return off_[k] ? number(off_[k]->offset.z() / unit_.metres, 3) : QVariant();
     }
@@ -365,6 +367,10 @@ void TrajectoryPanel::draw() {
       if (map_.accuracy.size() == path.size())
         for (int i = 0; i < 3; ++i) {
           const char* names[] = {"± east", "± north", "± height"};
+          if (i == 2 && std::none_of(path.begin(), path.end(), [&](const auto& p) {
+                return map_.accuracy[std::size_t(&p - path.data())].position.z() > 0;
+              }))
+            break;  // nothing measured it
           series.push_back({names[i], each([&](std::size_t k) { return map_.accuracy[k].position[i] / u.metres; })});
         }
       if (!path.empty()) nothing = "The accuracy is known after Adjust with surveyed points, or Correct path with a reference.";

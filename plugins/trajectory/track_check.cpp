@@ -3,6 +3,7 @@
 #include <Eigen/Geometry>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <stdexcept>
 
@@ -66,6 +67,32 @@ std::vector<Pair> pairsOf(const Map& map, const Reference& r, const Vector3d& le
   for (std::size_t k = 0; k < map.trajectory.size(); k += every)
     if (const auto at = trackAt(r.points, map.trajectory[k].time - offset, r.longestGap))
       out.push_back({k, map.trajectory[k].transform() * lever, *at});
+  return out;
+}
+
+// Each keyframe with the position of the reference closest to it in time. How the point moved in between is taken from the path:
+// the scans know that better than a straight line does.
+std::vector<KnownPosition> knownPositions(const Map& map, const Reference& r, const Vector3d& lever,
+                                          const std::function<Vector3d(const TrackPoint&)>& sigmaOf) {
+  std::vector<KnownPosition> out;
+  const auto& path = map.trajectory;
+  double closest = 0;
+  for (const auto& p : r.points) {
+    const auto next = std::lower_bound(path.begin(), path.end(), p.time, [](const auto& a, double t) { return a.time < t; });
+    if (next == path.end() || (next == path.begin() && next->time > p.time)) continue;
+    const std::size_t b = std::size_t(next - path.begin()), a = b > 0 ? b - 1 : b;
+    const double gap = path[b].time - path[a].time, part = gap > 0 ? (p.time - path[a].time) / gap : 0;
+    if (gap > 5 && (path[b].position - path[a].position).norm() > 2) continue;  // no scans here
+    const std::size_t k = part > 0.5 ? b : a;
+    const double away = std::abs(path[k].time - p.time);
+    if (!out.empty() && out.back().keyframe == k) {
+      if (away >= closest) continue;
+      out.pop_back();
+    }
+    closest = away;
+    const Vector3d from = path[a].transform() * lever, to = path[b].transform() * lever;
+    out.push_back({k, p.time, p.position, sigmaOf(p), path[k].transform().inverse() * (from + part * (to - from)) - lever});
+  }
   return out;
 }
 
@@ -212,6 +239,19 @@ TimeOffset findTimeOffset(const Map& map, const Track& track, const Vector3d& le
   out.before = tries[std::size_t(steps)].off;
   const double nearby = std::min(typical(out.seconds - 0.5).off, typical(out.seconds + 0.5).off);
   out.certain = best > 0 && best + 1 < int(tries.size()) && nearby > 1.2 * out.after + 0.01;
+  // On laps, or a road driven up and down, others fit almost as well. Then the best may be so by chance.
+  for (int i = 1; out.certain && i + 1 < int(tries.size()); ++i) {
+    const double off = tries[std::size_t(i)].off;
+    if (std::abs(i - best) * kStep < 2 || tries[std::size_t(i)].used * 2 < most || off > tries[std::size_t(i - 1)].off ||
+        off > tries[std::size_t(i + 1)].off)
+      continue;
+    double from = (i - steps - 1) * kStep, to = from + 2 * kStep;
+    while (to - from > 0.02) {
+      const double a = from + (to - from) / 3, b = to - (to - from) / 3;
+      typical(a).off < typical(b).off ? to = b : from = a;
+    }
+    if (typical((from + to) / 2).off < std::max(2 * out.after, 1.0)) out.certain = false;
+  }
   return out;
 }
 
@@ -227,30 +267,42 @@ Corrected correct(const Map& map, const Track& track, const CorrectOptions& opti
     if (map.trajectory.empty()) throw std::runtime_error("this map has no trajectory to correct");
     useUnixTime(all, (map.trajectory.front().time + map.trajectory.back().time) / 2 - options.timeOffset);
     for (auto& p : all.points) p.time += options.timeOffset;
+    std::sort(all.points.begin(), all.points.end(), [](const auto& a, const auto& b) { return a.time < b.time; });
+    std::vector<TrackPoint> between;  // georeference() does not bridge pauses; to begin with, roughly will do
+    for (std::size_t i = 1; i < all.points.size(); ++i)
+      if (const double gap = all.points[i].time - all.points[i - 1].time; gap > 1 && gap < 60)
+        for (double t = all.points[i - 1].time + 1; t < all.points[i].time; ++t)
+          if (const auto p = trackAt(all.points, t, 60)) between.push_back(*p);
+    all.points.insert(all.points.end(), between.begin(), between.end());
     out.map = georeference(map, fixesOf(all), options.epsg != 0 ? options.epsg : track.epsg, options.lever).map;
     out.placed = true;
   }
   const Reference r = referenceFor(out.map, track, {options.timeOffset, 5});
-  std::vector<KnownPosition> known;
-  std::vector<double> sigmas;
-  for (const auto& p : pairsOf(out.map, r, options.lever)) {
-    Vector3d sigma = p.reference.sigma;
+  const auto known = knownPositions(out.map, r, options.lever, [&](const TrackPoint& p) {
+    Vector3d sigma = p.sigma;
     for (int i = 0; i < 3; ++i)
-      sigma[i] = options.sigma > 0 ? options.sigma : std::max(kBest, sigma[i] > 0 ? sigma[i] : usualSigma(p.reference.quality));
-    known.push_back({p.keyframe, out.map.trajectory[p.keyframe].time, p.reference.position, sigma});
-    sigmas.push_back(sigma.norm() / std::sqrt(3.0));
-  }
+      sigma[i] = options.sigma > 0 ? options.sigma : std::max(kBest, sigma[i] > 0 ? sigma[i] : usualSigma(p.quality));
+    return sigma;
+  });
+  std::vector<double> sigmas;
+  for (const auto& p : known) sigmas.push_back(p.sigma.norm() / std::sqrt(3.0));
   if (known.size() < 3)
     throw std::runtime_error("only " + std::to_string(known.size()) +
                              " positions of the path have a reference at that time; at least 3 are needed");
   Adjustment a = adjust(out.map, known, options.lever);
-  if (a.rejected * 2 > known.size())
+  if (a.rejected.size() * 2 > known.size())
     throw std::runtime_error(
         format("%zu of %zu positions of the reference contradict the shape of the path, so one of them, the clock or the "
                "accuracy given must be wrong; compare them first",
-               a.rejected, known.size()));
+               a.rejected.size(), known.size()));
   out.map = std::move(a.map);
-  out.used = known.size() - a.rejected, out.rejected = a.rejected;
+  out.map.history.corrected = out.map.history.placed = true;
+  out.used = known.size() - a.rejected.size(), out.rejected = a.rejected.size();
+  for (const std::size_t k : a.rejected)
+    if (out.leftOut.empty() || k > out.leftOut.back().second + 5)
+      out.leftOut.emplace_back(k, k);
+    else
+      out.leftOut.back().second = k;
   out.largestMove = a.largestMove;
   out.sigma = quantile(sigmas, 0.5);
   return out;
