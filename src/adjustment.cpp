@@ -30,6 +30,52 @@ constexpr double kLevelRadians = 0.02;  // the first keyframe is levelled by gra
 constexpr double kSameSystem = 1000;    // metres between control points and GPS; more means different systems
 constexpr double kMinimumSpread = 1.0;  // metres between surveyed landmarks
 
+// The error of GNSS positions changes slowly: many in a row are hardly better than one. So each is taken as the true
+// position, plus an error of its stated size that wanders with this time constant, plus a little of its own.
+constexpr double kWander = 30;     // seconds
+constexpr double kOwnShare = 0.3;  // of the stated accuracy
+constexpr double kOutlier = 3;     // times that: from here on a position loses its say
+
+using ErrorState = gtsam::Vector3;  // that wandering error, in standard deviations
+using gtsam::symbol_shorthand::E;
+
+class KnownPositionFactor : public gtsam::NoiseModelFactor2<gtsam::Pose3, ErrorState> {
+ public:
+  KnownPositionFactor(gtsam::Key at, gtsam::Key error, const KnownPosition& known, const Vector3d& lever,
+                      const gtsam::SharedNoiseModel& noise)
+      : NoiseModelFactor2(noise, at, error), known_(known), lever_(lever) {}
+  gtsam::Vector evaluateError(const gtsam::Pose3& at, const ErrorState& error,
+                              boost::optional<gtsam::Matrix&> byPose = boost::none,
+                              boost::optional<gtsam::Matrix&> byError = boost::none) const override {
+    gtsam::Matrix36 jacobian;
+    const Vector3d point = at.transformFrom(lever_, jacobian);
+    const Vector3d scale = known_.sigma.cwiseInverse();
+    if (byPose) *byPose = scale.asDiagonal() * jacobian;
+    if (byError) *byError = gtsam::I_3x3;
+    return scale.cwiseProduct(point - known_.position) + error;
+  }
+
+ private:
+  KnownPosition known_;
+  Vector3d lever_;
+};
+
+class WanderFactor : public gtsam::NoiseModelFactor2<ErrorState, ErrorState> {
+ public:
+  WanderFactor(gtsam::Key before, gtsam::Key now, double kept)
+      : NoiseModelFactor2(gtsam::noiseModel::Isotropic::Sigma(3, std::sqrt(1 - kept * kept)), before, now), kept_(kept) {}
+  gtsam::Vector evaluateError(const ErrorState& before, const ErrorState& now,
+                              boost::optional<gtsam::Matrix&> byBefore = boost::none,
+                              boost::optional<gtsam::Matrix&> byNow = boost::none) const override {
+    if (byBefore) *byBefore = -kept_ * gtsam::I_3x3;
+    if (byNow) *byNow = gtsam::I_3x3;
+    return now - kept_ * before;
+  }
+
+ private:
+  double kept_;
+};
+
 gtsam::Pose3 pose(const TrajectoryPoint& p) {
   return {gtsam::Rot3::RzRyRx(p.rollPitchYaw.x(), p.rollPitchYaw.y(), p.rollPitchYaw.z()), p.position};
 }
@@ -79,9 +125,30 @@ struct Solution {
   std::vector<std::pair<const Landmark*, std::optional<Vector3d>>> used;  // with where each should be
   std::optional<Vector3d> origin;
   Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();  // how uncertain the position of `about` is
+  std::vector<PathAccuracy> accuracy;                    // if asked for and the path was tied to survey coordinates
+  std::size_t rejected = 0;
 };
 
-Solution solve(const Map& map, const Sighting* about = nullptr) {
+struct Known {
+  std::vector<KnownPosition> positions;
+  Vector3d lever = Vector3d::Zero();
+};
+
+std::vector<PathAccuracy> accuracyOf(const gtsam::NonlinearFactorGraph& graph, const gtsam::Values& result,
+                                     std::size_t keyframes) {
+  const gtsam::Marginals marginals(graph, result);
+  std::vector<PathAccuracy> out;
+  for (std::size_t k = 0; k < keyframes; ++k) {
+    const gtsam::Matrix6 c = marginals.marginalCovariance(X(k));  // turn and shift along the sensor's axes
+    const Eigen::Matrix3d r = result.at<gtsam::Pose3>(X(k)).rotation().matrix();
+    const Eigen::Matrix3d turn = c.topLeftCorner<3, 3>(), shift = r * c.bottomRightCorner<3, 3>() * r.transpose();
+    out.push_back({shift.diagonal().cwiseMax(0).cwiseSqrt(),
+                   {std::sqrt(turn(0, 0)), std::sqrt(turn(1, 1)), std::sqrt((r * turn * r.transpose())(2, 2))}});
+  }
+  return out;
+}
+
+Solution solve(const Map& map, const Sighting* about = nullptr, const Known& known = {}, bool wantAccuracy = false) {
   if (map.sizes.empty() || map.sizes.size() != map.trajectory.size())
     throw std::runtime_error("this map does not record which scan each point came from; process the bag again to adjust it");
 
@@ -97,7 +164,7 @@ Solution solve(const Map& map, const Sighting* about = nullptr) {
   const bool bySurvey = surveyed.size() >= 2 && spread(targets) > kMinimumSpread;
   for (const auto& l : map.landmarks)
     if (!l.check && (l.seen.size() >= 2 || (bySurvey && l.surveyed && !l.seen.empty()))) used.push_back(&l);
-  if (used.empty())
+  if (used.empty() && known.positions.empty())
     throw std::runtime_error(surveyed.size() >= 2
                                  ? "the surveyed landmarks must be more than 1 m apart horizontally"
                                  : "Adjust needs at least two landmarks that are placed in the map and have surveyed "
@@ -136,7 +203,9 @@ Solution solve(const Map& map, const Sighting* about = nullptr) {
   gtsam::Values start;
   gtsam::Vector6 hold = gtsam::Vector6::Constant(1e-4);
   const bool anyHeight = std::count(hasHeight.begin(), hasHeight.end(), true) > 0;
-  if (bySurvey) hold << kLevelRadians, kLevelRadians, 10, 1e3, 1e3, anyHeight ? 1e3 : 1e-4;  // the landmarks place it
+  const bool tied = bySurvey || !known.positions.empty();
+  if (tied)
+    hold << kLevelRadians, kLevelRadians, 10, 1e3, 1e3, anyHeight || !known.positions.empty() ? 1e3 : 1e-4;  // they place it
   graph.addPrior(X(0), path[0], Diagonal::Sigmas(hold));
   for (std::size_t k = 0; k < path.size(); ++k) {
     start.insert(X(k), path[k]);
@@ -159,8 +228,70 @@ Solution solve(const Map& map, const Sighting* about = nullptr) {
                                                gtsam::transformTo(gtsam::Pose3_(X(s.keyframe)), gtsam::Point3_(L(i))));
   }
 
+  const auto& positions = known.positions;
+  for (std::size_t i = 0; i < positions.size(); ++i) {
+    start.insert<ErrorState>(E(i), ErrorState::Zero());
+    const double kept = i > 0 ? std::exp(-std::abs(positions[i].time - positions[i - 1].time) / kWander) : 0;
+    if (kept > 1e-6 && kept < 1)
+      graph.emplace_shared<WanderFactor>(E(i - 1), E(i), kept);
+    else
+      graph.addPrior<ErrorState>(E(i), ErrorState::Zero(), Isotropic::Sigma(3, 1));
+  }
+
   try {
-    const auto result = gtsam::LevenbergMarquardtOptimizer(graph, start).optimize();
+    const auto own = Isotropic::Sigma(3, kOwnShare);
+    const auto misfit = [&](const gtsam::Values& at, std::size_t i) {  // in standard deviations of `own`
+      const KnownPositionFactor f(X(positions[i].keyframe), E(i), positions[i], known.lever, own);
+      return f.whitenedError(at).norm();
+    };
+    // Which positions are wrong only shows once the path is close to the good ones, but a path that has already bent to
+    // a wrong one hides it. So all are trusted little at first, which keeps the shape, and more in each round.
+    double loose = 1;
+    if (!positions.empty()) {
+      std::vector<double> off;
+      for (std::size_t i = 0; i < positions.size(); ++i) off.push_back(misfit(start, i));
+      std::nth_element(off.begin(), off.begin() + long(off.size() * 9 / 10), off.end());
+      loose = std::max(1.0, off[off.size() * 9 / 10] / kOutlier * 2);
+    }
+    const auto graphOf = [&](double trust, std::size_t from = 0, std::size_t to = 0) {  // without positions `from` to `to`
+      gtsam::NonlinearFactorGraph whole = graph;
+      const auto robust = gtsam::noiseModel::Robust::Create(gtsam::noiseModel::mEstimator::GemanMcClure::Create(kOutlier),
+                                                            Isotropic::Sigma(3, kOwnShare * trust));
+      for (std::size_t i = 0; i < positions.size(); ++i)
+        if (i < from || i >= to)
+          whole.emplace_shared<KnownPositionFactor>(X(positions[i].keyframe), E(i), positions[i], known.lever, robust);
+      return whole;
+    };
+    const auto solved = [](const gtsam::NonlinearFactorGraph& g, const gtsam::Values& from) {
+      return gtsam::LevenbergMarquardtOptimizer(g, from).optimize();
+    };
+    gtsam::Values result = start;
+    for (; loose > 1; loose /= 2) result = solved(graphOf(loose), result);
+    const gtsam::NonlinearFactorGraph whole = graphOf(1);
+    result = solved(whole, result);
+
+    // A few wrong positions in a row may still hold the path, with those around them given up on both sides. So see
+    // whether everything fits better without them, starting with the shortest such run.
+    for (int tries = 0, found = 1; found && tries < 20;) {
+      found = 0;
+      std::vector<std::pair<std::size_t, std::size_t>> runs;
+      for (std::size_t i = 0; i < positions.size();) {
+        const std::size_t from = i;
+        while (i < positions.size() && misfit(result, i) <= kOutlier) ++i;
+        if (i > from && i - from < positions.size() / 3) runs.emplace_back(from, i);
+        while (i < positions.size() && misfit(result, i) > kOutlier) ++i;
+      }
+      std::sort(runs.begin(), runs.end(), [](const auto& a, const auto& b) { return a.second - a.first < b.second - b.first; });
+      const double cost = whole.error(result);
+      for (const auto& [from, to] : runs) {
+        if (found || tries == 20) break;
+        ++tries;
+        auto other = solved(whole, solved(graphOf(1, from, to), result));
+        if (whole.error(other) < cost - 1) result = std::move(other), found = 1;
+      }
+    }
+    for (std::size_t i = 0; i < positions.size(); ++i) out.rejected += misfit(result, i) > kOutlier;
+    if (wantAccuracy && tied) out.accuracy = accuracyOf(whole, result, path.size());
     for (std::size_t k = 0; k < path.size(); ++k) out.after.push_back(result.at<gtsam::Pose3>(X(k)));
     if (about) {
       gtsam::Matrix36 byPose;
@@ -178,10 +309,17 @@ Solution solve(const Map& map, const Sighting* about = nullptr) {
 
 }  // namespace
 
-Adjustment adjust(const Map& map) {
-  const Solution s = solve(map);
+Adjustment adjust(const Map& map) { return adjust(map, {}, Vector3d::Zero()); }
+
+Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const Vector3d& lever) {
+  if (!known.empty() && !map.origin) throw std::runtime_error("the map has no survey coordinates yet");
+  for (const auto& p : known)
+    if (p.keyframe >= map.trajectory.size() || !(p.sigma.array() > 0).all() || !p.position.allFinite())
+      throw std::runtime_error("a known position is not usable");
+  const Solution s = solve(map, nullptr, {known, lever}, true);
   const auto &path = s.before, &solved = s.after;
-  Adjustment out{map, {}, 0};
+  Adjustment out{map, {}, 0, known.size(), s.rejected};
+  out.map.accuracy = s.accuracy;
   out.map.origin = s.origin;
   out.map.unadjusted = map.trajectory;  // for the times
   for (std::size_t k = 0; k < path.size(); ++k) {
@@ -201,6 +339,7 @@ Adjustment adjust(const Map& map) {
     moves.push_back(p.transform() * map.trajectory[k].transform().inverse());
   }
   movePoints(out.map, moves);
+  if (!known.empty()) out.map.unadjusted.clear();
   return out;
 }
 

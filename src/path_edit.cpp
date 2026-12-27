@@ -31,10 +31,6 @@ std::vector<double> weights(const std::vector<TrajectoryPoint>& path, const Stre
   return out;
 }
 
-Vector3d rollPitchYaw(const Eigen::Matrix3d& r) {
-  return {std::atan2(r(2, 1), r(2, 2)), std::asin(std::clamp(-r(2, 0), -1.0, 1.0)), std::atan2(r(1, 0), r(0, 0))};
-}
-
 }  // namespace
 
 Vector3d middleOf(const Map& map, const Stretch& s) {
@@ -54,7 +50,7 @@ std::vector<TrajectoryPoint> movedPath(const Map& map, const Stretch& s, const P
     if (weight[k] == 0) continue;
     const Eigen::Matrix3d turn = Eigen::AngleAxisd(weight[k] * angle, axis).toRotationMatrix();
     path[k].position = middle + turn * (path[k].position - middle) + weight[k] * change.shift;
-    if (angle > 0) path[k].rollPitchYaw = rollPitchYaw(turn * map.trajectory[k].transform().linear());
+    if (angle > 0) path[k].rollPitchYaw = rollPitchYawOf(turn * map.trajectory[k].transform().linear());
   }
   return path;
 }
@@ -85,6 +81,7 @@ Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change
   Map out = map;
   out.trajectory = movedPath(map, stretch, change, fade);
   out.unadjusted.clear();  // Adjust starts from the edited path
+  out.accuracy.clear();
   std::vector<Eigen::Isometry3d> moves;
   for (std::size_t k = 0; k < out.trajectory.size(); ++k)
     moves.push_back(out.trajectory[k].transform() * map.trajectory[k].transform().inverse());
@@ -113,6 +110,13 @@ Map deleteStretch(const Map& map, const Stretch& s) {
   cut(out.trajectory);
   cut(out.sizes);
   if (!out.unadjusted.empty()) cut(out.unadjusted);
+  if (!out.accuracy.empty()) cut(out.accuracy);
+  // The scans on both sides of the stretch go too: they ran from or to a keyframe that is gone.
+  out.scans.erase(std::remove_if(out.scans.begin(), out.scans.end(),
+                                 [&](const ScanPose& x) { return gone(x.after) || x.after + 1 == first; }),
+                  out.scans.end());
+  for (auto& x : out.scans)
+    if (x.after >= first) x.after -= std::uint32_t(count);
   for (auto& l : out.landmarks) {
     l.seen.erase(std::remove_if(l.seen.begin(), l.seen.end(), [&](const Sighting& x) { return gone(x.keyframe); }), l.seen.end());
     for (auto& x : l.seen)

@@ -27,6 +27,7 @@ class Mapper {
   Units units() const { return config_.units; }
   const ForcedClosure& forcedClosure() const { return forced_; }
   const Misclosure& misclosure() const { return misclosure_; }
+  const std::vector<ScanPose>& scans() const { return scans_; }
   MapCloud globalMap() const { return map_.globalMap(); }
   std::size_t mapped() const { return mapped_; }
   std::size_t skipped() const { return skipped_; }  // for example, scans without IMU data around them
@@ -44,6 +45,7 @@ class Mapper {
   std::int64_t lastImuNs_ = INT64_MIN;
   ForcedClosure forced_;
   Misclosure misclosure_;
+  std::vector<ScanPose> scans_;
   std::size_t mapped_ = 0, skipped_ = 0;
 };
 

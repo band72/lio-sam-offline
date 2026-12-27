@@ -73,6 +73,15 @@ void Mapper::process(const LidarScan& scan) {
     ++skipped_;
     return;
   }
+  const auto& keyframes = map_.keyframes();
+  // A new keyframe is placed from the one before it, both as they are now: a loop may just have moved them.
+  if (const std::size_t before = keyframes.size() - (result->isKeyframe ? 1 : 0); before > 0) {
+    const Eigen::Affine3f& from = keyframes[before - 1].pose.transform();
+    const Eigen::Affine3d step = (from.inverse() * result->pose.transform()).cast<double>();
+    scans_.push_back(
+        {scan.stampNs, std::uint32_t(before - 1),
+         Eigen::Isometry3d(Eigen::Translation3d(step.translation()) * Eigen::Quaterniond(step.linear()).normalized())});
+  }
   preintegration_.correct(scan.stampNs, result->incremental, result->degenerate);
   ++mapped_;
 }
@@ -109,6 +118,7 @@ Map toMap(const Mapper& mapper) {
         {toSeconds(k.stampNs), {k.pose.x, k.pose.y, k.pose.z}, {k.pose.roll, k.pose.pitch, k.pose.yaw}, k.stampNs});
     map.sizes.push_back({std::uint32_t(k.corners->size()), std::uint32_t(k.surfaces->size())});
   }
+  map.scans = mapper.scans();
   map.units = mapper.units();
   map.misclosure = mapper.misclosure();
   return map;

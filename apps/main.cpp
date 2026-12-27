@@ -22,6 +22,8 @@
 #include "lio_sam_offline/report.hpp"
 #include "../src/platform.hpp"
 #include "sensors.hpp"
+#include "track_check.hpp"
+#include "track_file.hpp"
 
 using namespace lio_sam_offline;
 
@@ -37,9 +39,18 @@ constexpr const char* kUsage =
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]\n"
     "       lio-sam-offline export MAP --out FILE.las|.ply|.pcd|.csv [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]\n"
     "                              [--units UNITS]\n"
+    "       lio-sam-offline export MAP --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--positions keyframes|scans|PER_SECOND]\n"
+    "                              [--epsg CODE] [--units UNITS]\n"
+    "       lio-sam-offline compare MAP REFERENCE [--out DIFFERENCES.csv] [--fit yes] [REFERENCE OPTIONS]\n"
+    "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METRES] [REFERENCE OPTIONS]\n"
+    "       lio-sam-offline convert TRAJECTORY --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--epsg CODE] [--units UNITS]\n"
+    "                              [--clock CLOCK] [--accuracy-file FILE]\n"
     "       lio-sam-offline systems TEXT                       list coordinate systems, by name, place or code\n"
     "       lio-sam-offline sensors                            list the models\n"
     "       lio-sam-offline settings MODEL --out PARAMS.yaml   write a model's settings to a file, to change them\n"
+    "REFERENCE: a trajectory file (SBET, RTKLIB .pos, NMEA, CSV, TUM), another map, or a recording with GPS\n"
+    "REFERENCE OPTIONS: [--antenna X,Y,Z] [--time-offset SECONDS|auto] [--clock unix|gps|gps-week|utc-week] [--epsg CODE]\n"
+    "                   [--units UNITS] [--accuracy-file FILE] [--gps-topic TOPIC]\n"
     "UNITS: metres, us-survey-feet, or system (those of the coordinate system)\n";
 
 volatile std::sig_atomic_t interrupted = 0;
@@ -204,6 +215,124 @@ int report(const std::string& path, const Options& options) {
   return 0;
 }
 
+std::string extensionOf(const std::string& path) {
+  std::string e = std::filesystem::path(path).extension().string();
+  std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+  return e;
+}
+
+double numberOf(const Options& options, const char* name, double otherwise) {
+  const std::string text = get(options, name);
+  if (text.empty()) return otherwise;
+  double value;
+  char extra;
+  if (std::sscanf(text.c_str(), "%lf%c", &value, &extra) != 1 || !std::isfinite(value))
+    throw std::runtime_error(std::string(name) + ": '" + text + "' is not a number");
+  return value;
+}
+
+TrackFileOptions fileOptions(const Options& options) {
+  TrackFileOptions o;
+  o.epsg = epsgOf(options);
+  o.accuracy = get(options, "--accuracy-file");
+  if (options.count("--units")) o.units = unitsFrom(get(options, "--units"));
+  if (options.count("--clock")) o.clock = clockFrom(get(options, "--clock"));
+  return o;
+}
+
+void print(const std::vector<std::string>& notes) {
+  for (const auto& n : notes) std::fprintf(stderr, "note: %s\n", n.c_str());
+}
+
+Track readReference(const std::string& path, const Options& options) {
+  namespace fs = std::filesystem;
+  const std::string e = extensionOf(path);
+  Track t = e == ".bag" || e == ".db3" || e == ".mcap" || (fs::is_directory(path) && fs::exists(fs::path(path) / "metadata.yaml"))
+                ? trackOf(readFixes(path, options))
+                : readTrack(path, fileOptions(options));
+  print(t.notes);
+  return t;
+}
+
+double offsetOf(const Map& map, const Track& reference, const Options& options) {
+  if (get(options, "--time-offset") != "auto") return numberOf(options, "--time-offset", 0);
+  const TimeOffset o = findTimeOffset(map, reference, antennaOf(options));
+  if (!o.certain)
+    throw std::runtime_error("the time offset cannot be told from the shapes of the two paths; give it as a number");
+  const LengthUnit u = unitOf(map.units, map.epsg);
+  std::printf("time offset: %.3f s (typical distance %.2f %s with it, %.2f %s without)\n", o.seconds, o.after / u.metres, u.label,
+              o.before / u.metres, u.label);
+  return o.seconds;
+}
+
+int compareWith(const std::string& path, const std::string& other, const Options& options) {
+  const Map map = openPath(path);
+  const Track track = readReference(other, options);
+  const Reference reference = referenceFor(map, track, {offsetOf(map, track, options), 5});
+  if (options.count("--fit") && get(options, "--fit") != "yes") throw std::runtime_error("--fit: only yes is possible");
+  const Comparison c = compare(map, reference, {antennaOf(options), options.count("--fit") > 0});
+  const LengthUnit u = unitOf(map.units, map.epsg);
+  std::printf("%zu of %zu positions compared%s\n", c.at.size(), map.trajectory.size(),
+              c.fitted ? ", after moving the path onto the reference: this compares shapes" : "");
+  std::printf("%-12s %9s %9s %9s %9s %9s\n", u.name, "mean", "median", "RMSE", "95%", "largest");
+  const auto line = [](const char* name, const Spread& s, double unit) {
+    std::printf("%-12s %9.3f %9.3f %9.3f %9.3f %9.3f\n", name, s.mean / unit, s.median / unit, s.rmse / unit, s.within95 / unit,
+                s.largest / unit);
+  };
+  line("horizontal", c.horizontal, u.metres);
+  line("height", c.height, u.metres);
+  line("east", c.east, u.metres);
+  line("north", c.north, u.metres);
+  line("along", c.along, u.metres);
+  line("across", c.across, u.metres);
+  if (reference.attitude) line("heading, deg", c.heading, 3.14159265358979323846 / 180);
+  for (const auto& d : c.drift)
+    std::printf("over %.0f %s of path the difference changes by %.3f %s typically, %.3f %s in 95%%\n", d.metres / u.metres,
+                u.label, d.change.median / u.metres, u.label, d.change.within95 / u.metres, u.label);
+  if (options.count("--out")) writeDifferences(map, c, get(options, "--out"));
+  return 0;
+}
+
+int correctWith(const std::string& path, const std::string& other, const Options& options) {
+  const std::string out = get(options, "--out");
+  checkOutputFolder(out);
+  const Map map = openMap(path);
+  const Track track = readReference(other, options);
+  const double sigma = numberOf(options, "--accuracy", 0);
+  if (options.count("--accuracy") && !(sigma > 0)) throw std::runtime_error("--accuracy: must be more than 0");
+  const Corrected c = correct(map, track, {antennaOf(options), offsetOf(map, track, options), sigma, epsgOf(options)});
+  saveMap(c.map, out);
+  const LengthUnit u = unitOf(c.map.units, c.map.epsg);
+  if (c.placed) std::printf("coordinate system: %s (EPSG:%d)\n", crsName(c.map.epsg).c_str(), c.map.epsg);
+  std::printf("reference: %zu positions used, %zu contradicting the rest left out; accuracy taken as %.3f %s\n", c.used,
+              c.rejected, c.sigma / u.metres, u.label);
+  std::vector<double> flat, up;
+  for (const auto& a : c.map.accuracy) flat.push_back(a.position.head<2>().norm()), up.push_back(a.position.z());
+  std::printf(
+      "largest move: %.3f %s\nestimated accuracy of the path (one standard deviation): horizontal %.3f %s, height %.3f %s typically\nmap: %s\n",
+      c.largestMove / u.metres, u.label, spreadOf(flat).median / u.metres, u.label, spreadOf(up).median / u.metres, u.label,
+      out.c_str());
+  return 0;
+}
+
+int convert(const std::string& path, const Options& options) {
+  TrackFileOptions o = fileOptions(options);
+  Track t = readTrack(path, o);
+  // A place on Earth can go into any system, so --epsg then says which one is wanted.
+  if (o.epsg != 0 && t.frame != Track::Local) t = inGrid(t, o.epsg);
+  print(t.notes);
+  for (const auto& f : writeTrack(t, get(options, "--out"), o.units))
+    std::printf("%zu positions: %s\n", t.points.size(), f.c_str());
+  return 0;
+}
+
+Sampling samplingOf(const Options& options) {
+  const std::string text = get(options, "--positions");
+  if (text.empty() || text == "keyframes") return {};
+  if (text == "scans") return {Sampling::EveryScan, 0};
+  return {Sampling::FixedRate, numberOf(options, "--positions", 0)};
+}
+
 std::optional<ElevationRange> elevationsOf(const Options& options, const char* name) {
   if (!options.count(name)) return std::nullopt;
   const std::string text = get(options, name);
@@ -222,10 +351,13 @@ std::optional<ElevationRange> elevationsOf(const Options& options, const char* n
 int exportTo(const std::string& path, const Options& options) {
   const std::string out = get(options, "--out");
   const ElevationFilter filter{elevationsOf(options, "--only-z"), elevationsOf(options, "--without-z")};
-  const bool csv = out.size() > 4 && out.compare(out.size() - 4, 4, ".csv") == 0;
-  if (csv && (filter.only || filter.without))
-    throw std::runtime_error("--only-z and --without-z are for the map's points; a .csv file holds the path");
-  Map map = openMap(path);
+  const auto& formats = trackFormats();
+  const bool track = std::any_of(formats.begin(), formats.end(), [&](const auto& f) { return extensionOf(out) == f.extension; });
+  if (track && (filter.only || filter.without))
+    throw std::runtime_error("--only-z and --without-z are for the map's points; " + extensionOf(out) + " files hold the path");
+  if (!track && options.count("--positions"))
+    throw std::runtime_error("--positions is for files that hold the path, such as .csv");
+  Map map = track ? openPath(path) : openMap(path);
   applyUnits(options, map);
   if (const int epsg = epsgOf(options)) {
     if (!map.origin)
@@ -236,7 +368,12 @@ int exportTo(const std::string& path, const Options& options) {
                                "; to change that, use georeference with the other code");
     map.epsg = epsg;
   }
-  if (csv) return exportTrajectory(map, out), 0;
+  if (track) {
+    const Track t = trackOf(map, samplingOf(options));
+    print(t.notes);
+    for (const auto& f : writeTrack(t, out, map.units)) std::printf("%zu positions: %s\n", t.points.size(), f.c_str());
+    return 0;
+  }
   const Map clipped = clip(map, filter);
   exportMap(clipped, out);
   std::printf("units: %s\n", unitOf(map.units, map.epsg).name);
@@ -271,17 +408,22 @@ int run(const std::vector<std::string>& args) {
   }
   if (args.size() < 2) return -1;
   if (args[0] == "systems" && args.size() == 2) return listSystems(args[1]);
-  const std::size_t first = args[0] == "georeference" ? 3 : 2;  // of the options
+  const std::size_t first = args[0] == "georeference" || args[0] == "compare" || args[0] == "correct" ? 3 : 2;  // of the options
   if (args.size() < first || (args.size() - first) % 2 != 0) return -1;
   for (std::size_t i = first; i < args.size(); i += 2)
     if (!options.emplace(args[i], args[i + 1]).second) return -1;
   const auto has = [&](const char* name) { return options.count(name) == 1; };
   if (args[0] == "settings" && options.size() == 1 && has("--out")) return saveConfig(presetConfig(args[1]), options["--out"]), 0;
-  const auto only = [&](const std::set<std::string>& known) {
-    for (const auto& [name, value] : options)
-      if (!known.count(name)) return false;
-    return has("--out");
+  const auto known = [&](std::set<std::string> names, bool reference = false) {
+    if (reference) names.insert({"--antenna", "--time-offset", "--clock", "--epsg", "--units", "--accuracy-file", "--gps-topic"});
+    return std::all_of(options.begin(), options.end(), [&](const auto& o) { return names.count(o.first) == 1; });
   };
+  const auto only = [&](const std::set<std::string>& names) { return known(names) && has("--out"); };
+  if (args[0] == "compare") return known({"--out", "--fit"}, true) ? compareWith(args[1], args[2], options) : -1;
+  if (args[0] == "correct")
+    return known({"--out", "--accuracy"}, true) && has("--out") ? correctWith(args[1], args[2], options) : -1;
+  if (args[0] == "convert")
+    return only({"--out", "--epsg", "--units", "--clock", "--accuracy-file"}) ? convert(args[1], options) : -1;
   if (args[0] == "georeference")
     return only({"--out", "--epsg", "--antenna", "--gps-topic", "--units"}) ? placeWithGps(args[1], args[2], options) : -1;
   if (args[0] == "adjust") return only({"--out", "--control", "--epsg", "--units"}) ? adjustMap(args[1], options) : -1;
@@ -290,7 +432,7 @@ int run(const std::vector<std::string>& args) {
                ? report(args[1], options)
                : -1;
   if (args[0] == "export")
-    return only({"--out", "--epsg", "--only-z", "--without-z", "--units"}) ? exportTo(args[1], options) : -1;
+    return only({"--out", "--epsg", "--only-z", "--without-z", "--units", "--positions"}) ? exportTo(args[1], options) : -1;
   if (has("--config") == has("--sensor")) return -1;
   const auto settings = [&] {
     Config config = has("--config") ? load(options["--config"]) : presetConfig(options["--sensor"]);
