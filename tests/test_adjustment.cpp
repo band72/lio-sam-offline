@@ -195,8 +195,8 @@ TEST(Advice, NamesTheMistypedPointHoweverWrong) {
         Map map = loop.map;
         (*map.landmarks[i].surveyed)[axis] += off;
         const auto doubt = doubtfulPoint(map);
-        EXPECT_TRUE(doubt) << map.landmarks[i].name << " off by " << off << " along " << axis;
-        if (doubt) EXPECT_EQ(doubt->name, map.landmarks[i].name) << "off by " << off << " along " << axis;
+        ASSERT_TRUE(doubt) << map.landmarks[i].name << " off by " << off << " along " << axis;
+        EXPECT_EQ(doubt->name, map.landmarks[i].name) << "off by " << off << " along " << axis;
       }
 }
 TEST(Advice, FindsLongStretchesWithoutControl) {
