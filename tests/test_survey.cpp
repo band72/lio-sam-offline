@@ -489,6 +489,12 @@ TEST(Report, StatesTheAsprsAccuracyOfEnoughCheckPoints) {
   // The same words in feet, as the standard speaks of centimetres.
   m.units = Units::UsSurveyFeet;
   EXPECT_TRUE(has(surveyReport(m, info), "RMSE<sub>H</sub> = 5.0 cm."));
+  // One point far off is a mistake to be found first, in the map or in the survey.
+  Map wrong = m;
+  wrong.landmarks[7].surveyed->y() += 1;
+  EXPECT_TRUE(has(surveyReport(wrong, info), "more than three times") && has(surveyReport(wrong, info), "C7"));
+  EXPECT_FALSE(has(surveyReport(wrong, info), "tested to meet"));
+  EXPECT_FALSE(has(surveyReport(m, info), "more than three times"));
   m.landmarks.back().used = true;  // not independent any more
   EXPECT_FALSE(has(surveyReport(m, info), "tested to meet"));
 }

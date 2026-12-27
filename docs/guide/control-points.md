@@ -17,7 +17,8 @@ CP3,382260.430,4971011.905
 
 - x is easting and y is northing. Use a projected system such as UTM, not latitude and longitude.
 - Leave out z if the height is not known, as for CP3.
-- A fifth column may say `check` or `control`; a check point is not used to adjust.
+- A fifth column may say `check` or `control`; a check point is not used to adjust. Without it, all points in the file are control
+  points, also those that were check points in the map.
 - The heading line is optional. Names cannot contain commas or quotes, or appear twice.
 
 ## 2. Bring them in

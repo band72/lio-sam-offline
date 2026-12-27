@@ -168,6 +168,15 @@ Map open(const std::string& path, bool withCloud) {
       if (n == 2 && cells.size() > 3 && !cells[3].empty()) map.epsg = std::stoi(cells[3]);
       if (n == 2 && cells.size() > 4) map.units = unitsFrom(cells[4]);
     });
+  if (fs::exists(dir / "history.csv"))
+    readLines((dir / "history.csv").string(), [&](std::size_t n, const std::string& line) {
+      const auto cells = splitCells(line);
+      if (n == 1) return;
+      if (cells[0] == "corrected") map.history.corrected = true;
+      if (cells[0] == "placed") map.history.placed = true;
+      if (cells[0] == "shaped_by") map.history.landmarks.push_back(cells.at(1));
+      if (cells[0] == "adjusted_to") map.history.lastAdjust.push_back(cells.at(1));
+    });
   if (fs::exists(dir / "misclosure.csv"))
     readLines((dir / "misclosure.csv").string(), [&](std::size_t n, const std::string& line) {
       if (n != 2) return;
@@ -296,6 +305,14 @@ void saveMap(const Map& map, const std::string& dir) {
       text += format("%.4f,%.4f,%.4f,%.6f,%.6f,%.6f\n", a.position.x(), a.position.y(), a.position.z(), a.attitude.x(),
                      a.attitude.y(), a.attitude.z());
     writeFile(at("accuracy.csv"), text);
+  }
+  if (const auto& h = map.history; h.corrected || h.placed || !h.landmarks.empty() || !h.lastAdjust.empty()) {
+    std::string text = "what,landmark\n";
+    if (h.corrected) text += "corrected,\n";
+    if (h.placed) text += "placed,\n";
+    for (const auto& name : h.landmarks) text += "shaped_by," + name + "\n";
+    for (const auto& name : h.lastAdjust) text += "adjusted_to," + name + "\n";
+    writeFile(at("history.csv"), text);
   }
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete

@@ -22,7 +22,7 @@ metres or US survey feet, and says which.
 
 | Part | Contains |
 |---|---|
-| Heading | Project, recording, coordinate system, units, method, and what placed the map on Earth: control points or GPS |
+| Heading | Project, recording, coordinate system, units, method, and what placed the map on Earth: control points, a reference trajectory or GPS |
 | Accuracy | Root mean square errors at control and check points, the 95% figure, and the statements of the ASPRS standard |
 | Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place |
 | Plan | The path, the points, and their errors as enlarged red lines |
@@ -48,12 +48,20 @@ Edition (2023), as horizontal, vertical and 3D root mean square errors in centim
 - **The accuracy of the check points' own survey** as part of the result. Enter it with the project details, or give
   `--survey-accuracy 0.010,0.015`: horizontal and height, in metres. Better than half of what you expect of the map is a good rule.
 - **No systematic error left.** The report warns if the check points are all off in the same direction.
+- **No blunders.** If a check point is off by more than three times the root mean square error, the report names it and makes no
+  ASPRS statement. Find out why first: a mistake in its survey, its name or its place in the map, or a real fault of the map.
 
 The vertical statement is for open, hard ground; put your check points there. The report states what was measured. Whether that is
 enough for your project is for you, or a licensed surveyor, to decide.
 
 The report warns if a check point was used by the last Adjust, or if a surveyed point has not been used yet. **Adjust map** again
-to put that right. Maps adjusted with version 0.1.0 do not record which points were used; the report assumes all control points were.
+to put that right.
+
+That does not help once you have edited the path, or corrected it to a reference, after the point was used: Adjust then starts from a
+path that the point has already bent. The map remembers this, the report says so, and it states no accuracy at 95% and none for
+ASPRS. Choose your check points before you start, or go back to the map as it was before.
+
+Maps adjusted with version 0.1.0 do not record which points were used; the report assumes all control points were.
 
 ## Adjust and run again
 Nothing is final until you are satisfied:

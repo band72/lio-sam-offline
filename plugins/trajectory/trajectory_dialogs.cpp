@@ -57,6 +57,7 @@ ReferenceDialog::ReferenceDialog(const QString& name, const Track& track, const 
   clock_->addItem("GPS seconds since 1980", int(Clock::GpsEpoch));
   clock_->setCurrentIndex(clock_->findData(int(track.clock)));
   clock_->setToolTip("What the times in the file count. The program converts them to the recording's.");
+  clock_->setEnabled(!track.clockKnown);
   add("Times are", clock_);
 
   offset_ = new QDoubleSpinBox;

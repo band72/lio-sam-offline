@@ -45,7 +45,6 @@ class TrackGraph : public QWidget {
 
  private:
   QRectF plot() const;
-  double pixelOf(double along) const;
   double alongAt(double pixel) const;
   std::vector<double> along_;
   std::vector<Series> series_;

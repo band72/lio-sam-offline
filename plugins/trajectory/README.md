@@ -21,14 +21,20 @@ How to use it: [docs/guide/trajectory.md](../../docs/guide/trajectory.md).
 - SMRMSG holds RMS errors: north, east and down in metres, angles in arc-minutes.
 
 ## How the correction works
-`correct()` gives [`adjust()`](../../src/include/lio_sam_offline/adjustment.hpp) the reference at every keyframe as a known position.
+`correct()` gives [`adjust()`](../../src/include/lio_sam_offline/adjustment.hpp) the positions of the reference as known positions.
 
 - **Errors that wander.** Neighbouring GNSS positions are wrong in the same direction. So besides its own noise, each has a
-  shared error that changes over about 30 s. Without that, hundreds of positions would promise millimetres.
+  shared error that changes over about 30 s. Without that, hundreds of positions would promise millimetres. Its own noise is 0.3 of
+  the stated accuracy, or up to all of it if the positions jump about that much.
+- **Between keyframes.** Each position counts for the keyframe closest in time. How the point moved in between is taken from the
+  path, along the axes of the sensor, so that it turns with the keyframe. Straight lines between positions would cut the curves.
 - **Wrong positions.** Large residuals lose their weight (Geman-McClure), at first with a wide limit that then narrows. That can
   still accept a few wrong positions in the middle of a bad stretch, so each such group is tried without, and left out if the whole fits
-  better that way.
+  better that way. A long stretch that is wrong by the same amount is not found: that is just what an error that wanders looks like.
 - **Accuracy** of each keyframe comes from the marginals of the solution. It is as true as the accuracy given for the input.
+- **Stack.** GTSAM calls itself once per keyframe. [`withBigStack()`](../../src/big_stack.hpp) gives it 512 MB, as the 1 MB of
+  Windows overflows at about 600 keyframes. GTSAM would also share the work with TBB's threads, whose stacks are small, so it is
+  kept in that one thread.
 
 Tests: [test_track.cpp](../../tests/test_track.cpp), [test_track_file.cpp](../../tests/test_track_file.cpp),
 [test_track_check.cpp](../../tests/test_track_check.cpp), and the viewer's tests.
