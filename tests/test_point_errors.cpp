@@ -109,6 +109,27 @@ TEST(PointErrors, ShowThePathItselfAfterAdjust) {
     EXPECT_TRUE(has(html, text)) << text;
   EXPECT_FALSE(has(html, "nan"));
 }
+TEST(PointErrors, AreHonestAboutWhatShapedThePath) {
+  Map m = outAndBack();
+  for (const std::size_t k : {5, 50, 95})
+    m.landmarks.push_back(seenAt(m, "P" + std::to_string(k), {{k, {0.01, 0, 0}}}, m.trajectory[k].transform() * kPost));
+  m.landmarks[1].check = m.landmarks[2].check = true;
+  m.history.landmarks = {"P50"};  // bent the path before it became a check point
+  const auto e = pointErrors(m);
+  EXPECT_TRUE(!e[0].shaped && e[1].shaped && !e[2].shaped);
+  const std::string html = surveyReport(m, {});
+  EXPECT_TRUE(has(html, "<td>P50</td><td>Check, not independent</td>") && has(html, "<td>P95</td><td>Check</td>"));
+  EXPECT_TRUE(has(html, "<td>Check points that are not independent</td><td>1</td>"));
+  EXPECT_TRUE(has(html, "Earlier adjustments had already bent the path"));
+  // After a correction, Adjust does not start from the path that the scans gave.
+  m.history.landmarks.clear();
+  m.history.corrected = true;
+  m.unadjusted = m.trajectory;
+  const std::string corrected = surveyReport(m, {});
+  EXPECT_TRUE(has(corrected, "The path before the last Adjust") &&
+              has(corrected, "had been corrected to a reference trajectory"));
+  EXPECT_FALSE(has(corrected, "The path itself") || has(corrected, "the error of the path itself"));
+}
 TEST(PointErrors, FindAnErrorThatKeepsGrowing) {
   const auto with = [](const std::vector<double>& sizes) {
     std::vector<PointError> out;
@@ -160,19 +181,19 @@ TEST(PointErrors, AsCsvInTheMapsUnits) {
   for (const auto& r : rows) EXPECT_EQ(r.size(), rows[0].size());
   EXPECT_EQ(rows[1][0], "A");
   EXPECT_EQ(rows[1][1], "control");
-  EXPECT_EQ(rows[1][3], "40");
-  EXPECT_NEAR(std::stod(rows[1][5]), 40 * 3937.0 / 1200, 0.001);
-  EXPECT_NEAR(std::stod(rows[1][7]), 1, 1e-3);
-  EXPECT_NEAR(std::stod(rows[1][9]), -1, 1e-3);
-  EXPECT_EQ(rows[1][13], "");  // never adjusted
-  EXPECT_TRUE(rows[2][1] == "check" && rows[2][9].empty());
+  EXPECT_EQ(rows[1][4], "40");
+  EXPECT_NEAR(std::stod(rows[1][6]), 40 * 3937.0 / 1200, 0.001);
+  EXPECT_NEAR(std::stod(rows[1][8]), 1, 1e-3);
+  EXPECT_NEAR(std::stod(rows[1][10]), -1, 1e-3);
+  EXPECT_EQ(rows[1][14], "");  // never adjusted
+  EXPECT_TRUE(rows[2][1] == "check" && rows[2][10].empty());
   m.landmarks[0].seen.push_back({150, kPost});
   adjust(m);  // can be adjusted, and then the last columns are filled
   writePointErrors(adjust(m).map, file.path);
   rows.clear();
   readLines(file.path, [&](std::size_t, const std::string& line) { rows.push_back(splitCells(line)); });
   EXPECT_EQ(rows.back().size(), rows[0].size());
-  EXPECT_FALSE(rows[1][13].empty());
+  EXPECT_FALSE(rows[1][14].empty());
 }
 TEST(PointErrors, ReportNamesTheReferencesOwnSystem) {
   Map m = outAndBack();

@@ -32,8 +32,12 @@ std::vector<PointError> pointErrors(const Map& map) {
   std::vector<double> travelled(path.size(), 0);
   for (std::size_t k = 1; k < path.size(); ++k)
     travelled[k] = travelled[k - 1] + (path[k].position - path[k - 1].position).norm();
+  const auto in = [](const std::vector<std::string>& names, const std::string& name) {
+    return std::find(names.begin(), names.end(), name) != names.end();
+  };
   for (const auto& l : map.landmarks) {
     if (!l.surveyed) continue;
+    const bool shaped = l.used || in(map.history.landmarks, l.name) || in(map.history.lastAdjust, l.name);
     const auto errorOn = [&](const std::vector<TrajectoryPoint>& where, const Sighting& s) {
       Vector3d e = where.at(s.keyframe).transform() * s.local + *map.origin - *l.surveyed;
       if (!l.hasHeight) e.z() = 0;
@@ -46,6 +50,7 @@ std::vector<PointError> pointErrors(const Map& map) {
       PointError e{l.name,
                    l.check,
                    l.hasHeight,
+                   shaped,
                    i + 1,
                    seen.size(),
                    s.keyframe,
@@ -70,14 +75,16 @@ std::vector<PointError> pointErrors(const Map& map) {
 
 void writePointErrors(const Map& map, const std::string& path) {
   const double unit = unitOf(map.units, map.epsg).metres;
-  std::string text = "name,use,pass,keyframe,time,distance,range,dx,dy,dz,horizontal,ahead,left,before_dx,before_dy,before_dz\n";
+  std::string text =
+      "name,use,shaped_path,pass,keyframe,time,distance,range,dx,dy,dz,horizontal,ahead,left,before_dx,before_dy,before_dz\n";
   const auto offsets = [&](const Vector3d& e, bool height) {
     return format("%.4f,%.4f,", e.x() / unit, e.y() / unit) + (height ? format("%.4f", e.z() / unit) : "");
   };
   for (const auto& e : pointErrors(map)) {
     checkLandmarkName(e.name);
-    text += e.name + (e.check ? ",check," : ",control,") + std::to_string(e.pass) + "," + std::to_string(e.keyframe) +
-            format(",%.6f,%.3f,%.3f,", e.time, e.distance / unit, e.range / unit) + offsets(e.error, e.hasHeight) +
+    text += e.name + (e.check ? ",check," : ",control,") + (e.shaped ? "yes," : "no,") + std::to_string(e.pass) + "," +
+            std::to_string(e.keyframe) + format(",%.6f,%.3f,%.3f,", e.time, e.distance / unit, e.range / unit) +
+            offsets(e.error, e.hasHeight) +
             format(",%.4f,%.4f,%.4f,", e.error.head<2>().norm() / unit, e.ahead / unit, e.left / unit) +
             (e.before ? offsets(*e.before, e.hasHeight) : ",,") + "\n";
   }

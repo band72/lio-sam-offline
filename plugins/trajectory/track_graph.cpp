@@ -73,7 +73,6 @@ QRectF TrackGraph::plot() const {
   const double left = m.horizontalAdvance("-0000.000") + 10, line = m.height();
   return QRectF(QPointF(left, line * 1.6), QPointF(width() - 12, height() - line * 1.5));
 }
-double TrackGraph::pixelOf(double along) const { return plot().left() + (along - from_) / (to_ - from_) * plot().width(); }
 double TrackGraph::alongAt(double pixel) const { return from_ + (pixel - plot().left()) / plot().width() * (to_ - from_); }
 
 int TrackGraph::positionAt(int x) const {
@@ -95,6 +94,7 @@ void TrackGraph::paintEvent(QPaintEvent*) {
   p.fillRect(rect(), surface);
   const QRectF area = plot();
   const QFontMetricsF m(font());
+  const auto pixelOf = [&](double along) { return area.left() + (along - from_) / (to_ - from_) * area.width(); };
 
   double low = std::numeric_limits<double>::infinity(), high = -low;
   const auto begin = std::size_t(std::lower_bound(along_.begin(), along_.end(), from_) - along_.begin());
@@ -146,8 +146,15 @@ void TrackGraph::paintEvent(QPaintEvent*) {
   p.setClipRect(area.adjusted(0, -2, 0, 2));
   for (std::size_t n = 0; n < series_.size(); ++n) {
     const auto& v = series_[n].values;
+    p.setPen(QPen(colours[n], 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     QPainterPath line;
     bool pen = false;
+    // In pieces: Qt needs far longer for one path of thousands of lines than for the same lines in short ones.
+    const auto drawPiece = [&] {
+      const QPointF at = line.currentPosition();
+      p.drawPath(line);
+      line = QPainterPath(at);
+    };
     // Where several positions share a pixel, their lowest and highest are enough.
     const bool dense = last - first > std::size_t(3 * area.width());
     for (std::size_t i = first; i < std::min(last, v.size());) {
@@ -162,8 +169,8 @@ void TrackGraph::paintEvent(QPaintEvent*) {
       pen ? line.lineTo(x, y(lowest)) : line.moveTo(x, y(lowest));
       if (highest > lowest) line.lineTo(x, y(highest));
       pen = true;
+      if (line.elementCount() > 6) drawPiece();
     }
-    p.setPen(QPen(colours[n], 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.drawPath(line);
   }
   p.restore();
@@ -230,7 +237,7 @@ void TrackGraph::mouseReleaseEvent(QMouseEvent* event) {
 void TrackGraph::mouseDoubleClickEvent(QMouseEvent*) { showAll(); }
 
 void TrackGraph::wheelEvent(QWheelEvent* event) {
-  if (along_.size() < 2) return;
+  if (along_.size() < 2 || !(along_.back() > along_.front())) return;
   const double whole = along_.back() - along_.front(),
                at = alongAt(std::clamp(event->position().x(), plot().left(), plot().right()));
   const double scale = std::pow(0.8, event->angleDelta().y() / 120.0);

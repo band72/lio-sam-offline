@@ -184,7 +184,10 @@ void exportMap(const Map& map, const std::string& path) {
   std::string ext = std::filesystem::path(path).extension().string();
   std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
   if (ext == ".las") return exportLas(map, path);
-  if (ext != ".ply" && ext != ".pcd") throw std::runtime_error(path + ": choose a .las, .ply or .pcd file name");
+  if (ext != ".ply" && ext != ".pcd")
+    throw std::runtime_error(
+        path +
+        ": choose a .las, .ply or .pcd file name for the map's points, or .csv, .sbet, .tum, .dxf, .kml or .geojson for the path");
   const double metres = unitOf(map.units, map.epsg).metres;
   if (metres == 1) return exportCloud(*map.cloud, path);
   MapCloud scaled = *map.cloud;

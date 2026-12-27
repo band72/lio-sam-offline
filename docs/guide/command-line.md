@@ -66,13 +66,14 @@ Each step writes a new folder or file and leaves its input as it was.
 |---|---|
 | `--antenna X,Y,Z` | The point it describes, from the lidar, in metres: forward, left, up |
 | `--time-offset SECONDS` | Added to its times. `auto` finds it by comparing the shapes |
-| `--clock` | `unix`, `gps` (since 1980), `gps-week` or `utc-week`, if the program guesses wrongly |
+| `--clock` | `unix`, `gps` (since 1980), `gps-week` or `utc-week`, if the program guesses wrongly. Not used for files that say it themselves |
 | `--epsg CODE`, `--units UNITS` | Of its coordinates, if they are eastings and northings |
 | `--accuracy-file FILE` | The SMRMSG file of an SBET, if it is not beside it |
 | `--gps-topic TOPIC` | In a recording with several GPS receivers |
 
 - `correct --accuracy` is one standard deviation of the reference in each direction. Without it: as the file says, or usual
   for its kind of solution.
+- `correct --epsg` with a reference in latitude and longitude chooses the coordinate system of a map that has none.
 - `compare --fit yes` compares only the shapes, also if both are in the same place.
 - `report` uses `--units` for the report, not for the reference.
 - `convert --epsg` says which system the file is in; for files with latitudes and longitudes, which one you want.

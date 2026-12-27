@@ -83,7 +83,8 @@ std::string pointTable(const Map& map, bool check) {
   return table({"Point", "Easting", "Northing", "Height", "ΔE", "ΔN", "ΔH", "Horizontal", "Seen"}, rows);
 }
 
-std::string accuracyTable(const Accuracy& control, const Accuracy& check, bool allUsed, const LengthUnit& unit) {
+std::string accuracyTable(const Accuracy& control, const Accuracy& check, bool allUsed, bool independent,
+                          const LengthUnit& unit) {
   Rows rows;
   const auto add = [&](const char* name, const Accuracy& a) {
     if (a.points == 0) return;
@@ -91,7 +92,7 @@ std::string accuracyTable(const Accuracy& control, const Accuracy& check, bool a
         {name, std::to_string(a.points), number(a.x), number(a.y), number(a.horizontal), a.heights ? number(a.height) : "–"});
   };
   add(allUsed ? "Control points (used in Adjust)" : "Control points", control);
-  add("Check points (independent)", check);
+  add(independent ? "Check points (independent)" : "Check points", check);
   if (rows.empty()) return "";
   return table({std::string("RMSE in ") + unit.name, "Points", "Easting", "Northing", "Horizontal", "Height"}, rows);
 }
@@ -369,10 +370,11 @@ std::string comparisonSection(const Comparison& c, const std::string& reference,
 }
 
 // How far the scans are from the surveyed points, along the path. `errors` in metres.
-std::string pointErrorSection(const std::vector<PointError>& errors, const LengthUnit& unit) {
+std::string pointErrorSection(const std::vector<PointError>& errors, const PathHistory& history, const LengthUnit& unit) {
   if (errors.empty()) return "";
   const std::string label = std::string(" (") + unit.label + ")";
   const bool adjusted = errors.front().before.has_value();
+  const bool bent = history.corrected || !history.landmarks.empty();  // already before the last Adjust
   const auto offset = [&](double v) { return difference(v / unit.metres); };
   const auto height = [&](const PointError& e, double v) { return e.hasHeight ? offset(v) : std::string("–"); };
   const auto passOf = [](const PointError& e) {
@@ -397,18 +399,23 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const Lengt
                        up.empty() ? "–" : number(z.median), up.empty() ? "–" : number(z.largest), passOf(*worst)});
   };
   const auto isControl = [](const PointError& e) { return !e.check; };
-  const auto isCheck = [](const PointError& e) { return e.check; };
+  const auto isCheck = [](const PointError& e) { return e.check && !e.shaped; };
+  const auto isSpoiled = [](const PointError& e) { return e.check && e.shaped; };
   const auto isAny = [](const PointError&) { return true; };
-  if (adjusted) summarise("The path itself, before Adjust", isAny, true);
+  if (adjusted) summarise(bent ? "The path before the last Adjust" : "The path itself, before Adjust", isAny, true);
   summarise(adjusted ? "Control points, after Adjust" : "Control points", isControl, false);
   summarise(adjusted ? "Check points, after Adjust" : "Check points", isCheck, false);
+  summarise("Check points that are not independent", isSpoiled, false);
   std::string out = "<h2>Trajectory errors at surveyed points</h2>\n" +
                     table({std::string("In ") + unit.name, "Passes", "Horizontal, typical", "Horizontal, largest",
                            "Height, typical", "Height, largest", "Largest at"},
                           summary);
 
   for (const auto& e : errors)
-    rows.push_back({safe(e.name), e.check ? "Check" : "Control",
+    rows.push_back({safe(e.name),
+                    !e.check   ? "Control"
+                    : e.shaped ? "Check, not independent"
+                               : "Check",
                     e.passes == 1 ? "1" : std::to_string(e.pass) + " of " + std::to_string(e.passes), number(e.sinceStart, 1),
                     number(e.distance / unit.metres, 1), number(e.range / unit.metres, 1), offset(e.error.x()),
                     offset(e.error.y()), height(e, e.error.z()), offset(e.ahead), offset(e.left)});
@@ -446,9 +453,14 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const Lengt
          "<p class=note>One line for each time that the scanner passed a point and it was placed in the map. Δ is map minus "
          "survey. Ahead and left: the same error seen in the direction of travel. Range: from the scanner to the point. " +
          (adjusted
-              ? "Before: with the map only turned and shifted into place, so this is the error of the path itself. Adjust pulls "
-                "the map onto the control points; afterwards only check points are a fair test. "
+              ? std::string("Before: with the map only turned and shifted into place") +
+                    (bent ? ". " : ", so this is the error of the path itself. ") +
+                    "Adjust pulls the map onto the control points; afterwards only independent check points are a fair test. "
               : "") +
+         (history.corrected
+              ? "The path had been corrected to a reference trajectory, so all these errors are what was left after that. "
+          : bent ? "Earlier adjustments had already bent the path, so all these errors are what was left after them. "
+                 : "") +
          "The errors include how exactly each point was picked in the map, and the errors of the survey.</p>\n";
 }
 
@@ -514,11 +526,12 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   const auto& all = map.landmarks;
   const auto controls =
       std::count_if(all.begin(), all.end(), [](const Landmark& l) { return l.used && l.surveyed && !l.seen.empty(); });
-  const bool corrected = map.origin && !map.accuracy.empty() && map.unadjusted.empty();  // by correct(), not adjust()
+  const auto& history = map.history;
   std::string placedBy = "Not placed: see Coordinate system";
   if (map.origin && controls > 0)
-    placedBy = std::to_string(controls) + " control points";
-  else if (corrected)
+    placedBy = std::to_string(controls) + (controls == 1 ? " control point" : " control points") +
+               (history.placed ? " and a reference trajectory" : "");
+  else if (history.placed)
     placedBy = "A reference trajectory; no landmarks";
   else if (map.origin && map.epsg != 0)
     placedBy = "GPS in the recording; no landmarks";
@@ -531,51 +544,75 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
       "<!DOCTYPE html>\n<html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Survey report" +
       (details.project.empty() ? "" : ": " + safe(details.project)) + "</title><style>" + kStyle +
       "</style></head><body>\n<h1>Survey report</h1>\n";
-  out += facts(
-      {{"Project", safe(details.project)},
-       {"Client", safe(details.client)},
-       {"Surveyor", safe(details.surveyor)},
-       {"Report written", written},
-       {"Map", safe(details.map)},
-       {"Recording", safe(details.recording)},
-       {"Sensor", safe(details.sensor)},
-       {"Coordinate system", system},
-       {"Units", unit.metres == 1 ? "Metres" : "US survey feet (1 foot = 1200/3937 metre)"},
-       {"Placed on Earth by", placedBy},
-       {"Heights", corrected && control.points == 0                     ? "Those of the reference trajectory"
-                   : map.origin && map.epsg != 0 && control.points == 0 ? "Above the WGS 84 ellipsoid, not sea level"
-                   : control.heights > 0 && map.origin                  ? "Those of the control points"
-                                                                        : ""},
-       {"Method", std::string("Lidar and IMU mapping (LIO-SAM)") + (corrected ? ", then corrected to a reference trajectory"
-                                                                    : map.unadjusted.empty() ? ""
-                                                                                             : ", then adjusted to landmarks")},
-       {"Notes", safe(details.notes)}});
+  out += facts({{"Project", safe(details.project)},
+                {"Client", safe(details.client)},
+                {"Surveyor", safe(details.surveyor)},
+                {"Report written", written},
+                {"Map", safe(details.map)},
+                {"Recording", safe(details.recording)},
+                {"Sensor", safe(details.sensor)},
+                {"Coordinate system", system},
+                {"Units", unit.metres == 1 ? "Metres" : "US survey feet (1 foot = 1200/3937 metre)"},
+                {"Placed on Earth by", placedBy},
+                {"Heights", history.placed && control.heights == 0 ? "Those of the reference trajectory"
+                            : history.placed                       ? "Those of the control points and the reference trajectory"
+                            : map.origin && map.epsg != 0 && control.points == 0 ? "Above the WGS 84 ellipsoid, not sea level"
+                            : control.heights > 0 && map.origin                  ? "Those of the control points"
+                                                                                 : ""},
+                {"Method", std::string("Lidar and IMU mapping (LIO-SAM)") +
+                               (history.corrected ? ", then corrected to a reference trajectory" : "") +
+                               (map.unadjusted.empty() ? "" : ", then adjusted to landmarks")},
+                {"Notes", safe(details.notes)}});
 
   std::string notUsed, spoiled;
+  bool forGood = false;  // so that adjusting again does not make them independent
   for (const auto& l : all) {
     if (!l.surveyed || l.seen.empty()) continue;
     if (!l.check && !l.used) notUsed += (notUsed.empty() ? "" : ", ") + safe(l.name);
-    if (l.check && l.used) spoiled += (spoiled.empty() ? "" : ", ") + safe(l.name);
+    if (!l.check) continue;
+    const auto in = [&](const std::vector<std::string>& names) {
+      return std::find(names.begin(), names.end(), l.name) != names.end();
+    };
+    const bool shaped = in(history.landmarks), used = l.used || in(history.lastAdjust);
+    if (shaped || used) spoiled += (spoiled.empty() ? "" : ", ") + safe(l.name);
+    forGood = forGood || shaped || (used && map.unadjusted.empty());
   }
-  out += "<h2>Accuracy</h2>\n" +
-         accuracyTable(map.origin ? control : Accuracy{}, map.origin ? check : Accuracy{}, notUsed.empty(), unit);
+  out += "<h2>Accuracy</h2>\n" + accuracyTable(map.origin ? control : Accuracy{}, map.origin ? check : Accuracy{},
+                                               notUsed.empty(), spoiled.empty(), unit);
   const auto warn = [&](const std::string& text) { out += "<p class=warn>" + text + "</p>\n"; };
-  if (!spoiled.empty())
+  if (forGood)
+    warn("Not independent: " + spoiled +
+         " helped to bend the path before being a check point, and adjusting again does not undo that. For a real check, make "
+         "the map again from one that has not been corrected or edited since, with them as check points from the start.");
+  else if (!spoiled.empty())
     warn("Not independent: Adjust used " + spoiled + " before it became a check point. Adjust the map again.");
   if (!notUsed.empty()) warn("Surveyed and placed, but the map has not been adjusted to: " + notUsed + ".");
   if (!map.origin)
     warn(
         "The map is not in survey coordinates, so its accuracy cannot be stated. Adjust it to control points or georeference it first.");
   else if (check.points > 0) {
-    out += "<p>At 95% confidence, from the check points (NSSDA): <b>" + number(1.7308 * check.horizontal) + m +
-           " horizontal</b>" + (check.heights > 0 ? " and <b>" + number(1.96 * check.height) + m + " vertical</b>" : "") +
-           ".</p>\n";
+    if (spoiled.empty())
+      out += "<p>At 95% confidence, from the check points (NSSDA): <b>" + number(1.7308 * check.horizontal) + m +
+             " horizontal</b>" + (check.heights > 0 ? " and <b>" + number(1.96 * check.height) + m + " vertical</b>" : "") +
+             ".</p>\n";
     if (check.points < 20)
       warn("NSSDA asks for at least 20 check points and ASPRS for 30; this survey has " + std::to_string(check.points) +
            ", so treat the figures as an indication.");
     Accuracy metres = check;
     metres.horizontal *= unit.metres, metres.height *= unit.metres;
-    if (spoiled.empty()) out += asprsStatements(metres, details.surveyHorizontal, details.surveyHeight);
+    std::string blunders;
+    for (const auto& l : all) {
+      if (!isSurveyed(l, true)) continue;
+      const Vector3d off = *surveyOffset(map, l);
+      const auto far = [&](double error, double rmse) { return error > 3 * rmse && error > 0.001 / unit.metres; };
+      if (far(off.head<2>().norm(), check.horizontal) || (l.hasHeight && far(std::abs(off.z()), check.height)))
+        blunders += (blunders.empty() ? "" : ", ") + safe(l.name);
+    }
+    if (!blunders.empty())
+      warn("Off by more than three times the RMSE: " + blunders +
+           ". The ASPRS standard asks to find out why before stating an accuracy: look at the survey of the point, at its name, "
+           "and at where it was placed in the map.");
+    if (spoiled.empty() && blunders.empty()) out += asprsStatements(metres, details.surveyHorizontal, details.surveyHeight);
     // A mean that is clearly not chance, and more than the quarter of the RMSE that ASPRS recommends as the most.
     const auto leans = [&](double mean, double rmse, std::size_t n) {
       return n >= 5 && rmse > 0.001 / unit.metres && std::abs(mean) > rmse * std::max(0.25, 2 / std::sqrt(double(n)));
@@ -593,8 +630,8 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
 
   out += "<h2>Landmarks used to place and correct the map</h2>\n";
   const std::string used = usedTable(map, unit);
-  out += !used.empty() ? used
-         : corrected   ? "<p>None. The path was corrected to a reference trajectory.</p>\n"
+  out += !used.empty()       ? used
+         : history.corrected ? "<p>None. The path was corrected to a reference trajectory.</p>\n"
          : map.origin && map.epsg != 0
              ? "<p>None. GPS placed the map; its errors are under “Compared with GPS” if the recording was given.</p>\n"
              : "<p>None.</p>\n";
@@ -623,18 +660,25 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   if (map.accuracy.size() == path.size()) {
     std::vector<double> flat, up;
     std::vector<Line> lines{{"± horizontal", {}}, {"± height", {}}};
+    const bool heights =
+        std::any_of(map.accuracy.begin(), map.accuracy.end(), [](const PathAccuracy& p) { return p.position.z() > 0; });
     for (std::size_t k = 0; k < path.size(); ++k) {
       flat.push_back(map.accuracy[k].position.head<2>().norm() / unit.metres),
           up.push_back(map.accuracy[k].position.z() / unit.metres);
       lines[0].points.emplace_back(travelled[k], flat[k]), lines[1].points.emplace_back(travelled[k], up[k]);
     }
     const Spread h = spreadOf(flat), v = spreadOf(up);
+    Rows typical{{"Horizontal", number(h.median), number(h.largest)}};
+    if (heights)
+      typical.push_back({"Height", number(v.median), number(v.largest)});
+    else
+      lines.pop_back();
     out += "<h3>Estimated accuracy</h3>\n" +
-           table({"One standard deviation, in " + std::string(unit.name), "Typical", "Largest"},
-                 {{"Horizontal", number(h.median), number(h.largest)}, {"Height", number(v.median), number(v.largest)}}) +
+           table({"One standard deviation, in " + std::string(unit.name), "Typical", "Largest"}, typical) +
            graph(lines, "Estimated accuracy along the path", unit) +
            "<p class=note>What the adjustment expects from the accuracy of its input. It is an estimate, not a measurement: "
-           "only check points or an independent reference show the real accuracy.</p>\n";
+           "only check points or an independent reference show the real accuracy." +
+           (heights ? "" : " Nothing measured heights.") + "</p>\n";
   }
   if (details.comparison)
     out += comparisonSection(*details.comparison, details.reference, details.referenceSystem, travelled, unit);
@@ -663,7 +707,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
       if (check.points > 0) out += "<h2>Check points</h2>\n" + pointTable(map, true) + note;
     }
   }
-  out += pointErrorSection(pointErrors(inMetres), unit);
+  out += pointErrorSection(pointErrors(inMetres), map.history, unit);
   Rows ties, unplaced;
   for (const auto& l : map.landmarks) {
     if (l.seen.empty()) unplaced.push_back({safe(l.name)});

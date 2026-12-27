@@ -58,7 +58,7 @@ const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
 }
 ]])
 
-add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/report.cpp
+add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/big_stack.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/report.cpp
   src/bag_reader.cpp src/bag_mcap.cpp src/bag_ros1.cpp src/bag_sqlite.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
@@ -72,6 +72,10 @@ target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/in
 target_link_libraries(lio_sam
   PUBLIC Eigen3::Eigen OpenMP::OpenMP_CXX gtsam ${PCL_LIBRARIES} ${OpenCV_LIBS}
   PRIVATE PROJ::proj yaml-cpp::yaml-cpp PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)
+if(GTSAM_USE_TBB)  # src/big_stack.cpp keeps GTSAM's work in one thread
+  find_package(TBB CONFIG REQUIRED COMPONENTS tbb)
+  target_link_libraries(lio_sam PUBLIC TBB::tbb)
+endif()
 target_include_directories(lio_sam SYSTEM PUBLIC ${PCL_INCLUDE_DIRS} ${OpenCV_INCLUDE_DIRS})
 target_compile_options(lio_sam PRIVATE ${LIO_SAM_WARNINGS})
 if(MSVC)

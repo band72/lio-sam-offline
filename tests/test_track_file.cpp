@@ -182,6 +182,132 @@ TEST_F(TrackFile, ReadsTablesOfOtherPrograms) {
        {"time,x,y\n1,2,3\n", "a,b,c\n1,2,3\n", "time,x,y,z\n1,2,oops,4\n", "1,2,3\n", "time,x,y,z\n", "time,x,y,z\n1,2\n", ""})
     EXPECT_THROW(readTrack(write("bad.csv", bad)), std::runtime_error) << bad;
 }
+TEST_F(TrackFile, DecimalCommas) {
+  for (const std::string separator : {";", "\t"}) {
+    std::string text = "time;x;y;z\n1700000000,5;500000,25;4649776,50;210,75\n";
+    for (auto at = text.find(';'); at != std::string::npos; at = text.find(';', at + 1)) text.replace(at, 1, separator);
+    const Track t = readTrack(write("a.txt", text));
+    EXPECT_NEAR(t.points[0].time, 1700000000.5, 1e-6);
+    EXPECT_LT((t.points[0].position - Vector3d(500000.25, 4649776.5, 210.75)).norm(), 1e-9);
+  }
+  // Between cells that are separated by commas too, nobody can tell which is which.
+  EXPECT_THROW(readTrack(write("b.csv", "time,x,y,z\n1700000000,5,500000,25,4649776,50,210,75\n")), std::runtime_error);
+  EXPECT_NO_THROW(readTrack(write("c.csv", "time,x,y,z\n1700000000,1,2,3,\n")));  // a comma at the end is common
+}
+TEST_F(TrackFile, HeightsWithLatitudesAreInMetres) {
+  constexpr int kFlorida = 2236;  // in US survey feet
+  const std::string text = "time,latitude,longitude,height,sd_x,sd_y,sd_z\n1700000000,26.7,-80.2,100,1,2,3\n";
+  const TrackFileOptions feet{kFlorida, Units::System, {}, ""};
+  const Track t = readTrack(write("a.csv", text), feet);
+  EXPECT_EQ(t.frame, Track::Places);
+  EXPECT_NEAR(t.points[0].position.z(), 100, 1e-9);
+  EXPECT_LT((t.points[0].sigma - Vector3d(1, 2, 3)).norm(), 1e-9);
+  // Unless the file or the user says otherwise.
+  EXPECT_NEAR(readTrack(at("a.csv"), {0, Units::UsSurveyFeet, {}, ""}).points[0].position.z(), 100 * kUsSurveyFoot, 1e-9);
+  const auto named = readTrack(write("b.csv", "time,latitude,longitude,height (ft)\n1700000000,26.7,-80.2,100\n"));
+  EXPECT_NEAR(named.points[0].position.z(), 100 * kUsSurveyFoot, 1e-9);
+}
+TEST_F(TrackFile, OurTablesInFeetWithoutAttitude) {
+  Track t = shortTrack();
+  t.attitude = false;
+  for (auto& p : t.points) p.rollPitchYaw.setZero();
+  writeTrack(t, at("feet.csv"), Units::UsSurveyFeet);
+  expectSame(inGrid(readTrack(at("feet.csv")), kDriveSystem), t, 2e-4, 1e-4);
+}
+TEST_F(TrackFile, TablesGoIntoAnotherSystem) {
+  const Track t = shortTrack();
+  writeTrack(t, at("a.csv"));
+  const Track other = readTrack(at("a.csv"), {31468, Units::System, {}, ""});  // Gauss-Krüger, of the same area
+  EXPECT_EQ(other.frame, Track::Places);
+  expectSame(inGrid(inGrid(other, 31468), kDriveSystem), t, 2e-4, 1e-4);
+}
+TEST_F(TrackFile, HeadingsCountFromTrueNorth) {
+  Track t = shortTrack();
+  const Track places = asPlaces(t);
+  std::string text = "time,x,y,z,roll (rad),pitch (rad),heading (rad)\n";
+  for (std::size_t i = 0; i < t.points.size(); ++i) {
+    const auto &p = t.points[i].position, &a = places.points[i].rollPitchYaw;
+    char line[200];
+    std::snprintf(line, sizeof line, "%.6f,%.5f,%.5f,%.5f,%.9f,%.9f,%.9f\n", t.points[i].time, p.x(), p.y(), p.z(), a.x(), -a.y(),
+                  M_PI / 2 - a.z());
+    text += line;
+  }
+  expectSame(readTrack(write("a.csv", text), {kDriveSystem, Units::System, {}, ""}), t, 1e-4, 1e-7);
+}
+TEST_F(TrackFile, ClocksInTables) {
+  const auto clockOf = [&](const std::string& text, std::optional<Clock> said = {}) {
+    return readTrack(write("a.csv", text), {0, Units::System, said, ""});
+  };
+  EXPECT_EQ(clockOf("utc_time,x,y,z\n44800,1,2,3\n").clock, Clock::UtcWeek);
+  EXPECT_EQ(clockOf("time,x,y,z\n44800,1,2,3\n", Clock::UtcWeek).clock, Clock::UtcWeek);
+  EXPECT_EQ(clockOf("gps_time,x,y,z\n1284035218,1,2,3\n").notes.size(), 1u);  // could count from 1970 or from 1980
+  EXPECT_TRUE(clockOf("gps_time,x,y,z\n1284035218,1,2,3\n", Clock::GpsEpoch).notes.empty());
+  // With its week the file leaves no choice.
+  const Track fixed = clockOf("week,sow,x,y,z\n2123,44818,1,2,3\n", Clock::GpsWeek);
+  EXPECT_EQ(fixed.clock, Clock::Unix);
+  EXPECT_TRUE(fixed.clockKnown);
+  EXPECT_NEAR(fixed.points[0].time, kDriveStart, 1e-6);
+  EXPECT_EQ(fixed.notes.size(), 1u);
+}
+TEST_F(TrackFile, RtklibWeeksInUtc) {
+  const auto at = [&](const std::string& clock) {
+    return readTrack(
+               write("a.pos",
+                     "% program   : RTKPOST\n%  " + clock +
+                         "  latitude(deg) longitude(deg)  height(m)   Q  ns\n2123  44800.000   48.1   11.5   540.1  1  9\n"))
+        .points[0]
+        .time;
+  };
+  EXPECT_NEAR(at("GPST"), kDriveStart - 18, 1e-6);
+  EXPECT_NEAR(at("UTC"), kDriveStart, 1e-6);
+  EXPECT_NEAR(at("JST"), kDriveStart - 9 * 3600, 1e-6);
+}
+TEST_F(TrackFile, RtklibSaysWhichHeights) {
+  const auto notes = [&](const std::string& kind) {
+    return readTrack(write("a.pos", "% (lat/lon/height=WGS84/" + kind +
+                                        ",Q=1:fix)\n%  GPST  latitude(deg) longitude(deg)  height(m)   Q  ns\n"
+                                        "2123  44818.000   48.1   11.5   540.1  1  9\n"))
+        .notes.size();
+  };
+  EXPECT_EQ(notes("ellipsoidal"), 0u);
+  EXPECT_EQ(notes("geodetic"), 1u);
+}
+TEST_F(TrackFile, SbetWithoutAccuracyOrAttitude) {
+  Track t = shortTrack();
+  for (auto& p : t.points) p.sigma = {0.01, 0.02, 0.03};
+  writeTrack(t, at("a.sbet"));
+  for (auto& p : t.points) p.sigma.setZero();
+  // The old accuracy would be taken for that of the new positions.
+  EXPECT_THROW(writeTrack(t, at("a.sbet")), std::runtime_error);
+  EXPECT_TRUE(readTrack(at("a.sbet")).points[0].sigma.any());  // nothing was replaced
+  t.attitude = false;
+  writeTrack(t, at("b.sbet"));
+  EXPECT_FALSE(readTrack(at("b.sbet")).attitude);
+}
+TEST_F(TrackFile, NmeaThatIsCutOffOrInvalid) {
+  const std::string date = "$GNRMC,120000.00,A,4806.0000,N,01130.0000,E,0.1,,140920,,,A\n",
+                    good = "$GNGGA,120000.00,4806.0000,N,01130.0000,E,4,12,0.6,500.0,M,47.0,M,1.0,0000\n";
+  EXPECT_EQ(readTrack(write("a.nmea", date + good)).points.size(), 1u);
+  const Track cut = readTrack(write("b.nmea", date + good + "$GNGGA,120001.00,4806.0000,N,01130.0000,E,4,12,0.6,500.0,M,4"));
+  ASSERT_EQ(cut.points.size(), 1u);
+  EXPECT_EQ(cut.notes.size(), 1u);
+  // Receivers without a fix start in 1980.
+  const std::string invalid = "$GNRMC,120000.00,V,,,,,,,060180,,,N\n";
+  EXPECT_NEAR(readTrack(write("c.nmea", invalid + good + date)).points[0].time, kDriveStart + 86400 - 1600, 1e-6);
+  EXPECT_THROW(readTrack(write("d.nmea", invalid + good)), std::runtime_error);
+  // Accuracy may come before the position or after it.
+  const std::string accuracy = "$GNGST,120000.00,0.1,,,,0.011,0.012,0.023\n";
+  for (const auto& log : {date + accuracy + good, date + good + accuracy})
+    EXPECT_LT((readTrack(write("e.nmea", log)).points[0].sigma - Vector3d(0.012, 0.011, 0.023)).norm(), 1e-12);
+}
+TEST_F(TrackFile, TumIsInMetres) {
+  constexpr int kFlorida = 2236;
+  const std::string text = "# time offset applied: none\n1700000000 100 200 30 0 0 0 1\n";
+  const Track t = readTrack(write("a.tum", text), {kFlorida, Units::System, {}, ""});
+  EXPECT_LT((t.points[0].position - Vector3d(100, 200, 30)).norm(), 1e-9);
+  EXPECT_EQ(t.notes.size(), 1u);
+  EXPECT_NEAR(readTrack(at("a.tum"), {kFlorida, Units::UsSurveyFeet, {}, ""}).points[0].position.x(), 100 * kUsSurveyFoot, 1e-9);
+}
 TEST_F(TrackFile, TumComesBackTheSame) {
   const Track t = shortTrack();
   writeTrack(t, at("a.tum"));
