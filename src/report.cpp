@@ -71,16 +71,28 @@ std::string timeText(const TrajectoryPoint& p) {
 
 bool isSurveyed(const Landmark& l, bool check) { return l.surveyed && !l.seen.empty() && l.check == check; }
 
+// Only for control points that do not correct everything that was surveyed.
+bool isPartial(const Landmark& l) { return l.surveyed && !l.check && (!l.horizontal || (l.hasHeight && !l.vertical)); }
+
 std::string pointTable(const Map& map, bool check) {
   Rows rows;
+  std::vector<std::string> head{"Point", "Easting", "Northing", "Height", "ΔE", "ΔN", "ΔH", "Horizontal", "Seen"};
+  const bool partial = std::any_of(map.landmarks.begin(), map.landmarks.end(),
+                                   [&](const Landmark& l) { return isSurveyed(l, check) && isPartial(l); });
+  if (partial) head.push_back("Corrects");
   for (const auto& l : map.landmarks) {
     if (!isSurveyed(l, check)) continue;
     const Vector3d off = *surveyOffset(map, l), &at = *l.surveyed;
     rows.push_back({safe(l.name), number(at.x()), number(at.y()), l.hasHeight ? number(at.z()) : "–", difference(off.x()),
                     difference(off.y()), l.hasHeight ? difference(off.z()) : "–", number(off.head<2>().norm()),
                     std::to_string(l.seen.size())});
+    if (partial)
+      rows.back().push_back(!l.horizontal ? "Height" : l.hasHeight && l.vertical ? "Horizontal and height" : "Horizontal");
   }
-  return table({"Point", "Easting", "Northing", "Height", "ΔE", "ΔN", "ΔH", "Horizontal", "Seen"}, rows);
+  return table(head, rows) +
+         (partial ? "<p class=note>What a point does not correct was left out of Adjust and is not counted in the totals of "
+                    "this report.</p>\n"
+                  : "");
 }
 
 std::string accuracyTable(const Accuracy& control, const Accuracy& check, bool allUsed, bool independent,
@@ -88,8 +100,9 @@ std::string accuracyTable(const Accuracy& control, const Accuracy& check, bool a
   Rows rows;
   const auto add = [&](const char* name, const Accuracy& a) {
     if (a.points == 0) return;
-    rows.push_back(
-        {name, std::to_string(a.points), number(a.x), number(a.y), number(a.horizontal), a.heights ? number(a.height) : "–"});
+    const bool flat = a.horizontals > 0;
+    rows.push_back({name, std::to_string(a.points), flat ? number(a.x) : "–", flat ? number(a.y) : "–",
+                    flat ? number(a.horizontal) : "–", a.heights ? number(a.height) : "–"});
   };
   add(allUsed ? "Control points (used in Adjust)" : "Control points", control);
   add(independent ? "Check points (independent)" : "Check points", check);
@@ -108,7 +121,7 @@ Map inUnits(const Map& map, double metres) {
     if (l.surveyed) *l.surveyed /= metres;
     for (auto& s : l.seen) s.local /= metres;
   }
-  for (auto* points : {&out.history.placedBy, &out.history.landmarks, &out.history.lastAdjust})
+  for (auto* points : {&out.history.placedBy, &out.history.levelledBy, &out.history.landmarks, &out.history.lastAdjust})
     for (auto& p : *points)
       if (p.surveyed) *p.surveyed /= metres;
   out.misclosure.error /= metres, out.misclosure.corrected /= metres, out.misclosure.length /= metres;
@@ -134,8 +147,12 @@ std::string usedTable(const Map& map, const LengthUnit& unit) {
     const std::string seen = std::to_string(l.seen.size());
     const bool known = !map.unadjusted.empty();
     if (was && is)
-      rows.push_back({safe(l.name), l.hasHeight ? "Control point" : "Control point, no height", seen,
-                      known ? number(was->head<2>().norm()) : "–", known && l.hasHeight ? number(std::abs(was->z())) : "–",
+      rows.push_back({safe(l.name),
+                      !l.hasHeight    ? "Control point, no height"
+                      : !l.horizontal ? "Control point, height only"
+                      : !l.vertical   ? "Control point, horizontal only"
+                                      : "Control point",
+                      seen, known ? number(was->head<2>().norm()) : "–", known && l.hasHeight ? number(std::abs(was->z())) : "–",
                       number(is->head<2>().norm()), l.hasHeight ? number(std::abs(is->z())) : "–"});
     else
       rows.push_back({safe(l.name), "Seen " + seen + " times, not surveyed", seen, known ? number(spreadOf(before, l)) : "–", "–",
@@ -186,7 +203,7 @@ std::string plan(const Map& map, const LengthUnit& unit) {
     Vector2d at = Vector2d::Zero();
     for (const auto& s : l.seen) at += positionOf(map, s).head<2>() / double(l.seen.size());
     const auto off = surveyOffset(map, l);
-    marks.push_back({&l, at, off ? Vector2d(off->head<2>()) : Vector2d(0, 0)});
+    marks.push_back({&l, at, off && l.horizontal ? Vector2d(off->head<2>()) : Vector2d(0, 0)});
     worst = std::max(worst, marks.back().off.norm());
   }
   Vector2d low = path[0], high = low;
@@ -390,17 +407,22 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
     std::vector<double> flat, up;
     const PointError* worst = nullptr;
     double most = -1;
+    std::size_t passes = 0;
     for (const auto& e : errors) {
       if (!wanted(e)) continue;
       const Vector3d v = before ? *e.before : e.error;
-      flat.push_back(v.head<2>().norm() / unit.metres);
-      if (e.hasHeight) up.push_back(std::abs(v.z()) / unit.metres);
-      if (v.norm() > most) most = v.norm(), worst = &e;
+      const double plan = v.head<2>().norm(), height = std::abs(v.z());
+      ++passes;
+      if (e.horizontal) flat.push_back(plan / unit.metres);
+      if (e.countsHeight()) up.push_back(height / unit.metres);
+      const double size = std::hypot(e.horizontal ? plan : 0, e.countsHeight() ? height : 0);
+      if (size > most) most = size, worst = &e;
     }
     if (!worst) return;
     const Spread h = lio_sam_offline::spreadOf(flat), z = lio_sam_offline::spreadOf(up);
-    summary.push_back({name, std::to_string(flat.size()), number(h.median), number(h.largest),
-                       up.empty() ? "–" : number(z.median), up.empty() ? "–" : number(z.largest), passOf(*worst)});
+    summary.push_back({name, std::to_string(passes), flat.empty() ? "–" : number(h.median),
+                       flat.empty() ? "–" : number(h.largest), up.empty() ? "–" : number(z.median),
+                       up.empty() ? "–" : number(z.largest), passOf(*worst)});
   };
   const auto isControl = [](const PointError& e) { return !e.check; };
   const auto isCheck = [](const PointError& e) { return e.check && !e.shaped; };
@@ -417,7 +439,9 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
 
   for (const auto& e : errors)
     rows.push_back({safe(e.name),
-                    !e.check   ? "Control"
+                    !e.check   ? (!e.horizontal                ? "Control, height only"
+                                  : e.hasHeight && !e.vertical ? "Control, horizontal only"
+                                                               : "Control")
                     : e.shaped ? "Check, not independent"
                                : "Check",
                     e.passes == 1 ? "1" : std::to_string(e.pass) + " of " + std::to_string(e.passes), number(e.sinceStart, 1),
@@ -439,8 +463,8 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
   for (const auto& e : errors)
     for (std::size_t i = 0; i < flat.size(); ++i) {
       const Vector3d v = (i == 0 ? e.error : *e.before) / unit.metres;
-      flat[i].points.emplace_back(e.distance / unit.metres, v.head<2>().norm());
-      if (e.hasHeight) up[i].points.emplace_back(e.distance / unit.metres, v.z());
+      if (e.horizontal) flat[i].points.emplace_back(e.distance / unit.metres, v.head<2>().norm());
+      if (e.countsHeight()) up[i].points.emplace_back(e.distance / unit.metres, v.z());
     }
   if (const auto g = graph(flat, "Horizontal error at the surveyed points along the path", unit); !g.empty())
     out += "<h3>Horizontal error along the path</h3>\n" + g;
@@ -493,15 +517,18 @@ Accuracy accuracy(const Map& map, bool checkPoints) {
     if (!isSurveyed(l, checkPoints)) continue;
     const auto off = surveyOffset(map, l);
     if (!off) continue;
-    sum += off->cwiseAbs2(), total += *off;
+    const Vector3d counts(l.horizontal, l.horizontal, l.hasHeight && l.vertical);
+    sum += off->cwiseAbs2().cwiseProduct(counts), total += off->cwiseProduct(counts);
     ++out.points;
-    out.heights += l.hasHeight;
+    out.horizontals += l.horizontal;
+    out.heights += l.hasHeight && l.vertical;
   }
-  if (out.points == 0) return out;
-  out.x = std::sqrt(sum.x() / double(out.points)), out.y = std::sqrt(sum.y() / double(out.points));
-  out.horizontal = std::hypot(out.x, out.y);
-  out.mean = total / double(out.points);
-  out.mean.z() = 0;
+  if (out.horizontals > 0) {
+    const double n = double(out.horizontals);
+    out.x = std::sqrt(sum.x() / n), out.y = std::sqrt(sum.y() / n);
+    out.horizontal = std::hypot(out.x, out.y);
+    out.mean.head<2>() = total.head<2>() / n;
+  }
   if (out.heights > 0) out.height = std::sqrt(sum.z() / double(out.heights)), out.mean.z() = total.z() / double(out.heights);
   return out;
 }
@@ -536,15 +563,18 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   const std::size_t placing = history.placedBy.size();
   const bool byHeight =
       std::any_of(history.placedBy.begin(), history.placedBy.end(), [](const ShapingPoint& p) { return p.hasHeight; });
+  const std::string none = history.levelledBy.empty() ? "; no landmarks" : "";
   if (map.origin && placing > 0)
     placedBy = std::to_string(placing) + (placing == 1 ? " control point" : " control points") +
                (history.placed ? " and a reference trajectory" : "");
   else if (history.placed)
-    placedBy = "A reference trajectory; no landmarks";
+    placedBy = "A reference trajectory" + none;
   else if (map.origin && map.epsg != 0)
-    placedBy = "GPS in the recording; no landmarks";
+    placedBy = "GPS in the recording" + none;
   else if (map.origin)
     placedBy = "Control points that have changed since";
+  if (const std::size_t n = history.levelledBy.size(); map.origin && n > 0)
+    placedBy += "; heights from " + std::to_string(n) + (n == 1 ? " control point" : " control points");
   char written[40] = "";
   if (details.written != 0) std::strftime(written, sizeof written, "%Y-%m-%d %H:%M %Z", std::localtime(&details.written));
 
@@ -562,10 +592,11 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                 {"Coordinate system", system},
                 {"Units", unit.metres == 1 ? "Metres" : "US survey feet (1 foot = 1200/3937 metre)"},
                 {"Placed on Earth by", placedBy},
-                {"Heights", !map.origin                  ? ""
-                            : history.placed && byHeight ? "Those of the control points and the reference trajectory"
-                            : history.placed             ? "Those of the reference trajectory"
-                            : byHeight                   ? "Those of the control points"
+                {"Heights", !map.origin                   ? ""
+                            : !history.levelledBy.empty() ? "Those of the control points"
+                            : history.placed && byHeight  ? "Those of the control points and the reference trajectory"
+                            : history.placed              ? "Those of the reference trajectory"
+                            : byHeight                    ? "Those of the control points"
                             : placing > 0   ? "Not measured: no control point had one, so they are as they were before Adjust"
                             : map.epsg != 0 ? "Above the WGS 84 ellipsoid, not sea level"
                                             : ""},
@@ -582,7 +613,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
     if (!l.surveyed || l.seen.empty()) continue;
     const auto add = [&](std::string& names) { names += (names.empty() ? "" : ", ") + safe(l.name); };
     if (!l.check) {
-      ++left;
+      left += correctsHorizontal(l);
       if (!l.used) add(notUsed);
       continue;
     }

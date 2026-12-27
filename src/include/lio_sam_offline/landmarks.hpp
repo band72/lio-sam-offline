@@ -22,7 +22,16 @@ struct Landmark {
   bool hasHeight = true;                    // false: only x and y were surveyed, and z means nothing
   bool check = false;                       // true: Adjust ignores it, so that its error shows how accurate the map is
   bool used = false;                        // the last Adjust used it as it is now
+  // Which parts of the surveyed position count, for Adjust and in the totals. At least one does: see setCorrections().
+  bool horizontal = true, vertical = true;
 };
+
+// What Adjust corrects at this landmark, once it is placed. Both false for a check point.
+bool correctsHorizontal(const Landmark& landmark);
+bool correctsHeight(const Landmark& landmark);
+// Neither makes it a check point. `height` means nothing if the height was not surveyed.
+void setCorrections(Landmark& landmark, bool horizontal, bool height);
+const char* useOf(const Landmark& landmark);  // "control", "horizontal", "vertical" or "check"
 
 // The sighting behind point number `point` of the map cloud.
 // Throws std::runtime_error if the map does not record which keyframe each point came from.
@@ -32,7 +41,7 @@ Eigen::Vector3d positionOf(const Map& map, const Sighting& sighting);  // in the
 // A landmark's average map position minus its surveyed position; z is 0 if the height was not surveyed.
 // Nothing if either is missing, or if the map is not in survey coordinates yet.
 std::optional<Eigen::Vector3d> surveyOffset(const Map& map, const Landmark& landmark);
-// Its length.
+// Its length, of only those parts that count.
 std::optional<double> surveyError(const Map& map, const Landmark& landmark);
 
 // How a landmark helped to make the path what it is. Only one that did not is a fair test of the map.
@@ -47,7 +56,7 @@ Influence influenceOf(const Map& map, const Landmark& landmark);
 // Throws std::runtime_error if the name is empty or would break a CSV file.
 void checkLandmarkName(const std::string& name);
 
-// Reads surveyed points (name,x,y,z with or without a header line; z may be left out, and "check" or "control" may
+// Reads surveyed points (name,x,y,z with or without a header line; z may be left out, and one of the words of useOf() may
 // follow it) or a file from writeLandmarks().
 // Throws std::runtime_error naming the line that cannot be read.
 // `metres`: in one unit of the file's coordinates.

@@ -14,6 +14,8 @@ namespace lio_sam_offline {
 struct PointError {
   std::string name;
   bool check, hasHeight;
+  bool horizontal = true, vertical = true;  // which parts count: see Landmark
+  std::string use;                          // see useOf()
   bool shaped;               // it helped to bend or place the path, now or earlier, so its error is no fair test of the map
   std::size_t pass, passes;  // 1 for the first time that the point was seen, of so many
   std::size_t keyframe;
@@ -25,6 +27,8 @@ struct PointError {
   // With the map only turned and shifted into place, before Adjust bent it. Empty if it did not. This is the error of the path
   // itself, unless something else had bent that before: see Map::history.
   std::optional<Eigen::Vector3d> before;
+
+  bool countsHeight() const { return hasHeight && vertical; }
 };
 // In order along the path. Empty for a map without survey coordinates.
 std::vector<PointError> pointErrors(const Map& map);

@@ -67,7 +67,8 @@ class MainWindow : public QMainWindow {
   // Without `hasHeight`, only x and y of `surveyed` count.
   void addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
   void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
-  void setCheck(int landmark, bool check);  // Adjust ignores check points
+  void setCheck(int landmark, bool check);                          // Adjust ignores check points
+  void setCorrections(int landmark, bool horizontal, bool height);  // what Adjust corrects there; neither: a check point
   void removeLandmark(int landmark);
   // Surveyed coordinates from CSV, in this system and unit. See importControl().
   void importLandmarksFrom(const QString& path, int epsg = 0, Units units = Units::System);

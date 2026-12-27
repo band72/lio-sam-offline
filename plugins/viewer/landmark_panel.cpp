@@ -16,17 +16,28 @@
 
 namespace lio_sam_offline {
 
+namespace {
+enum Column { kName, kPlaced, kError, kUse, kSurveyed, kHorizontal, kVertical, kColumns };
+}
+
 LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   auto* column = new QVBoxLayout(this);
-  table_ = new QTableWidget(0, 5);
+  table_ = new QTableWidget(0, kColumns);
   table_->setObjectName("landmarkTable");
-  table_->setHorizontalHeaderLabels({"Name", "Placed", "Error (m)", "Use", "Surveyed"});
+  table_->setHorizontalHeaderLabels({"Name", "Placed", "Error (m)", "Use", "Surveyed", "H", "V"});
+  table_->horizontalHeaderItem(kHorizontal)
+      ->setToolTip("Horizontal: Adjust moves the map to the surveyed x and y of the ticked points");
+  table_->horizontalHeaderItem(kVertical)->setToolTip(
+      "Vertical: Adjust moves the map to the surveyed height of the ticked points");
   table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   table_->setSelectionMode(QAbstractItemView::SingleSelection);
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table_->verticalHeader()->hide();
   table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-  table_->horizontalHeader()->setStretchLastSection(true);
+  table_->horizontalHeader()->setMinimumSectionSize(30);
+  table_->horizontalHeader()->setStretchLastSection(false);  // it would cut the coordinates short
+  // Shown before the coordinates, which are long: after them, the boxes would be out of sight.
+  table_->horizontalHeader()->moveSection(kSurveyed, kVertical);
   column->addWidget(table_);
 
   const auto button = [this](const char* name, const QString& text, const QString& tip) {
@@ -76,8 +87,13 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
 
   connect(import_, &QPushButton::clicked, this, &LandmarkPanel::importRequested);
   connect(edit_, &QPushButton::clicked, this, [this] { emit editRequested(selected()); });
-  connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row) {
-    if (usable_) emit editRequested(row);
+  connect(table_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
+    if (item->column() != kHorizontal && item->column() != kVertical) return;
+    const auto ticked = [&](int column) { return table_->item(item->row(), column)->checkState() == Qt::Checked; };
+    emit correctionsChanged(item->row(), ticked(kHorizontal), ticked(kVertical));
+  });
+  connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int column) {
+    if (usable_ && column != kHorizontal && column != kVertical) emit editRequested(row);
   });
   connect(remove_, &QPushButton::clicked, this, [this] { emit removeRequested(selected()); });
   connect(adjust_, &QPushButton::clicked, this, &LandmarkPanel::adjustRequested);
@@ -92,6 +108,16 @@ void LandmarkPanel::selectionChanged() {
   check_->setChecked(row >= 0 && row < int(checks_.size()) && checks_[row]);
 }
 
+void LandmarkPanel::enableBoxes() {
+  const QSignalBlocker quiet(table_);
+  for (int row = 0; row < table_->rowCount(); ++row)
+    for (const int column : {kHorizontal, kVertical}) {
+      auto* box = table_->item(row, column);
+      const bool on = usable_ && box->data(Qt::CheckStateRole).isValid();
+      box->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled | (on ? Qt::ItemIsUserCheckable : Qt::NoItemFlags));
+    }
+}
+
 int LandmarkPanel::selected() const {
   const auto rows = table_->selectionModel()->selectedRows();
   return rows.isEmpty() ? -1 : rows.first().row();
@@ -99,11 +125,12 @@ int LandmarkPanel::selected() const {
 
 void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& errors) {
   const int before = selected();
+  const QSignalBlocker quiet(table_);  // only what the user ticks is a change
   checks_.clear();
   const LengthUnit unit = unitOf(map.units, map.epsg);
   const double metres = unit.metres;
-  table_->horizontalHeaderItem(2)->setText(QString("Error (%1)").arg(unit.label));
-  table_->horizontalHeaderItem(4)->setText(QString("Surveyed (%1)").arg(unit.label));
+  table_->horizontalHeaderItem(kError)->setText(QString("Error (%1)").arg(unit.label));
+  table_->horizontalHeaderItem(kSurveyed)->setText(QString("Surveyed (%1)").arg(unit.label));
   for (const auto& l : map.landmarks) checks_.push_back(l.check);
   table_->clearSelection();
   table_->setRowCount(static_cast<int>(map.landmarks.size()));
@@ -121,9 +148,30 @@ void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& error
     const QString placed = l.seen.empty() ? "no" : l.seen.size() == 1 ? "yes" : QString("%1 times").arg(l.seen.size());
     const QString cells[] = {QString::fromStdString(l.name), placed, error, l.surveyed ? (l.check ? "check" : "control") : "–",
                              surveyed};
-    for (int c = 0; c < 5; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
+    for (int c = 0; c <= kSurveyed; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
+    if (const auto off = surveyOffset(map, l))
+      table_->item(row, kError)
+          ->setToolTip(QString("Horizontal %1 %2").arg(off->head<2>().norm() / metres, 0, 'f', 3).arg(unit.label) +
+                       (l.horizontal ? "" : ", not counted") +
+                       (!l.hasHeight ? QString()
+                                     : QString("\nHeight %1 %2").arg(off->z() / metres, 0, 'f', 3).arg(unit.label) +
+                                           (l.vertical ? "" : ", not counted")));
+    const auto box = [&](int column, bool known, bool on) {
+      auto* item = new QTableWidgetItem(known ? "" : "–");
+      if (known) item->setCheckState(on ? Qt::Checked : Qt::Unchecked);
+      item->setToolTip(
+          !l.surveyed ? "This point has no surveyed coordinates"
+          : !known    ? "This point has no surveyed height"
+                      : table_->horizontalHeaderItem(column)->toolTip() +
+                         ".\nWith neither H nor V, the point is only a check. Press Adjust map again after changing this.");
+      table_->setItem(row, column, item);
+    };
+    box(kHorizontal, l.surveyed.has_value(), correctsHorizontal(l));
+    box(kVertical, l.surveyed && l.hasHeight, correctsHeight(l));
   }
+  enableBoxes();
   if (before >= 0 && before < table_->rowCount()) table_->selectRow(before);
+  selectionChanged();
 }
 
 void LandmarkPanel::showAdvice(const std::vector<Advice>& advice) {
@@ -139,6 +187,7 @@ void LandmarkPanel::setState(bool usable, bool canAdjust, bool canReset, const Q
   usable_ = usable;
   for (auto* b : {place_, import_}) b->setEnabled(usable);
   selectionChanged();
+  enableBoxes();
   adjust_->setEnabled(usable && canAdjust);
   reset_->setEnabled(usable && canReset);
   hint_->setText(!hint.isEmpty() ? hint

@@ -174,3 +174,57 @@ TEST_F(Landmarks, HeightCanBeLeftOut) {
   addSurveyed(have, {{"C", {}, Eigen::Vector3d(8, 9, 0), false}});
   EXPECT_FALSE(have[2].hasHeight);
 }
+
+TEST_F(Landmarks, EachPartCanBeLeftOut) {
+  const std::string path = at("parts.csv");
+  std::ofstream(path) << "A,1,2,3,horizontal\nB,1,2,3,vertical\nC,1,2,3,control\nD,1,2,3,check\nE,1,2,,horizontal\n";
+  auto l = readLandmarks(path);
+  ASSERT_EQ(l.size(), 5u);
+  EXPECT_TRUE(correctsHorizontal(l[0]) && !correctsHeight(l[0]));
+  EXPECT_TRUE(!correctsHorizontal(l[1]) && correctsHeight(l[1]));
+  EXPECT_TRUE(correctsHorizontal(l[2]) && correctsHeight(l[2]));
+  EXPECT_TRUE(l[3].check && !correctsHorizontal(l[3]) && !correctsHeight(l[3]));
+  EXPECT_TRUE(correctsHorizontal(l[4]) && !correctsHeight(l[4]));
+
+  map = makeMap({{0, {0, 0, 0}, {0, 0, 0}}, {1, {1, 0, 0}, {0, 0, 0}}}, {{0, 0, 0}}, {{0, 1, 0}});
+  map.origin = Eigen::Vector3d::Zero();
+  for (auto& o : l) o.seen = {sightingOf(map, 0)};
+  map.landmarks = l;
+  EXPECT_NEAR(*surveyError(map, l[0]), std::sqrt(5.0), 1e-6);
+  EXPECT_NEAR(*surveyError(map, l[1]), 3, 1e-6);
+  EXPECT_NEAR(*surveyError(map, l[3]), std::sqrt(14.0), 1e-6);
+  EXPECT_NEAR(surveyOffset(map, l[0])->z(), -3, 1e-6);  // left out, but known
+  writeLandmarks(map, path);
+  const auto again = readLandmarks(path);
+  ASSERT_EQ(again.size(), 5u);
+  for (std::size_t i = 0; i < 4; ++i) EXPECT_STREQ(useOf(again[i]), useOf(l[i])) << i;
+
+  for (const char* bad : {"A,1,2,,vertical\n", "A,1,2,3,sideways\n"}) {
+    std::ofstream(path) << bad;
+    EXPECT_THROW(readLandmarks(path), std::runtime_error) << bad;
+  }
+}
+TEST_F(Landmarks, ChangingAPartMeansAdjustingAgain) {
+  Landmark l{"A", {}, Eigen::Vector3d(1, 2, 3)};
+  l.used = true;
+  setCorrections(l, true, true);
+  EXPECT_TRUE(l.used);
+  setCorrections(l, true, false);
+  EXPECT_FALSE(l.used);
+  setCorrections(l, false, false);
+  EXPECT_TRUE(l.check && l.horizontal && l.vertical);  // all of a check point's error counts
+  setCorrections(l, false, true);
+  EXPECT_TRUE(!l.check && !l.horizontal && l.vertical);
+  l.hasHeight = false;
+  setCorrections(l, false, true);
+  EXPECT_TRUE(l.check);  // nothing left to correct
+
+  std::vector<Landmark> have{{"B", {}, Eigen::Vector3d(1, 2, 3)}};
+  have[0].used = true;
+  auto from = have;
+  addSurveyed(have, from);
+  EXPECT_TRUE(have[0].used);
+  setCorrections(from[0], true, false);
+  addSurveyed(have, from);
+  EXPECT_FALSE(have[0].used || have[0].vertical);
+}

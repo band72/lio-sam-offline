@@ -50,6 +50,9 @@ std::vector<PointError> pointErrors(const Map& map) {
       PointError e{l.name,
                    l.check,
                    l.hasHeight,
+                   l.horizontal,
+                   l.vertical,
+                   useOf(l),
                    shaped,
                    i + 1,
                    seen.size(),
@@ -82,9 +85,8 @@ void writePointErrors(const Map& map, const std::string& path) {
   };
   for (const auto& e : pointErrors(map)) {
     checkLandmarkName(e.name);
-    text += e.name + (e.check ? ",check," : ",control,") + (e.shaped ? "yes," : "no,") + std::to_string(e.pass) + "," +
-            std::to_string(e.keyframe) + format(",%.6f,%.3f,%.3f,", e.time, e.distance / unit, e.range / unit) +
-            offsets(e.error, e.hasHeight) +
+    text += e.name + "," + e.use + "," + (e.shaped ? "yes," : "no,") + std::to_string(e.pass) + "," + std::to_string(e.keyframe) +
+            format(",%.6f,%.3f,%.3f,", e.time, e.distance / unit, e.range / unit) + offsets(e.error, e.hasHeight) +
             format(",%.4f,%.4f,%.4f,", e.error.head<2>().norm() / unit, e.ahead / unit, e.left / unit) +
             (e.before ? offsets(*e.before, e.hasHeight) : ",,") + "\n";
   }
@@ -98,7 +100,7 @@ std::optional<Growth> growingError(const std::vector<PointError>& errors) {
   for (const bool height : {false, true}) {
     std::vector<std::size_t> at;
     for (std::size_t i = 0; i < errors.size(); ++i)
-      if (!height || errors[i].hasHeight) at.push_back(i);
+      if (height ? errors[i].countsHeight() : errors[i].horizontal) at.push_back(i);
     // Of `run` random numbers in a row, one order in run! is a growing one, and there are so many places for it.
     std::size_t fewest = 2;
     for (double orders = 2; fewest <= at.size() && double(at.size() - fewest + 1) / orders > kChance;

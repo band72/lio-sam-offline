@@ -31,12 +31,14 @@ class LandmarkPanel : public QWidget {
   void editRequested(int landmark);
   void removeRequested(int landmark);
   void checkToggled(int landmark, bool check);
+  void correctionsChanged(int landmark, bool horizontal, bool height);  // what Adjust is to correct there
   void adjustRequested();
   void resetRequested();
 
  private:
   int selected() const;
   void selectionChanged();
+  void enableBoxes();
   QTableWidget* table_;
   QPushButton *place_, *import_, *edit_, *remove_, *check_, *adjust_, *reset_;
   QLabel* hint_;

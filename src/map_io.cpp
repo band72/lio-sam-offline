@@ -181,6 +181,7 @@ Map open(const std::string& path, bool withCloud) {
       if (cells[0] == "corrected") h.corrected = true;
       if (cells[0] == "placed") h.placed = true;
       if (cells[0] == "placed_by") h.placedBy.push_back(p);
+      if (cells[0] == "levelled_by") h.levelledBy.push_back(p);
       if (cells[0] == "shaped_by") h.landmarks.push_back(p);
       if (cells[0] == "adjusted_to") h.lastAdjust.push_back(p);
     });
@@ -210,7 +211,7 @@ Map open(const std::string& path, bool withCloud) {
     if (!remembered) {  // from before this was recorded
       auto& h = map.history;
       for (const auto& l : map.landmarks)
-        if (l.used) h.lastAdjust.push_back({l.name, l.surveyed, l.surveyed && l.hasHeight});
+        if (l.used) h.lastAdjust.push_back({l.name, l.surveyed, l.surveyed && l.hasHeight && l.vertical});
       if (map.origin)
         std::copy_if(h.lastAdjust.begin(), h.lastAdjust.end(), std::back_inserter(h.placedBy),
                      [](const ShapingPoint& p) { return p.surveyed.has_value(); });
@@ -335,6 +336,7 @@ void saveMap(const Map& map, const std::string& dir) {
                 (p.surveyed && p.hasHeight ? format("%.4f", p.surveyed->z()) : "") + "\n";
     };
     add("placed_by", h.placedBy);
+    add("levelled_by", h.levelledBy);
     add("shaped_by", h.landmarks);
     add("adjusted_to", h.lastAdjust);
     if (text.size() > nothing || !map.landmarks.empty()) writeFile(at("history.csv"), text);

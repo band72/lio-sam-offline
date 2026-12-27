@@ -71,6 +71,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [ ] Say so if there was no memory to look for a wrong point; at present it then looks as if there were none
 - [x] `adjust` on the command line
 - [x] Check points, and adjusting or running again with the same landmarks
+- [x] Choose for each point whether it corrects horizontally, vertically or both ([guide](docs/guide/control-points.md#horizontal-vertical-or-both))
 - [x] Survey report ([guide](docs/guide/report.md))
 - [x] Errors at surveyed points along the path, before and after Adjust ([guide](docs/guide/report.md#trajectory-errors-at-surveyed-points))
 - [x] Measure the misclosure after each run, and spread it along the path ([guide](docs/guide/settings.md#spreading-the-misclosure))

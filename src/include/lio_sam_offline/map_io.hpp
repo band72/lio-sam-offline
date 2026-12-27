@@ -49,7 +49,7 @@ struct KeyframeSize {
 struct ShapingPoint {
   std::string name;
   std::optional<Eigen::Vector3d> surveyed;
-  bool hasHeight = false;
+  bool hasHeight = false;  // and it counted
 };
 
 // What has shaped or placed the path, which the path itself does not show.
@@ -57,6 +57,7 @@ struct PathHistory {
   bool corrected = false;                // bent to a reference trajectory
   bool placed = false;                   // the coordinates are still those of that reference
   std::vector<ShapingPoint> placedBy;    // the survey coordinates come from these control points
+  std::vector<ShapingPoint> levelledBy;  // only the heights do, from an Adjust that left x and y alone
   std::vector<ShapingPoint> landmarks;   // bent the path that Adjust starts from, so adjusting again does not undo it
   std::vector<ShapingPoint> lastAdjust;  // used by the last Adjust
 };

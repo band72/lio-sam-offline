@@ -25,7 +25,7 @@ struct ReportDetails {
 
 // Root mean square errors, in the unit of the map's numbers.
 struct Accuracy {
-  std::size_t points = 0, heights = 0;
+  std::size_t points = 0, horizontals = 0, heights = 0;  // the last two: those of which that part counts
   double x = 0, y = 0, horizontal = 0, height = 0;
   Eigen::Vector3d mean = Eigen::Vector3d::Zero();  // of the errors with their signs
 };
