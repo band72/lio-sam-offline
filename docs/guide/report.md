@@ -28,9 +28,36 @@ metres or US survey feet, and says which.
 | Plan | The path, the points, and their errors as enlarged red lines |
 | Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS. Graphs of the height, the estimated accuracy and the difference from the reference |
 | Control points, check points | Surveyed coordinates and the differences ΔE, ΔN, ΔH for each |
+| [Trajectory errors at surveyed points](#trajectory-errors-at-surveyed-points) | The same differences each time the scanner passed a point: when, how far along the path, from how far away. With graphs |
 | Landmarks seen more than once | How well the map agrees with itself |
 | Remarks | Doubtful points, long stretches without control, and jumps or holes in the path |
 | Path positions | Up to 50, evenly spread. **Export → Trajectory…** has all of them |
+
+## Trajectory errors at surveyed points
+Shows which parts of the path to trust. There is one line for each time that the scanner passed a surveyed point and you placed it in the map:
+
+| Column | Meaning |
+|---|---|
+| Time, along path | When the point was scanned, and how far the scanner had travelled |
+| Range | From the scanner to the point |
+| ΔE, ΔN, ΔH | Where the map shows the point, minus where it was surveyed |
+| Ahead, left | The same error seen in the direction of travel. Errors ahead often come from timing or few features along a corridor or road |
+
+**Before Adjust** is the error of the path itself, with the map only turned and shifted into place. Adjust then pulls the map onto the
+control points, so **after Adjust** only the check points are a fair test. A check point that helped to bend the path earlier is
+marked as not independent. If the path was corrected to a [reference](trajectory.md#correct-the-path-to-it) first, the report says that these are the errors left after that.
+
+If the error keeps growing over four or more points in a row, the report names the stretch. That is how drift looks, and more
+control points help most there.
+
+A point that was passed twice has a line for each pass. The table of control points shows their average, which can hide two
+errors in opposite directions.
+
+The errors include how exactly you picked each point in the map: zoom in when you place them.
+
+**As a table for Excel:** **Export → Errors at surveyed points…**, or `--point-errors errors.csv` with the `report` command. `shaped_path`
+says whether the point helped to bend the path; `before_dx`, `before_dy` and `before_dz` are the errors before Adjust; `time` is the
+recording's time.
 
 ## Control points and check points
 **Adjust map** bends the map to the control points, so their errors are always small and prove little. A **check point** is

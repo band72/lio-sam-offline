@@ -68,6 +68,8 @@ std::vector<GnssFix> fixesOf(const Track& track);  // in any frame but Local, wi
 // The same track in another frame. Throw std::runtime_error if it is Local.
 Track asPlaces(const Track& track);
 Track inGrid(const Track& track, int epsg);
+// The coordinate system that a track has to be converted from to hold it against a map. Empty if none, or if it is the map's.
+std::string convertedFrom(const Track& track, const Map& map);
 
 // Changes the clock to Unix. Clocks that start every week get the week that is closest to `near`, a Unix time.
 void useUnixTime(Track& track, double near);

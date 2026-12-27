@@ -31,6 +31,7 @@
 #include "track_file.hpp"
 #include "track_graph.hpp"
 #include "trajectory_dialogs.hpp"
+#include "point_errors.hpp"
 #include "trajectory_panel.hpp"
 #include <QRadioButton>
 #include <QScrollBar>
@@ -947,6 +948,7 @@ class ViewerTest : public QObject {
     MainWindow w;
     QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
     addThree(w);
+    QVERIFY(!enabled(w, "exportErrors"));  // not in survey coordinates yet
     auto* table = w.findChild<QTableWidget*>("landmarkTable");
     const Eigen::Vector3d known = *w.map().landmarks[1].surveyed;
     const double before = w.map().trajectory[30].position.x();
@@ -961,6 +963,11 @@ class ViewerTest : public QObject {
     // Kept by the steps that replace the map.
     QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
     QVERIFY(w.map().units == Units::UsSurveyFeet && w.map().landmarks[0].used);
+    QVERIFY(enabled(w, "exportErrors"));
+    QCOMPARE(result(w, [&] { w.exportPointErrorsTo(at("errors.csv")); }), QString());
+    QFile errors(at("errors.csv"));
+    QVERIFY(errors.open(QIODevice::ReadOnly));
+    QCOMPARE(errors.readAll().count('\n'), qsizetype(1 + pointErrors(w.map()).size()));
     QCOMPARE(result(w, [&] { w.undo(); }), QString());
     QVERIFY(w.map().units == Units::UsSurveyFeet);
     QCOMPARE(result(w, [&] { w.exportReportTo(at("ft.html"), {}); }), QString());
