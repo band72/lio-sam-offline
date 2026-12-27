@@ -445,6 +445,10 @@ class ViewerTest : public QObject {
     back->trigger(), back->trigger();
     QCOMPARE(h.place(), QString("step-by-step"));
     QVERIFY(!back->isEnabled());
+    for (const char* part : {"install#windows-10-and-11", "install#linux-ubuntu-2404"}) {
+      h.open(part);
+      QVERIFY2(h.atHeading(), part);
+    }
     h.open("no-such-page#x");
     QVERIFY(!h.atHeading());
 
