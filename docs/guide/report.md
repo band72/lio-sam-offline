@@ -24,7 +24,7 @@ metres or US survey feet, and says which.
 |---|---|
 | Heading | Project, recording, coordinate system, units, method, and what placed the map on Earth: control points, a reference trajectory or GPS |
 | Accuracy | Root mean square errors at control and check points, the 95% figure, and the statements of the ASPRS standard |
-| Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place |
+| Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place. If the whole map was [moved to control](control-points.md#5-last-step-move-the-whole-map-to-control) last, also what is left at each point |
 | Plan | The path, the points, and their errors as enlarged red lines |
 | Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS. Graphs of the height, the estimated accuracy and the difference from the reference |
 | Control points, check points | Surveyed coordinates and the differences ΔE, ΔN, ΔH for each |
@@ -93,7 +93,8 @@ That does not help once you have edited the path, or corrected it to a reference
 path that the point has already bent. The map remembers such points by name and by coordinates. The report names them, and states no
 accuracy at 95% and none for ASPRS. Choose your check points before you start, or go back to the map as it was before.
 
-It is the same for points that the map was shifted and turned onto. Adjusting to at least two other control points puts that right.
+It is the same for points that the map was shifted and turned onto. Adjusting to at least two other control points, or
+moving the whole map onto them, puts that right.
 
 Maps adjusted with version 0.1.0 do not record which points were used; the report assumes all control points were.
 

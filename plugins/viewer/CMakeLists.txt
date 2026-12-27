@@ -15,7 +15,9 @@ if(NOT Qt_FOUND OR NOT VTK_FOUND)
 endif()
 
 set(CMAKE_AUTOMOC ON)
-add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp landmark_panel.cpp landmark_panel.hpp
+set(CMAKE_AUTORCC ON)
+add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.cpp help_window.cpp help_window.hpp guide.qrc
+            landmark_panel.cpp landmark_panel.hpp
             path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp
             ../imu-vision/imu_view.cpp ../imu-vision/imu_view.hpp ../imu-vision/mounting.cpp ../imu-vision/mounting.hpp
             ../params/presets.cpp ../params/presets.hpp
@@ -25,6 +27,7 @@ add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp landmark_pa
             ../trajectory/trajectory_dialogs.cpp ../trajectory/trajectory_dialogs.hpp scene.cpp scene.hpp settings_dialog.cpp settings_dialog.hpp)
 target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ../imu-vision ../params)
 target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt::Widgets Qt::Concurrent ${VTK_LIBRARIES})
+set_source_files_properties(main_menu.cpp PROPERTIES COMPILE_DEFINITIONS LIO_SAM_VERSION="${PROJECT_VERSION}")
 target_compile_options(lio_sam_viewer_ui PRIVATE ${LIO_SAM_WARNINGS})
 
 add_executable(lio-sam-viewer main.cpp)

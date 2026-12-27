@@ -56,6 +56,24 @@ Each surveyed point has two boxes in the table, before its coordinates:
 - At least two points need H, because heights do not say where the map is. If the map is placed already, by GPS or a reference
   trajectory, all points may have only V; then only the heights change.
 
+## 5. Last step: move the whole map to control
+When you have finished editing and correcting, click **Last step: move whole map to control**. It shifts and turns the finished map
+as a whole onto the surveyed points. It does not bend the path, so the shape you have made stays exactly as it is. The table then
+shows what is left at each point, and so does the [report](report.md).
+
+- **How it differs from Adjust map:** Adjust also shifts and turns the map first, but then bends the path to the points. Use Adjust to
+  correct the path, and this at the end, for example after moving a part by hand or correcting the path to a reference.
+- If you click **Adjust map** after it, the path is bent again. Repeat the last step then, if you still want it.
+- It turns the map only as seen from above. The map stays level, because gravity has levelled it.
+- It uses the points with H or V ticked, as Adjust does. Check points are left out, so they stay a fair test.
+- Two points with H, more than 1 m apart, say where the map is and which way it points. If the map is placed already, one point is
+  enough to shift it, and points with only V change only the heights.
+- **Use points far apart, near the ends of the path.** An error of 5 cm at one of two points close together can mean metres at the far
+  end. The viewer says so if it is more than 25 cm.
+- Large errors that are left do not go away by repeating it. Look for a mistyped or misplaced point, or use **Adjust map**.
+
+**Undo** and **Reset** work as after Adjust. On the command line it is [`move-to-control`](command-line.md).
+
 ## Recommendations
 The list under the table says what would help most. Double-click a line to look at the place.
 

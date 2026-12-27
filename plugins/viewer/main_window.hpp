@@ -28,6 +28,7 @@ class QSlider;
 
 namespace lio_sam_offline {
 
+class HelpWindow;
 class LandmarkPanel;
 class PathPanel;
 class TrajectoryPanel;
@@ -72,8 +73,9 @@ class MainWindow : public QMainWindow {
   void removeLandmark(int landmark);
   // Surveyed coordinates from CSV, in this system and unit. See importControl().
   void importLandmarksFrom(const QString& path, int epsg = 0, Units units = Units::System);
-  void adjustMap();  // starts from the map before the last adjustment, with any path edits
-  void resetMap();   // back to the map as opened, keeping the landmarks
+  void moveWholeMap();  // the last step: onto the control points, without bending the path
+  void adjustMap();     // starts from the map before the last adjustment, with any path edits
+  void resetMap();      // back to the map as opened, keeping the landmarks
 
   void setView(View view);  // Top is 2D, which also limits what editPath() may change
   void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
@@ -86,6 +88,7 @@ class MainWindow : public QMainWindow {
   // Moves one path position to full coordinates in metres. The path follows, fading over `fade` metres on each side.
   void placePosition(std::size_t position, const Eigen::Vector3d& place, double fade);
   void undo();
+  void showHelp(const QString& place);  // see HelpWindow::open()
 
   // For the next run. Reads the bag again if a topic changed.
   void setConfig(const Config& config);
@@ -122,6 +125,8 @@ class MainWindow : public QMainWindow {
   void useFlatOnce();
   void showTime(const TrajectoryPoint& at);
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
+  void buildMenus();
+  void showAbout();
   void chooseSettings();
   void runOrStop();
   void chooseMapFolder();
@@ -145,6 +150,7 @@ class MainWindow : public QMainWindow {
   void chooseLandmarkImport();
   void clicked(int x, int y);
   void editLandmark(int landmark);
+  bool canReset() const { return adjusted_ || edited_ || map_.origin != original_.origin || map_.cloud != original_.cloud; }
   bool mayDiscard(bool landmarksStay = false);  // asks if landmarks or an adjustment would be lost
   void showMap(bool frame);
   void showLandmarks();
@@ -167,6 +173,7 @@ class MainWindow : public QMainWindow {
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
   TrajectoryPanel* trajectory_;
+  HelpWindow* help_ = nullptr;  // once it was opened
   QDockWidget* trajectoryDock_;
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;

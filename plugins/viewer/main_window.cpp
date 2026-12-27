@@ -340,6 +340,7 @@ MainWindow::MainWindow() {
   connect(landmarks_, &LandmarkPanel::correctionsChanged, this, &MainWindow::setCorrections, Qt::QueuedConnection);
   connect(landmarks_, &LandmarkPanel::removeRequested, this, &MainWindow::removeLandmark);
   connect(landmarks_, &LandmarkPanel::adjustRequested, this, &MainWindow::adjustMap);
+  connect(landmarks_, &LandmarkPanel::moveWholeRequested, this, &MainWindow::moveWholeMap);
   connect(landmarks_, &LandmarkPanel::resetRequested, this, &MainWindow::resetMap);
   connect(landmarks_, &LandmarkPanel::placingToggled, this, [this](bool on) {
     if (on) path_->stopSelecting(), useFlatOnce();
@@ -415,7 +416,8 @@ MainWindow::MainWindow() {
   progress_->setMaximumWidth(200);
   statusBar()->addPermanentWidget(progress_);
   setBusy({});
-  statusBar()->showMessage("Open a map or import a bag to begin");
+  buildMenus();
+  statusBar()->showMessage("Open a map or import a bag to begin. Help → Step-by-step guide (F1) shows how.");
 }
 
 MainWindow::~MainWindow() {
@@ -1044,8 +1046,45 @@ void MainWindow::adjustMap() {
       });
 }
 
+void MainWindow::moveWholeMap() {
+  inBackground<WholeMove>(
+      "Moving the whole map …", [map = map_] { return moveToControl(map); },
+      [this](WholeMove m) {
+        remember();
+        const LengthUnit u = unit();
+        const auto metres = [&](double v, int digits = 3) { return QString::number(v / u.metres, 'f', digits); };
+        const bool placed = map_.origin.has_value();
+        base_ = map_ = std::move(m.map);
+        errors_.clear();
+        double worst = 0;
+        std::size_t points = 0;
+        for (const auto& p : m.points) {
+          const auto length = [&](const Eigen::Vector3d& off) {
+            const bool all = !p.horizontal && !p.height;  // a check point
+            return std::hypot(all || p.horizontal ? off.head<2>().norm() : 0, all || p.height ? off.z() : 0);
+          };
+          if (p.horizontal || p.height) worst = std::max(worst, length(p.after)), ++points;
+          if (p.before) errors_.push_back({p.name, length(*p.before), length(p.after)});
+        }
+        unsaved_ = true;
+        showMap(true);
+        QString text = placed ? QString("The whole map was shifted by %1 %2, height %3 %2")
+                                        .arg(metres(m.shift.head<2>().norm()), u.label, metres(m.shift.z())) +
+                                    (m.turned ? QString(", and turned by %1°").arg(m.turn * 180 / M_PI, 0, 'f', 3) : QString())
+                              : QString("The whole map now has the coordinates of its control points");
+        text += QString(". Left at %1 control point%2: up to %3 %4.")
+                    .arg(points)
+                    .arg(points == 1 ? "" : "s")
+                    .arg(metres(worst), u.label);
+        if (m.farEnd > kFarEndNoticeable)
+          text += QString(" The points are close together for this path: %1 %3 at one of them means %2 %3 at the far end.")
+                      .arg(metres(0.05, 2), metres(m.farEnd, 2), u.label);
+        statusBar()->showMessage(text);
+      });
+}
+
 void MainWindow::resetMap() {
-  if (busy_ || !(adjusted_ || edited_ || map_.origin != original_.origin)) return;
+  if (busy_ || !canReset()) return;
   remember();
   auto landmarks = map_.landmarks;
   // Deleting keyframes renumbered the rest, but each still has its own time.
@@ -1462,7 +1501,7 @@ void MainWindow::updateControls() {
   exportErrors_->setEnabled(
       !busy_ && map_.origin &&
       std::any_of(map_.landmarks.begin(), map_.landmarks.end(), [](const Landmark& l) { return l.surveyed && !l.seen.empty(); }));
-  landmarks_->setState(!busy_ && recorded, !map_.landmarks.empty(), adjusted_ || edited_ || map_.origin != original_.origin,
+  landmarks_->setState(!busy_ && recorded, !map_.landmarks.empty(), canReset(),
                        map_.cloud && !recorded ? "This map does not record which scan each point came from. "
                                                  "Process the bag again to use landmarks."
                                                : "");

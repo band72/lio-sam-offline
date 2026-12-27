@@ -13,6 +13,13 @@
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QToolButton>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QRegularExpression>
+#include <QTextBlock>
+#include <QTextBrowser>
+#include <QTreeWidget>
 #include <QtTest>
 #include <fstream>
 
@@ -21,6 +28,7 @@
 #include "../../tests/synthetic.hpp"
 #include "coordinates.hpp"
 #include "lio_sam_offline/imu.hpp"
+#include "help_window.hpp"
 #include "main_window.hpp"
 #include "imu_view.hpp"
 #include "sensors.hpp"
@@ -247,6 +255,241 @@ class ViewerTest : public QObject {
     QVERIFY(w.map().trajectory.back().position.y() > 1.9);
     QCOMPARE(int(w.map().landmarks.size()), 3);
     QVERIFY(!pressable(w, "reset"));
+  }
+
+  void movesTheWholeMapAsTheLastStep() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    // How far the middle is from the line between the ends: 0.5 m as recorded, 0 in truth.
+    const auto bend = [](const MainWindow& of) {
+      const auto& t = of.map().trajectory;
+      return (t[50].position - (t[0].position + t[100].position) / 2).norm();
+    };
+    const auto text = [&] { return w.statusBar()->currentMessage(); };
+    QVERIFY(!pressable(w, "moveWhole"));
+    addThree(w);
+    QVERIFY(pressable(w, "moveWhole") && !pressable(w, "reset"));
+    QCOMPARE(result(w, [&] { w.findChild<QPushButton*>("moveWhole")->click(); }), QString());
+    QVERIFY(std::abs(bend(w) - 0.5) < 1e-6);
+    QVERIFY(w.map().history.movedWhole && w.map().origin);
+    QVERIFY2(text().contains("now has the coordinates") && text().contains("Left at 3 control points: up to 0.3"),
+             qPrintable(text()));
+    QVERIFY(pressable(w, "reset"));
+    auto* table = w.findChild<QTableWidget*>("landmarkTable");
+    QVERIFY(table->item(1, 2)->text().section(' ', -1).toDouble() > 0.3);
+
+    // Moving again finds nothing to do; Adjust bends it, and moving after that keeps the new shape.
+    QCOMPARE(result(w, [&] { w.moveWholeMap(); }), QString());
+    QVERIFY2(text().contains("shifted by 0.000 m, height 0.000 m, and turned by"), qPrintable(text()));
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    const double adjusted = bend(w);
+    QVERIFY(adjusted < 0.1 && !w.map().history.movedWhole);
+    QCOMPARE(result(w, [&] { w.moveWholeMap(); }), QString());
+    QVERIFY(std::abs(bend(w) - adjusted) < 1e-6 && w.map().history.movedWhole);
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("whole")); }), QString());
+    MainWindow other;
+    QCOMPARE(result(other, [&] { other.openMapAt(at("whole")); }), QString());
+    QVERIFY(other.map().history.movedWhole && std::abs(bend(other) - adjusted) < 1e-3);
+    QVERIFY(!pressable(other, "reset"));
+    QCOMPARE(result(other, [&] { other.moveWholeMap(); }), QString());
+    QVERIFY(pressable(other, "reset"));  // though its origin is the same
+    QCOMPARE(result(other, [&] { other.undo(); }), QString());
+    QVERIFY(!pressable(other, "reset"));
+
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!w.map().history.movedWhole && std::abs(bend(w) - adjusted) < 1e-6);
+    QCOMPARE(result(w, [&] { w.resetMap(); }), QString());
+    QVERIFY(std::abs(bend(w) - 0.5) < 1e-6 && !w.map().origin && !pressable(w, "reset"));
+    QCOMPARE(int(w.map().landmarks.size()), 3);
+    if (qEnvironmentVariableIsSet("WHOLE_PICTURE")) {
+      QCOMPARE(result(w, [&] { w.moveWholeMap(); }), QString());
+      w.grab().save(qEnvironmentVariable("WHOLE_PICTURE"));
+    }
+  }
+
+  void movingTheWholeMapExplainsWhatIsMissing() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(0, "A", Eigen::Vector3d(0, 1, 0)); }), QString());
+    QVERIFY(result(w, [&] { w.moveWholeMap(); }).contains("at least two"));
+    QVERIFY(!w.map().origin && !pressable(w, "reset"));
+  }
+
+  // The menu line at the end of a way through the menus, such as {"File", "Export", "Map…"}.
+  static QAction* menuLine(MainWindow& w, const QStringList& way) {
+    QList<QAction*> lines = w.menuBar()->actions();
+    QAction* found = nullptr;
+    for (const auto& step : way) {
+      found = nullptr;
+      for (auto* a : lines)
+        if (a->text().remove('&') == step) found = a;
+      if (!found) return nullptr;
+      if (found->menu()) emit found->menu()->aboutToShow(), lines = found->menu()->actions();
+    }
+    return found;
+  }
+
+  void menusPressTheSameButtons() {
+    MainWindow w;
+    QStringList names;
+    for (auto* a : w.menuBar()->actions()) names << a->text().remove('&');
+    QCOMPARE(names, QStringList({"File", "Edit", "View", "Process", "Trajectory", "Survey", "Help"}));
+    for (const char* name : {"menu_adjust", "menu_selectStretch", "menu_filePoints", "menu_clearReference"})
+      QVERIFY2(!enabled(w, name), name);
+    QVERIFY(!menuLine(w, {"Survey", "Adjust map"})->isEnabled());
+    QVERIFY(!menuLine(w, {"Edit", "Select stretch"})->isEnabled());
+    QVERIFY(menuLine(w, {"File", "Open map", "Map folder…"})->isEnabled());
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    QVERIFY(menuLine(w, {"Survey", "Adjust map"})->isEnabled());
+    QCOMPARE(result(w, [&] { menuLine(w, {"Survey", "Adjust map"})->trigger(); }), QString());
+    QVERIFY(!w.map().unadjusted.empty());
+    QCOMPARE(result(w, [&] { menuLine(w, {"Edit", "Reset to the map as opened"})->trigger(); }), QString());
+    QVERIFY(w.map().unadjusted.empty());
+    QCOMPARE(result(w, [&] { menuLine(w, {"Edit", "Undo"})->trigger(); }), QString());
+    QVERIFY(!w.map().unadjusted.empty());
+    auto* path = menuLine(w, {"View", "Layers", "Path"});
+    QVERIFY(path->isChecked() && path->isEnabled());
+    path->trigger();
+    QVERIFY(!box(w, "layerPath")->isChecked() && !menuLine(w, {"View", "Layers", "Path"})->isChecked());
+    menuLine(w, {"View", "Side"})->trigger();
+    QCOMPARE(int(w.scene().view()), int(View::Side));
+    QVERIFY(menuLine(w, {"View", "Side"})->isChecked() && !menuLine(w, {"View", "Top"})->isChecked());
+    // No two lines share a shortcut, which would make both do nothing.
+    QStringList keys;
+    for (auto* a : w.findChildren<QAction*>())
+      if (!a->shortcut().isEmpty()) keys << a->shortcut().toString();
+    QCOMPARE(keys.removeDuplicates(), 0);
+    QVERIFY(keys.contains("F1") && keys.contains("Ctrl+Z"));
+  }
+
+  void theStepsNameMenusThatExist() {
+    MainWindow w;
+    w.showHelp("step-by-step");
+    QFile file(":/guide/step-by-step.md");
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    int ways = 0;
+    QRegularExpressionMatchIterator all =
+        QRegularExpression("\\*\\*([^*\n]* → [^*\n]*?)\\.?\\*\\*").globalMatch(QString::fromUtf8(file.readAll()));
+    while (all.hasNext()) {
+      const QString way = all.next().captured(1);
+      QVERIFY2(menuLine(w, way.split(" → ")), qPrintable(way));
+      ++ways;
+    }
+    QVERIFY2(ways > 20, qPrintable(QString::number(ways)));
+  }
+
+  void helpHasEveryPageAndNoDeadLinks() {
+    HelpWindow h;
+    QStringList built = QDir(":/guide").entryList(), listed;
+    for (const auto& g : helpGroups())
+      for (const auto& t : g.topics) listed << QString(t.page) + ".md";
+    built.sort(), listed.sort();
+    QCOMPARE(built, listed);
+    auto* text = h.findChild<QTextBrowser*>("helpText");
+    QSignalSpy web(&h, &HelpWindow::webRequested);
+    int links = 0;
+    for (const auto& page : listed) {
+      const QString name = page.section('.', 0, 0);
+      h.open(name);
+      QVERIFY(text->toPlainText().size() > 300);
+      QStringList targets;
+      for (QTextBlock b = text->document()->begin(); b.isValid(); b = b.next())
+        for (auto it = b.begin(); !it.atEnd(); ++it) {
+          const auto f = it.fragment().charFormat();
+          if (f.isAnchor()) targets << f.anchorHref();
+          if (f.isImageFormat())
+            QVERIFY2(!text->loadResource(QTextDocument::ImageResource, f.toImageFormat().name()).isNull(),
+                     qPrintable(f.toImageFormat().name()));
+        }
+      for (const auto& target : targets) {
+        h.open(name);
+        web.clear();
+        emit text->anchorClicked(QUrl(target));
+        ++links;
+        if (!web.isEmpty()) {
+          const auto url = web[0][0].toUrl().toString();
+          QVERIFY2(url.startsWith("https://"), qPrintable(name + ": " + url));
+          QVERIFY2(!url.contains("/docs/guide/") || url.contains("development.md"), qPrintable(name + ": " + url));
+        } else
+          QVERIFY2(h.atHeading(), qPrintable(name + ": " + target));
+      }
+    }
+    QVERIFY(links > 100);
+    auto* contents = h.findChild<QTreeWidget*>("helpContents");
+    int places = 0;
+    for (QTreeWidgetItemIterator it(contents); *it; ++it) {
+      const auto place = (*it)->data(0, Qt::UserRole).toString();
+      if (place.isEmpty()) continue;
+      contents->setCurrentItem(*it);
+      QVERIFY2(h.place() == place && h.atHeading(), qPrintable(place));
+      ++places;
+    }
+    QVERIFY(places > 80);
+  }
+
+  void helpGoesBackAndSearches() {
+    HelpWindow h;
+    if (qEnvironmentVariableIsSet("HELP_PICTURE")) h.grab().save(qEnvironmentVariable("HELP_PICTURE"));
+    QCOMPARE(h.place(), QString("step-by-step"));
+    auto* back = h.findChild<QAction*>("helpBack");
+    auto* forward = h.findChild<QAction*>("helpForward");
+    QVERIFY(!back->isEnabled() && !forward->isEnabled());
+    h.open("viewer#mouse");
+    QVERIFY(h.atHeading());
+    h.open("report");
+    back->trigger();
+    QCOMPARE(h.place(), QString("viewer#mouse"));
+    forward->trigger();
+    QCOMPARE(h.place(), QString("report"));
+    back->trigger(), back->trigger();
+    QCOMPARE(h.place(), QString("step-by-step"));
+    QVERIFY(!back->isEnabled());
+    h.open("no-such-page#x");
+    QVERIFY(!h.atHeading());
+
+    auto* contents = h.findChild<QTreeWidget*>("helpContents");
+    const auto shown = [&] {
+      QStringList out;
+      for (QTreeWidgetItemIterator it(contents, QTreeWidgetItemIterator::NotHidden); *it; ++it)
+        out << (*it)->data(0, Qt::UserRole).toString();
+      return out;
+    };
+    const int all = shown().size();
+    h.search("Lever ARM");
+    QVERIFY2(shown().contains("trajectory#compare-it-with-a-reference") && shown().size() < all / 4,
+             qPrintable(shown().join(' ')));
+    auto* search = h.findChild<QLineEdit*>("helpSearch");
+    QTest::keyClick(search, Qt::Key_Return);
+    QVERIFY(h.place().contains('#'));
+    QCOMPARE(h.findChild<QTextBrowser*>("helpText")->textCursor().selectedText().toLower(), QString("lever"));
+    h.search("zebra");
+    QVERIFY(shown().isEmpty());
+    h.search("");
+    QCOMPARE(shown().size(), all);
+  }
+
+  void helpOpensFromTheMenu() {
+    MainWindow w;
+    QVERIFY(!w.findChild<HelpWindow*>());
+    menuLine(w, {"Help", "Step-by-step guide"})->trigger();
+    auto* h = w.findChild<HelpWindow*>();
+    QVERIFY(h && h->isVisible());
+    menuLine(w, {"Help", "Mouse and keys"})->trigger();
+    QCOMPARE(w.findChildren<HelpWindow*>().size(), 1);
+    QCOMPARE(h->place(), QString("viewer#mouse"));
+    menuLine(w, {"Help", "Results", "Survey report"})->trigger();
+    QCOMPARE(h->place(), QString("report"));
+    menuLine(w, {"Help", "About"})->trigger();
+    auto* about = w.findChild<QMessageBox*>("aboutBox");
+    QVERIFY(about && about->text().contains("lio-sam-offline 0."));
+    about->close();
+    if (qEnvironmentVariableIsSet("MENU_PICTURE")) {
+      w.grab().save(qEnvironmentVariable("MENU_PICTURE") + "/window.png");
+      for (const char* m :
+           {"menuFile", "menuImport", "menuEdit", "menuView", "menuProcess", "menuTrajectory", "menuSurvey", "menuHelp"})
+        w.findChild<QMenu*>(m)->grab().save(qEnvironmentVariable("MENU_PICTURE") + "/" + m + ".png");
+    }
   }
 
   void adjustExplainsWhatIsMissing() {
@@ -1174,6 +1417,7 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
     QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
     QVERIFY(w.scene().pointCount(Layer::Reference) > 0);
+    QVERIFY(menuLine(w, {"Trajectory", "Remove reference"})->isEnabled());
     int left = -1;  // when the new map first shows
     connect(&w, &MainWindow::progressed, &w, [&] {
       if (left < 0 && w.scene().pointCount(Layer::Path) != 301) left = w.scene().pointCount(Layer::Reference);

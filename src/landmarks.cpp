@@ -133,6 +133,20 @@ Influence influenceOf(const Map& map, const Landmark& l) {
   return last ? Influence::LastAdjust : in(h.placedBy) || in(h.levelledBy) ? Influence::Placed : Influence::None;
 }
 
+bool heldByWholeMove(const Map& map, const Landmark& l) {
+  if (!map.history.movedWhole || !l.surveyed || l.check) return false;
+  const auto in = [&](const std::vector<ShapingPoint>& points, bool height) {
+    return std::any_of(points.begin(), points.end(), [&](const ShapingPoint& p) {
+      if (p.name != l.name || !p.surveyed || (height && !p.hasHeight)) return false;
+      const Eigen::Vector3d off = *p.surveyed - *l.surveyed;
+      return (height ? std::abs(off.z()) : off.head<2>().norm()) < 1e-3;
+    });
+  };
+  const auto& h = map.history;
+  return (!correctsHorizontal(l) || in(h.placedBy, false)) &&
+         (!correctsHeight(l) || in(h.placedBy, true) || in(h.levelledBy, true));
+}
+
 void checkLandmarkName(const std::string& name) {
   if (name.find_first_not_of(" \t") == std::string::npos) throw std::runtime_error("a landmark needs a name");
   if (name.find_first_of(",\"\r\n") != std::string::npos)

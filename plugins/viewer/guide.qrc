@@ -1,0 +1,24 @@
+<RCC>
+  <qresource prefix="/guide">
+    <file alias="README.md">../../docs/guide/README.md</file>
+    <file alias="step-by-step.md">../../docs/guide/step-by-step.md</file>
+    <file alias="install.md">../../docs/guide/install.md</file>
+    <file alias="quick-start.md">../../docs/guide/quick-start.md</file>
+    <file alias="recordings.md">../../docs/guide/recordings.md</file>
+    <file alias="sensors.md">../../docs/guide/sensors.md</file>
+    <file alias="settings.md">../../docs/guide/settings.md</file>
+    <file alias="viewer.md">../../docs/guide/viewer.md</file>
+    <file alias="editing.md">../../docs/guide/editing.md</file>
+    <file alias="trajectory.md">../../docs/guide/trajectory.md</file>
+    <file alias="control-points.md">../../docs/guide/control-points.md</file>
+    <file alias="georeference.md">../../docs/guide/georeference.md</file>
+    <file alias="report.md">../../docs/guide/report.md</file>
+    <file alias="files.md">../../docs/guide/files.md</file>
+    <file alias="command-line.md">../../docs/guide/command-line.md</file>
+    <file alias="troubleshooting.md">../../docs/guide/troubleshooting.md</file>
+  </qresource>
+  <qresource prefix="/images">
+    <file alias="imu-mounting.png">../../docs/images/imu-mounting.png</file>
+    <file alias="trajectory.png">../../docs/images/trajectory.png</file>
+  </qresource>
+</RCC>

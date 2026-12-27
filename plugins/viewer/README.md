@@ -9,6 +9,8 @@ Desktop window for building, viewing, correcting and exporting maps, with no ROS
 | File | Purpose |
 |---|---|
 | `main_window.*` | The window, what each button does, and Undo |
+| `main_menu.cpp` | The menu bar. Its lines press the same buttons |
+| `help_window.*`, `guide.qrc` | The Help window, and which pages of `docs/guide` are built in. A new page goes into both; the tests check that, and every link |
 | `scene.*` | Drawing, the 2D and 3D views, picking and handles |
 | `landmark_panel.*`, `path_panel.*` | The panels on the right |
 | `settings_dialog.*` | The settings form |

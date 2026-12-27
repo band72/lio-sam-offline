@@ -59,6 +59,9 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   check_->setCheckable(true);
   adjust_ = button("adjust", "Adjust map", "Bend the path so that landmarks meet their surveyed coordinates");
   reset_ = button("reset", "Reset", "Go back to the map as opened. Landmarks are kept.");
+  whole_ = button("moveWhole", "Last step: move whole map to control",
+                  "After editing and correcting: shifts and turns the finished map as a whole onto the surveyed points, without "
+                  "bending it. The table then shows what is left at each point. Adjust map would bend it again.");
   auto* grid = new QGridLayout;
   grid->addWidget(place_, 0, 0);
   grid->addWidget(import_, 0, 1);
@@ -67,6 +70,7 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   grid->addWidget(check_, 2, 0, 1, 2);
   grid->addWidget(adjust_, 3, 0);
   grid->addWidget(reset_, 3, 1);
+  grid->addWidget(whole_, 4, 0, 1, 2);
   column->addLayout(grid);
   hint_ = new QLabel;
   hint_->setObjectName("landmarkHint");
@@ -97,6 +101,7 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   });
   connect(remove_, &QPushButton::clicked, this, [this] { emit removeRequested(selected()); });
   connect(adjust_, &QPushButton::clicked, this, &LandmarkPanel::adjustRequested);
+  connect(whole_, &QPushButton::clicked, this, &LandmarkPanel::moveWholeRequested);
   connect(reset_, &QPushButton::clicked, this, &LandmarkPanel::resetRequested);
   connect(check_, &QPushButton::clicked, this, [this](bool on) { emit checkToggled(selected(), on); });
   connect(table_, &QTableWidget::itemSelectionChanged, this, &LandmarkPanel::selectionChanged);
@@ -189,6 +194,7 @@ void LandmarkPanel::setState(bool usable, bool canAdjust, bool canReset, const Q
   selectionChanged();
   enableBoxes();
   adjust_->setEnabled(usable && canAdjust);
+  whole_->setEnabled(usable && canAdjust);
   reset_->setEnabled(usable && canReset);
   hint_->setText(!hint.isEmpty() ? hint
                  : usable        ? "Place at least two landmarks with surveyed coordinates; five or more spread along "
