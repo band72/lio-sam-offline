@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace lio_sam_offline {
@@ -128,6 +129,7 @@ struct Solution {
   Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();  // how uncertain the position of `about` is
   std::vector<PathAccuracy> accuracy;                    // if asked for and the path was tied to survey coordinates
   std::vector<std::size_t> rejected;
+  double misfit = 0;     // what is left of all contradictions
   bool placing = false;  // the surveyed points alone say where the map is
 };
 
@@ -323,6 +325,7 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
         if (whole.error(other) < cost - 1) result = std::move(other), found = 1;
       }
     }
+    out.misfit = whole.error(result);
     for (std::size_t i = 0; i < positions.size(); ++i)
       if (misfit(result, i) > kOutlier) out.rejected.push_back(positions[i].keyframe);
     if (wantAccuracy && tied) out.accuracy = accuracyOf(whole, result, path.size());
@@ -412,7 +415,7 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
   if (placed.size() < 4) return std::nullopt;
 
   struct Miss {
-    double distance = 0, expected = 0, surprise = 0;
+    double distance = 0, expected = 0, surprise = 0, left = std::numeric_limits<double>::infinity();
   };
   std::vector<Miss> misses(placed.size());
 #pragma omp parallel for schedule(dynamic)
@@ -426,14 +429,15 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
       const Eigen::VectorXd off = (middle(s.after, l) - (*l.surveyed - s.origin.value())).head(axes);
       const Eigen::MatrixXd spread = s.covariance.topLeftCorner(axes, axes);
       const double surprise = std::sqrt(off.dot(spread.ldlt().solve(off)));
-      misses[std::size_t(i)] = {off.norm(), off.norm() / std::max(surprise, 1e-9),
-                                surprise};  // expected: in the direction it is off
+      misses[std::size_t(i)] = {off.norm(), off.norm() / std::max(surprise, 1e-9), surprise,
+                                s.misfit};  // expected: in the direction it is off
     } catch (const std::exception&) {
       // The others alone cannot place the map, so they say nothing about this one.
     }
   }
-  const auto worst =
-      std::max_element(misses.begin(), misses.end(), [](const Miss& a, const Miss& b) { return a.surprise < b.surprise; });
+  // Without the wrong one all others fit. For small errors that is also the most surprising one, but a point that is far off
+  // bends the path so much that its neighbours can seem more surprising still.
+  const auto worst = std::min_element(misses.begin(), misses.end(), [](const Miss& a, const Miss& b) { return a.left < b.left; });
   if (worst->distance < kNoticeable || worst->surprise < kUnlikely) return std::nullopt;
   return Doubt{placed[std::size_t(worst - misses.begin())]->name, worst->distance, worst->expected};
 }
