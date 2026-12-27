@@ -33,8 +33,11 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | ✅ | **Export slices**: only chosen elevations, or all but those | [Files and export](docs/guide/files.md) |
 | ✅ | **IMU mounting picture**: see how the IMU sits on a car or backpack while you set its rotation | [Sensors](docs/guide/sensors.md#see-it-in-the-viewer) |
 | ✅ | **ROS 1 and ROS 2 recordings**: `.bag`, `.db3` and `.mcap`, whole or split | [Recordings](docs/guide/recordings.md) |
+| ✅ | **Cross-platform support**: Linux and Windows, as three separate projects | The next three rows |
+| ✅ | **lio-sam-offline** (this one): Linux, Ubuntu 24.04. Needs no ROS or ROS 2 | [Install](docs/guide/install.md) |
+| ✅ | **lio-sam-win**: the same programs for Windows 10 and 11. Needs no ROS, ROS 2 or WSL | [lio-sam-win](https://github.com/band72/lio-sam-win) |
+| ✅ | **lio-sam-wsl**: LIO-SAM Studio, a different program, for Windows 11 through WSL2. Uses ROS 2 Jazzy, which comes with it | [lio-sam-wsl](https://github.com/band72/lio-sam-wsl) |
 | ⬜ | **RIEGL scanners** | [Why not yet](plugins/sensors/riegl/README.md) |
-| ⬜ | **Cross Platform Support** | 3 repos Win,linux (current), and Win-WSL (not unified) |
 
 ✅ done, ⬜ to do. The full list is in [TODO.md](TODO.md).
 
