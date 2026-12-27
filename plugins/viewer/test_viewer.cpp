@@ -33,6 +33,7 @@
 #include "trajectory_dialogs.hpp"
 #include "trajectory_panel.hpp"
 #include <QRadioButton>
+#include <QScrollBar>
 #include <QTableView>
 using namespace lio_sam_offline;
 
@@ -1100,6 +1101,20 @@ class ViewerTest : public QObject {
     QVERIFY(enabled(w, "import"));
   }
 
+  void mappingHidesTheOldReference() {
+    MainWindow w;
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
+    QVERIFY(w.scene().pointCount(Layer::Reference) > 0);
+    int left = -1;  // when the new map first shows
+    connect(&w, &MainWindow::progressed, &w, [&] {
+      if (left < 0 && w.scene().pointCount(Layer::Path) != 301) left = w.scene().pointCount(Layer::Reference);
+    });
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QCOMPARE(left, 0);
+  }
+
   void failedRunKeepsTheOpenMap() {
     MainWindow w;
     importBox(w);
@@ -1205,6 +1220,127 @@ class ViewerTest : public QObject {
     QVERIFY(std::abs(model->data(model->index(100, 4)).toString().toDouble() - height - 2) < 1e-3);
     QVERIFY(enabled(w, "undo"));
   }
+  void typedNumbersAreReadAsMeant() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    auto* model = w.findChild<QTableView*>("positions")->model();
+    const auto cell = model->index(100, 3);  // the northing: 5,335,...
+    const auto northing = [&] { return w.map().trajectory[100].position.y() + kDriveOrigin.y(); };
+    for (const char* bad : {"nan", "inf", "-inf", "1e999", "north", ""}) QVERIFY2(!model->setData(cell, bad, Qt::EditRole), bad);
+    const int whole = int(northing());
+    const QString digits = QString::number(whole + 2);
+    QCOMPARE(result(w, [&] { model->setData(cell, digits + ",250", Qt::EditRole); }), QString());
+    QVERIFY(std::abs(northing() - whole - 2.25) < 1e-3);
+    const QString grouped = digits.left(1) + "," + digits.mid(1, 3) + "," + digits.mid(4);
+    QCOMPARE(result(w, [&] { model->setData(cell, grouped, Qt::EditRole); }), QString());
+    QVERIFY(std::abs(northing() - whole - 2) < 1e-3);
+    // One comma with three digits behind it could be either; the closer one is meant.
+    const auto east = model->index(100, 2);
+    const int easting = int(w.map().trajectory[100].position.x() + kDriveOrigin.x()) + 1;
+    const QString six = QString::number(easting);
+    QCOMPARE(result(w, [&] { model->setData(east, six.left(3) + "," + six.mid(3), Qt::EditRole); }), QString());
+    QVERIFY(std::abs(w.map().trajectory[100].position.x() + kDriveOrigin.x() - easting) < 1e-3);
+  }
+  void gpsReferenceFollowsTheAntenna() {
+    MainWindow w;
+    importBox(w);  // for its settings file
+    std::vector<LidarScan> scans{boxScan(100, 0, 0)};
+    std::vector<ImuSample> imu{imuAt(100)};
+    std::vector<GnssFix> fixes;
+    for (int i = 0; i <= 100; ++i) {
+      const Eigen::Vector3d g = fromGrid({{330000, 4690000.0 + i, 25}}, 32619)[0];
+      GnssFix f;
+      f.stampNs = i * 1000000000LL, f.status = 0, f.latitude = g.x(), f.longitude = g.y(), f.altitude = g.z();
+      fixes.push_back(f);
+    }
+    writeBag(at("antenna.mcap").toStdString(), scans, imu, fixes);
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.importBagAt(at("antenna.mcap"), at("box.yaml")); }), QString());
+    QCOMPARE(result(w, [&] { w.useGpsAsReference(); }), QString());
+    QCOMPARE(result(w, [&] { w.georeferenceMap(0, {0.5, 0, 1.5}); }), QString());
+    QVERIFY(w.comparison() && !w.comparison()->fitted);
+    QVERIFY2(w.comparison()->height.rmse < 0.05, qPrintable(QString::number(w.comparison()->height.rmse)));
+  }
+  void referenceStaysWholeForOtherMaps() {
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 100; ++i) path.push_back(driveAt(i));
+    Map start = makeMap(path, {{0, 2, 0}}, {{1, 0, 0}, {0, 0, 1}});
+    start.origin = kDriveOrigin, start.epsg = kDriveSystem;
+    saveMap(start, at("start").toStdString());
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(at("start")); }), QString());
+    QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
+    QCOMPARE(int(w.comparison()->at.size()), 101);
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    QCOMPARE(int(w.comparison()->at.size()), 301);
+  }
+  void positionsTableWithTheMouse() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    auto* table = w.findChild<QTableView*>("positions");
+    w.findChild<QTabWidget*>("trajectoryTabs")->setCurrentWidget(table);
+    w.resize(900, 700);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto* across = table->horizontalScrollBar();
+    QVERIFY(across->maximum() > 0);
+    across->setValue(across->maximum());
+    const auto place = [&](int row) { return table->visualRect(table->model()->index(row, 10)).center(); };
+    QTest::mouseClick(table->viewport(), Qt::LeftButton, {}, place(1));
+    QCOMPARE(across->value(), across->maximum());
+    // Dragging over rows chooses them, as in the graph.
+    const auto drag = [&](QEvent::Type type, int row, Qt::MouseButton button, Qt::MouseButtons buttons) {
+      const QPoint p = place(row);
+      QMouseEvent e(type, QPointF(p), QPointF(table->viewport()->mapToGlobal(p)), button, buttons, Qt::NoModifier);
+      QCoreApplication::sendEvent(table->viewport(), &e);
+    };
+    drag(QEvent::MouseButtonPress, 1, Qt::LeftButton, Qt::LeftButton);
+    drag(QEvent::MouseMove, 2, Qt::NoButton, Qt::LeftButton);
+    drag(QEvent::MouseMove, 3, Qt::NoButton, Qt::LeftButton);
+    drag(QEvent::MouseButtonRelease, 3, Qt::LeftButton, Qt::NoButton);
+    QCoreApplication::processEvents();
+    QVERIFY(w.selection());
+    QCOMPARE(int(w.selection()->first()), 1);
+    QCOMPARE(int(w.selection()->last()), 3);
+  }
+  void longNamesDoNotWidenTheWindow() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    auto* panel = w.findChild<TrajectoryPanel*>();
+    const int before = panel->minimumSizeHint().width();
+    const QString name = at((std::string(100, 'n') + ".sbet").c_str());
+    QVERIFY(QFile::copy(driveReference(), name));
+    QCOMPARE(result(w, [&] { w.importReferenceFrom(name); }), QString());
+    QVERIFY(panel->minimumSizeHint().width() < before + 150);  // the Remove button comes with it
+    QVERIFY(w.findChild<QLabel*>("referenceInfo")->toolTip().contains("nnnnnn"));
+  }
+  void undoTakesBackTheCoordinateSystem() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    {
+      std::ofstream points(at("feet.csv").toStdString());
+      points << "P1,1000,2000,3\n";
+    }
+    QCOMPARE(result(w, [&] { w.addLandmark(10, "P1", {}); }), QString());
+    QCOMPARE(result(w, [&] { w.importLandmarksFrom(at("feet.csv"), 2249, Units::System); }), QString());
+    QVERIFY(w.findChild<QLabel*>("mapInfo")->text().contains("2249"));
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QCOMPARE(w.map().epsg, 0);
+    QVERIFY(!w.findChild<QLabel*>("mapInfo")->text().contains("2249"));
+  }
+  void findingsShowTheirPlace() {
+    Map map = driveMap();
+    map.trajectory[150].position.z() += 100;  // a jump
+    map.sizes.clear();                        // cannot be edited, but looked at
+    saveMap(map, at("jump").toStdString());
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(at("jump")); }), QString());
+    auto* list = w.findChild<QListWidget*>("findings");
+    QVERIFY(list->item(0)->text().startsWith("Position"));
+    QSignalSpy picked(w.findChild<TrajectoryPanel*>(), &TrajectoryPanel::picked);
+    emit list->itemClicked(list->item(0));
+    QCOMPARE(picked.size(), 1);
+  }
   void smoothsAStretch() {
     MainWindow w;
     QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
@@ -1249,6 +1385,21 @@ class ViewerTest : public QObject {
       }
       if (round == 0) QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
     }
+  }
+  void drawsLongPathsQuickly() {
+    TrackGraph graph;
+    graph.resize(1200, 250);
+    std::vector<double> along, noisy;
+    for (int i = 0; i < 50000; ++i) along.push_back(i), noisy.push_back((i * 7919 % 1000) * 0.001);
+    graph.setData(along, "m", {{"a", noisy}, {"b", noisy}, {"c", noisy}}, "m", 3, "");
+    qint64 best = 1000000;
+    for (int i = 0; i < 3; ++i) {
+      QElapsedTimer t;
+      t.start();
+      QVERIFY(!graph.grab().isNull());
+      best = std::min(best, t.elapsed());
+    }
+    QVERIFY2(best < 2000, qPrintable(QString("%1 ms").arg(best)));  // about 0.2 s; as one long line, 5 s
   }
   void exportsThePathInEveryFormat() {
     MainWindow w;

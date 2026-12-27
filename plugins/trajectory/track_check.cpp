@@ -281,7 +281,7 @@ std::vector<Finding> checkPath(const Map& map) {
       out.push_back({format("Nothing was mapped here for %.0f s, over %.1f %s.", t, step / u.metres, u.label), k - 1, k});
     std::vector<double> around;
     for (std::size_t i = std::max<std::size_t>(1, k > kAround ? k - kAround : 1); i < std::min(path.size(), k + kAround + 1); ++i)
-      if (i != k) around.push_back(speed[i]);
+      if (i + 1 < k || i > k + 1) around.push_back(speed[i]);  // one position that sticks out makes two fast steps
     if (around.size() >= 4 && step > kJump && speed[k] > 3 * std::max(quantile(around, 0.5), 0.3) &&
         speed[k] > 1.5 * quantile(around, 1))
       out.push_back({format("The path jumps %.2f %s here: %.1f %s/s, while %.1f is usual around it.", step / u.metres, u.label,

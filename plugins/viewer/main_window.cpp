@@ -636,6 +636,8 @@ void MainWindow::showProgress() {
     scene_.setMap(cloud);
     scene_.setLine(Layer::Path, path);
     scene_.setLine(Layer::Gps, {});
+    scene_.setLine(Layer::Reference, {});
+    scene_.setMarker({});
     scene_.setLandmarks({});
     scene_.setSelection({});
     if (!scene_.viewTouched()) {
@@ -748,6 +750,7 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
       [this, antenna](Georeferenced r) {
         remember();
         antenna_ = antenna;
+        if (reference_ && referenceName_ == gpsName()) referenceSettings_.lever = antenna;  // it is the same antenna
         base_ = map_ = std::move(r.map);
         errors_.clear();
         doubt_.reset();
@@ -813,10 +816,6 @@ void MainWindow::importReferenceFrom(const QString& path, const ReferenceSetting
         referenceFor(map, t, {s.timeOffset, 5});  // throws if it cannot belong to this map
         useUnixTime(t, (begin + end) / 2 - s.timeOffset);
         for (auto& q : t.points) q.time += s.timeOffset;
-        // The rest of a long flight would only slow things down.
-        t.points.erase(std::remove_if(t.points.begin(), t.points.end(),
-                                      [&](const TrackPoint& q) { return q.time < begin - 60 || q.time > end + 60; }),
-                       t.points.end());
         return Result{std::move(t), s};
       },
       [this, path, found = settings.findOffset](Result r) {
@@ -883,6 +882,7 @@ void MainWindow::showReference() {
 }
 
 void MainWindow::pointAt(int position) {
+  if (run_state_) return;  // the scene shows the growing map, and the graph the one before
   if (position < 0 || std::size_t(position) >= map_.trajectory.size())
     scene_.setMarker({});
   else
@@ -1070,7 +1070,7 @@ void MainWindow::undo() {
   if (busy_ || undo_.empty()) return;
   State s = std::move(undo_.back());
   undo_.pop_back();
-  const bool moved = s.map.cloud != map_.cloud, elsewhere = s.map.origin != map_.origin;
+  const bool elsewhere = s.map.origin != map_.origin, moved = s.map.cloud != map_.cloud || s.map.epsg != map_.epsg;
   if (s.map.trajectory.size() != map_.trajectory.size()) selection_.reset();
   const Units units = map_.units;
   map_ = std::move(s.map);

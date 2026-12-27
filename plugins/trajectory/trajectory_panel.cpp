@@ -2,11 +2,13 @@
 
 #include <QAbstractTableModel>
 #include <QComboBox>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTableView>
@@ -21,6 +23,17 @@ namespace lio_sam_offline {
 namespace {
 constexpr double kDegrees = 180 / M_PI;
 const double kNone = std::numeric_limits<double>::quiet_NaN();
+
+// Reads what was typed over `before`. A comma may separate decimals or thousands: the closer number is meant.
+std::optional<double> numberNear(const QString& text, double before) {
+  std::optional<double> out;
+  for (const QString& separator : {QString("."), QString()}) {
+    bool ok = false;
+    const double v = QString(text).replace(',', separator).toDouble(&ok);
+    if (ok && std::isfinite(v) && (!out || std::abs(v - before) < std::abs(*out - before))) out = v;
+  }
+  return out;
+}
 }  // namespace
 
 // Reads the panel's map directly: paths can have tens of thousands of positions.
@@ -99,9 +112,11 @@ class PositionTable : public QAbstractTableModel {
   }
   bool setData(const QModelIndex& index, const QVariant& value, int role) override {
     if (role != Qt::EditRole || !(flags(index) & Qt::ItemIsEditable) || !typed) return false;
-    bool ok = false;
-    const double v = value.toString().trimmed().replace(',', '.').toDouble(&ok);
-    if (!ok || value.toString() == data(index, Qt::EditRole).toString()) return false;
+    const QString before = data(index, Qt::EditRole).toString();
+    if (value.toString() == before) return false;
+    const auto number = numberNear(value.toString().trimmed(), before.toDouble());
+    if (!number) return false;
+    const double v = *number;
     Eigen::Vector3d place = map_->trajectory[std::size_t(index.row())].position + map_->origin.value_or(Eigen::Vector3d::Zero());
     place[index.column() - East] = v * unit_.metres;
     typed(index.row(), place);
@@ -140,6 +155,7 @@ TrajectoryPanel::TrajectoryPanel(QWidget* parent) : QWidget(parent) {
   summary_ = new QLabel;
   summary_->setObjectName("referenceInfo");
   summary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  summary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // a long text must not widen the window
   row->addSpacing(8);
   row->addWidget(summary_, 1);
   import_ = button("importReference", "Import reference…",
@@ -179,12 +195,9 @@ TrajectoryPanel::TrajectoryPanel(QWidget* parent) : QWidget(parent) {
   connect(graph_, &TrackGraph::clicked, this, &TrajectoryPanel::picked);
   connect(graph_, &TrackGraph::dragged, this, &TrajectoryPanel::stretchChosen);
   connect(table_, &QTableView::clicked, this, [this](const QModelIndex& i) {
-    const auto rows = table_->selectionModel()->selectedRows();
-    if (rows.size() <= 1) return emit picked(i.row());
-    int low = rows[0].row(), high = low;
-    for (const auto& r : rows) low = std::min(low, r.row()), high = std::max(high, r.row());
-    emit stretchChosen(low, high);
+    if (table_->selectionModel()->selectedRows().size() <= 1) emit picked(i.row());
   });
+  table_->viewport()->installEventFilter(this);
   // Later: the edit replaces the table that is calling.
   positions_->typed = [this](int k, const Eigen::Vector3d& at) {
     QMetaObject::invokeMethod(this, [this, k, at] { emit placeTyped(k, at); }, Qt::QueuedConnection);
@@ -192,8 +205,23 @@ TrajectoryPanel::TrajectoryPanel(QWidget* parent) : QWidget(parent) {
   connect(findings_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
     const int i = findings_->row(item);
     if (i >= int(places_.size()) || places_[std::size_t(i)].first < 0) return;
-    emit stretchChosen(places_[std::size_t(i)].first, places_[std::size_t(i)].second);
+    const auto [first, last] = places_[std::size_t(i)];
+    emit stretchChosen(first, last);
+    emit picked((first + last) / 2);
   });
+}
+
+bool TrajectoryPanel::eventFilter(QObject* object, QEvent* event) {
+  // Several rows are chosen by dragging or with Shift; the table's clicked() does not tell of the first.
+  if (object == table_->viewport() && event->type() == QEvent::MouseButtonRelease) {
+    const auto rows = table_->selectionModel()->selectedRows();
+    if (rows.size() > 1) {
+      int low = rows[0].row(), high = low;
+      for (const auto& r : rows) low = std::min(low, r.row()), high = std::max(high, r.row());
+      QMetaObject::invokeMethod(this, [this, low, high] { emit stretchChosen(low, high); }, Qt::QueuedConnection);
+    }
+  }
+  return QWidget::eventFilter(object, event);
 }
 
 void TrajectoryPanel::setGraph(Graph graph) { what_->setCurrentIndex(int(graph)); }
@@ -235,9 +263,10 @@ void TrajectoryPanel::show(const Map& map, const Comparison* comparison, const R
                                    ? QString(", at %1 of %2 positions").arg(comparison->at.size()).arg(map_.trajectory.size())
                                    : "")
                           .arg(u.label));
-  summary_->setToolTip(comparison && comparison->fitted
-                           ? "The path was moved onto the reference before comparing, as it is not in the same place."
-                           : "");
+  summary_->setToolTip(summary_->text() +  // it may be cut off
+                       (comparison && comparison->fitted
+                            ? "\nThe path was moved onto the reference before comparing, as it is not in the same place."
+                            : ""));
 
   findings_->clear();
   places_.clear();
@@ -368,7 +397,9 @@ void TrajectoryPanel::setMarker(std::optional<std::size_t> position) {
   if (!position || int(*position) >= positions_->rowCount()) return;
   const QSignalBlocker quiet(table_);
   if (tabs_->currentWidget() != table_) table_->selectRow(int(*position));
+  const int across = table_->horizontalScrollBar()->value();
   table_->scrollTo(positions_->index(int(*position), 0));
+  table_->horizontalScrollBar()->setValue(across);
 }
 
 void TrajectoryPanel::setState(bool idle, bool editable, bool hasGps, bool hasReference, bool mayCorrect) {

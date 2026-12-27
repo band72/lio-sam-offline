@@ -44,6 +44,9 @@ class TrajectoryPanel : public QWidget {
   void stretchChosen(int from, int to);
   void placeTyped(int position, const Eigen::Vector3d& place);  // full coordinates in metres
 
+ protected:
+  bool eventFilter(QObject* object, QEvent* event) override;
+
  private:
   void draw();
   TrackGraph* graph_;
