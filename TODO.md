@@ -71,6 +71,9 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Survey report ([guide](docs/guide/report.md))
 - [x] Errors at surveyed points along the path, before and after Adjust ([guide](docs/guide/report.md#trajectory-errors-at-surveyed-points))
 - [x] Measure the misclosure after each run, and spread it along the path ([guide](docs/guide/settings.md#spreading-the-misclosure))
+- [ ] Translate and rotate to known control, as the last step, after editing and correcting errors: shift and turn the finished
+      map as a whole onto surveyed points, without bending the path again, and show what is left at each point. Adjust shifts and
+      turns first, and then bends
 - [x] Export only chosen elevations ([guide](docs/guide/files.md#only-some-elevations))
 - [x] First person view along the path ([guide](docs/guide/viewer.md#fpv-first-person-view))
 
