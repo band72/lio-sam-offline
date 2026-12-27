@@ -86,7 +86,8 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Velodyne, Ouster and Livox; IMUs without orientation
 - [x] Picture of the IMU's mounting in Settings ([plugins/imu-vision/](plugins/imu-vision/))
 - [ ] Compare the IMU mounting with gravity in the imported recording
-- [ ] Check Ouster and Livox on real recordings; so far only made-up data
+- [x] Record an Ouster without ROS ([plugins/recorder/](plugins/recorder/README.md))
+- [ ] Check Ouster in motion, and Livox, on real recordings. So far an OS1-64 standing still: mounting right, indoors only with finer settings
 - [ ] IMU position for Livox HAP and Horizon
 - [ ] RIEGL. Needs a different method and a sample file ([why](plugins/sensors/riegl/README.md))
 
@@ -119,5 +120,5 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 
 ## Out of scope
 - Windows in this repository (see [Target platform](#target-platform-decided-2026-12)), and macOS
-- Live mapping and sensor recording
+- Live mapping. Recording is a separate program, for Ouster only ([plugins/recorder/](plugins/recorder/README.md))
 - Automatic target detection (`targetDetector`). It publishes a target's position relative to the sensor, but the optimizer uses it as the vehicle's absolute position in the map, which distorts the map. It needs a redesign, not a port

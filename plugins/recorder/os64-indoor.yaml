@@ -1,0 +1,52 @@
+# Ouster with 64 channels in a small room: finer than plugins/sensors/ouster/os64.yaml, and points from 0.5 m on.
+# Tried on one OS1-64 standing still in a room of a few metres. With nobody moving near it, the path stayed within 1.4 cm in two recordings;
+# with os64.yaml it jumped by up to 78 cm in one of them. In a third, something large moved close by at the start: 20 cm off, then 8 cm to the end.
+# Not tried in motion yet.
+/**:
+  ros__parameters:
+    pointCloudTopic: /ouster/points
+    imuTopic: /ouster/imu
+    sensor: ouster
+    units: system
+    N_SCAN: 64
+    Horizon_SCAN: 1024
+    downsampleRate: 1
+    lidarMinRange: 0.5
+    lidarMaxRange: 1000
+    imuAccNoise: 0.100000001
+    imuGyrNoise: 0.00999999978
+    imuAccBiasN: 0.00100000005
+    imuGyrBiasN: 9.99999975e-05
+    imuGravity: 9.80510998
+    imuRPYWeight: 0
+    extrinsicRot: [-1, 0, 0, 0, -1, 0, 0, 0, 1]
+    extrinsicRPY: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    extrinsicTrans: [-0.0060000000000000001, 0.012, -0.029000000000000001]
+    useImuHeadingInitialization: false
+    imuHasOrientation: false
+    imuAccelerationInG: false
+    edgeThreshold: 1
+    surfThreshold: 0.100000001
+    edgeFeatureMinValidNum: 10
+    surfFeatureMinValidNum: 100
+    odometrySurfLeafSize: 0.1
+    mappingCornerLeafSize: 0.05
+    mappingSurfLeafSize: 0.1
+    z_tollerance: 1000
+    rotation_tollerance: 1000
+    numberOfCores: 4
+    mappingProcessInterval: 0
+    surroundingkeyframeAddingDistThreshold: 1
+    surroundingkeyframeAddingAngleThreshold: 0.200000003
+    surroundingKeyframeDensity: 2
+    surroundingKeyframeSearchRadius: 50
+    misclosureDistribute: false
+    misclosure: [0, 0, 0]
+    loopClosureEnableFlag: true
+    loopClosureForce: false
+    loopClosureFrequency: 1
+    surroundingKeyframeSize: 50
+    historyKeyframeSearchRadius: 15
+    historyKeyframeSearchTimeDiff: 30
+    historyKeyframeSearchNum: 25
+    historyKeyframeFitnessScore: 0.300000012
