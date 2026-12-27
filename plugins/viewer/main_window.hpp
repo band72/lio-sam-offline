@@ -28,6 +28,7 @@ class QSlider;
 
 namespace lio_sam_offline {
 
+class HelpWindow;
 class LandmarkPanel;
 class PathPanel;
 class TrajectoryPanel;
@@ -87,6 +88,7 @@ class MainWindow : public QMainWindow {
   // Moves one path position to full coordinates in metres. The path follows, fading over `fade` metres on each side.
   void placePosition(std::size_t position, const Eigen::Vector3d& place, double fade);
   void undo();
+  void showHelp(const QString& place);  // see HelpWindow::open()
 
   // For the next run. Reads the bag again if a topic changed.
   void setConfig(const Config& config);
@@ -123,6 +125,8 @@ class MainWindow : public QMainWindow {
   void useFlatOnce();
   void showTime(const TrajectoryPoint& at);
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
+  void buildMenus();
+  void showAbout();
   void chooseSettings();
   void runOrStop();
   void chooseMapFolder();
@@ -169,6 +173,7 @@ class MainWindow : public QMainWindow {
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
   TrajectoryPanel* trajectory_;
+  HelpWindow* help_ = nullptr;  // once it was opened
   QDockWidget* trajectoryDock_;
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;

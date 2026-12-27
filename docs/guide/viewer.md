@@ -6,6 +6,7 @@
 
 | Where | What |
 |---|---|
+| Menu bar | Everything in order: see [below](#the-menus) |
 | Top | Import bag, Settings, Run, [Georeference](georeference.md), Open map, Save map folder, Export, Undo, 2D and 3D, [Trajectory](trajectory.md) |
 | Left: **Display** | What is shown and how; facts about the map and the bag |
 | Middle | The map |
@@ -13,6 +14,23 @@
 | Right: **Edit path** | [Moving and deleting](editing.md) parts of the path |
 | Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path. **Trajectory** at the top hides and shows it |
 | Bottom | Messages, the recording time, and progress |
+
+## The menus
+
+| Menu | For |
+|---|---|
+| **File** | Open, save, import and export; the survey report |
+| **Edit** | Undo, Reset, and parts of the path: select, smooth, delete |
+| **View** | Top, Side, Perspective, FPV; layers, height slice, full screen (F11) |
+| **Process** | Settings, Run, Georeference |
+| **Trajectory** | A reference to compare with, and correcting the path to it |
+| **Survey** | Surveyed points, Adjust map, and the last step |
+| **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
+
+A grey line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
+it leaves only the parts with all the words you type.
+
+Keys: Ctrl+I imports a bag, Ctrl+O opens a map folder, Ctrl+S saves one, Ctrl+R runs, Ctrl+Z undoes, Ctrl+Q closes.
 
 ## Top, Side, Perspective and FPV
 The four buttons at the top middle of the map choose where you look from:

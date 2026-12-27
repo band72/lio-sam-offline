@@ -416,7 +416,8 @@ MainWindow::MainWindow() {
   progress_->setMaximumWidth(200);
   statusBar()->addPermanentWidget(progress_);
   setBusy({});
-  statusBar()->showMessage("Open a map or import a bag to begin");
+  buildMenus();
+  statusBar()->showMessage("Open a map or import a bag to begin. Help → Step-by-step guide (F1) shows how.");
 }
 
 MainWindow::~MainWindow() {

@@ -78,6 +78,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Translate and rotate to known control, as the last step, after editing and correcting errors: shifts and turns the finished
       map as a whole onto surveyed points, without bending the path again ([guide](docs/guide/control-points.md#5-last-step-move-the-whole-map-to-control))
 - [x] Export only chosen elevations ([guide](docs/guide/files.md#only-some-elevations))
+- [x] Menu bar, and a Help window with the whole guide and a [step-by-step guide](docs/guide/step-by-step.md)
 - [x] First person view along the path ([guide](docs/guide/viewer.md#fpv-first-person-view))
 
 ## Sensors

@@ -2,7 +2,8 @@
 
 [Guide](README.md) · Before: [Install](install.md) · Next: [Recordings](recordings.md)
 
-From a recording to a map in five steps.
+From a recording to a map in five steps. For a whole survey job, with control points and report, see the
+[step-by-step guide](step-by-step.md).
 
 ## What you need
 A ROS 1 or ROS 2 recording (`.bag`, `.db3` or `.mcap`; see [Recordings](recordings.md)) with:

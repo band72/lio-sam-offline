@@ -1,6 +1,8 @@
 # Guide
 
-New here? Read the first four in order.
+**[Step-by-step guide](step-by-step.md):** a whole survey job from the recording to the report, in 13 steps. In the viewer: **Help**, or F1.
+
+New here? Start with that, or read the first four pages in order.
 
 1. [Install](install.md): libraries, desktop icon, updating and removing
 2. [Quick start](quick-start.md): from a recording to a map
