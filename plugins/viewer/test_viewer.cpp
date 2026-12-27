@@ -1224,8 +1224,11 @@ class ViewerTest : public QObject {
     const int from = graph->positionAt(a), to = graph->positionAt(b);
     QVERIFY(to > from + 20);
     QTest::mousePress(graph, Qt::LeftButton, {}, {a, 100});
-    QTest::mouseMove(graph, {400, 100});
-    QTest::mouseMove(graph, {b, 100});
+    for (const int x : {400, b}) {  // QTest::mouseMove() of Qt 5 only moves the cursor, which a hidden widget does not see
+      QMouseEvent move(QEvent::MouseMove, QPointF(x, 100), QPointF(graph->mapToGlobal(QPoint(x, 100))), Qt::NoButton,
+                       Qt::LeftButton, Qt::NoModifier);
+      QCoreApplication::sendEvent(graph, &move);
+    }
     QTest::mouseRelease(graph, Qt::LeftButton, {}, {b, 100});
     QVERIFY(w.selection());
     QCOMPARE(int(w.selection()->first()), from);
