@@ -1,6 +1,6 @@
 # Editing the path
 
-[Guide](README.md) · Before: [The viewer](viewer.md) · Next: [Control points](control-points.md)
+[Guide](README.md) · Before: [The viewer](viewer.md) · Next: [Trajectory](trajectory.md)
 
 You can move, turn or delete a part of the path. Its map points go with it.
 
@@ -10,6 +10,8 @@ You can move, turn or delete a part of the path. Its map points go with it.
 ## Select a part
 1. In **Edit path**, click **Select stretch**. The view changes to 2D the first time.
 2. Click the path at one end, then at the other. The part is highlighted and handles appear in the middle.
+
+Or drag over the stretch in the graph of the [Trajectory panel](trajectory.md).
 
 **Clear** selects nothing. **Esc** cancels.
 
@@ -32,6 +34,13 @@ only X, Y and Heading count.
 
 **Blend** is how much of the path on each side shares the change, so that there is no jump. The default is 10 m. Use more for
 larger moves; 0 moves only the selected part.
+
+To type the coordinates of one position instead, use the [Trajectory panel](trajectory.md#the-trajectory-panel).
+
+## Smooth it
+**Smooth** takes the shaking out of the selected stretch, over the distance beside the button. Bends longer than that stay. Use it
+where the path trembles although the scanner moved evenly. It hides errors rather than correcting them, so do not use it on
+a path that really was bumpy. In Side, Perspective and FPV only: it changes heights and tilt too.
 
 ## Delete it
 **Delete stretch** removes that part of the path and its points. Use it for a bad start or end, or for standing still among

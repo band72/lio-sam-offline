@@ -5,6 +5,7 @@
 
 #include "drive.hpp"
 #include "lio_sam_offline/adjustment.hpp"
+#include "lio_sam_offline/report.hpp"
 #include "track_check.hpp"
 using namespace lio_sam_offline;
 using Eigen::Vector3d;
@@ -177,4 +178,26 @@ TEST(PathCheck, FindsJumpsAndHoles) {
   ASSERT_EQ(found.size(), 1u);
   EXPECT_EQ(found[0].last, 150u);
   EXPECT_NE(found[0].text.find("jumps"), std::string::npos);
+}
+
+TEST(TrackCheck, ReportShowsTheComparisonAndTheAccuracy) {
+  Map map = driveMap(0.5);
+  const Track t = driveTrack(0.1, 0.02);
+  const auto has = [](const std::string& in, const char* text) { return in.find(text) != std::string::npos; };
+  ReportDetails details;
+  details.comparison = compare(map, referenceFor(map, t));
+  details.reference = "flight <1>.sbet";
+  const std::string before = surveyReport(map, details);
+  EXPECT_TRUE(has(before, "Compared with flight &lt;1&gt;.sbet") && has(before, "Heading (°)") && has(before, "Drift over (m)"));
+  EXPECT_FALSE(has(before, "Estimated accuracy") || has(before, "nan") || has(before, "inf"));
+  CorrectOptions o;
+  o.sigma = 0.02;
+  map = correct(map, t, o).map;
+  map.units = Units::UsSurveyFeet;
+  details.comparison = compare(map, referenceFor(map, t));
+  const std::string after = surveyReport(map, details);
+  EXPECT_TRUE(has(after, "Estimated accuracy") && has(after, "Drift over (US ft)"));
+  EXPECT_TRUE(has(after, "then corrected to a reference trajectory") && has(after, "Those of the reference trajectory"));
+  EXPECT_FALSE(has(after, "nan") || has(after, "inf"));
+  EXPECT_NE(before, after);
 }

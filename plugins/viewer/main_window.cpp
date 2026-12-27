@@ -685,6 +685,11 @@ void MainWindow::exportReportTo(const QString& path, const ReportDetails& detail
     d.sensor += ", " + std::to_string(config_.N_SCAN) + (config_.sensor == SensorType::Livox ? " lines" : " rings");
     fixes = bag_->fixes;
   }
+  if (comparison_) {
+    d.comparison = comparison_;
+    d.reference = referenceName_.toStdString();
+    if (bag_ && referenceName_ == gpsName()) fixes.clear();  // compared already
+  }
   inBackground<bool>(
       "Writing " + path + " …",
       [map = map_, d, fixes, antenna = antenna_, p = path.toStdString()]() mutable {
@@ -821,6 +826,8 @@ void MainWindow::importReferenceFrom(const QString& path, const ReferenceSetting
       });
 }
 
+QString MainWindow::gpsName() const { return "GPS of " + QFileInfo(bagPath_).fileName(); }
+
 void MainWindow::useGpsAsReference() {
   if (busy_ || !bag_ || map_.trajectory.empty()) return;
   try {
@@ -828,7 +835,7 @@ void MainWindow::useGpsAsReference() {
     referenceFor(map_, t);
     ReferenceSettings s;
     s.lever = antenna_;
-    setReference(std::move(t), "GPS of " + QFileInfo(bagPath_).fileName(), s);
+    setReference(std::move(t), gpsName(), s);
   } catch (const std::exception& e) {
     statusBar()->showMessage(e.what());
     emit failed(e.what());
@@ -1516,6 +1523,20 @@ void MainWindow::chooseReport() {
     edits.push_back(new QLineEdit(QString::fromStdString(details_.*field)));
     form->addRow(label, edits.back());
   }
+  std::pair<const char*, double ReportDetails::*> surveys[] = {
+      {"Check points surveyed to, horizontal", &ReportDetails::surveyHorizontal},
+      {"Check points surveyed to, height", &ReportDetails::surveyHeight}};
+  std::vector<QDoubleSpinBox*> accuracies;
+  for (const auto& [label, field] : surveys) {
+    auto* box = new QDoubleSpinBox;
+    box->setDecimals(3), box->setRange(0, 10), box->setSingleStep(0.005);
+    box->setSuffix(QString(" ") + unit().label);
+    box->setSpecialValueText("Not known");
+    box->setToolTip("The accuracy (RMSE) of their own survey. The ASPRS standard counts it as part of the map's accuracy.");
+    box->setValue(details_.*field / unit().metres);
+    accuracies.push_back(box);
+    form->addRow(label, box);
+  }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -1523,6 +1544,7 @@ void MainWindow::chooseReport() {
   if (dialog.exec() != QDialog::Accepted) return;
   ReportDetails details;
   for (std::size_t i = 0; i < edits.size(); ++i) details.*(fields[i].second) = edits[i]->text().trimmed().toStdString();
+  for (std::size_t i = 0; i < accuracies.size(); ++i) details.*(surveys[i].second) = accuracies[i]->value() * unit().metres;
   QFileDialog file(this, "Save survey report", "survey-report.html", "Web page (*.html)");
   file.setAcceptMode(QFileDialog::AcceptSave);
   file.setDefaultSuffix("html");

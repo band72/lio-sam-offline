@@ -37,6 +37,7 @@ constexpr const char* kUsage =
     "       lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]\n"
+    "                              [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]\n"
     "       lio-sam-offline export MAP --out FILE.las|.ply|.pcd|.csv [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]\n"
     "                              [--units UNITS]\n"
     "       lio-sam-offline export MAP --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--positions keyframes|scans|PER_SECOND]\n"
@@ -194,27 +195,6 @@ int adjustMap(const std::string& path, const Options& options) {
   return 0;
 }
 
-int report(const std::string& path, const Options& options) {
-  Map map = openMap(path);
-  applyUnits(options, map);
-  ReportDetails d;
-  d.project = get(options, "--project"), d.client = get(options, "--client"), d.surveyor = get(options, "--surveyor"),
-  d.notes = get(options, "--notes");
-  const std::string bag = get(options, "--bag");
-  // Names only: the report may go to a client.
-  const auto nameOf = [](const std::string& p) { return std::filesystem::path(p + "/").parent_path().filename().string(); };
-  d.map = nameOf(path);
-  if (!bag.empty()) d.recording = nameOf(bag);
-  if (!bag.empty()) d.gps = compareWithGps(map, readFixes(bag, options), antennaOf(options));
-  try {
-    d.doubt = doubtfulPoint(map);
-  } catch (const std::exception&) {  // only a hint
-  }
-  d.written = std::time(nullptr);
-  writeReport(map, d, get(options, "--out"));
-  return 0;
-}
-
 std::string extensionOf(const std::string& path) {
   std::string e = std::filesystem::path(path).extension().string();
   std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c) { return char(std::tolower(c)); });
@@ -263,6 +243,40 @@ double offsetOf(const Map& map, const Track& reference, const Options& options) 
   std::printf("time offset: %.3f s (typical distance %.2f %s with it, %.2f %s without)\n", o.seconds, o.after / u.metres, u.label,
               o.before / u.metres, u.label);
   return o.seconds;
+}
+
+int report(const std::string& path, const Options& options) {
+  Map map = openMap(path);
+  applyUnits(options, map);
+  ReportDetails d;
+  d.project = get(options, "--project"), d.client = get(options, "--client"), d.surveyor = get(options, "--surveyor"),
+  d.notes = get(options, "--notes");
+  const std::string bag = get(options, "--bag");
+  // Names only: the report may go to a client.
+  const auto nameOf = [](const std::string& p) { return std::filesystem::path(p + "/").parent_path().filename().string(); };
+  d.map = nameOf(path);
+  if (!bag.empty()) d.recording = nameOf(bag);
+  if (!bag.empty()) d.gps = compareWithGps(map, readFixes(bag, options), antennaOf(options));
+  if (const std::string other = get(options, "--reference"); !other.empty()) {
+    Options its = options;
+    its.erase("--units");  // of the report; the file's are those of its coordinate system
+    const Track track = readReference(other, its);
+    d.comparison = compare(map, referenceFor(map, track, {offsetOf(map, track, its), 5}), {antennaOf(options), false});
+    d.reference = nameOf(other);
+  }
+  if (const std::string text = get(options, "--survey-accuracy"); !text.empty()) {
+    char extra;
+    if (std::sscanf(text.c_str(), "%lf,%lf%c", &d.surveyHorizontal, &d.surveyHeight, &extra) != 2 ||
+        !(d.surveyHorizontal >= 0 && d.surveyHeight >= 0))
+      throw std::runtime_error("--survey-accuracy: expected two numbers in metres, such as 0.010,0.015");
+  }
+  try {
+    d.doubt = doubtfulPoint(map);
+  } catch (const std::exception&) {  // only a hint
+  }
+  d.written = std::time(nullptr);
+  writeReport(map, d, get(options, "--out"));
+  return 0;
 }
 
 int compareWith(const std::string& path, const std::string& other, const Options& options) {
@@ -428,7 +442,8 @@ int run(const std::vector<std::string>& args) {
     return only({"--out", "--epsg", "--antenna", "--gps-topic", "--units"}) ? placeWithGps(args[1], args[2], options) : -1;
   if (args[0] == "adjust") return only({"--out", "--control", "--epsg", "--units"}) ? adjustMap(args[1], options) : -1;
   if (args[0] == "report")
-    return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes", "--units"})
+    return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes", "--units",
+                 "--survey-accuracy", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file"})
                ? report(args[1], options)
                : -1;
   if (args[0] == "export")

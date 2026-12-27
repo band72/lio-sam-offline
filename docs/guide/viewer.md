@@ -6,11 +6,12 @@
 
 | Where | What |
 |---|---|
-| Top | Import bag, Settings, Run, [Georeference](georeference.md), Open map, Save map folder, Export, Undo, 2D and 3D |
+| Top | Import bag, Settings, Run, [Georeference](georeference.md), Open map, Save map folder, Export, Undo, 2D and 3D, [Trajectory](trajectory.md) |
 | Left: **Display** | What is shown and how; facts about the map and the bag |
 | Middle | The map |
 | Right: **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
 | Right: **Edit path** | [Moving and deleting](editing.md) parts of the path |
+| Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path. Click **Trajectory** at the top to show it |
 | Bottom | Messages, the recording time, and progress |
 
 ## Top, Side, Perspective and FPV

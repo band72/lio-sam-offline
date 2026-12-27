@@ -196,6 +196,7 @@ class MainWindow : public QMainWindow {
   Eigen::Vector3d antenna_ = Eigen::Vector3d::Zero();
   // The reference, with Unix times and its time offset in them.
   std::optional<Track> reference_;
+  QString gpsName() const;  // of the bag, as a reference
   QString referenceName_;
   ReferenceSettings referenceSettings_;  // as last chosen
   // The reference in the map's coordinates. Kept while those stay the same: it can have a million positions.

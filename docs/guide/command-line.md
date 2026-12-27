@@ -9,7 +9,12 @@ lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z
 lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
 lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]
                        [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]
+                       [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]
 lio-sam-offline export MAP --out FILE [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH] [--units UNITS]
+lio-sam-offline export MAP --out PATH [--positions keyframes|scans|PER_SECOND] [--epsg CODE] [--units UNITS]
+lio-sam-offline compare MAP REFERENCE [--out DIFFERENCES.csv] [--fit yes] [REFERENCE OPTIONS]
+lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METRES] [REFERENCE OPTIONS]
+lio-sam-offline convert TRAJECTORY --out PATH [--epsg CODE] [--units UNITS] [--clock CLOCK] [--accuracy-file FILE]
 lio-sam-offline systems TEXT
 lio-sam-offline sensors
 lio-sam-offline settings MODEL --out PARAMS.yaml
@@ -23,7 +28,10 @@ lio-sam-viewer [MAP]
 | `georeference` | Puts a map in real coordinates with [GPS](georeference.md) |
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
 | `report` | Writes the [survey report](report.md) |
-| `export` | Writes the map as `.las`, `.ply` or `.pcd`, or the path as `.csv` |
+| `export` | Writes the map as `.las`, `.ply` or `.pcd`, or the path as `.csv`, `.sbet`, `.tum`, `.dxf`, `.kml` or `.geojson` |
+| `compare` | Measures the path against a [reference](trajectory.md#compare-it-with-a-reference) |
+| `correct` | Bends the path to a [reference](trajectory.md#correct-the-path-to-it) |
+| `convert` | Changes a trajectory file into another format |
 | `systems` | Lists coordinate systems by name, place or code, such as `systems texas` |
 | `sensors` | Lists the models |
 | `settings` | Writes a model's settings to a file, for you to change |
@@ -49,6 +57,24 @@ lio-sam-offline export maps/utm --out map.las
 ```
 
 Each step writes a new folder or file and leaves its input as it was.
+
+### Trajectories
+`REFERENCE` is a [trajectory file](trajectory.md#formats), another map folder, or a recording with GPS. Its options, all optional:
+
+| Option | Meaning |
+|---|---|
+| `--antenna X,Y,Z` | The point it describes, from the lidar, in metres: forward, left, up |
+| `--time-offset SECONDS` | Added to its times. `auto` finds it by comparing the shapes |
+| `--clock` | `unix`, `gps` (since 1980), `gps-week` or `utc-week`, if the program guesses wrongly |
+| `--epsg CODE`, `--units UNITS` | Of its coordinates, if they are eastings and northings |
+| `--accuracy-file FILE` | The SMRMSG file of an SBET, if it is not beside it |
+| `--gps-topic TOPIC` | In a recording with several GPS receivers |
+
+- `correct --accuracy` is one standard deviation of the reference in each direction. Without it: as the file says, or usual
+  for its kind of solution.
+- `compare --fit yes` compares only the shapes, also if both are in the same place.
+- `report` uses `--units` for the report, not for the reference.
+- `convert --epsg` says which system the file is in; for files with latitudes and longitudes, which one you want.
 
 ### Only some elevations
 ```bash
