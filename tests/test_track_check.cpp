@@ -4,6 +4,7 @@
 #include <fstream>
 
 #include "drive.hpp"
+#include "georeference.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "track_check.hpp"
@@ -200,4 +201,12 @@ TEST(TrackCheck, ReportShowsTheComparisonAndTheAccuracy) {
   EXPECT_TRUE(has(after, "then corrected to a reference trajectory") && has(after, "Those of the reference trajectory"));
   EXPECT_FALSE(has(after, "nan") || has(after, "inf"));
   EXPECT_NE(before, after);
+}
+TEST(TrackCheck, PlacingWithGpsForgetsTheAccuracyOfTheCorrection) {
+  CorrectOptions o;
+  o.sigma = 0.02;
+  const Map corrected = correct(driveMap(0.5), driveTrack(0.1, 0.02), o).map;
+  ASSERT_FALSE(corrected.accuracy.empty());
+  const Map placed = georeference(corrected, fixesOf(driveTrack(1, 1)), 0, Vector3d::Zero()).map;
+  EXPECT_TRUE(placed.accuracy.empty());
 }
