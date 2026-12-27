@@ -154,7 +154,7 @@ std::vector<PathAccuracy> accuracyOf(const gtsam::NonlinearFactorGraph& graph, c
 // apart from what the scans account for.
 double ownShare(const std::vector<KnownPosition>& known, const std::vector<gtsam::Pose3>& path, const Vector3d& lever) {
   std::vector<double> uneven, scans;
-  const auto off = [&](std::size_t i) {
+  const auto off = [&](std::size_t i) -> Vector3d {  // not an expression that refers to temporaries
     return known[i].position - path[known[i].keyframe].transformFrom(gtsam::Point3(lever + known[i].moved));
   };
   for (std::size_t i = 1; i + 1 < known.size(); ++i) {

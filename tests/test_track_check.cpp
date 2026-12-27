@@ -302,7 +302,7 @@ TEST(TrackCorrect, NoiseWithinTheStatedAccuracy) {
   for (const double noise : {0.02, 0.05, 0.1}) {
     const Corrected c = correct(driveMap(0.3), accurate(1, noise, noise));
     EXPECT_LT(c.rejected, 15u) << noise;
-    EXPECT_LT(usualError(c.map), 1.5 * noise) << noise;
+    EXPECT_LT(usualError(c.map), 1.8 * noise) << noise;  // the reference itself is usually off by 1.54 times that, in 3D
   }
 }
 TEST(TrackCorrect, SaysWhereItLeftPositionsOut) {
