@@ -6,7 +6,7 @@ if(VTK_FOUND)
   if(NOT VTK_QT_VERSION)
     set(VTK_QT_VERSION 5)
   endif()
-  find_package(Qt${VTK_QT_VERSION} QUIET COMPONENTS Widgets Concurrent Test)
+  find_package(Qt${VTK_QT_VERSION} QUIET COMPONENTS Widgets Concurrent Network Test)
   set(Qt_FOUND ${Qt${VTK_QT_VERSION}_FOUND})
 endif()
 if(NOT Qt_FOUND OR NOT VTK_FOUND)
@@ -20,13 +20,14 @@ add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.c
             landmark_panel.cpp landmark_panel.hpp
             path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp
             ../imu-vision/imu_view.cpp ../imu-vision/imu_view.hpp ../imu-vision/mounting.cpp ../imu-vision/mounting.hpp
+            ../recorder/ouster_sensor.cpp ../recorder/ouster_sensor.hpp ../recorder/record_dialog.cpp ../recorder/record_dialog.hpp
             ../params/presets.cpp ../params/presets.hpp
             ../georeference/georeference_dialog.cpp ../georeference/georeference_dialog.hpp
             ../georeference/system_picker.cpp ../georeference/system_picker.hpp
             ../trajectory/track_graph.cpp ../trajectory/track_graph.hpp ../trajectory/trajectory_panel.cpp ../trajectory/trajectory_panel.hpp
             ../trajectory/trajectory_dialogs.cpp ../trajectory/trajectory_dialogs.hpp scene.cpp scene.hpp settings_dialog.cpp settings_dialog.hpp)
 target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ../imu-vision ../params)
-target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt::Widgets Qt::Concurrent ${VTK_LIBRARIES})
+target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt::Widgets Qt::Concurrent Qt::Network ${VTK_LIBRARIES})
 set_source_files_properties(main_menu.cpp PROPERTIES COMPILE_DEFINITIONS LIO_SAM_VERSION="${PROJECT_VERSION}")
 target_compile_options(lio_sam_viewer_ui PRIVATE ${LIO_SAM_WARNINGS})
 

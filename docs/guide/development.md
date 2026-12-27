@@ -12,7 +12,7 @@
 | [plugins/sensors/](../../plugins/sensors/) | Readers and settings for each make of lidar |
 | [plugins/georeference/](../../plugins/georeference/) | Coordinate systems, units and GPS |
 | [plugins/trajectory/](../../plugins/trajectory/) | Trajectory files, comparing and correcting |
-| [plugins/recorder/](../../plugins/recorder/) | Records an Ouster to a bag without ROS. A Python program of its own |
+| [plugins/recorder/](../../plugins/recorder/) | Records an Ouster without ROS: in the viewer, and as a Python program of its own |
 | [plugins/params/](../../plugins/params/) | Presets for tuning the mapping |
 | [tests/](../../tests/) | Unit tests and the campus regression check |
 | [docs/superpowers/](../superpowers/) | Design documents and plans |

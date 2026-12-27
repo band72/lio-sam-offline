@@ -7,7 +7,7 @@
 | Where | What |
 |---|---|
 | Menu bar | Everything in order: see [below](#the-menus) |
-| Top | Import bag, Settings, Run, [Georeference](georeference.md), Open map, Save map folder, Export, Undo, 2D and 3D, [Trajectory](trajectory.md) |
+| Top | [Record](recordings.md#recording-an-ouster), Import bag, Settings, Run, [Georeference](georeference.md), Open map, Save map folder, Export, Undo, 2D and 3D, [Trajectory](trajectory.md) |
 | Left: **Display** | What is shown and how; facts about the map and the bag |
 | Middle | The map |
 | Right: **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
@@ -19,7 +19,7 @@
 
 | Menu | For |
 |---|---|
-| **File** | Open, save, import and export; the survey report |
+| **File** | Record from an Ouster; open, save, import and export; the survey report |
 | **Edit** | Undo, Reset, and parts of the path: select, smooth, delete |
 | **View** | Top, Side, Perspective, FPV; layers, height slice, full screen (F11) |
 | **Process** | Settings, Run, Georeference |

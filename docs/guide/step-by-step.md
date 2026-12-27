@@ -13,16 +13,18 @@ see that it worked. In the program, open this guide with **Help → Step-by-step
 | Surveyed control points | 1 to 5, 8 to 13. Steps 6 and 7 as well if you have what they need |
 
 ## Step 1: Prepare
-1. Put the recording on this computer: a `.bag`, `.db3` or `.mcap` file, or a folder with all its parts. More: [Recordings](recordings.md).
-2. Find out **which lidar** made it, and **how the IMU was mounted** on it.
-3. If there are surveyed points, put them in a CSV file, one point per line: name, easting, northing, height.
+1. No recording yet, but an Ouster lidar? Connect it and choose **File → Record from Ouster…** See
+   [Recording an Ouster](recordings.md#recording-an-ouster). Then go on with step 3.
+2. Put the recording on this computer: a `.bag`, `.db3` or `.mcap` file, or a folder with all its parts. More: [Recordings](recordings.md).
+3. Find out **which lidar** made it, and **how the IMU was mounted** on it.
+4. If there are surveyed points, put them in a CSV file, one point per line: name, easting, northing, height.
    ```text
    name,x,y,z
    CP1,382145.120,4971022.340,212.450
    CP2,382201.875,4971050.112,212.610
    ```
-4. Write down their **coordinate system**, their **unit** (metres or US survey feet) and their **height system**.
-5. Decide now which points will be **check points**. They only measure the accuracy and never correct the map. Choose some spread
+5. Write down their **coordinate system**, their **unit** (metres or US survey feet) and their **height system**.
+6. Decide now which points will be **check points**. They only measure the accuracy and never correct the map. Choose some spread
    over the area, and leave at least five others as control points along the whole path.
 
 **Check:** you know the lidar model, the coordinate system and the unit. A mistake in one of these is the most common cause of trouble.

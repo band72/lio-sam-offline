@@ -49,6 +49,8 @@ void MainWindow::buildMenus() {
     Q_ASSERT(b);
     return b;
   };
+  record_->setIconText(record_->text());
+  record_->setText("Record from Ouster…");
   import_->setIconText(import_->text());  // on the toolbar
   import_->setText("Bag…");
   import_->setShortcut(QKeySequence("Ctrl+I"));
@@ -57,6 +59,7 @@ void MainWindow::buildMenus() {
   run_->setShortcut(QKeySequence("Ctrl+R"));
 
   auto* file = menu("menuFile", "&File");
+  file->addAction(record_);
   auto* open = menu("menuOpen", "&Open map", file);
   open->addActions({openFolder_, openFile_});
   file->addAction(save_);

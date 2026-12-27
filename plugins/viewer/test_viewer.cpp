@@ -20,17 +20,27 @@
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QTreeWidget>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTimer>
+#include <QUdpSocket>
 #include <QtTest>
 #include <fstream>
 
 #include "../../tests/bag_writer.hpp"
+#include "../../tests/made_up_ouster.hpp"
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
 #include "coordinates.hpp"
+#include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/imu.hpp"
 #include "help_window.hpp"
 #include "main_window.hpp"
 #include "imu_view.hpp"
+#include "record_dialog.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
 #include "export_dialog.hpp"
@@ -45,6 +55,78 @@
 #include <QScrollBar>
 #include <QTableView>
 using namespace lio_sam_offline;
+
+// A made-up Ouster at 127.0.0.1: answers over HTTP, and sends packets to this computer once it is set to.
+class FakeOuster : public QObject {
+ public:
+  QString sendsTo = "127.0.0.1", profile = "LEGACY";
+  QStringList commands;
+  bool silent = false;
+
+  explicit FakeOuster(int rings = 4) : sensor_(rings) {
+    server_.listen(QHostAddress::LocalHost);
+    for (auto* port : {&lidarPort_, &imuPort_}) {
+      QUdpSocket free;
+      free.bind(QHostAddress::LocalHost, 0);
+      *port = free.localPort();
+    }
+    connect(&server_, &QTcpServer::newConnection, this, [this] {
+      auto* line = server_.nextPendingConnection();
+      connect(line, &QTcpSocket::disconnected, line, &QObject::deleteLater);
+      connect(line, &QTcpSocket::readyRead, this, [this, line] {
+        const QByteArray body = answer(QString::fromUtf8(line->readAll()).section(' ', 1, 1).section("/sensor/", 1));
+        line->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" +
+                    body);
+        line->disconnectFromHost();
+      });
+    });
+    connect(&timer_, &QTimer::timeout, this, [this] {
+      if (silent || sendsTo != "127.0.0.1") return;
+      const auto send = [this](const std::vector<std::byte>& p, quint16 port) {
+        out_.writeDatagram(reinterpret_cast<const char*>(p.data()), qint64(p.size()), QHostAddress::LocalHost, port);
+      };
+      send(sensor_.lidar(packet_), lidarPort_), send(sensor_.imu(packet_), imuPort_);
+      ++packet_;
+    });
+    timer_.start(5);
+  }
+  QString address() const { return "127.0.0.1:" + QString::number(server_.serverPort()); }
+
+ private:
+  static QJsonArray list(const std::vector<double>& v) {
+    QJsonArray out;
+    for (const double x : v) out.append(x);
+    return out;
+  }
+  QByteArray answer(const QString& path) {
+    if (path == "metadata/sensor_info")
+      return R"({"prod_line":"OS-1-4","prod_sn":"991900000000","build_rev":"v2.4.0","status":"RUNNING"})";
+    if (path == "metadata/beam_intrinsics")
+      return QJsonDocument(QJsonObject{{"beam_altitude_angles", list(sensor_.format.up)},
+                                       {"beam_azimuth_angles", list(sensor_.format.side)},
+                                       {"lidar_origin_to_beam_origin_mm", 12}})
+          .toJson();
+    if (path == "metadata/lidar_data_format")
+      return R"({"columns_per_frame":64,"columns_per_packet":16,"column_window":[0,63],"pixels_per_column":)" +
+             QByteArray::number(sensor_.format.rings()) + ",\"udp_profile_lidar\":\"" + profile.toUtf8() + "\"}";
+    if (path == "config")
+      return QString(R"({"udp_dest":"%1","udp_port_lidar":%2,"udp_port_imu":%3,"lidar_mode":"64x10","operating_mode":"NORMAL"})")
+          .arg(sendsTo)
+          .arg(lidarPort_)
+          .arg(imuPort_)
+          .toUtf8();
+    commands << path;
+    if (path.contains("udp_dest")) sendsTo = path.section("%20", 1);
+    return "{}";
+  }
+
+  MadeUpOuster sensor_;
+  QTcpServer server_;
+  QUdpSocket out_;
+  QTimer timer_;
+  quint16 lidarPort_ = 0, imuPort_ = 0;
+  int packet_ = 0;
+};
 
 class ViewerTest : public QObject {
   Q_OBJECT
@@ -339,6 +421,7 @@ class ViewerTest : public QObject {
     QVERIFY(!menuLine(w, {"Survey", "Adjust map"})->isEnabled());
     QVERIFY(!menuLine(w, {"Edit", "Select stretch"})->isEnabled());
     QVERIFY(menuLine(w, {"File", "Open map", "Map folder…"})->isEnabled());
+    QVERIFY(menuLine(w, {"File", "Record from Ouster…"})->isEnabled());
     QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
     addThree(w);
     QVERIFY(menuLine(w, {"Survey", "Adjust map"})->isEnabled());
@@ -1618,6 +1701,116 @@ class ViewerTest : public QObject {
     QCOMPARE(int(w.selection()->first()), 1);
     QCOMPARE(int(w.selection()->last()), 3);
   }
+  static QString text(RecordDialog& d, const char* name) { return d.findChild<QLabel*>(name)->text(); }
+  static QPushButton* key(RecordDialog& d, const char* name) { return d.findChild<QPushButton*>(name); }
+  // Presses this button of the next question, and keeps what was asked.
+  static void answerNext(QMessageBox::StandardButton with, QString* asked) {
+    auto* t = new QTimer;
+    QObject::connect(t, &QTimer::timeout, t, [=] {
+      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (!box) return;
+      t->deleteLater();
+      *asked = box->text();
+      box->button(with)->click();
+    });
+    t->start(20);
+  }
+
+  void recordsFromAScanner() {
+    FakeOuster scanner;
+    RecordDialog d(dir_.path(), nullptr, false);
+    QVERIFY(!key(d, "startRecording")->isEnabled());
+    d.connectTo(scanner.address());
+    QTRY_VERIFY(text(d, "scannerInfo").contains("Connected"));
+    QVERIFY(text(d, "scannerInfo").contains("991900000000"));
+    const QString file = at("scanner.mcap");
+    d.findChild<QLineEdit*>("recordingFile")->setText(file);
+    key(d, "startRecording")->click();
+    QTRY_VERIFY(text(d, "recordingStatus").contains("scans"));
+    QCOMPARE(key(d, "startRecording")->text(), QString("Stop recording"));
+    QVERIFY(!key(d, "openRecording")->isEnabled() && !key(d, "connectScanner")->isEnabled());
+    QTest::qWait(500);
+    key(d, "startRecording")->click();
+    QTRY_VERIFY(text(d, "recordingStatus").startsWith("Recorded"));
+    QVERIFY(scanner.commands.isEmpty());  // nothing was changed in it
+    QVERIFY(key(d, "openRecording")->isEnabled());
+    QCOMPARE(d.file(), file);
+    Config c;
+    findTopics(file.toStdString(), c);
+    QVERIFY(summarizeBag(file.toStdString(), c).scans > 3);
+    // Another recording never replaces the first.
+    d.findChild<QLineEdit*>("recordingFile")->setText(file);
+    key(d, "startRecording")->click();
+    QVERIFY(text(d, "recordingStatus").contains("exists already"));
+    QVERIFY(QFile::exists(file));
+  }
+
+  void opensWhatItRecorded() {
+    FakeOuster scanner(64);
+    RecordDialog d(dir_.path(), nullptr, false);
+    d.connectTo(scanner.address());
+    QTRY_VERIFY(text(d, "scannerInfo").contains("64 channels"));
+    QCOMPARE(d.model(), QString("ouster/os64"));  // the usual settings, though there are others
+    auto* settings = d.findChild<QComboBox*>("recordingSettings");
+    QCOMPARE(settings->count(), 2);
+    settings->setCurrentIndex(settings->findData("ouster/os64-indoor"));
+    d.findChild<QLineEdit*>("recordingFile")->setText(at("open.mcap"));
+    key(d, "startRecording")->click();
+    QTRY_VERIFY(text(d, "recordingStatus").contains("scans"));
+    key(d, "startRecording")->click();
+    QTRY_VERIFY(key(d, "openRecording")->isEnabled());
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.importRecording(d.file(), d.model(), d.columns()); }), QString());
+    QVERIFY(enabled(w, "run"));
+    QCOMPARE(w.config().Horizon_SCAN, 64);
+    QCOMPARE(w.config().lidarMinRange, 0.5f);
+    QVERIFY(result(w, [&] { w.importRecording(d.file(), {}, 64); }).contains("no settings"));
+  }
+
+  void changesAScannerOnlyAfterAsking() {
+    FakeOuster scanner;
+    scanner.sendsTo = "192.0.2.7";
+    RecordDialog d(dir_.path(), nullptr, false);
+    d.connectTo(scanner.address());
+    QTRY_VERIFY(text(d, "scannerInfo").contains("192.0.2.7"));
+    d.findChild<QLineEdit*>("recordingFile")->setText(at("asked.mcap"));
+    QString asked;
+    answerNext(QMessageBox::No, &asked);
+    key(d, "startRecording")->click();
+    QVERIFY(asked.contains("192.0.2.7") && asked.contains("127.0.0.1"));
+    QVERIFY(scanner.commands.isEmpty());
+    answerNext(QMessageBox::Yes, &asked);
+    key(d, "startRecording")->click();
+    QTRY_VERIFY(text(d, "recordingStatus").contains("scans"));
+    // Not save_config_params, which would make it last.
+    QCOMPARE(scanner.commands, QStringList({"cmd/set_config_param?args=udp_dest%20127.0.0.1", "cmd/reinitialize"}));
+    // Closing asks, and keeps what was recorded.
+    answerNext(QMessageBox::Yes, &asked);
+    QSignalSpy closed(&d, &QDialog::finished);
+    key(d, "closeRecorder")->click();
+    QTRY_COMPARE(closed.count(), 1);
+    QVERIFY(QFileInfo(at("asked.mcap")).size() > 1000);
+  }
+
+  void saysWhyAScannerCannotBeRecorded() {
+    FakeOuster scanner;
+    scanner.silent = true;
+    RecordDialog d(dir_.path(), nullptr, false);
+    d.connectTo(scanner.address());
+    QTRY_VERIFY(text(d, "scannerInfo").contains("Connected"));
+    d.findChild<QLineEdit*>("recordingFile")->setText(at("silent.mcap"));
+    key(d, "startRecording")->click();
+    QTRY_VERIFY(text(d, "recordingStatus").contains("firewall", Qt::CaseInsensitive));
+    QVERIFY(!QFile::exists(at("silent.mcap")));
+    QVERIFY(!key(d, "openRecording")->isEnabled() && key(d, "startRecording")->isEnabled());
+    scanner.profile = "RNG19_RFL8_SIG16_NIR16";
+    d.connectTo(scanner.address());
+    QTRY_VERIFY(text(d, "scannerInfo").contains("LEGACY"));
+    QVERIFY(!key(d, "startRecording")->isEnabled());
+    d.connectTo("127.0.0.1:1");
+    QTRY_VERIFY_WITH_TIMEOUT(text(d, "scannerInfo").contains("No scanner answers"), 8000);
+  }
+
   void longNamesDoNotWidenTheWindow() {
     MainWindow w;
     QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());

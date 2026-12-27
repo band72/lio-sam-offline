@@ -12,7 +12,28 @@ ROS is not needed to read any of these.
 
 What counts is what is in the file, not its name. Nothing is ever written to a recording.
 
-**To record an Ouster without ROS,** on Linux or Windows, use the [recorder](../../plugins/recorder/README.md).
+## Recording an Ouster
+The viewer records an Ouster lidar and its built-in IMU itself, without ROS.
+
+1. Connect the scanner by network cable and give this computer an address in the scanner's network. For a scanner at 192.168.1.50,
+   that is for example 192.168.1.10.
+2. **File → Record from Ouster…** It searches the network and connects. If it finds nothing, type the scanner's address.
+3. Choose the **settings for the map**: the usual ones are for outdoors, the others for small rooms. They change nothing in the recording.
+4. Click **Start recording**. If the scanner sends its data to another computer, you are asked whether to change that. It lasts until
+   the scanner loses power.
+5. Keep the scanner still for 3 seconds, with **nobody moving close to it**: the map begins with what it sees then. In a small room,
+   something large moving nearby at the start left the path 8 cm off to the end. After that, move slowly.
+6. Click **Stop recording**, then **Open recording**. **Run** builds the map.
+
+- **Nothing arrives?** On Windows, the firewall asks about the program at the first recording: choose **Allow**, also for public
+  networks. That needs an administrator. On Linux, allow the UDP ports that the message names.
+- **Disk space:** about 4 MB a second for 64 channels at 1024 x 10. Recording ends by itself when the disk is nearly full.
+- **If the power fails,** the file can still be read up to the last second or so.
+- **Time:** scans and IMU data are moved to this computer's time together. That is not exact enough to combine them with GPS in motion.
+- **Only the `LEGACY` data format,** the only one of older scanners and the usual one up to firmware 2.x.
+
+Tested with an OS1-64 (firmware 2.4.0) standing still. The map does not grow while recording. For a computer without a screen there is a
+[Python recorder](../../plugins/recorder/README.md).
 
 ## Recordings in several parts
 Long recordings are often split into numbered files. Choose the folder **or any one of the parts**: all of them are read as one
