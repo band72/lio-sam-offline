@@ -60,6 +60,7 @@ class MainWindow : public QMainWindow {
   void correctPath(double sigma);  // to the reference. metres; 0: as it says itself. See correct()
   const std::optional<Comparison>& comparison() const { return comparison_; }
   void exportLandmarksTo(const QString& path);
+  void exportPointErrorsTo(const QString& path);  // of each pass by a surveyed point
   void saveMapTo(const QString& folder);
 
   // Places a landmark at a map point. An existing name gains another sighting.
@@ -128,6 +129,7 @@ class MainWindow : public QMainWindow {
   void chooseExport();
   void chooseGeoreference();
   void chooseReport();
+  void choosePointErrorExport();
   std::optional<Place> place() const;  // of the imported bag
   LengthUnit unit() const { return unitOf(map_.units, map_.epsg); }
   bool askSystem();  // false if cancelled
@@ -158,8 +160,8 @@ class MainWindow : public QMainWindow {
 
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
-  QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *save_, *undoAction_,
-      *georeference_, *report_, *settings_, *view2d_, *view3d_;
+  QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *exportErrors_, *save_,
+      *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;

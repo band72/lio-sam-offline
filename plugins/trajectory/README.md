@@ -7,6 +7,7 @@ Trajectories from anywhere: reading, writing, comparing, and correcting a map's 
 | [track](track.hpp) | A trajectory, its clock and its coordinate frame; the path of a map as one, by keyframe, scan or rate |
 | [track_file](track_file.hpp) | Files of other programs |
 | [track_check](track_check.hpp) | Difference from a reference, time offset, correction, and checks of the path itself |
+| [point_errors](point_errors.hpp) | How far the scans are from the surveyed points, along the path |
 | [track_graph](track_graph.hpp) | Draws up to three lines along the path. Qt; part of the viewer |
 | [trajectory_panel](trajectory_panel.hpp) | The panel with graph, positions and checks. Qt; part of the viewer |
 | [trajectory_dialogs](trajectory_dialogs.hpp) | Asks what a file does not say. Qt; part of the viewer |

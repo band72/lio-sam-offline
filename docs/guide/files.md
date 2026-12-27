@@ -11,6 +11,7 @@ In the viewer, under **Export**:
 | **Trajectory…** | `.csv` | `time,x,y,z,roll,pitch,yaw`: seconds, the map's [units](georeference.md#units), and radians. Also `latitude,longitude` if the coordinate system is known, and the estimated accuracy if there is one |
 | | `.sbet`, `.dxf`, `.kml`, `.geojson`, `.tum` | The path for [other programs](trajectory.md#formats) |
 | **Landmarks…** | `.csv` | Position in the map, surveyed position and error of each landmark |
+| **Errors at surveyed points…** | `.csv` | How far the scans are from each [surveyed point](report.md#trajectory-errors-at-surveyed-points), for each pass, and where along the path |
 
 ### Only some elevations
 After you choose the file name for **Map…**, the viewer asks which elevations to export. Press OK to export them all, or:

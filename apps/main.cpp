@@ -21,6 +21,7 @@
 #include "lio_sam_offline/mapper.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "../src/platform.hpp"
+#include "point_errors.hpp"
 #include "sensors.hpp"
 #include "track_check.hpp"
 #include "track_file.hpp"
@@ -38,6 +39,7 @@ constexpr const char* kUsage =
     "       lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]\n"
     "                              [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]\n"
+    "                              [--point-errors ERRORS.csv]\n"
     "       lio-sam-offline export MAP --out FILE.las|.ply|.pcd|.csv [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]\n"
     "                              [--units UNITS]\n"
     "       lio-sam-offline export MAP --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--positions keyframes|scans|PER_SECOND]\n"
@@ -262,7 +264,7 @@ int report(const std::string& path, const Options& options) {
     its.erase("--units");  // of the report; the file's are those of its coordinate system
     const Track track = readReference(other, its);
     d.comparison = compare(map, referenceFor(map, track, {offsetOf(map, track, its), 5}), {antennaOf(options), false});
-    d.reference = nameOf(other);
+    d.reference = nameOf(other), d.referenceSystem = convertedFrom(track, map);
   }
   if (const std::string text = get(options, "--survey-accuracy"); !text.empty()) {
     char extra;
@@ -275,7 +277,12 @@ int report(const std::string& path, const Options& options) {
   } catch (const std::exception&) {  // only a hint
   }
   d.written = std::time(nullptr);
+  const std::string errors = get(options, "--point-errors");
+  if (!errors.empty() && pointErrors(map).empty())
+    throw std::runtime_error(
+        "--point-errors: this map has no surveyed points, or is not in survey coordinates; place some and adjust it");
   writeReport(map, d, get(options, "--out"));
+  if (!errors.empty()) writePointErrors(map, errors);
   return 0;
 }
 
@@ -443,7 +450,7 @@ int run(const std::vector<std::string>& args) {
   if (args[0] == "adjust") return only({"--out", "--control", "--epsg", "--units"}) ? adjustMap(args[1], options) : -1;
   if (args[0] == "report")
     return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes", "--units",
-                 "--survey-accuracy", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file"})
+                 "--survey-accuracy", "--point-errors", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file"})
                ? report(args[1], options)
                : -1;
   if (args[0] == "export")

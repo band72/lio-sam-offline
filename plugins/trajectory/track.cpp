@@ -232,6 +232,12 @@ Track inGrid(const Track& track, int epsg) {
   return out;
 }
 
+std::string convertedFrom(const Track& track, const Map& map) {
+  if (track.frame == Track::Local || !map.origin || map.epsg == 0) return "";
+  if (track.frame == Track::Places) return "latitude and longitude (WGS 84)";
+  return track.epsg == map.epsg ? "" : crsName(track.epsg) + " (EPSG:" + std::to_string(track.epsg) + ")";
+}
+
 void useUnixTime(Track& track, double near) {
   if (track.clock == Clock::Unix || track.points.empty()) return;
   auto& points = track.points;

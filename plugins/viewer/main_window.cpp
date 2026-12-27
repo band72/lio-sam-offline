@@ -52,6 +52,7 @@
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/mapper.hpp"
 #include "path_panel.hpp"
+#include "point_errors.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
 #include "track_file.hpp"
@@ -196,6 +197,9 @@ MainWindow::MainWindow() {
   export_ = action("export", "Map…", &MainWindow::chooseExport);
   exportTrajectory_ = action("exportTrajectory", "Trajectory…", &MainWindow::chooseTrajectoryExport);
   exportLandmarks_ = action("exportLandmarks", "Landmarks…", &MainWindow::chooseLandmarkExport);
+  exportErrors_ = action("exportErrors", "Errors at surveyed points…", &MainWindow::choosePointErrorExport);
+  exportErrors_->setToolTip(
+      "How far the scans are from each surveyed point, and where along the path. Needs a map in survey coordinates.");
 
   report_ = action("report", "Survey report…", &MainWindow::chooseReport);
   georeference_ = action("georeference", "Georeference…", &MainWindow::chooseGeoreference);
@@ -237,7 +241,7 @@ MainWindow::MainWindow() {
   };
   menu("Open map", {openFolder_, openFile_});
   bar->addAction(save_);
-  menu("Export", {export_, exportTrajectory_, exportLandmarks_, report_});
+  menu("Export", {export_, exportTrajectory_, exportLandmarks_, exportErrors_, report_});
   bar->addSeparator();
   bar->addAction(undoAction_);
   bar->addSeparator();
@@ -688,6 +692,7 @@ void MainWindow::exportReportTo(const QString& path, const ReportDetails& detail
   if (comparison_) {
     d.comparison = comparison_;
     d.reference = referenceName_.toStdString();
+    if (reference_) d.referenceSystem = convertedFrom(*reference_, map_);
     if (bag_ && referenceName_ == gpsName()) fixes.clear();  // compared already
   }
   inBackground<bool>(
@@ -916,6 +921,12 @@ void MainWindow::exportLandmarksTo(const QString& path) {
   inBackground<bool>(
       "Exporting " + path + " …",
       [map = map_, p = path.toStdString()] { return writeLandmarks(map, p, unitOf(map.units, map.epsg).metres), true; },
+      [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+}
+
+void MainWindow::exportPointErrorsTo(const QString& path) {
+  inBackground<bool>(
+      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return writePointErrors(map, p), true; },
       [this, path](bool) { statusBar()->showMessage("Exported " + path); });
 }
 
@@ -1436,6 +1447,9 @@ void MainWindow::updateControls() {
   georeference_->setEnabled(!busy_ && !map_.trajectory.empty() && bag_ && !bag_->fixes.empty());
   exportTrajectory_->setEnabled(!busy_ && !map_.trajectory.empty());
   exportLandmarks_->setEnabled(!busy_ && !map_.landmarks.empty());
+  exportErrors_->setEnabled(
+      !busy_ && map_.origin &&
+      std::any_of(map_.landmarks.begin(), map_.landmarks.end(), [](const Landmark& l) { return l.surveyed && !l.seen.empty(); }));
   landmarks_->setState(!busy_ && recorded, !map_.landmarks.empty(), adjusted_ || edited_ || map_.origin != original_.origin,
                        map_.cloud && !recorded ? "This map does not record which scan each point came from. "
                                                  "Process the bag again to use landmarks."
@@ -1613,6 +1627,11 @@ void MainWindow::chooseCorrection() {
 void MainWindow::chooseLandmarkExport() {
   const auto path = askCsv(this, "Export landmarks", "landmarks.csv");
   if (!path.isEmpty()) exportLandmarksTo(path);
+}
+
+void MainWindow::choosePointErrorExport() {
+  const auto path = askCsv(this, "Export errors at surveyed points", "point-errors.csv");
+  if (!path.isEmpty()) exportPointErrorsTo(path);
 }
 
 void MainWindow::chooseLandmarkImport() {

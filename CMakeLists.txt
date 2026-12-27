@@ -63,7 +63,7 @@ add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/config.cpp src/
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
   plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp
-  plugins/trajectory/track.cpp plugins/trajectory/track_check.cpp plugins/trajectory/track_file.cpp
+  plugins/trajectory/point_errors.cpp plugins/trajectory/track.cpp plugins/trajectory/track_check.cpp plugins/trajectory/track_file.cpp
   plugins/sensors/sensors.cpp plugins/sensors/velodyne/velodyne.cpp plugins/sensors/ouster/ouster.cpp
   plugins/sensors/livox/livox.cpp ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp)
 target_include_directories(lio_sam PUBLIC plugins/sensors plugins/georeference plugins/trajectory)
@@ -97,7 +97,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_config.cpp tests/test_messages.cpp tests/test_path_edit.cpp tests/test_bag_reader.cpp
     tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
-    tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_track.cpp tests/test_track_check.cpp
+    tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_point_errors.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_track.cpp tests/test_track_check.cpp
     tests/test_track_file.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
   target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)

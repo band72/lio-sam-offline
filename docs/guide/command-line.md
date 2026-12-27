@@ -10,6 +10,7 @@ lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--
 lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]
                        [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]
                        [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]
+                       [--point-errors ERRORS.csv]
 lio-sam-offline export MAP --out FILE [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH] [--units UNITS]
 lio-sam-offline export MAP --out PATH [--positions keyframes|scans|PER_SECOND] [--epsg CODE] [--units UNITS]
 lio-sam-offline compare MAP REFERENCE [--out DIFFERENCES.csv] [--fit yes] [REFERENCE OPTIONS]
@@ -27,7 +28,7 @@ lio-sam-viewer [MAP]
 | `process` | Builds a map into a new or empty folder. Shows progress |
 | `georeference` | Puts a map in real coordinates with [GPS](georeference.md) |
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
-| `report` | Writes the [survey report](report.md) |
+| `report` | Writes the [survey report](report.md). `--point-errors` also writes the [errors at surveyed points](report.md#trajectory-errors-at-surveyed-points) as a table |
 | `export` | Writes the map as `.las`, `.ply` or `.pcd`, or the path as `.csv`, `.sbet`, `.tum`, `.dxf`, `.kml` or `.geojson` |
 | `compare` | Measures the path against a [reference](trajectory.md#compare-it-with-a-reference) |
 | `correct` | Bends the path to a [reference](trajectory.md#correct-the-path-to-it) |

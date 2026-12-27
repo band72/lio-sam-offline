@@ -17,6 +17,7 @@ struct ReportDetails {
   std::optional<Doubt> doubt;
   std::optional<Comparison> comparison;  // of the path with `reference`
   std::string reference;
+  std::string referenceSystem;  // that its coordinates were converted from, see convertedFrom()
   // How accurate the check points were surveyed themselves (RMSE in metres, both horizontal axes together). 0: not known.
   double surveyHorizontal = 0, surveyHeight = 0;
   std::time_t written = 0;
@@ -32,7 +33,7 @@ struct Accuracy {
 Accuracy accuracy(const Map& map, bool checkPoints);
 
 // A web page that needs no other files, in the map's units: summary, the landmarks used to place and correct the map
-// with their errors before and after, plan, path, control and check points, and
+// with their errors before and after, plan, path, control and check points, the errors along the path, and
 // what weakens the result. Made to be printed.
 std::string surveyReport(const Map& map, const ReportDetails& details);
 void writeReport(const Map& map, const ReportDetails& details, const std::string& path);

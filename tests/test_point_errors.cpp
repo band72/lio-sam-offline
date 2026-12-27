@@ -1,0 +1,192 @@
+// Errors at surveyed points along the path, and how the report and the CSV show them.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <filesystem>
+
+#include "../src/platform.hpp"
+#include "../src/text_file.hpp"
+#include "lio_sam_offline/adjustment.hpp"
+#include "lio_sam_offline/report.hpp"
+#include "map_maker.hpp"
+#include "point_errors.hpp"
+#include "track_check.hpp"
+using namespace lio_sam_offline;
+using Eigen::Vector3d;
+
+namespace {
+
+const Vector3d kPost{0, 3, 4};  // from the scanner: 5 m away
+const Vector3d kOrigin{330000, 4690000, 30};
+
+// 100 m north at 2 m/s, then back over the same line. Seen from the scanner, the post is always on its left.
+Map outAndBack() {
+  std::vector<TrajectoryPoint> path;
+  for (int i = 0; i <= 200; ++i) {
+    const double along = i <= 100 ? i : 200 - i, yaw = i <= 100 ? M_PI / 2 : -M_PI / 2;
+    path.push_back({1000 + 0.5 * i, {0, along, 0}, {0, 0, yaw}, 0});
+  }
+  Map map = makeMap(path, {kPost}, {{5, 0, 1}});
+  map.origin = kOrigin;
+  return map;
+}
+// A surveyed point that the map shows `off` from where it was surveyed, at each of the keyframes.
+Landmark seenAt(const Map& map, const std::string& name, const std::vector<std::pair<std::size_t, Vector3d>>& passes,
+                const Vector3d& at) {
+  Landmark l{name, {}, at + kOrigin};
+  for (const auto& [k, off] : passes) l.seen.push_back({k, map.trajectory[k].transform().inverse() * (at + off)});
+  return l;
+}
+bool has(const std::string& in, const std::string& text) { return in.find(text) != std::string::npos; }
+
+struct File {
+  std::string path =
+      (std::filesystem::temp_directory_path() / ("point-errors-" + std::to_string(platform::processId()) + ".csv")).string();
+  ~File() { std::filesystem::remove(path); }
+};
+
+}  // namespace
+
+TEST(PointErrors, SayWhenWhereAndWhichWay) {
+  Map m = outAndBack();
+  // Passed twice, last pass first in the list. Their average is 0, which would hide both errors.
+  m.landmarks.push_back(seenAt(m, "A", {{160, {-0.1, -0.2, -0.05}}, {40, {0.1, 0.2, 0.05}}}, {-3, 40, 4}));
+  const auto e = pointErrors(m);
+  ASSERT_EQ(e.size(), 2u);
+  EXPECT_EQ(e[0].keyframe, 40u);
+  EXPECT_TRUE(e[0].pass == 1 && e[1].pass == 2 && e[1].passes == 2 && !e[0].check);
+  EXPECT_NEAR(e[0].time, 1020, 1e-9);
+  EXPECT_NEAR(e[0].sinceStart, 20, 1e-9);
+  EXPECT_NEAR(e[0].distance, 40, 1e-9);
+  EXPECT_NEAR(e[1].distance, 160, 1e-9);
+  EXPECT_NEAR(e[0].range, Vector3d(-2.9, 0.2, 4.05).norm(), 1e-9);
+  EXPECT_LT((e[0].error - Vector3d(0.1, 0.2, 0.05)).norm(), 1e-6);
+  // North at first: the error is ahead and to the right. South on the way back, with the opposite error: the same again.
+  for (const auto& p : e) {
+    EXPECT_NEAR(p.ahead, 0.2, 1e-6);
+    EXPECT_NEAR(p.left, -0.1, 1e-6);
+  }
+  EXPECT_FALSE(e[0].before);
+}
+TEST(PointErrors, OnlyWhereTheyMeanSomething) {
+  Map m = outAndBack();
+  m.landmarks.push_back({"not surveyed", {{10, kPost}}, {}});
+  m.landmarks.push_back({"not placed", {}, Vector3d(1, 2, 3)});
+  EXPECT_TRUE(pointErrors(m).empty());
+  EXPECT_FALSE(has(surveyReport(m, {}), "Trajectory errors"));
+  m.landmarks.push_back(seenAt(m, "flat", {{10, {0.1, 0, 7}}}, {-3, 10, 4}));
+  m.landmarks.back().hasHeight = false;
+  const auto e = pointErrors(m);
+  ASSERT_EQ(e.size(), 1u);
+  EXPECT_EQ(e[0].error.z(), 0);
+  EXPECT_TRUE(has(surveyReport(m, {}), "<td>–</td>"));
+  m.origin.reset();
+  EXPECT_TRUE(pointErrors(m).empty());
+  // A scanner that never moves has no direction of travel.
+  Map still = outAndBack();
+  for (auto& p : still.trajectory) p.position.setZero();
+  still.landmarks.push_back(seenAt(still, "S", {{10, {0.1, 0, 0}}}, {3, 1, 0}));
+  EXPECT_EQ(pointErrors(still).at(0).ahead, 0);
+  EXPECT_FALSE(has(surveyReport(still, {}), "nan"));
+}
+TEST(PointErrors, ShowThePathItselfAfterAdjust) {
+  Map m = outAndBack();
+  for (const auto& [k, off] : {std::pair{5, 0.0}, {50, 0.4}, {95, 0.0}, {150, 0.0}, {195, 0.0}})
+    m.landmarks.push_back(
+        seenAt(m, "P" + std::to_string(k), {{std::size_t(k), {off, 0, 0}}}, m.trajectory[std::size_t(k)].transform() * kPost));
+  m.landmarks[4].check = true;
+  const Map after = adjust(m).map;
+  const auto e = pointErrors(after);
+  ASSERT_EQ(e.size(), 5u);
+  EXPECT_TRUE(e[4].check);
+  for (const auto& p : e) ASSERT_TRUE(p.before);
+  EXPECT_GT(e[1].before->norm(), 0.2);
+  EXPECT_LT(e[1].error.norm(), 0.05);
+  const std::string html = surveyReport(after, {});
+  for (const char* text :
+       {"Trajectory errors at surveyed points</h2>", "The path itself, before Adjust", "Control points, after Adjust",
+        "Check points, after Adjust", "<h3>Before Adjust</h3>", "Horizontal error along the path"})
+    EXPECT_TRUE(has(html, text)) << text;
+  EXPECT_FALSE(has(html, "nan"));
+}
+TEST(PointErrors, FindAnErrorThatKeepsGrowing) {
+  const auto with = [](const std::vector<double>& sizes) {
+    std::vector<PointError> out;
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+      PointError e{};
+      e.name = "P" + std::to_string(i), e.distance = 50 * double(i), e.error = {0, sizes[i], 0};
+      out.push_back(e);
+    }
+    return out;
+  };
+  const auto g = growingError(with({0.05, 0.01, 0.04, 0.09, 0.2, 0.03, 0.05}));
+  ASSERT_TRUE(g);
+  EXPECT_TRUE(g->first == 1 && g->last == 4);
+  EXPECT_NEAR(g->to, 0.2, 1e-9);
+  EXPECT_FALSE(growingError(with({0.01, 0.05, 0.1, 0.02, 0.05, 0.1})));   // three in a row happen by chance
+  EXPECT_FALSE(growingError(with({0.001, 0.002, 0.003, 0.004, 0.005})));  // as exact as points are picked
+  EXPECT_FALSE(growingError(with({0.20, 0.21, 0.22, 0.23, 0.24})));       // off all along, which is not drift
+  EXPECT_FALSE(growingError({}));
+  auto before = with({0.3, 0.1, 0.1, 0.1});  // what Adjust left does not matter if the path itself is known
+  for (std::size_t i = 0; i < 4; ++i) before[i].before = Vector3d(0.1 * double(i), 0, 0);
+  EXPECT_TRUE(growingError(before));
+  for (auto& e : before) e.distance = 7;  // all seen from one place
+  EXPECT_FALSE(growingError(before));
+}
+TEST(PointErrors, ReportSaysWhereTheErrorGrows) {
+  Map m = outAndBack();
+  for (int i = 0; i < 5; ++i) {
+    const std::size_t k = std::size_t(10 + 20 * i);
+    m.landmarks.push_back(seenAt(m, "P" + std::to_string(i), {{k, {0.05 * i, 0, 0}}}, m.trajectory[k].transform() * kPost));
+  }
+  EXPECT_TRUE(
+      has(surveyReport(m, {}), "The error keeps growing from P0 (10 m along the path) to P4 (90 m): from 0.000 to 0.200 m"));
+  m.units = Units::UsSurveyFeet;
+  const std::string feet = surveyReport(m, {});
+  EXPECT_TRUE(has(feet, "from 0.000 to 0.656 US ft"));
+  EXPECT_TRUE(has(feet, "Along path (US ft)") && has(feet, "+0.656"));
+}
+TEST(PointErrors, AsCsvInTheMapsUnits) {
+  Map m = outAndBack();
+  m.landmarks.push_back(seenAt(m, "A", {{40, {0.3048, 0, -0.3048}}}, {-3, 40, 4}));
+  m.landmarks.push_back(seenAt(m, "B", {{60, {0.1, 0, 0}}}, {-3, 60, 4}));
+  m.landmarks.back().hasHeight = false, m.landmarks.back().check = true;
+  m.units = Units::UsSurveyFeet;
+  const File file;
+  writePointErrors(m, file.path);
+  std::vector<std::vector<std::string>> rows;
+  readLines(file.path, [&](std::size_t, const std::string& line) { rows.push_back(splitCells(line)); });
+  ASSERT_EQ(rows.size(), 3u);
+  for (const auto& r : rows) EXPECT_EQ(r.size(), rows[0].size());
+  EXPECT_EQ(rows[1][0], "A");
+  EXPECT_EQ(rows[1][1], "control");
+  EXPECT_EQ(rows[1][3], "40");
+  EXPECT_NEAR(std::stod(rows[1][5]), 40 * 3937.0 / 1200, 0.001);
+  EXPECT_NEAR(std::stod(rows[1][7]), 1, 1e-3);
+  EXPECT_NEAR(std::stod(rows[1][9]), -1, 1e-3);
+  EXPECT_EQ(rows[1][13], "");  // never adjusted
+  EXPECT_TRUE(rows[2][1] == "check" && rows[2][9].empty());
+  m.landmarks[0].seen.push_back({150, kPost});
+  adjust(m);  // can be adjusted, and then the last columns are filled
+  writePointErrors(adjust(m).map, file.path);
+  rows.clear();
+  readLines(file.path, [&](std::size_t, const std::string& line) { rows.push_back(splitCells(line)); });
+  EXPECT_EQ(rows.back().size(), rows[0].size());
+  EXPECT_FALSE(rows[1][13].empty());
+}
+TEST(PointErrors, ReportNamesTheReferencesOwnSystem) {
+  Map m = outAndBack();
+  m.epsg = 32619;
+  Track track = trackOf(m);
+  EXPECT_EQ(convertedFrom(track, m), "");
+  EXPECT_EQ(convertedFrom(asPlaces(track), m), "latitude and longitude (WGS 84)");
+  const Track other = inGrid(track, 26986);
+  EXPECT_EQ(convertedFrom(other, m), "NAD83 / Massachusetts Mainland (EPSG:26986)");
+  ReportDetails d;
+  d.comparison = compare(m, referenceFor(m, other)), d.reference = "flight.csv", d.referenceSystem = convertedFrom(other, m);
+  EXPECT_TRUE(has(surveyReport(m, d), "converted from NAD83 / Massachusetts Mainland (EPSG:26986)."));
+  d.referenceSystem.clear();
+  EXPECT_FALSE(has(surveyReport(m, d), "converted from"));
+  m.origin.reset();
+  EXPECT_EQ(convertedFrom(other, m), "");  // the shapes are compared
+}

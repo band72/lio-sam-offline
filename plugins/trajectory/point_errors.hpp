@@ -1,0 +1,39 @@
+#pragma once
+// How far the scans are from the surveyed points, and where along the path.
+#include <Eigen/Core>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "lio_sam_offline/map_io.hpp"
+
+namespace lio_sam_offline {
+
+// One pass by a surveyed point. Errors are where the map shows the point minus where it was surveyed: east, north and up in
+// metres, with 0 for a height that was not surveyed.
+struct PointError {
+  std::string name;
+  bool check, hasHeight;
+  std::size_t pass, passes;  // 1 for the first time that the point was seen, of so many
+  std::size_t keyframe;
+  double time;                  // seconds, as in the trajectory
+  double sinceStart, distance;  // seconds and metres along the path from its start
+  double range;                 // metres from the scanner to the point
+  Eigen::Vector3d error;
+  double ahead, left;  // its horizontal part, seen in the direction of travel. 0 if the path never moves
+  // The error of the path itself: with the map only turned and shifted into place, before Adjust bent it. Empty if it did not.
+  std::optional<Eigen::Vector3d> before;
+};
+// In order along the path. Empty for a map without survey coordinates.
+std::vector<PointError> pointErrors(const Map& map);
+void writePointErrors(const Map& map, const std::string& path);  // as CSV, in the map's units
+
+// The longest stretch over which the error gets larger from each point to the next, if that is unlikely to be chance.
+// Before Adjust, if that is known. Drift looks like this.
+struct Growth {
+  std::size_t first, last;  // in `errors`
+  double from, to;          // metres
+};
+std::optional<Growth> growingError(const std::vector<PointError>& errors);
+
+}  // namespace lio_sam_offline
