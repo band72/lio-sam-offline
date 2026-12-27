@@ -28,13 +28,13 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | | Milestone | Guide |
 |---|---|---|
 | ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
-| ✅ | **Survey report**: errors at control and check points, landmarks used, misclosure | [Survey report](docs/guide/report.md) |
+| ✅ | **Trajectory survey grade support**: compare the path with post-processed GNSS/INS and correct it to that, estimated accuracy, graphs; SBET, RTKLIB, NMEA, CSV, TUM in, and SBET, CSV, DXF, KML, GeoJSON, TUM out | [Trajectory](docs/guide/trajectory.md) |
+| ✅ | **Survey report**: errors at control and check points, ASPRS accuracy statements, landmarks used, misclosure | [Survey report](docs/guide/report.md) |
 | ✅ | **Export slices**: only chosen elevations, or all but those | [Files and export](docs/guide/files.md) |
 | ✅ | **IMU mounting picture**: see how the IMU sits on a car or backpack while you set its rotation | [Sensors](docs/guide/sensors.md#see-it-in-the-viewer) |
 | ✅ | **ROS 1 and ROS 2 recordings**: `.bag`, `.db3` and `.mcap`, whole or split | [Recordings](docs/guide/recordings.md) |
 | ⬜ | **RIEGL scanners** | [Why not yet](plugins/sensors/riegl/README.md) |
 | ⬜ | **Cross Platform Support** | 3 repos Win,linux (current), and Win-WSL (not unified) |
-| ⬜ | **Trajectory Survey Grade Support** | Not fully implemented |
 
 ✅ done, ⬜ to do. The full list is in [TODO.md](TODO.md).
 
@@ -46,7 +46,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | [Quick start](docs/guide/quick-start.md) | [Editing the path](docs/guide/editing.md) | [Command line](docs/guide/command-line.md) |
 | [Recordings](docs/guide/recordings.md) · [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) | [Files and export](docs/guide/files.md) |
 | [Troubleshooting](docs/guide/troubleshooting.md) | [Georeferencing and LAS](docs/guide/georeference.md) | [Development](docs/guide/development.md) |
-| | [Survey report](docs/guide/report.md) | |
+| | [Survey report](docs/guide/report.md) | [Trajectory and its formats](docs/guide/trajectory.md) |
 
 ## What it does
 
@@ -54,11 +54,11 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 |---|---|
 | **Reads** | [ROS 1 and ROS 2 recordings](docs/guide/recordings.md) (`.bag`, `.db3`, `.mcap`; also split or compressed) from Velodyne, Ouster and Livox. [RIEGL is not supported yet](plugins/sensors/riegl/README.md) |
 | **Maps** | Combines lidar and IMU, and corrects drift where the path returns to a place |
-| **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check |
+| **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check. Corrects the path to a better trajectory |
 | **Places** | Puts the map in any of some 5,000 coordinate systems with GPS, in metres or US survey feet |
 | **Reports** | A printable survey report with the errors at control and check points |
-| **Edits** | Moves, turns or deletes parts of the path in 2D or 3D, with Undo |
-| **Writes** | LAS, PLY and PCD maps; path and landmarks as CSV |
+| **Edits** | Moves, turns, smooths or deletes parts of the path in 2D or 3D, with Undo |
+| **Writes** | LAS, PLY and PCD maps; the path as CSV, SBET, DXF, KML, GeoJSON or TUM; landmarks as CSV |
 
 ## License and attribution
 

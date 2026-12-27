@@ -12,8 +12,8 @@
 #include <filesystem>
 #include <stdexcept>
 
-#include "coordinates.hpp"
 #include "text_file.hpp"
+#include "track_file.hpp"
 
 namespace lio_sam_offline {
 namespace fs = std::filesystem;
@@ -103,7 +103,7 @@ void saveTrajectory(const std::vector<TrajectoryPoint>& trajectory, const std::s
 }
 
 // Leaves the map as it is if the file does not describe it, for example because its cloud was replaced.
-void readKeyframes(const fs::path& path, Map& map) {
+void readKeyframes(const fs::path& path, Map& map, bool withCloud) {
   std::vector<KeyframeSize> sizes;
   std::vector<std::int64_t> times;
   std::size_t total = 0;
@@ -114,25 +114,53 @@ void readKeyframes(const fs::path& path, Map& map) {
     total += std::size_t{sizes.back().corners} + sizes.back().surfaces;
     if (cells.size() > 2) times.push_back(std::stoll(cells[2]));  // missing in older maps
   });
-  if (total != map.cloud->size() || sizes.size() != map.trajectory.size()) return;
+  if ((withCloud && total != map.cloud->size()) || sizes.size() != map.trajectory.size()) return;
   map.sizes = std::move(sizes);
   if (times.size() != map.trajectory.size()) return;
   for (std::size_t k = 0; k < times.size(); ++k)
     if (std::abs(double(times[k]) * 1e-9 - map.trajectory[k].time) < 1e-3) map.trajectory[k].timeNs = times[k];
 }
 
-}  // namespace
+void readScans(const fs::path& path, Map& map) {
+  readLines(path.string(), [&](std::size_t n, const std::string& line) {
+    if (n == 1) return;
+    const auto cells = splitCells(line);
+    const auto value = [&](std::size_t i) { return std::stod(cells.at(i)); };
+    TrajectoryPoint p{0, {value(2), value(3), value(4)}, {value(5), value(6), value(7)}};
+    map.scans.push_back({std::stoll(cells.at(0)), std::uint32_t(std::stoul(cells.at(1))), p.transform()});
+  });
+  for (std::size_t i = 0; i < map.scans.size(); ++i)
+    if (map.scans[i].after >= map.trajectory.size() || (i > 0 && map.scans[i].after < map.scans[i - 1].after))
+      return map.scans.clear();  // of another path
+}
 
-Map openMap(const std::string& path) {
+void readAccuracy(const fs::path& path, Map& map) {
+  readLines(path.string(), [&](std::size_t n, const std::string& line) {
+    if (n == 1) return;
+    const auto cells = splitCells(line);
+    const auto value = [&](std::size_t i) { return std::stod(cells.at(i)); };
+    map.accuracy.push_back({{value(0), value(1), value(2)}, {value(3), value(4), value(5)}});
+  });
+  if (map.accuracy.size() != map.trajectory.size()) map.accuracy.clear();
+}
+
+Map open(const std::string& path, bool withCloud) {
   const QuietPcl quiet;
   Map map;
   const fs::path dir = path, poses = dir / "transformations.pcd";
   const bool folder = fs::is_directory(dir);
-  map.cloud = readCloud(folder ? dir / "GlobalMap.pcd" : dir);
+  if (withCloud)
+    map.cloud = readCloud(folder ? dir / "GlobalMap.pcd" : dir);
+  else if (!folder || !fs::exists(poses))
+    throw std::runtime_error(path + ": not a map folder with a trajectory");
+  else
+    map.cloud.reset(new MapCloud);
   if (!folder) return map;
   bool hasAttitude = false;
   if (fs::exists(poses)) map.trajectory = readTrajectory(poses, hasAttitude);
-  if (hasAttitude && fs::exists(dir / "keyframes.csv")) readKeyframes(dir / "keyframes.csv", map);
+  if (hasAttitude && fs::exists(dir / "keyframes.csv")) readKeyframes(dir / "keyframes.csv", map, withCloud);
+  if (hasAttitude && fs::exists(dir / "scans.csv")) readScans(dir / "scans.csv", map);
+  if (hasAttitude && fs::exists(dir / "accuracy.csv")) readAccuracy(dir / "accuracy.csv", map);
   if (fs::exists(dir / "origin.csv"))
     readLines((dir / "origin.csv").string(), [&](std::size_t n, const std::string& line) {
       const auto cells = splitCells(line);
@@ -166,6 +194,11 @@ Map openMap(const std::string& path) {
   }
   return map;
 }
+
+}  // namespace
+
+Map openMap(const std::string& path) { return open(path, true); }
+Map openPath(const std::string& folder) { return open(folder, false); }
 
 void exportCloud(const MapCloud& cloud, const std::string& path) {
   const std::string ext = extension(path);
@@ -212,6 +245,10 @@ Eigen::Isometry3d TrajectoryPoint::transform() const {
          AngleAxisd(rollPitchYaw.y(), Vector3d::UnitY()) * AngleAxisd(rollPitchYaw.x(), Vector3d::UnitX());
 }
 
+Eigen::Vector3d rollPitchYawOf(const Eigen::Matrix3d& r) {
+  return {std::atan2(r(2, 1), r(2, 2)), std::asin(std::clamp(-r(2, 0), -1.0, 1.0)), std::atan2(r(1, 0), r(0, 0))};
+}
+
 void saveMap(const Map& map, const std::string& dir) {
   if (!map.cloud || map.cloud->empty()) throw std::runtime_error("the map has no points, so there is nothing to save");
   checkOutputFolder(dir);
@@ -244,27 +281,29 @@ void saveMap(const Map& map, const std::string& dir) {
                                                           : "short",
                          m.error.x(), m.error.y(), m.error.z(), m.corrected.x(), m.corrected.y(), m.corrected.z(), m.length));
   if (!map.unadjusted.empty()) saveTrajectory(map.unadjusted, at("unadjusted.pcd"));
+  if (!map.scans.empty()) {
+    std::string text = "time_ns,after,x,y,z,roll,pitch,yaw\n";
+    for (const auto& s : map.scans) {
+      const Eigen::Vector3d p = s.pose.translation(), a = rollPitchYawOf(s.pose.linear());
+      text += std::to_string(s.timeNs) + "," + std::to_string(s.after) +
+              format(",%.5f,%.5f,%.5f,%.7f,%.7f,%.7f\n", p.x(), p.y(), p.z(), a.x(), a.y(), a.z());
+    }
+    writeFile(at("scans.csv"), text);
+  }
+  if (!map.accuracy.empty()) {
+    std::string text = "sd_x,sd_y,sd_z,sd_roll,sd_pitch,sd_yaw\n";
+    for (const auto& a : map.accuracy)
+      text += format("%.4f,%.4f,%.4f,%.6f,%.6f,%.6f\n", a.position.x(), a.position.y(), a.position.z(), a.attitude.x(),
+                     a.attitude.y(), a.attitude.z());
+    writeFile(at("accuracy.csv"), text);
+  }
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
 }
 
 void exportTrajectory(const Map& map, const std::string& path) {
   if (map.trajectory.empty()) throw std::runtime_error("this map has no trajectory to export");
-  const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
-  std::vector<Eigen::Vector3d> places;
-  if (map.origin && map.epsg != 0) {
-    for (const auto& t : map.trajectory) places.push_back(t.position + origin);
-    places = fromGrid(places, map.epsg);
-  }
-  const double metres = unitOf(map.units, map.epsg).metres;
-  std::string text = std::string("time,x,y,z,roll,pitch,yaw") + (places.empty() ? "\n" : ",latitude,longitude\n");
-  for (std::size_t i = 0; i < map.trajectory.size(); ++i) {
-    const auto& t = map.trajectory[i];
-    const Eigen::Vector3d p = (t.position + origin) / metres, &a = t.rollPitchYaw;
-    text += format("%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f", t.time, p.x(), p.y(), p.z(), a.x(), a.y(), a.z());
-    text += places.empty() ? "\n" : format(",%.9f,%.9f\n", places[i].x(), places[i].y());
-  }
-  writeFile(path, text);
+  writeTrack(trackOf(map), path, map.units);
 }
 
 }  // namespace lio_sam_offline

@@ -31,10 +31,6 @@ std::vector<double> weights(const std::vector<TrajectoryPoint>& path, const Stre
   return out;
 }
 
-Vector3d rollPitchYaw(const Eigen::Matrix3d& r) {
-  return {std::atan2(r(2, 1), r(2, 2)), std::asin(std::clamp(-r(2, 0), -1.0, 1.0)), std::atan2(r(1, 0), r(0, 0))};
-}
-
 }  // namespace
 
 Vector3d middleOf(const Map& map, const Stretch& s) {
@@ -54,7 +50,7 @@ std::vector<TrajectoryPoint> movedPath(const Map& map, const Stretch& s, const P
     if (weight[k] == 0) continue;
     const Eigen::Matrix3d turn = Eigen::AngleAxisd(weight[k] * angle, axis).toRotationMatrix();
     path[k].position = middle + turn * (path[k].position - middle) + weight[k] * change.shift;
-    if (angle > 0) path[k].rollPitchYaw = rollPitchYaw(turn * map.trajectory[k].transform().linear());
+    if (angle > 0) path[k].rollPitchYaw = rollPitchYawOf(turn * map.trajectory[k].transform().linear());
   }
   return path;
 }
@@ -81,15 +77,63 @@ std::vector<float> heightsAbovePath(const Map& map) {
   return out;
 }
 
-Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade) {
+namespace {
+// The map with its points moved along to this path.
+Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   Map out = map;
-  out.trajectory = movedPath(map, stretch, change, fade);
+  out.trajectory = std::move(path);
   out.unadjusted.clear();  // Adjust starts from the edited path
+  out.accuracy.clear();
   std::vector<Eigen::Isometry3d> moves;
   for (std::size_t k = 0; k < out.trajectory.size(); ++k)
     moves.push_back(out.trajectory[k].transform() * map.trajectory[k].transform().inverse());
   movePoints(out, moves);
   return out;
+}
+}  // namespace
+
+Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade) {
+  return withPath(map, movedPath(map, stretch, change, fade));
+}
+
+Map smoothStretch(const Map& map, const Stretch& s, double metres) {
+  check(map, s);
+  if (!(metres > 0)) throw std::runtime_error("smooth over a length above 0");
+  const auto& path = map.trajectory;
+  std::vector<double> at(path.size(), 0);
+  for (std::size_t k = 1; k < path.size(); ++k) at[k] = at[k - 1] + (path[k].position - path[k - 1].position).norm();
+  auto out = path;
+  for (std::size_t k = s.first(); k <= s.last(); ++k) {
+    const double inside = std::min(at[k] - at[s.first()], at[s.last()] - at[k]);
+    const double share = inside >= metres ? 1 : std::pow(inside / metres, 2) * (3 - 2 * inside / metres);
+    if (share <= 0) continue;
+    // The parabola that fits best around it, seen from it: a plain average would cut corners.
+    const Eigen::Matrix3d here = path[k].transform().linear();
+    Eigen::Matrix3d normal = Eigen::Matrix3d::Zero();
+    Eigen::Matrix<double, 3, 6> right = Eigen::Matrix<double, 3, 6>::Zero();
+    std::size_t used = 0;
+    const auto add = [&](std::size_t i) {
+      const double x = (at[i] - at[k]) / metres, taper = 1 - std::abs(x * x * x), weight = taper * taper * taper;
+      const Eigen::AngleAxisd turn(Eigen::Matrix3d(here.transpose() * path[i].transform().linear()));
+      Eigen::Matrix<double, 6, 1> value;
+      value << path[i].position - path[k].position, turn.angle() * turn.axis();
+      const Vector3d row(1, x, x * x);
+      normal += weight * row * row.transpose();
+      right += weight * row * value.transpose();
+      ++used;
+    };
+    for (std::size_t i = k; i < path.size() && at[i] - at[k] < metres; ++i) add(i);
+    for (std::size_t i = k; i-- > 0 && at[k] - at[i] < metres;) add(i);
+    if (used < 5) continue;  // the parabola would go through all of them
+    const Eigen::FullPivLU<Eigen::Matrix3d> solver(normal);
+    if (!solver.isInvertible()) continue;
+    const Eigen::Matrix<double, 6, 1> change = share * solver.solve(right).row(0).transpose();
+    out[k].position += change.head<3>();
+    const Vector3d turn = change.tail<3>();
+    if (const double angle = turn.norm(); angle > 0)
+      out[k].rollPitchYaw = rollPitchYawOf(here * Eigen::AngleAxisd(angle, turn / angle).toRotationMatrix());
+  }
+  return withPath(map, std::move(out));
 }
 
 Map deleteStretch(const Map& map, const Stretch& s) {
@@ -113,6 +157,13 @@ Map deleteStretch(const Map& map, const Stretch& s) {
   cut(out.trajectory);
   cut(out.sizes);
   if (!out.unadjusted.empty()) cut(out.unadjusted);
+  if (!out.accuracy.empty()) cut(out.accuracy);
+  // The scans on both sides of the stretch go too: they ran from or to a keyframe that is gone.
+  out.scans.erase(std::remove_if(out.scans.begin(), out.scans.end(),
+                                 [&](const ScanPose& x) { return gone(x.after) || x.after + 1 == first; }),
+                  out.scans.end());
+  for (auto& x : out.scans)
+    if (x.after >= first) x.after -= std::uint32_t(count);
   for (auto& l : out.landmarks) {
     l.seen.erase(std::remove_if(l.seen.begin(), l.seen.end(), [&](const Sighting& x) { return gone(x.keyframe); }), l.seen.end());
     for (auto& x : l.seen)

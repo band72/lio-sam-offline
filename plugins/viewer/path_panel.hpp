@@ -20,17 +20,19 @@ class PathPanel : public QWidget {
   void setState(bool usable, bool selected, bool flat, const QString& info);
   void showChange(const PathChange& change);
   PathChange change() const;
-  double fade() const;  // metres
+  double fade() const;        // metres
+  double smoothOver() const;  // metres
 
  signals:
   void selectingToggled(bool on);
   void moveRequested();
   void deleteRequested();
+  void smoothRequested();
   void clearRequested();
 
  private:
-  QPushButton *select_, *clear_, *move_, *delete_;
-  QDoubleSpinBox *shift_[3], *turn_[3], *fade_;
+  QPushButton *select_, *clear_, *move_, *delete_, *smooth_;
+  QDoubleSpinBox *shift_[3], *turn_[3], *fade_, *smoothOver_;
   QLabel* info_;
 };
 

@@ -15,10 +15,19 @@ struct LandmarkError {
   double after;
 };
 
+// Where a point on the vehicle was at a keyframe, by a measurement from outside such as GNSS.
+struct KnownPosition {
+  std::size_t keyframe;
+  double time;               // seconds; positions close in time share most of their error
+  Eigen::Vector3d position;  // in the map's coordinates
+  Eigen::Vector3d sigma;     // one standard deviation, metres
+};
+
 struct Adjustment {
   Map map;  // a new map; the input is not touched
   std::vector<LandmarkError> errors;
-  double largestMove = 0;  // furthest any keyframe moved relative to the unadjusted path, in metres
+  double largestMove = 0;               // furthest any keyframe moved relative to the unadjusted path, in metres
+  std::size_t known = 0, rejected = 0;  // known positions, and how many of them disagree too much to have had a say
 };
 
 // Bends the path so that landmarks meet their surveyed coordinates and repeated sightings of one
@@ -26,6 +35,10 @@ struct Adjustment {
 // coordinates (see Map::origin). The result depends only on `map`.
 // Throws std::runtime_error, saying what is missing, if the landmarks cannot correct the map.
 Adjustment adjust(const Map& map);
+// The same, and also bends the path towards `known` positions of the point `lever` (in the lidar's axes): as far as their
+// accuracy asks for, while the scans keep the shape in between. Single ones that contradict the rest are left out. The map
+// must have its survey coordinates already. The result is a new start for later adjustments: they keep what this one did.
+Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const Eigen::Vector3d& lever);
 
 // A surveyed landmark that the others contradict.
 struct Doubt {

@@ -5,6 +5,7 @@
 
 #include "lio_sam_offline/adjustment.hpp"
 #include "georeference.hpp"
+#include "track_check.hpp"
 
 namespace lio_sam_offline {
 
@@ -14,6 +15,10 @@ struct ReportDetails {
   std::string map, recording, sensor;
   std::optional<GpsFit> gps;
   std::optional<Doubt> doubt;
+  std::optional<Comparison> comparison;  // of the path with `reference`
+  std::string reference;
+  // How accurate the check points were surveyed themselves (RMSE in metres, both horizontal axes together). 0: not known.
+  double surveyHorizontal = 0, surveyHeight = 0;
   std::time_t written = 0;
 };
 
@@ -21,6 +26,7 @@ struct ReportDetails {
 struct Accuracy {
   std::size_t points = 0, heights = 0;
   double x = 0, y = 0, horizontal = 0, height = 0;
+  Eigen::Vector3d mean = Eigen::Vector3d::Zero();  // of the errors with their signs
 };
 // Over the placed landmarks with surveyed coordinates that are check points, or those that are not.
 Accuracy accuracy(const Map& map, bool checkPoints);

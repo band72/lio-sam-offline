@@ -60,6 +60,9 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 ## Landmarks and path editing
 - [x] Landmarks: place, import, export; Adjust bends the path to them ([design](docs/superpowers/specs/2026-12-23-landmarks-adjust-design.md))
 - [x] Export the trajectory as CSV
+- [x] Trajectory suite (`plugins/trajectory/`): import SBET, RTKLIB, NMEA, CSV and TUM; compare, find the time offset, correct; graphs, table and checks; export SBET, DXF, KML, GeoJSON and TUM
+- [ ] Try the correction with a real post-processed GNSS/INS trajectory and check points. So far: made-up drives with known truth, and the campus bag with its plain GPS
+- [ ] Heights in other systems than the ellipsoid's, with geoid models
 - [x] Edit the path by hand in 2D or 3D: move, rotate or delete a stretch, with Undo ([design](docs/superpowers/specs/2026-12-24-2d-3d-editing-design.md))
 - [x] Recommend where control is missing and which point looks wrong
 - [x] `adjust` on the command line

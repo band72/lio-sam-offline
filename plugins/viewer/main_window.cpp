@@ -18,6 +18,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QFutureWatcher>
+#include <QGuiApplication>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
@@ -53,6 +54,8 @@
 #include "path_panel.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
+#include "track_file.hpp"
+#include "trajectory_panel.hpp"
 
 namespace lio_sam_offline {
 
@@ -240,13 +243,14 @@ MainWindow::MainWindow() {
   bar->addSeparator();
   bar->addAction(view2d_);
   bar->addAction(view3d_);
+  bar->addSeparator();
 
   auto* panel = new QWidget;
   auto* column = new QVBoxLayout(panel);
   const auto heading = [&](const QString& text) { column->addWidget(new QLabel("<b>" + text + "</b>")); };
   heading("Layers");
-  const char* names[] = {"layerMap", "layerPath", "layerGps", "layerLandmarks"};
-  const char* labels[] = {"Map", "Path", "GPS", "Landmarks"};
+  const char* names[] = {"layerMap", "layerPath", "layerGps", "layerLandmarks", "layerReference"};
+  const char* labels[] = {"Map", "Path", "GPS", "Landmarks", "Reference"};
   for (int i = 0; i < kLayers; ++i) {
     layers_[i] = new QCheckBox(labels[i]);
     layers_[i]->setObjectName(names[i]);
@@ -356,6 +360,42 @@ MainWindow::MainWindow() {
   connect(path_, &PathPanel::clearRequested, this, &MainWindow::clearSelection);
   connect(path_, &PathPanel::moveRequested, this, [this] { editPath(path_->change(), path_->fade()); });
   connect(path_, &PathPanel::deleteRequested, this, &MainWindow::deleteSelected);
+  connect(path_, &PathPanel::smoothRequested, this, [this] { smoothSelected(path_->smoothOver()); });
+
+  trajectory_ = new TrajectoryPanel;
+  trajectoryDock_ = new QDockWidget("Trajectory");
+  trajectoryDock_->setObjectName("trajectoryDock");
+  trajectoryDock_->setFeatures(QDockWidget::DockWidgetClosable);
+  trajectoryDock_->setWidget(trajectory_);
+  setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+  addDockWidget(Qt::BottomDockWidgetArea, trajectoryDock_);
+  resizeDocks({trajectoryDock_}, {290}, Qt::Vertical);
+  trajectoryDock_->toggleViewAction()->setObjectName("showTrajectory");
+  trajectoryDock_->toggleViewAction()->setToolTip(
+      "Graphs, coordinates and checks of the path, and a reference to compare it with");
+  bar->addAction(trajectoryDock_->toggleViewAction());
+  connect(trajectory_, &TrajectoryPanel::importRequested, this, &MainWindow::chooseReference);
+  connect(trajectory_, &TrajectoryPanel::gpsRequested, this, &MainWindow::useGpsAsReference);
+  connect(trajectory_, &TrajectoryPanel::clearRequested, this, &MainWindow::clearReference);
+  connect(trajectory_, &TrajectoryPanel::correctRequested, this, &MainWindow::chooseCorrection);
+  connect(trajectory_, &TrajectoryPanel::exportRequested, this, &MainWindow::chooseTrajectoryExport);
+  connect(trajectory_, &TrajectoryPanel::hovered, this, &MainWindow::pointAt);
+  connect(trajectory_, &TrajectoryPanel::picked, this, [this](int position) {
+    if (busy_ || std::size_t(position) >= map_.trajectory.size()) return;
+    showTime(map_.trajectory[std::size_t(position)]);
+    trajectory_->setMarker(std::size_t(position));
+    scene_.setMarker(map_.trajectory[std::size_t(position)].position);
+    if (scene_.view() == View::Fpv)
+      scene_.setAlong(position), showRide();
+    else
+      scene_.lookAt(map_.trajectory[std::size_t(position)].position);
+    redraw();
+  });
+  connect(trajectory_, &TrajectoryPanel::stretchChosen, this,
+          [this](int from, int to) { selectStretch(std::size_t(from), std::size_t(to)); });
+  connect(trajectory_, &TrajectoryPanel::placeTyped, this,
+          [this](int position, const Eigen::Vector3d& at) { placePosition(std::size_t(position), at, path_->fade()); });
+
   scene_.onDrag([this](const PathChange& c, bool done) { dragging(c, done); });
   // Leave VTK's event handling before opening a dialog.
   scene_.onClick([this](int x, int y) { QMetaObject::invokeMethod(this, [=] { clicked(x, y); }, Qt::QueuedConnection); });
@@ -645,6 +685,11 @@ void MainWindow::exportReportTo(const QString& path, const ReportDetails& detail
     d.sensor += ", " + std::to_string(config_.N_SCAN) + (config_.sensor == SensorType::Livox ? " lines" : " rings");
     fixes = bag_->fixes;
   }
+  if (comparison_) {
+    d.comparison = comparison_;
+    d.reference = referenceName_.toStdString();
+    if (bag_ && referenceName_ == gpsName()) fixes.clear();  // compared already
+  }
   inBackground<bool>(
       "Writing " + path + " …",
       [map = map_, d, fixes, antenna = antenna_, p = path.toStdString()]() mutable {
@@ -720,10 +765,151 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
       });
 }
 
-void MainWindow::exportTrajectoryTo(const QString& path) {
-  inBackground<bool>(
-      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return exportTrajectory(map, p), true; },
-      [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+void MainWindow::exportTrajectoryTo(const QString& path, const Sampling& sampling) {
+  struct Written {
+    std::size_t positions;
+    std::vector<std::string> files, notes;
+  };
+  inBackground<Written>(
+      "Exporting " + path + " …",
+      [map = map_, sampling, p = path.toStdString()] {
+        const Track t = trackOf(map, sampling);
+        return Written{t.points.size(), writeTrack(t, p, map.units), t.notes};
+      },
+      [this](Written w) {
+        QStringList names;
+        for (const auto& f : w.files) names << QString::fromStdString(f);
+        QString text = "Exported " + names.join(" and ") + ": " + QLocale().toString(qulonglong(w.positions)) + " positions";
+        for (const auto& n : w.notes) text += ". " + QString::fromStdString(n);
+        statusBar()->showMessage(text);
+      });
+}
+
+void MainWindow::setReference(Track track, const QString& name, const ReferenceSettings& settings) {
+  reference_ = std::move(track);
+  referenceName_ = name;
+  referenceSettings_ = settings;
+  placed_.reset();
+  trajectoryDock_->show();
+  showReference();
+  if (comparison_) trajectory_->setGraph(TrajectoryPanel::Graph::Difference);
+}
+
+void MainWindow::importReferenceFrom(const QString& path, const ReferenceSettings& settings) {
+  if (map_.trajectory.empty()) return;
+  using Result = std::pair<Track, ReferenceSettings>;
+  inBackground<Result>(
+      "Reading " + path + " …",
+      [p = path.toStdString(), s = settings, map = map_]() mutable {
+        Track t = readTrack(p, s.file);
+        const double begin = map.trajectory.front().time, end = map.trajectory.back().time;
+        if (s.findOffset) {
+          const TimeOffset o = findTimeOffset(map, t, s.lever);
+          if (!o.certain)
+            throw std::runtime_error(
+                "The time offset cannot be told from the shapes of the two paths. Type it instead, or leave it at 0.");
+          s.timeOffset = o.seconds;
+        }
+        referenceFor(map, t, {s.timeOffset, 5});  // throws if it cannot belong to this map
+        useUnixTime(t, (begin + end) / 2 - s.timeOffset);
+        for (auto& q : t.points) q.time += s.timeOffset;
+        // The rest of a long flight would only slow things down.
+        t.points.erase(std::remove_if(t.points.begin(), t.points.end(),
+                                      [&](const TrackPoint& q) { return q.time < begin - 60 || q.time > end + 60; }),
+                       t.points.end());
+        return Result{std::move(t), s};
+      },
+      [this, path, found = settings.findOffset](Result r) {
+        setReference(std::move(r.first), QFileInfo(path).fileName(), r.second);
+        statusBar()->showMessage("Imported " + path +
+                                 (found ? QString(". Time offset found: %1 s").arg(r.second.timeOffset, 0, 'f', 3) : ""));
+      });
+}
+
+QString MainWindow::gpsName() const { return "GPS of " + QFileInfo(bagPath_).fileName(); }
+
+void MainWindow::useGpsAsReference() {
+  if (busy_ || !bag_ || map_.trajectory.empty()) return;
+  try {
+    Track t = trackOf(bag_->fixes);
+    referenceFor(map_, t);
+    ReferenceSettings s;
+    s.lever = antenna_;
+    setReference(std::move(t), gpsName(), s);
+  } catch (const std::exception& e) {
+    statusBar()->showMessage(e.what());
+    emit failed(e.what());
+    return;
+  }
+  updateControls();
+  redraw();
+  emit finished();
+}
+
+void MainWindow::clearReference() {
+  if (busy_) return;
+  reference_.reset(), placed_.reset(), comparison_.reset();
+  referenceName_.clear();
+  showReference();
+  updateControls();
+  redraw();
+}
+
+void MainWindow::showReference() {
+  comparison_.reset();
+  QString why;
+  std::vector<TrajectoryPoint> line;
+  if (reference_ && !map_.trajectory.empty()) {
+    try {
+      const std::pair<double, double> times{map_.trajectory.front().time, map_.trajectory.back().time};
+      if (!placed_ || placedOrigin_ != map_.origin || placedSystem_ != map_.epsg || placedTimes_ != times) {
+        placed_.reset();
+        placed_ = referenceFor(map_, *reference_);
+        placedOrigin_ = map_.origin, placedSystem_ = map_.epsg, placedTimes_ = times;
+      }
+      comparison_ = compare(map_, *placed_, {referenceSettings_.lever, false});
+      const std::size_t every = placed_->points.size() / 50000 + 1;
+      for (std::size_t i = 0; i < placed_->points.size(); i += every)
+        line.push_back({placed_->points[i].time, placed_->points[i].position});
+      if (!placed_->placed) line = fitTrack(line, map_.trajectory);
+    } catch (const std::exception& e) {
+      why = e.what();
+    }
+  }
+  scene_.setLine(Layer::Reference, line);
+  scene_.setMarker({});
+  trajectory_->show(map_, comparison_ ? &*comparison_ : nullptr, placed_ ? &*placed_ : nullptr, referenceName_, why);
+  trajectory_->setSelection(selection_);
+}
+
+void MainWindow::pointAt(int position) {
+  if (position < 0 || std::size_t(position) >= map_.trajectory.size())
+    scene_.setMarker({});
+  else
+    scene_.setMarker(map_.trajectory[std::size_t(position)].position);
+  redraw();
+}
+
+void MainWindow::correctPath(double sigma) {
+  if (busy_ || !reference_ || map_.sizes.empty()) return;
+  inBackground<Corrected>(
+      "Correcting the path …",
+      [map = map_, t = *reference_, o = CorrectOptions{referenceSettings_.lever, 0, sigma, 0}] { return correct(map, t, o); },
+      [this](Corrected c) {
+        remember();
+        base_ = map_ = std::move(c.map);
+        errors_.clear();
+        doubt_.reset();
+        adjusted_ = false;
+        edited_ = unsaved_ = true;
+        showMap(true);
+        statusBar()->showMessage(
+            QString("Corrected: the path moved by up to %1 %2, with %3 positions of the reference%4. Undo goes back.")
+                .arg(c.largestMove / unit().metres, 0, 'f', 3)
+                .arg(unit().label)
+                .arg(c.used)
+                .arg(c.rejected ? QString("; %1 contradicted the rest and were left out").arg(c.rejected) : ""));
+      });
 }
 
 void MainWindow::exportLandmarksTo(const QString& path) {
@@ -977,6 +1163,7 @@ void MainWindow::showSelection() {
   if (selection_)
     part.assign(map_.trajectory.begin() + long(selection_->first()), map_.trajectory.begin() + long(selection_->last()) + 1);
   scene_.setSelection(part);
+  trajectory_->setSelection(selection_);
   if (selection_ && !busy_)
     scene_.setHandles(middleOf(map_, *selection_));
   else
@@ -1024,6 +1211,22 @@ void MainWindow::editPath(const PathChange& change, double fade) {
       "Moved. Undo goes back.", selection_);
 }
 
+void MainWindow::smoothSelected(double metres) {
+  if (busy_ || !selection_ || scene_.isFlat()) return;
+  changePath(
+      "Smoothing the stretch …", [map = map_, s = *selection_, metres] { return smoothStretch(map, s, metres); },
+      "Smoothed. Undo goes back.", selection_);
+}
+
+void MainWindow::placePosition(std::size_t position, const Eigen::Vector3d& place, double fade) {
+  if (busy_ || position >= map_.trajectory.size() || map_.sizes.empty()) return;
+  const Eigen::Vector3d shift = place - map_.origin.value_or(Eigen::Vector3d::Zero()) - map_.trajectory[position].position;
+  changePath(
+      "Moving the position …",
+      [map = map_, position, shift, fade] { return moveStretch(map, {position, position}, {shift, {0, 0, 0}}, fade); },
+      QString("Moved position %1. Undo goes back.").arg(position), selection_);
+}
+
 void MainWindow::deleteSelected() {
   if (busy_ || !selection_) return;
   changePath("Deleting the stretch …", [map = map_, s = *selection_] { return deleteStretch(map, s); },
@@ -1042,6 +1245,7 @@ void MainWindow::showMap(bool frame) {
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
   showLandmarks();
+  showReference();
   showSelection();
   if (frame) scene_.frameAll();
   const QString title = title_ + (edited_ ? " (path edited)" : "") + (adjusted_ ? " (adjusted)" : "");
@@ -1099,6 +1303,9 @@ void MainWindow::clicked(int x, int y) {
     if (const auto at = scene_.pickPath(x, y)) {
       showTime(map_.trajectory[*at]);
       statusBar()->showMessage(QString("Path position %1").arg(*at));
+      trajectory_->setMarker(at);
+      scene_.setMarker(map_.trajectory[*at].position);
+      redraw();
     }
     return;
   }
@@ -1233,6 +1440,8 @@ void MainWindow::updateControls() {
                        map_.cloud && !recorded ? "This map does not record which scan each point came from. "
                                                  "Process the bag again to use landmarks."
                                                : "");
+  trajectory_->setState(!busy_, recorded, bag_ && !bag_->fixes.empty(), reference_.has_value(),
+                        comparison_ && reference_ && (reference_->frame != Track::Local || (map_.origin && map_.epsg == 0)));
   for (int i = 0; i < kLayers; ++i) layers_[i]->setEnabled(scene_.pointCount(static_cast<Layer>(i)) > 0);
 }
 
@@ -1314,6 +1523,20 @@ void MainWindow::chooseReport() {
     edits.push_back(new QLineEdit(QString::fromStdString(details_.*field)));
     form->addRow(label, edits.back());
   }
+  std::pair<const char*, double ReportDetails::*> surveys[] = {
+      {"Check points surveyed to, horizontal", &ReportDetails::surveyHorizontal},
+      {"Check points surveyed to, height", &ReportDetails::surveyHeight}};
+  std::vector<QDoubleSpinBox*> accuracies;
+  for (const auto& [label, field] : surveys) {
+    auto* box = new QDoubleSpinBox;
+    box->setDecimals(3), box->setRange(0, 10), box->setSingleStep(0.005);
+    box->setSuffix(QString(" ") + unit().label);
+    box->setSpecialValueText("Not known");
+    box->setToolTip("The accuracy (RMSE) of their own survey. The ASPRS standard counts it as part of the map's accuracy.");
+    box->setValue(details_.*field / unit().metres);
+    accuracies.push_back(box);
+    form->addRow(label, box);
+  }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -1321,6 +1544,7 @@ void MainWindow::chooseReport() {
   if (dialog.exec() != QDialog::Accepted) return;
   ReportDetails details;
   for (std::size_t i = 0; i < edits.size(); ++i) details.*(fields[i].second) = edits[i]->text().trimmed().toStdString();
+  for (std::size_t i = 0; i < accuracies.size(); ++i) details.*(surveys[i].second) = accuracies[i]->value() * unit().metres;
   QFileDialog file(this, "Save survey report", "survey-report.html", "Web page (*.html)");
   file.setAcceptMode(QFileDialog::AcceptSave);
   file.setDefaultSuffix("html");
@@ -1346,8 +1570,44 @@ QString askCsv(QWidget* parent, const QString& title, const QString& name) {
 }  // namespace
 
 void MainWindow::chooseTrajectoryExport() {
-  const auto path = askCsv(this, "Export trajectory", "trajectory.csv");
-  if (!path.isEmpty()) exportTrajectoryTo(path);
+  const bool placed = map_.origin && map_.epsg != 0;
+  QStringList filters;
+  for (const auto& f : trackFormats())
+    if (placed || !f.needsPlace) filters << QString("%1 (*%2)").arg(f.name, f.extension);
+  QFileDialog dialog(this, "Export trajectory", "trajectory.csv", filters.join(";;"));
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  const auto suffix = [](const QString& filter) { return filter.section("*.", -1).chopped(1); };
+  dialog.setDefaultSuffix("csv");
+  connect(&dialog, &QFileDialog::filterSelected, &dialog,
+          [&](const QString& filter) { dialog.setDefaultSuffix(suffix(filter)); });
+  if (dialog.exec() != QDialog::Accepted) return;
+  PathExportDialog positions(map_, this);
+  if (positions.exec() == QDialog::Accepted) exportTrajectoryTo(dialog.selectedFiles().first(), positions.sampling());
+}
+
+void MainWindow::chooseReference() {
+  const auto path = QFileDialog::getOpenFileName(
+      this, "Import reference trajectory", {}, "Trajectories (*.sbet *.out *.pos *.nmea *.gga *.csv *.txt *.tum);;All files (*)");
+  if (path.isEmpty()) return;
+  Track found;
+  try {
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    found = readTrack(path.toStdString());
+    QGuiApplication::restoreOverrideCursor();
+  } catch (const std::exception& e) {
+    QGuiApplication::restoreOverrideCursor();
+    statusBar()->showMessage(e.what());
+    emit failed(e.what());
+    return;
+  }
+  ReferenceDialog dialog(QFileInfo(path).fileName(), found, map_, referenceSettings_, this);
+  if (dialog.exec() == QDialog::Accepted) importReferenceFrom(path, dialog.settings());
+}
+
+void MainWindow::chooseCorrection() {
+  if (!reference_) return;
+  CorrectDialog dialog(*reference_, comparison_ ? &*comparison_ : nullptr, map_.origin.has_value(), unit(), this);
+  if (dialog.exec() == QDialog::Accepted) correctPath(dialog.sigma());
 }
 
 void MainWindow::chooseLandmarkExport() {

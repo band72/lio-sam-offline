@@ -11,6 +11,7 @@
 | [plugins/viewer/](../../plugins/viewer/) | The desktop viewer |
 | [plugins/sensors/](../../plugins/sensors/) | Readers and settings for each make of lidar |
 | [plugins/georeference/](../../plugins/georeference/) | Coordinate systems, units and GPS |
+| [plugins/trajectory/](../../plugins/trajectory/) | Trajectory files, comparing and correcting |
 | [plugins/params/](../../plugins/params/) | Presets for tuning the mapping |
 | [tests/](../../tests/) | Unit tests and the campus regression check |
 | [docs/superpowers/](../superpowers/) | Design documents and plans |

@@ -31,6 +31,9 @@ std::vector<TrajectoryPoint> movedPath(const Map& map, const Stretch& stretch, c
 // Both return a new map and leave the input alone. They throw std::runtime_error if the map does not
 // record its scans or the stretch is not on the path.
 Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade);
+// Takes out what is shorter than about `metres` of path, such as jitter, and keeps bends that are longer. Nothing changes
+// at the ends of the stretch.
+Map smoothStretch(const Map& map, const Stretch& stretch, double metres);
 // Removes the keyframes, their points and what they saw of landmarks. At least two keyframes must remain.
 Map deleteStretch(const Map& map, const Stretch& stretch);
 

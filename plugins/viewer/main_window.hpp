@@ -11,6 +11,7 @@
 #include "lio_sam_offline/report.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "scene.hpp"
+#include "trajectory_dialogs.hpp"
 
 class QAction;
 class QCheckBox;
@@ -21,6 +22,7 @@ class QTimer;
 class QToolButton;
 class QVTKOpenGLNativeWidget;
 
+class QDockWidget;
 class QFrame;
 class QSlider;
 
@@ -28,6 +30,7 @@ namespace lio_sam_offline {
 
 class LandmarkPanel;
 class PathPanel;
+class TrajectoryPanel;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -48,7 +51,14 @@ class MainWindow : public QMainWindow {
   void exportReportTo(const QString& path, const ReportDetails& details);     // what is known here is filled in
   void nameSystem(int epsg);   // of control point coordinates; for files, it moves nothing
   void setUnits(Units units);  // of everything shown, exported and reported; nothing moves
-  void exportTrajectoryTo(const QString& path);
+  // By extension, see writeTrack().
+  void exportTrajectoryTo(const QString& path, const Sampling& sampling = {});
+  // A trajectory to compare the path with. It stays until another is imported or it is cleared, also for other maps.
+  void importReferenceFrom(const QString& path, const ReferenceSettings& settings = {});
+  void useGpsAsReference();  // of the imported bag
+  void clearReference();
+  void correctPath(double sigma);  // to the reference. metres; 0: as it says itself. See correct()
+  const std::optional<Comparison>& comparison() const { return comparison_; }
   void exportLandmarksTo(const QString& path);
   void saveMapTo(const QString& folder);
 
@@ -70,6 +80,9 @@ class MainWindow : public QMainWindow {
   std::optional<Stretch> selection() const { return selection_; }
   void editPath(const PathChange& change, double fade);  // the selected stretch; in 2D only x, y and heading
   void deleteSelected();
+  void smoothSelected(double metres);
+  // Moves one path position to full coordinates in metres. The path follows, fading over `fade` metres on each side.
+  void placePosition(std::size_t position, const Eigen::Vector3d& place, double fade);
   void undo();
 
   // For the next run. Reads the bag again if a topic changed.
@@ -119,6 +132,11 @@ class MainWindow : public QMainWindow {
   LengthUnit unit() const { return unitOf(map_.units, map_.epsg); }
   bool askSystem();  // false if cancelled
   void chooseTrajectoryExport();
+  void chooseReference();
+  void chooseCorrection();
+  void setReference(Track track, const QString& name, const ReferenceSettings& settings);
+  void showReference();  // and what it says about the path
+  void pointAt(int position);
   void chooseLandmarkExport();
   void chooseSave();
   void chooseLandmarkImport();
@@ -145,6 +163,8 @@ class MainWindow : public QMainWindow {
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
+  TrajectoryPanel* trajectory_;
+  QDockWidget* trajectoryDock_;
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;
   QCheckBox* layers_[kLayers];
@@ -174,6 +194,17 @@ class MainWindow : public QMainWindow {
   std::vector<LandmarkError> errors_;  // from the last adjustment
   bool adjusted_ = false, unsaved_ = false;
   Eigen::Vector3d antenna_ = Eigen::Vector3d::Zero();
+  // The reference, with Unix times and its time offset in them.
+  std::optional<Track> reference_;
+  QString gpsName() const;  // of the bag, as a reference
+  QString referenceName_;
+  ReferenceSettings referenceSettings_;  // as last chosen
+  // The reference in the map's coordinates. Kept while those stay the same: it can have a million positions.
+  std::optional<Reference> placed_;
+  std::optional<Eigen::Vector3d> placedOrigin_;
+  int placedSystem_ = 0;
+  std::pair<double, double> placedTimes_;
+  std::optional<Comparison> comparison_;
   ReportDetails details_;  // as last typed
   std::optional<BagSummary> bag_;
   QString bagPath_;

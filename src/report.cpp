@@ -241,6 +241,127 @@ std::string plan(const Map& map, const LengthUnit& unit) {
   return caption + "</p>\n" + out;
 }
 
+// What the ASPRS standard asks to be said. `a` in metres, from check points.
+std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double surveyHeight) {
+  constexpr std::size_t kFull = 30;
+  const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, 2nd Edition (2023)";
+  const auto statement = [&](std::size_t points, double metres, const char* symbol, const char* kind, const char* found) {
+    const double cm = 100 * metres;
+    const std::string accuracyClass = format("%.0f", std::max(1.0, std::ceil(cm - 0.05))), value = format("%.1f", cm);
+    const std::string of = "RMSE<sub>" + std::string(symbol) + "</sub>";
+    if (points >= kFull)
+      return "This data set was tested to meet " + std::string(name) + " for a " + accuracyClass + " cm " + of + " " + kind +
+             " accuracy class. The tested " + found + " was found to be " + of + " = " + value + " cm.";
+    return "This data set was tested as required by " + std::string(name) +
+           ". Although the standard calls for a minimum of thirty (30) checkpoints, this test was performed using ONLY " +
+           std::to_string(points) + (points == 1 ? " checkpoint" : " checkpoints") + ". This data set was produced to meet a " +
+           accuracyClass + " cm " + of + " " + kind + " accuracy class. The tested " + found + " was found to be " + of + " = " +
+           value + " cm using the reduced number of checkpoints.";
+  };
+  const double flat = std::hypot(a.horizontal, surveyHorizontal), up = std::hypot(a.height, surveyHeight);
+  std::string out =
+      "<blockquote><p>" + statement(a.points, flat, "H", "horizontal positional", "horizontal positional accuracy") + "</p>\n";
+  if (a.heights > 0) {
+    out += "<p>" + statement(a.heights, up, "Z", "vertical", "non-vegetated vertical accuracy (NVA)") + "</p>\n";
+    out += "<p>" +
+           statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "three-dimensional positional",
+                     "three-dimensional accuracy") +
+           "</p>\n";
+  }
+  out +=
+      "</blockquote>\n<p class=note>The class is the tested value rounded up to a whole centimetre; compare it with the one your project asks for. ";
+  out +=
+      surveyHorizontal > 0 || surveyHeight > 0
+          ? format("The accuracy of the check points' own survey is included: %.1f cm horizontal, %.1f cm in height. ",
+                   100 * surveyHorizontal, 100 * surveyHeight)
+          : std::string(
+                "The accuracy of the check points' own survey was not given, so it is not included, although the standard asks for that. ");
+  return out + (a.heights > 0 ? "Vertical accuracy holds for open, hard ground, if that is where the check points are. " : "") +
+         "</p>\n";
+}
+
+struct Line {
+  const char* name;
+  std::vector<std::pair<double, double>> points;
+};
+// Up to three lines over the distance along the path.
+std::string graph(const std::vector<Line>& lines, const std::string& about, const LengthUnit& unit) {
+  constexpr double kWidth = 720, kHeight = 190, kLeft = 62, kRight = 708, kTop = 28, kBottom = 160;
+  constexpr const char* kColours[] = {"#257de0", "#f47230", "#00b894"};
+  double low = 1e300, high = -1e300, from = 1e300, to = -1e300;
+  for (const auto& l : lines)
+    for (const auto& [x, y] : l.points)
+      from = std::min(from, x), to = std::max(to, x), low = std::min(low, y), high = std::max(high, y);
+  if (!(to > from)) return "";
+  if (high - low < 0.004) low -= 0.002, high += 0.002;  // do not blow up what is only rounding
+  const double room = 0.05 * (high - low);
+  low -= room, high += room;
+  const auto step = [](double range, int most) {
+    const double raw = range / most, ten = std::pow(10, std::floor(std::log10(raw)));
+    return raw <= ten ? ten : raw <= 2 * ten ? 2 * ten : raw <= 5 * ten ? 5 * ten : 10 * ten;
+  };
+  const auto digits = [](double s) { return std::max(0, int(std::ceil(-std::log10(s) - 1e-9))); };
+  const auto px = [&](double x) { return kLeft + (x - from) / (to - from) * (kRight - kLeft); };
+  const auto py = [&](double y) { return kBottom - (y - low) / (high - low) * (kBottom - kTop); };
+  std::string out = format("<svg class=graph viewBox='0 0 %.0f %.0f' role=img aria-label='", kWidth, kHeight) + about + "'>\n";
+  const double sy = step(high - low, 5), sx = step(to - from, 8);
+  for (double i = std::ceil(low / sy); i * sy <= high; ++i)
+    out += format("<path class=%s d='M%.0f %.1fH%.0f'/><text x=%.0f y=%.1f text-anchor=end>%.*f</text>\n",
+                  i == 0 ? "zero" : "grid", kLeft, py(i * sy), kRight, kLeft - 6, py(i * sy) + 4, digits(sy), i * sy + 0.0);
+  for (double i = std::ceil(from / sx); i * sx <= to; ++i)
+    out += format("<text x=%.1f y=%.0f text-anchor=middle>%.*f</text>\n", px(i * sx), kBottom + 16, digits(sx), i * sx);
+  double at = kLeft;
+  for (std::size_t n = 0; n < lines.size() && n < 3; ++n) {
+    out += format("<path d='M%.0f 12h14' stroke='%s' stroke-width=2 /><text x=%.0f y=16>%s</text>\n", at, kColours[n], at + 18,
+                  lines[n].name);
+    at += 110;
+    out += format("<polyline fill=none stroke='%s' stroke-width=1.4 points='", kColours[n]);
+    const std::size_t every = lines[n].points.size() / 1500 + 1;
+    for (std::size_t i = 0; i < lines[n].points.size(); i += every)
+      out += format("%.1f,%.1f ", px(lines[n].points[i].first), py(lines[n].points[i].second));
+    out += "'/>\n";
+  }
+  return out +
+         format("<text x=%.0f y=16 text-anchor=end>In %s, by %s along the path</text>\n</svg>\n", kRight, unit.label, unit.label);
+}
+
+// The path against a reference, with everything of `c` in metres.
+std::string comparisonSection(const Comparison& c, const std::string& reference, const std::vector<double>& travelled,
+                              const LengthUnit& unit) {
+  Rows rows;
+  const auto add = [&](const char* name, const Spread& s, double of, int digits) {
+    rows.push_back({name, number(s.mean / of, digits), number(s.median / of, digits), number(s.rmse / of, digits),
+                    number(s.within95 / of, digits), number(s.largest / of, digits)});
+  };
+  add("Horizontal", c.horizontal, unit.metres, 3);
+  add("Easting", c.east, unit.metres, 3);
+  add("Northing", c.north, unit.metres, 3);
+  add("Height", c.height, unit.metres, 3);
+  add("Along the path", c.along, unit.metres, 3);
+  add("Across the path", c.across, unit.metres, 3);
+  if (std::any_of(c.at.begin(), c.at.end(), [](const Difference& d) { return std::isfinite(d.heading); }))
+    add("Heading (°)", c.heading, M_PI / 180, 3);
+  std::string out = "<h3>Compared with " + safe(reference.empty() ? "a reference" : reference) + "</h3>\n" +
+                    table({std::string("In ") + unit.name, "Mean", "Median", "RMSE", "95%", "Largest"}, rows);
+  std::vector<Line> lines{{"Easting", {}}, {"Northing", {}}, {"Height", {}}};
+  for (const auto& d : c.at)
+    for (int i = 0; i < 3; ++i) lines[std::size_t(i)].points.emplace_back(travelled[d.keyframe], d.offset[i] / unit.metres);
+  out += graph(lines, "Difference from the reference along the path", unit);
+  if (!c.drift.empty()) {
+    Rows drift;
+    for (const auto& d : c.drift)
+      drift.push_back(
+          {number(d.metres / unit.metres, 0), number(d.change.median / unit.metres), number(d.change.within95 / unit.metres)});
+    out += table({"Drift over (" + std::string(unit.label) + ")", "Typical", "95%"}, drift);
+  }
+  return out + "<p class=note>Path minus reference, at " + std::to_string(c.at.size()) + " of " +
+         std::to_string(travelled.size()) + " positions. " +
+         (c.fitted ? "The path was first turned and shifted onto the reference, so this compares its shape only. " : "") +
+         "The difference includes the errors of the reference. It is not an independent check if the path was placed with or "
+         "corrected to this reference." +
+         (c.drift.empty() ? "" : " Drift: how much the difference changes over so much of the path.") + "</p>\n";
+}
+
 const char* const kStyle = R"(
 body{font:14px/1.45 system-ui,'Noto Sans',sans-serif;color:#1b1f23;max-width:800px;margin:24px auto;padding:0 16px}
 h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;border-bottom:1px solid #aab;padding-bottom:3px}
@@ -250,6 +371,7 @@ th:first-child,td:first-child,.facts td{text-align:left}thead{display:table-head
 .facts th{width:32%;font-weight:600}.note{color:#555;font-size:12.5px}.warn{border-left:4px solid #c77700;padding:4px 10px;margin:8px 0}
 svg{width:100%;margin-top:4px;border:1px solid #ccd;break-inside:avoid}svg text{font-size:12px;paint-order:stroke;stroke:#fff;stroke-width:3px}
 .path{fill:none;stroke:#2563a8;stroke-width:1.6}.start{fill:#1a8f3c}.end{fill:#c62828}.control{fill:#fff;stroke:#111;stroke-width:1.5}
+.graph text{stroke:none;fill:#444;font-size:11px}.grid{stroke:#dde;fill:none}.zero{stroke:#889;fill:none}blockquote{margin:8px 0;padding:2px 14px;border-left:4px solid #2563a8}
 .check{fill:#fff;stroke:#111;stroke-width:1.5}.other{fill:#777}.error{stroke:#c62828;stroke-width:1.5}.bar{fill:none;stroke:#111;stroke-width:1.5}
 .sign td{height:44px;vertical-align:bottom;border-bottom:1px solid #333;width:33%}.sign{border-spacing:20px 0;border-collapse:separate}
 @page{margin:16mm}@media print{body{margin:0;max-width:none;font-size:11px}h2{break-after:avoid}}
@@ -259,19 +381,21 @@ svg{width:100%;margin-top:4px;border:1px solid #ccd;break-inside:avoid}svg text{
 
 Accuracy accuracy(const Map& map, bool checkPoints) {
   Accuracy out;
-  Vector3d sum = Vector3d::Zero();
+  Vector3d sum = Vector3d::Zero(), total = Vector3d::Zero();
   for (const auto& l : map.landmarks) {
     if (!isSurveyed(l, checkPoints)) continue;
     const auto off = surveyOffset(map, l);
     if (!off) continue;
-    sum += off->cwiseAbs2();
+    sum += off->cwiseAbs2(), total += *off;
     ++out.points;
     out.heights += l.hasHeight;
   }
   if (out.points == 0) return out;
   out.x = std::sqrt(sum.x() / double(out.points)), out.y = std::sqrt(sum.y() / double(out.points));
   out.horizontal = std::hypot(out.x, out.y);
-  if (out.heights > 0) out.height = std::sqrt(sum.z() / double(out.heights));
+  out.mean = total / double(out.points);
+  out.mean.z() = 0;
+  if (out.heights > 0) out.height = std::sqrt(sum.z() / double(out.heights)), out.mean.z() = total.z() / double(out.heights);
   return out;
 }
 
@@ -300,9 +424,12 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   const auto& all = map.landmarks;
   const auto controls =
       std::count_if(all.begin(), all.end(), [](const Landmark& l) { return l.used && l.surveyed && !l.seen.empty(); });
+  const bool corrected = map.origin && !map.accuracy.empty() && map.unadjusted.empty();  // by correct(), not adjust()
   std::string placedBy = "Not placed: see Coordinate system";
   if (map.origin && controls > 0)
     placedBy = std::to_string(controls) + " control points";
+  else if (corrected)
+    placedBy = "A reference trajectory; no landmarks";
   else if (map.origin && map.epsg != 0)
     placedBy = "GPS in the recording; no landmarks";
   else if (map.origin)
@@ -314,22 +441,25 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
       "<!DOCTYPE html>\n<html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Survey report" +
       (details.project.empty() ? "" : ": " + safe(details.project)) + "</title><style>" + kStyle +
       "</style></head><body>\n<h1>Survey report</h1>\n";
-  out += facts({{"Project", safe(details.project)},
-                {"Client", safe(details.client)},
-                {"Surveyor", safe(details.surveyor)},
-                {"Report written", written},
-                {"Map", safe(details.map)},
-                {"Recording", safe(details.recording)},
-                {"Sensor", safe(details.sensor)},
-                {"Coordinate system", system},
-                {"Units", unit.metres == 1 ? "Metres" : "US survey feet (1 foot = 1200/3937 metre)"},
-                {"Placed on Earth by", placedBy},
-                {"Heights", map.origin && map.epsg != 0 && control.points == 0 ? "Above the WGS 84 ellipsoid, not sea level"
-                            : control.heights > 0 && map.origin                ? "Those of the control points"
-                                                                               : ""},
-                {"Method",
-                 std::string("Lidar and IMU mapping (LIO-SAM)") + (map.unadjusted.empty() ? "" : ", then adjusted to landmarks")},
-                {"Notes", safe(details.notes)}});
+  out += facts(
+      {{"Project", safe(details.project)},
+       {"Client", safe(details.client)},
+       {"Surveyor", safe(details.surveyor)},
+       {"Report written", written},
+       {"Map", safe(details.map)},
+       {"Recording", safe(details.recording)},
+       {"Sensor", safe(details.sensor)},
+       {"Coordinate system", system},
+       {"Units", unit.metres == 1 ? "Metres" : "US survey feet (1 foot = 1200/3937 metre)"},
+       {"Placed on Earth by", placedBy},
+       {"Heights", corrected && control.points == 0                     ? "Those of the reference trajectory"
+                   : map.origin && map.epsg != 0 && control.points == 0 ? "Above the WGS 84 ellipsoid, not sea level"
+                   : control.heights > 0 && map.origin                  ? "Those of the control points"
+                                                                        : ""},
+       {"Method", std::string("Lidar and IMU mapping (LIO-SAM)") + (corrected ? ", then corrected to a reference trajectory"
+                                                                    : map.unadjusted.empty() ? ""
+                                                                                             : ", then adjusted to landmarks")},
+       {"Notes", safe(details.notes)}});
 
   std::string notUsed, spoiled;
   for (const auto& l : all) {
@@ -351,8 +481,20 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
            " horizontal</b>" + (check.heights > 0 ? " and <b>" + number(1.96 * check.height) + m + " vertical</b>" : "") +
            ".</p>\n";
     if (check.points < 20)
-      warn("The standard asks for at least 20 check points; this survey has " + std::to_string(check.points) +
-           ", so treat the figure as an indication.");
+      warn("NSSDA asks for at least 20 check points and ASPRS for 30; this survey has " + std::to_string(check.points) +
+           ", so treat the figures as an indication.");
+    Accuracy metres = check;
+    metres.horizontal *= unit.metres, metres.height *= unit.metres;
+    if (spoiled.empty()) out += asprsStatements(metres, details.surveyHorizontal, details.surveyHeight);
+    // A mean that is clearly not chance, and more than the quarter of the RMSE that ASPRS recommends as the most.
+    const auto leans = [&](double mean, double rmse, std::size_t n) {
+      return n >= 5 && rmse > 0.001 / unit.metres && std::abs(mean) > rmse * std::max(0.25, 2 / std::sqrt(double(n)));
+    };
+    if (leans(check.mean.x(), check.x, check.points) || leans(check.mean.y(), check.y, check.points) ||
+        leans(check.mean.z(), check.height, check.heights))
+      warn("The check points are off in the same direction, on average ΔE " + difference(check.mean.x()) + ", ΔN " +
+           difference(check.mean.y()) + (check.heights > 0 ? ", ΔH " + difference(check.mean.z()) : "") + m +
+           ". Find the cause of this systematic error, such as another height system or a wrong antenna offset.");
   } else if (control.points > 0 && !map.unadjusted.empty())
     warn(
         "No independent check points. The map was fitted to the control points, so their small errors do not show how accurate it is elsewhere.");
@@ -362,6 +504,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   out += "<h2>Landmarks used to place and correct the map</h2>\n";
   const std::string used = usedTable(map, unit);
   out += !used.empty() ? used
+         : corrected   ? "<p>None. The path was corrected to a reference trajectory.</p>\n"
          : map.origin && map.epsg != 0
              ? "<p>None. GPS placed the map; its errors are under “Compared with GPS” if the recording was given.</p>\n"
              : "<p>None.</p>\n";
@@ -382,6 +525,28 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                 {"Extent, height", number(a.z()) + " to " + number(b.z())},
                 {"Distance from start to end", number((path.back().position - path[0].position).norm(), 2) + m},
                 {"Largest correction by Adjust", map.unadjusted.empty() ? "" : number(moved) + m}});
+  {
+    Line height{"Height", {}};
+    for (std::size_t k = 0; k < path.size(); ++k) height.points.emplace_back(travelled[k], path[k].position.z() + origin.z());
+    out += "<h3>Height</h3>\n" + graph({height}, "Height along the path", unit);
+  }
+  if (map.accuracy.size() == path.size()) {
+    std::vector<double> flat, up;
+    std::vector<Line> lines{{"± horizontal", {}}, {"± height", {}}};
+    for (std::size_t k = 0; k < path.size(); ++k) {
+      flat.push_back(map.accuracy[k].position.head<2>().norm() / unit.metres),
+          up.push_back(map.accuracy[k].position.z() / unit.metres);
+      lines[0].points.emplace_back(travelled[k], flat[k]), lines[1].points.emplace_back(travelled[k], up[k]);
+    }
+    const Spread h = spreadOf(flat), v = spreadOf(up);
+    out += "<h3>Estimated accuracy</h3>\n" +
+           table({"One standard deviation, in " + std::string(unit.name), "Typical", "Largest"},
+                 {{"Horizontal", number(h.median), number(h.largest)}, {"Height", number(v.median), number(v.largest)}}) +
+           graph(lines, "Estimated accuracy along the path", unit) +
+           "<p class=note>What the adjustment expects from the accuracy of its input. It is an estimate, not a measurement: "
+           "only check points or an independent reference show the real accuracy.</p>\n";
+  }
+  if (details.comparison) out += comparisonSection(*details.comparison, details.reference, travelled, unit);
   out += "<h3>Misclosure</h3>\n" + misclosureTable(map.misclosure, unit);
   if (details.gps) {
     GpsFit g = *details.gps;
@@ -424,6 +589,8 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                       number(details.doubt->distance / unit.metres, 2) + m + " from its surveyed position, where about " +
                       number(details.doubt->expected / unit.metres, 2) + m + " is normal.");
   for (const auto& advice : coverageAdvice(inMetres)) remarks.push_back(safe(advice.text));
+  for (const auto& f : checkPath(inMetres))
+    remarks.push_back("Path positions " + std::to_string(f.first) + " to " + std::to_string(f.last) + ": " + safe(f.text));
   if (!unplaced.empty()) {
     std::string names;
     for (const auto& u : unplaced) names += (names.empty() ? "" : ", ") + u[0];

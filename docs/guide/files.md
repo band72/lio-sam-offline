@@ -8,7 +8,8 @@ In the viewer, under **Export**:
 | | Format | Contains |
 |---|---|---|
 | **Map…** | `.las`, `.ply` or `.pcd` | All map points with intensity. [LAS](georeference.md#las-files) has full coordinates and suits survey software |
-| **Trajectory…** | `.csv` | `time,x,y,z,roll,pitch,yaw`: seconds, the map's [units](georeference.md#units), and radians. Also `latitude,longitude` if the coordinate system is known |
+| **Trajectory…** | `.csv` | `time,x,y,z,roll,pitch,yaw`: seconds, the map's [units](georeference.md#units), and radians. Also `latitude,longitude` if the coordinate system is known, and the estimated accuracy if there is one |
+| | `.sbet`, `.dxf`, `.kml`, `.geojson`, `.tum` | The path for [other programs](trajectory.md#formats) |
 | **Landmarks…** | `.csv` | Position in the map, surveyed position and error of each landmark |
 
 ### Only some elevations
@@ -34,10 +35,12 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 | `GlobalMap.pcd` | The map |
 | `transformations.pcd` | The path: one position and orientation per keyframe |
 | `keyframes.csv` | How many points each keyframe added, and its exact time in nanoseconds (`time_ns`) |
+| `scans.csv` | Where the scanner was at every scan, also those between keyframes: relative to the keyframe before it |
 | `misclosure.csv` | The [misclosure](settings.md#spreading-the-misclosure) of the run, in metres, and how much was spread. Only for runs that read the whole recording |
 | `landmarks.csv` | Landmarks, if there are any |
 | `origin.csv` | Real coordinates of the map's zero point in metres and the EPSG code, after Adjust or Georeference; the chosen units |
 | `unadjusted.pcd` | The path before Adjust, so that it can start again |
+| `accuracy.csv` | Estimated accuracy of each keyframe in metres and radians, after Adjust or [Correct path](trajectory.md#correct-the-path-to-it) |
 
 Keep them together. Editing needs the first three.
 

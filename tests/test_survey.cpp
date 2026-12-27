@@ -458,8 +458,39 @@ TEST(Report, StatesErrorsAndIsSafeHtml) {
   EXPECT_TRUE(has("2019-11-12 14:00:36 UTC (1573567236.701553001 s)"));
   EXPECT_TRUE(has("Control points</h2>") && has("Check points</h2>") && has("-0.40"));
   EXPECT_TRUE(has("not placed in the map, so not used: far"));
-  EXPECT_TRUE(has("at least 20 check points"));
+  EXPECT_TRUE(has("at least 20 check points and ASPRS for 30"));
+  EXPECT_TRUE(has("using ONLY 1 checkpoint.") && has("RMSE<sub>3D</sub>") && !has("tested to meet"));
   EXPECT_TRUE(!has("nan") && !has("inf"));
+}
+TEST(Report, StatesTheAsprsAccuracyOfEnoughCheckPoints) {
+  Drive d;
+  for (int k : {5, 60, 150, 195}) d.mark(k);
+  Map m = adjust(d.map).map;
+  m.epsg = 32619;
+  for (int i = 0; i < 30; ++i) {  // each 3 cm off in one direction or the other, and all 2 cm too low
+    Landmark l{"C" + std::to_string(i), {sightingOf(m, std::size_t(10 + 6 * i))}, {}};
+    l.surveyed = positionOf(m, l.seen[0]) + *m.origin + Vector3d(i % 2 ? 0.03 : -0.03, 0, 0.02);
+    l.check = true;
+    m.landmarks.push_back(l);
+  }
+  const Accuracy a = accuracy(m, true);
+  EXPECT_NEAR(a.mean.x(), 0, 1e-5);
+  EXPECT_NEAR(a.mean.z(), -0.02, 1e-5);
+  ReportDetails info;
+  info.surveyHorizontal = 0.04;
+  const std::string html = surveyReport(m, info);
+  const auto has = [](const std::string& in, const char* text) { return in.find(text) != std::string::npos; };
+  // The survey's own 4 cm make 3 cm into 5.
+  EXPECT_TRUE(has(html, "2nd Edition (2023) for a 5 cm RMSE<sub>H</sub> horizontal positional accuracy class"));
+  EXPECT_TRUE(has(html, "RMSE<sub>H</sub> = 5.0 cm.") && has(html, "RMSE<sub>Z</sub> = 2.0 cm."));
+  EXPECT_TRUE(has(html, "RMSE<sub>3D</sub> = 5.4 cm.") && has(html, "for a 6 cm RMSE<sub>3D</sub>"));
+  EXPECT_FALSE(has(html, "ONLY") || has(html, "treat the figures"));
+  EXPECT_TRUE(has(html, "off in the same direction") && has(html, "ΔH -0.020"));
+  // The same words in feet, as the standard speaks of centimetres.
+  m.units = Units::UsSurveyFeet;
+  EXPECT_TRUE(has(surveyReport(m, info), "RMSE<sub>H</sub> = 5.0 cm."));
+  m.landmarks.back().used = true;  // not independent any more
+  EXPECT_FALSE(has(surveyReport(m, info), "tested to meet"));
 }
 TEST(Report, StatesTheMisclosureAndKeepsItWithTheMap) {
   Drive d;

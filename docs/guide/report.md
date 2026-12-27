@@ -14,7 +14,8 @@ browser. To make a PDF, print it from there.
 lio-sam-offline report maps/final --out report.html --bag survey.mcap --project "Dock 4" --surveyor "A. Person" --units us-survey-feet
 ```
 
-`--bag` is optional and adds the comparison with GPS. `--units` is too: the report is in the map's [units](georeference.md#units),
+`--bag` is optional and adds the comparison with GPS. `--reference flight.sbet` adds one with a
+[reference trajectory](trajectory.md); the viewer adds the one that is loaded. `--units` is too: the report is in the map's [units](georeference.md#units),
 metres or US survey feet, and says which.
 
 ## What is in it
@@ -22,13 +23,13 @@ metres or US survey feet, and says which.
 | Part | Contains |
 |---|---|
 | Heading | Project, recording, coordinate system, units, method, and what placed the map on Earth: control points or GPS |
-| Accuracy | Root mean square errors at control and check points, and the 95% figure |
+| Accuracy | Root mean square errors at control and check points, the 95% figure, and the statements of the ASPRS standard |
 | Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place |
 | Plan | The path, the points, and their errors as enlarged red lines |
-| Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS |
+| Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS. Graphs of the height, the estimated accuracy and the difference from the reference |
 | Control points, check points | Surveyed coordinates and the differences ΔE, ΔN, ΔH for each |
 | Landmarks seen more than once | How well the map agrees with itself |
-| Remarks | Doubtful points, and long stretches without control |
+| Remarks | Doubtful points, long stretches without control, and jumps or holes in the path |
 | Path positions | Up to 50, evenly spread. **Export → Trajectory…** has all of them |
 
 ## Control points and check points
@@ -38,6 +39,18 @@ surveyed too, but Adjust ignores it. Its error is a fair measure of the map.
 Select a point in the Landmarks panel and click **Check only**. Do this for some of your points, spread over the area. The 95%
 figure is calculated from check points only, following the NSSDA standard, which asks for at least 20 of them. With fewer,
 the report says that it is an indication.
+
+### ASPRS statements
+The report also states the accuracy in the words of the *ASPRS Positional Accuracy Standards for Digital Geospatial Data*, 2nd
+Edition (2023), as horizontal, vertical and 3D root mean square errors in centimetres. That standard asks for:
+
+- **At least 30 check points,** spread over the area. With fewer, the report uses the wording that the standard prescribes for that.
+- **The accuracy of the check points' own survey** as part of the result. Enter it with the project details, or give
+  `--survey-accuracy 0.010,0.015`: horizontal and height, in metres. Better than half of what you expect of the map is a good rule.
+- **No systematic error left.** The report warns if the check points are all off in the same direction.
+
+The vertical statement is for open, hard ground; put your check points there. The report states what was measured. Whether that is
+enough for your project is for you, or a licensed surveyor, to decide.
 
 The report warns if a check point was used by the last Adjust, or if a surveyed point has not been used yet. **Adjust map** again
 to put that right. Maps adjusted with version 0.1.0 do not record which points were used; the report assumes all control points were.

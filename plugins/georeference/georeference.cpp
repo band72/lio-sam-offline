@@ -190,6 +190,7 @@ Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, in
     p.getVector3fMap() = (move * p.getVector3fMap().cast<double>()).cast<float>();
   }
   out.map.origin = origin;
+  out.map.accuracy.clear();  // that was of where it was before
   out.map.epsg = pairs.epsg;
   return out;
 }

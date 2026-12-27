@@ -1,6 +1,6 @@
 # Control points
 
-[Guide](README.md) · Before: [Editing the path](editing.md) · Next: [Georeferencing and LAS](georeference.md)
+[Guide](README.md) · Before: [Trajectory](trajectory.md) · Next: [Georeferencing and LAS](georeference.md)
 
 A landmark is a point in the map that you can recognise. With surveyed coordinates it is a control point, and **Adjust map** bends
 the whole path so that the map meets those coordinates.

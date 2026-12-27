@@ -26,6 +26,20 @@ struct TrajectoryPoint {
   std::int64_t timeNs = 0;
   Eigen::Isometry3d transform() const;  // sensor to map
 };
+Eigen::Vector3d rollPitchYawOf(const Eigen::Matrix3d& rotation);  // the angles that transform() takes
+
+// Where the sensor was at a scan that did not become a keyframe, or did. Relative to the keyframe before it, so that it
+// follows whatever moves the path.
+struct ScanPose {
+  std::int64_t timeNs;
+  std::uint32_t after;     // the last keyframe before this scan
+  Eigen::Isometry3d pose;  // sensor to that keyframe
+};
+
+// One standard deviation of a keyframe's position (x, y, z in metres) and roll, pitch and yaw (radians).
+struct PathAccuracy {
+  Eigen::Vector3d position, attitude;
+};
 
 struct KeyframeSize {
   std::uint32_t corners, surfaces;
@@ -43,6 +57,10 @@ struct Map {
   // The path before Adjust bent it, in the same coordinates. Adjust starts from it again, so that correcting a
   // control point leaves no trace of the mistake. Empty if not adjusted, or if the path was edited since.
   std::vector<TrajectoryPoint> unadjusted;
+  // Every scan after the first keyframe, in order; those that became keyframes as well. Empty in older maps.
+  std::vector<ScanPose> scans;
+  // One per keyframe, estimated by adjust(). Empty if not adjusted, or if the path was edited since.
+  std::vector<PathAccuracy> accuracy;
   Misclosure misclosure;  // of the run that made the map; stays as it was measured, whatever is done to the map
 };
 
@@ -52,6 +70,8 @@ Eigen::Vector3d chooseOrigin(const Eigen::Vector3d& nearby);
 // Opens a map folder (GlobalMap.pcd, plus the other files saveMap() writes if present) or a
 // .pcd/.ply file. Throws std::runtime_error if it cannot be read or holds no points.
 Map openMap(const std::string& path);
+// Everything of a map folder but its points: `cloud` stays empty. Quick, and enough for exporting and comparing the path.
+Map openPath(const std::string& folder);
 
 // Writes a map folder. `dir` must be new or empty: existing results are never overwritten.
 void saveMap(const Map& map, const std::string& dir);
@@ -59,8 +79,8 @@ void saveMap(const Map& map, const std::string& dir);
 // Throws std::runtime_error unless `dir` could be used by saveMap(). Lets callers fail early.
 void checkOutputFolder(const std::string& dir);
 
-// CSV: time,x,y,z,roll,pitch,yaw in full coordinates and the map's units, then latitude,longitude if the coordinate system is
-// known. Replaces `path` only once complete.
+// The keyframes, as writeTrack() in plugins/trajectory writes them: for .csv time,x,y,z,roll,pitch,yaw in full coordinates and
+// the map's units, then latitude,longitude if the coordinate system is known, then the accuracy if that is.
 void exportTrajectory(const Map& map, const std::string& path);
 
 // Writes binary .pcd or .ply, chosen by extension. An existing file is replaced only once the

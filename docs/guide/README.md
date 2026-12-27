@@ -8,12 +8,13 @@ New here? Read the first four in order.
 4. [Sensors](sensors.md): choosing your lidar, and how the IMU is mounted
 5. [Settings](settings.md): what to change first, and every setting
 6. [The viewer](viewer.md): 2D and 3D, mouse, recording time, undo
-7. [Editing the path](editing.md): move, turn or delete a part
-8. [Control points](control-points.md): import, place, adjust, recommendations
-9. [Georeferencing and LAS](georeference.md): GPS, coordinate systems, LAS files
-10. [Survey report](report.md): errors, check points, adjusting and running again
-11. [Files and export](files.md): formats, the map folder, coordinates
-12. [Command line](command-line.md): commands, and many recordings at once
-13. [Troubleshooting](troubleshooting.md): messages and bad maps
+7. [Editing the path](editing.md): move, turn, smooth or delete a part
+8. [Trajectory](trajectory.md): graphs, comparing with GNSS/INS, correcting, SBET and other formats
+9. [Control points](control-points.md): import, place, adjust, recommendations
+10. [Georeferencing and LAS](georeference.md): GPS, coordinate systems, LAS files
+11. [Survey report](report.md): errors, check points, adjusting and running again
+12. [Files and export](files.md): formats, the map folder, coordinates
+13. [Command line](command-line.md): commands, and many recordings at once
+14. [Troubleshooting](troubleshooting.md): messages and bad maps
 
 For programmers: [Development](development.md)
