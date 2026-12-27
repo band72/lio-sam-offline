@@ -110,7 +110,6 @@ Track readSbet(const std::string& path, std::string accuracy) {
   Track out;
   out.frame = Track::Places;
   out.clock = Clock::GpsWeek;
-  out.attitude = true;
   for (const auto& r : readRecords<kSbet>(path)) {
     for (const double v : r)
       if (!std::isfinite(v)) throw std::runtime_error(path + ": holds something that is not a number");
@@ -121,6 +120,10 @@ Track readSbet(const std::string& path, std::string accuracy) {
     p.rollPitchYaw = {r[7], -r[8], heading(r[9] - r[10])};
     out.points.push_back(p);
   }
+  // From positions alone, such as ours of a GNSS track: zeros, which would be level and heading exactly north.
+  out.attitude = std::any_of(out.points.begin(), out.points.end(), [](const auto& p) {
+    return p.rollPitchYaw.x() != 0 || p.rollPitchYaw.y() != 0 || p.rollPitchYaw.z() != heading(0);
+  });
   const bool found = accuracy.empty();
   if (found) accuracy = accuracyBeside(path);
   if (accuracy.empty()) return out;
@@ -144,11 +147,13 @@ Track readSbet(const std::string& path, std::string accuracy) {
 Track readRtklib(const std::string& path) {
   Track out;
   out.frame = Track::Places;
+  out.clockKnown = true;
   double ahead = -1;  // of UTC, in seconds; negative: GPS time
   bool named = false;
   std::map<std::string, std::size_t> column;  // counted with the time as one
   readLines(path, [&](std::size_t, const std::string& line) {
     if (line[0] == '%') {
+      if (line.find("height=WGS84/geodetic") != std::string::npos) out.notes.push_back("Heights are above sea level.");
       auto cells = words(line.substr(1));
       if (cells.empty() || (cells[0] != "GPST" && cells[0] != "UTC" && cells[0] != "JST")) return;
       ahead = cells[0] == "UTC" ? 0 : cells[0] == "JST" ? 9 * 3600 : -1;
@@ -164,17 +169,18 @@ Track readRtklib(const std::string& path) {
     if (!named) throw std::runtime_error("RTKLIB's line with the names of the columns is missing");
     const auto cells = words(line);
     TrackPoint p;
+    double clock;  // since 1970, in the file's kind of time, which weeks and their seconds are in as well
     if (cells.at(0).find('/') != std::string::npos) {
       int y, mo, d, h, mi;
       double s;
       if (std::sscanf((cells[0] + " " + cells.at(1)).c_str(), "%d/%d/%d %d:%d", &y, &mo, &d, &h, &mi) != 5)
         throw std::runtime_error("'" + cells[0] + " " + cells[1] + "' is not a time");
       s = number(cells[1].substr(cells[1].rfind(':') + 1));
-      const double clock = unixDays(y, mo, d) * 86400 + h * 3600 + mi * 60 + s;
-      p.time = ahead < 0 ? gpsToUnix(clock - kGpsEpoch) : clock - ahead;
+      clock = unixDays(y, mo, d) * 86400 + h * 3600 + mi * 60 + s;
     } else {
-      p.time = gpsToUnix(number(cells[0]) * kWeek + number(cells.at(1)));
+      clock = number(cells[0]) * kWeek + number(cells.at(1)) + kGpsEpoch;
     }
+    p.time = ahead < 0 ? gpsToUnix(clock - kGpsEpoch) : clock - ahead;
     const auto value = [&](const char* name) -> std::optional<double> {
       const auto it = column.find(name);
       if (it == column.end() || it->second + 1 >= cells.size()) return std::nullopt;
@@ -201,9 +207,12 @@ Track readNmea(const std::string& path) {
   static constexpr int kQuality[] = {0, 5, 4, 0, 1, 2, 0, 0, 0};  // of GGA to RTKLIB's
   Track out;
   out.frame = Track::Places;
-  std::optional<double> day;  // Unix time at the start of the day of `lastClock`
-  double lastClock = 0;       // seconds of the day
-  int midnights = 0;          // passed since the first sentence, until the date is known
+  out.clockKnown = true;
+  bool checked = false;                            // whether the log has checksums, as it should
+  std::optional<std::pair<double, Vector3d>> gst;  // accuracy, and its time of day, that came before its position
+  std::optional<double> day;                       // Unix time at the start of the day of `lastClock`
+  double lastClock = 0;                            // seconds of the day
+  int midnights = 0;                               // passed since the first sentence, until the date is known
   std::size_t damaged = 0, undated = 0;
   const auto clockOf = [&](const std::string& hhmmss) {
     if (hhmmss.size() < 6) throw std::runtime_error("'" + hhmmss + "' is not a time");
@@ -229,10 +238,12 @@ Track readNmea(const std::string& path) {
     if (dollar == std::string::npos) return;
     const std::string line = whole.substr(dollar);
     const auto star = line.find('*');
-    if (line.size() < 7 || (star != std::string::npos && !goodChecksum(line, star))) return void(++damaged);
+    if (line.size() < 7 || (star == std::string::npos ? checked : !goodChecksum(line, star))) return void(++damaged);
+    checked = checked || star != std::string::npos;
     const auto f = splitCells(line.substr(0, star));
     const std::string type = f[0].size() >= 6 ? f[0].substr(3) : "";
-    if (type == "GGA" && f.size() > 11) {
+    if (type == "GGA") {
+      if (f.size() < 13) return void(++damaged);  // cut off, perhaps in the middle of a number
       if (f[1].empty() || f[2].empty() || f[4].empty() || f[6].empty() || f[6] == "0") return;
       TrackPoint p;
       const double clock = clockOf(f[1]);
@@ -244,12 +255,14 @@ Track readNmea(const std::string& path) {
         out.notes.push_back("Heights are above sea level: the file does not give the geoid's height.");
       const int q = int(number(f[6]));
       p.quality = q >= 0 && q <= 8 ? kQuality[q] : 0;
+      if (gst && std::abs(gst->first - clock) < 1e-3) p.sigma = gst->second;
       out.points.push_back(p);
     } else if (type == "GST" && f.size() > 8) {
-      if (out.points.empty() || f[1].empty() || f[6].empty() || f[7].empty() || f[8].empty()) return;
-      if (std::abs(std::fmod(out.points.back().time, 86400) - clockOf(f[1])) > 1e-3) return;  // of another position
-      out.points.back().sigma = {number(f[7]), number(f[6]), number(f[8])};
-    } else if (type == "RMC" && f.size() > 9 && f[9].size() == 6 && !f[1].empty()) {
+      if (f[1].empty() || f[6].empty() || f[7].empty() || f[8].empty()) return;
+      gst = {clockOf(f[1]), Vector3d(number(f[7]), number(f[6]), number(f[8]))};
+      if (!out.points.empty() && std::abs(std::fmod(out.points.back().time, 86400) - gst->first) < 1e-3)
+        out.points.back().sigma = gst->second;
+    } else if (type == "RMC" && f.size() > 9 && f[2] == "A" && f[9].size() == 6 && !f[1].empty()) {  // A: valid
       clockOf(f[1]);
       const int year = int(number(f[9].substr(4, 2)));
       dated(unixDays(year + (year < 80 ? 2000 : 1900), int(number(f[9].substr(2, 2))), int(number(f[9].substr(0, 2)))) * 86400);
@@ -279,7 +292,7 @@ Column columnOf(const std::string& text) {
     else if (std::isalnum(static_cast<unsigned char>(ch)))
       (inUnit ? c.unit : c.name) += ch;
   }
-  for (const char* unit : {"_deg", "_rad", "_m", "_s", "_ns"}) {
+  for (const char* unit : {"_deg", "_rad", "_m", "_ft", "_s", "_ns"}) {
     const std::string whole = lower(text), end = unit;
     if (c.unit.empty() && whole.size() > end.size() && whole.compare(whole.size() - end.size(), end.size(), end) == 0) {
       c.unit = end.substr(1);
@@ -320,16 +333,25 @@ const std::map<std::string, std::vector<const char*>> kColumns = {
 std::vector<std::string> cellsOf(const std::string& line, char separator) {
   if (separator == ' ') return words(line);
   std::string text = line;
-  if (separator != ',') std::replace(text.begin(), text.end(), separator, ',');
+  if (separator != ',') {
+    std::replace(text.begin(), text.end(), ',', '.');  // as German and French spreadsheets write numbers
+    std::replace(text.begin(), text.end(), separator, ',');
+  }
   auto cells = splitCells(text);
   for (auto& c : cells)
     if (c.size() >= 2 && c.front() == '"' && c.back() == '"') c = c.substr(1, c.size() - 2);
   return cells;
 }
 
+bool isFoot(const std::string& unit) {
+  for (const char* foot : {"ft", "feet", "usft", "ftus", "ussurveyfeet"})
+    if (unit == foot) return true;
+  return false;
+}
+
 // Some files, such as our own, give each position twice: as latitude and longitude, and as eastings and northings. Then the
 // yaw is from grid east and the height is in the grid's unit. Both follow from comparing the two.
-void fromBoth(Track& t, const std::vector<Eigen::Vector2d>& grid, bool unitKnown) {
+void fromBoth(Track& t, const std::vector<Eigen::Vector2d>& grid, bool yaw, bool unitKnown) {
   std::size_t far = 0;
   for (std::size_t i = 0; i < grid.size(); ++i)
     if ((grid[i] - grid[0]).norm() > (grid[far] - grid[0]).norm()) far = i;
@@ -339,7 +361,7 @@ void fromBoth(Track& t, const std::vector<Eigen::Vector2d>& grid, bool unitKnown
                                (b.x() - a.x()) * kDegree * 6378137.0 * (1 - 6.69437999014e-3) / (w * w * w));
   const Eigen::Vector2d map = grid[far] - grid[0];
   if (ground.norm() < 5) return;  // too short to tell, and then it matters little
-  if (t.attitude) {
+  if (yaw) {
     const double turn = std::atan2(map.y(), map.x()) - std::atan2(ground.y(), ground.x());
     for (auto& p : t.points) p.rollPitchYaw.z() = std::remainder(p.rollPitchYaw.z() - turn, 2 * M_PI);
   }
@@ -349,9 +371,30 @@ void fromBoth(Track& t, const std::vector<Eigen::Vector2d>& grid, bool unitKnown
   }
 }
 
-Clock guessClock(double first) {
-  if (first < 0 || first >= 1e8) return Clock::Unix;
-  return first <= kWeek + 86400 ? Clock::GpsWeek : Clock::Unix;
+Clock guessClock(double first, const std::string& name) {
+  if (first < 0 || first > kWeek + 86400) return Clock::Unix;
+  return name.rfind("utc", 0) == 0 ? Clock::UtcWeek : Clock::GpsWeek;
+}
+
+// Whether the track in a grid starts at this latitude and longitude. Roughly: not every file means the same datum.
+bool isAt(const std::vector<Vector3d>& place, const Track& t) {
+  try {
+    return (toGrid(place, t.epsg)[0] - t.points[0].position).head<2>().norm() < 10;
+  } catch (const std::exception&) {  // not even in the area of the system
+    return false;
+  }
+}
+
+// Turns headings from true north into yaws from grid east, for positions in a grid.
+void yawInGrid(Track& t) {
+  std::vector<Vector3d> positions;
+  for (const auto& p : t.points) positions.push_back(p.position);
+  Track there = t;
+  there.frame = Track::Places, there.epsg = 0;
+  positions = fromGrid(positions, t.epsg);
+  for (std::size_t i = 0; i < positions.size(); ++i) there.points[i].position = positions[i];
+  there = inGrid(there, t.epsg);
+  for (std::size_t i = 0; i < positions.size(); ++i) t.points[i].rollPitchYaw.z() = there.points[i].rollPitchYaw.z();
 }
 
 Track readText(const std::string& path, const TrackFileOptions& options) {
@@ -360,15 +403,18 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
   std::map<std::string, std::pair<std::size_t, std::string>> column;  // with the unit
   bool tum = false;
   double unit = 1, widest = 0;
-  std::vector<Eigen::Vector2d> grid;  // if there are latitudes and longitudes too
+  std::size_t named = 0;  // columns
+  std::string timeName;
+  std::vector<Eigen::Vector2d> grid;  // in the file's unit, if the track is of latitudes and longitudes
+  std::vector<Vector3d> places;       // the other way round: the first
   const auto has = [&](const char* name) { return column.count(name) == 1; };
   const auto begin = [&](const std::string& line) {
     std::string header = line;
     header.erase(0, std::min(header.find_first_not_of("#%/ \t"), header.size()));
-    separator = header.find(',') != std::string::npos    ? ','
-                : header.find(';') != std::string::npos  ? ';'
-                : header.find('\t') != std::string::npos ? '\t'
-                                                         : ' ';
+    separator = header.find('\t') != std::string::npos  ? '\t'
+                : header.find(';') != std::string::npos ? ';'
+                : header.find(',') != std::string::npos ? ','
+                                                        : ' ';
     const auto cells = cellsOf(header, separator);
     if (std::all_of(cells.begin(), cells.end(), [](const auto& c) { return numberIn(c).has_value(); })) {
       if (cells.size() != 8 || separator != ' ')
@@ -378,21 +424,31 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
     for (std::size_t i = 0; i < cells.size(); ++i) {
       const Column c = columnOf(cells[i]);
       for (const auto& [name, words] : kColumns)
-        if (std::find(words.begin(), words.end(), c.name) != words.end()) column.emplace(name, std::pair(i, c.unit));
+        if (std::find(words.begin(), words.end(), c.name) != words.end() && column.emplace(name, std::pair(i, c.unit)).second &&
+            name == "time")
+          timeName = c.name;
     }
-    if (line[0] == '#' && !has("time")) return column.clear(), false;  // a remark
+    named = cells.size();
+    const bool grid = has("x") && has("y"), places = has("lat") && has("lon");
+    if (line[0] == '#' && !(has("time") && (grid || places))) return column.clear(), false;  // a remark
     if (has("qx") && has("qw") && separator == ' ' && line[0] == '#') return tum = true, false;
     if (!has("time")) throw std::runtime_error("there is no column named time");
-    const bool grid = has("x") && has("y"), places = has("lat") && has("lon");
     out.frame = places && !(grid && options.epsg != 0) ? Track::Places : options.epsg != 0 ? Track::Grid : Track::Local;
     if (!grid && !places)
       throw std::runtime_error("there are no columns named x and y, east and north, or latitude and longitude");
     if (!has("z")) throw std::runtime_error("there is no column named z or height");
     out.attitude = has("roll") && has("pitch") && (has("yaw") || has("heading"));
+    // The system says nothing about the heights that come with latitudes: --epsg may be the one that is wanted.
+    unit = unitOf(options.units, out.frame == Track::Places ? 0 : options.epsg).metres;
     return false;
   };
   if (options.epsg != 0) crsName(options.epsg);  // throws if it is not one
-  unit = unitOf(options.units, options.epsg).metres;
+  // In metres or as the column says, or else in `unit`.
+  const auto unitIn = [&](const char* name) {
+    const auto it = column.find(name);
+    const std::string said = it == column.end() ? "" : it->second.second;
+    return said == "m" || said == "metres" || said == "meters" ? 1 : isFoot(said) ? kUsSurveyFoot : unit;
+  };
   bool started = false;
   readLines(path, [&](std::size_t, const std::string& line) {
     if (!started || (line[0] == '#' && out.points.empty())) {
@@ -406,7 +462,8 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
       const auto cells = words(line);
       if (cells.size() != 8) throw std::runtime_error("expected 8 numbers: time x y z qx qy qz qw");
       p.time = number(cells[0]);
-      p.position = Vector3d(number(cells[1]), number(cells[2]), number(cells[3])) * unit;
+      p.position = Vector3d(number(cells[1]), number(cells[2]), number(cells[3])) *
+                   unitOf(options.units, 0).metres;  // the format is in metres
       const Eigen::Quaterniond q(number(cells[7]), number(cells[4]), number(cells[5]), number(cells[6]));
       if (!(std::abs(q.norm() - 1) < 0.01)) throw std::runtime_error("the last four numbers are not a rotation");
       p.rollPitchYaw = rollPitchYawOf(q.normalized().toRotationMatrix());
@@ -414,6 +471,9 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
       return;
     }
     const auto cells = cellsOf(line, separator);
+    for (std::size_t i = named; i < cells.size() && separator != ' '; ++i)
+      if (!cells[i].empty())
+        throw std::runtime_error("there are more cells than column names; numbers need a point, not a comma, between commas");
     const auto value = [&](const char* name) {
       const std::size_t i = column.at(name).first;
       if (i >= cells.size()) throw std::runtime_error("there are fewer cells than column names");
@@ -424,7 +484,7 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
     };
     p.time = value("time") * (column["time"].second == "ns" ? 1e-9 : 1);
     if (has("week")) p.time = gpsToUnix(value("week") * kWeek + p.time);
-    const double z = value("z") * (column["z"].second == "m" ? 1 : unit);
+    const double z = value("z") * unitIn("z");
     if (out.frame == Track::Places) {
       const double scale = column["lat"].second == "rad" ? 1 / kDegree : 1;
       p.position = {value("lat") * scale, value("lon") * scale, z};
@@ -432,15 +492,18 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
         throw std::runtime_error("the latitude or longitude is out of range");
       if (has("x") && has("y")) grid.push_back({value("x"), value("y")});
     } else {
-      const double scale = column["x"].second == "m" ? 1 : unit;
+      const double scale = unitIn("x");
       p.position = {value("x") * scale, value("y") * scale, z};
+      if (out.points.empty() && has("lat") && has("lon")) {
+        const double degrees = column["lat"].second == "rad" ? 1 / kDegree : 1;
+        places.push_back({value("lat") * degrees, value("lon") * degrees, z});
+      }
     }
     if (out.attitude) {
       p.rollPitchYaw = {value("roll"), value("pitch"), value(has("yaw") ? "yaw" : "heading")};
       widest = std::max(widest, p.rollPitchYaw.cwiseAbs().maxCoeff());
     }
-    p.sigma =
-        Vector3d(maybe("sdx"), maybe("sdy"), maybe("sdz")) * (column.count("sdx") && column["sdx"].second == "m" ? 1 : unit);
+    p.sigma = Vector3d(maybe("sdx"), maybe("sdy"), maybe("sdz")) * unitIn("sdx");
     p.attitudeSigma = {maybe("sdroll"), maybe("sdpitch"), maybe("sdyaw")};
     p.quality = int(maybe("quality"));
     out.points.push_back(p);
@@ -449,8 +512,18 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
   if (tum) {
     out.attitude = true;
     out.frame = options.epsg != 0 ? Track::Grid : Track::Local;
+    if (options.units == Units::System && unitOf(Units::System, options.epsg).metres != 1)
+      out.notes.push_back("Coordinates were taken to be in metres, as usual in TUM files.");
   }
   if (out.frame == Track::Grid) out.epsg = options.epsg;
+  if (!places.empty() && !isAt(places, out)) {
+    TrackFileOptions byPlace = options;
+    byPlace.epsg = 0;
+    out = readText(path, byPlace);
+    out.notes.push_back("The eastings and northings are not in EPSG:" + std::to_string(options.epsg) +
+                        ", so the latitudes and longitudes were used.");
+    return out;
+  }
   if (out.attitude && !tum) {
     const std::string& said = column["roll"].second;
     const bool degrees = said == "deg" || said == "degrees" || (said != "rad" && widest > 2 * M_PI);
@@ -462,10 +535,15 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
       if (degrees) p.rollPitchYaw *= kDegree, p.attitudeSigma *= kDegree;
       if (aircraft) p.rollPitchYaw.y() *= -1, p.rollPitchYaw.z() = heading(p.rollPitchYaw.z());
     }
-    if (aircraft) out.notes.push_back("Heading was taken to count clockwise from north, and pitch upwards.");
+    if (aircraft) out.notes.push_back("Heading was taken to count clockwise from true north, and pitch upwards.");
+    if (aircraft && out.frame == Track::Grid) yawInGrid(out);
   }
-  if (!grid.empty() && has("yaw")) fromBoth(out, grid, unit != 1 || column["z"].second == "m");
-  if (!has("week")) out.clock = guessClock(out.points.front().time);
+  if (!grid.empty())
+    fromBoth(out, grid, out.attitude && has("yaw"), options.units != Units::System || !column["z"].second.empty());
+  out.clockKnown = has("week");
+  if (!out.clockKnown) out.clock = guessClock(out.points.front().time, timeName);
+  if (!out.clockKnown && !options.clock && out.clock == Clock::Unix && timeName.rfind("gps", 0) == 0)
+    out.notes.push_back("Times were taken to be Unix time. If they count GPS seconds since 1980, choose that clock.");
   return out;
 }
 
@@ -511,6 +589,10 @@ double weekSecondsOf(const Track& t, double time) {
 void writeSbet(const Track& in, const std::string& path, std::vector<std::string>& written) {
   const Track t = asPlaces(in);
   const auto& p = t.points;
+  const bool sigmas = std::all_of(p.begin(), p.end(), [](const auto& q) { return (q.sigma.array() > 0).all(); });
+  if (const std::string old = accuracyBeside(path); !sigmas && !old.empty())
+    throw std::runtime_error(
+        old + ": would be taken for the accuracy of the new file, which has none. Delete it, or choose another name");
   std::vector<double> times;
   for (const auto& q : p) times.push_back(weekSecondsOf(t, q.time));
   // Readers expect the time to increase, so it runs on past the end of the week.
@@ -534,7 +616,7 @@ void writeSbet(const Track& in, const std::string& path, std::vector<std::string
     }
   });
   written.push_back(path);
-  if (!std::all_of(p.begin(), p.end(), [](const auto& q) { return (q.sigma.array() > 0).all(); })) return;
+  if (!sigmas) return;
   const std::string beside = fs::path(path).replace_extension(".smrmsg").string();
   writeFile(beside, [&](std::ostream& out) {
     for (std::size_t i = 0; i < p.size(); ++i) {
@@ -634,7 +716,10 @@ void writeGeoJson(const Track& in, const std::string& path) {
 Track readTrack(const std::string& path, const TrackFileOptions& options) {
   Track out = readAny(path, options);
   if (out.points.empty()) throw std::runtime_error(path + ": holds no positions");
-  if (options.clock) out.clock = *options.clock;
+  if (options.clock && !out.clockKnown)
+    out.clock = *options.clock;
+  else if (options.clock && *options.clock != out.clock)
+    out.notes.push_back("The file itself says what its times count, so the clock that was given was not used.");
   for (const auto& p : out.points)
     if (!p.position.allFinite() || !std::isfinite(p.time) || !p.rollPitchYaw.allFinite())
       throw std::runtime_error(path + ": holds something that is not a number");

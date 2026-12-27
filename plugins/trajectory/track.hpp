@@ -45,7 +45,8 @@ struct Track {
   } frame = Local;
   int epsg = 0;
   Clock clock = Clock::Unix;
-  bool attitude = false;  // whether rollPitchYaw means anything
+  bool clockKnown = false;  // the file leaves no doubt about it
+  bool attitude = false;    // whether rollPitchYaw means anything
   std::vector<TrackPoint> points;
   std::vector<std::string> notes;  // what had to be assumed when reading it, in sentences
 };

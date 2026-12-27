@@ -65,7 +65,7 @@ Each step writes a new folder or file and leaves its input as it was.
 |---|---|
 | `--antenna X,Y,Z` | The point it describes, from the lidar, in metres: forward, left, up |
 | `--time-offset SECONDS` | Added to its times. `auto` finds it by comparing the shapes |
-| `--clock` | `unix`, `gps` (since 1980), `gps-week` or `utc-week`, if the program guesses wrongly |
+| `--clock` | `unix`, `gps` (since 1980), `gps-week` or `utc-week`, if the program guesses wrongly. Not used for files that say it themselves |
 | `--epsg CODE`, `--units UNITS` | Of its coordinates, if they are eastings and northings |
 | `--accuracy-file FILE` | The SMRMSG file of an SBET, if it is not beside it |
 | `--gps-topic TOPIC` | In a recording with several GPS receivers |
