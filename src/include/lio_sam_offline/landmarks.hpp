@@ -35,6 +35,15 @@ std::optional<Eigen::Vector3d> surveyOffset(const Map& map, const Landmark& land
 // Its length.
 std::optional<double> surveyError(const Map& map, const Landmark& landmark);
 
+// How a landmark helped to make the path what it is. Only one that did not is a fair test of the map.
+enum class Influence {
+  None,
+  Placed,      // the map was shifted and turned onto it
+  LastAdjust,  // adjusting again without it undoes this
+  ForGood      // the path has been edited or corrected since, so Adjust starts from what it had bent
+};
+Influence influenceOf(const Map& map, const Landmark& landmark);
+
 // Throws std::runtime_error if the name is empty or would break a CSV file.
 void checkLandmarkName(const std::string& name);
 

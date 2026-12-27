@@ -54,6 +54,8 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Loop closure, triggered by recording time instead of a wall-clock thread ([how it works](src/README.md#loop-closure))
 - [ ] Try loop closure on a recording with large drift and several revisits; the campus bag has little of either
 - [x] Automatic regression check on the campus bag: median GPS error below 0.35 m, and the same path as the last accepted result ([how to run it](tests/README.md#campus-regression-check))
+- [ ] Store its path again (`--accept`), on the machine that made the last one: since the start of the path is held firmly, rounding
+      moves the path by up to 4 mm. So does another machine: elsewhere the version before was 4 mm off too, with the same GPS error
 - [ ] Run that check in CI. It needs somewhere to host the 1.7 GB bag, or a self-hosted runner
 - [x] Determinism: identical maps across runs, including with different `numberOfCores`
 - [ ] Performance: faster than real time on a typical laptop. Reached on the 12-core workstation with 1 m keyframes; 0.1 m took 720 s, measured with other runs sharing the machine
@@ -66,11 +68,15 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [ ] Heights in other systems than the ellipsoid's, with geoid models
 - [x] Edit the path by hand in 2D or 3D: move, rotate or delete a stretch, with Undo ([design](docs/superpowers/specs/2026-12-24-2d-3d-editing-design.md))
 - [x] Recommend where control is missing and which point looks wrong
+- [ ] Say so if there was no memory to look for a wrong point; at present it then looks as if there were none
 - [x] `adjust` on the command line
 - [x] Check points, and adjusting or running again with the same landmarks
 - [x] Survey report ([guide](docs/guide/report.md))
 - [x] Errors at surveyed points along the path, before and after Adjust ([guide](docs/guide/report.md#trajectory-errors-at-surveyed-points))
 - [x] Measure the misclosure after each run, and spread it along the path ([guide](docs/guide/settings.md#spreading-the-misclosure))
+- [ ] Translate and rotate to known control, as the last step, after editing and correcting errors: shift and turn the finished
+      map as a whole onto surveyed points, without bending the path again, and show what is left at each point. Adjust shifts and
+      turns first, and then bends
 - [x] Export only chosen elevations ([guide](docs/guide/files.md#only-some-elevations))
 - [x] First person view along the path ([guide](docs/guide/viewer.md#fpv-first-person-view))
 
@@ -97,12 +103,15 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [ ] CLI: `densify`
 - [x] ROS 1 `.bag` and ROS 2 `.db3`, compressed and split recordings ([guide](docs/guide/recordings.md))
 - [ ] Check `.db3` and split recordings from a real recorder; so far only the campus recording converted
+- [ ] Refuse damaged files cleanly. Fuzzing with address and undefined behaviour checks found nothing with good files, but: the
+      MCAP library reads freed memory if a message index points at the end of its chunk (`IndexedMessageReader::next()`); PCL crashes
+      on a `.pcd` header with an absurd `COUNT`; and absurd qualities, dates, rings and times overflow their types unnoticed
 - [ ] The Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
 
 ## Later
 - [x] Install for one user, with a desktop icon (`install-local.sh`)
 - [ ] Packaging: `.deb` and/or AppImage
-- [ ] GPS factor inside the optimizer. It needs a NavSatFix-to-local conversion, which LIO-SAM-V2 leaves to an external node that it does not launch
+- [ ] GPS factor inside the optimizer. The start of the path must then be free to move (`addKeyframe()` holds it). It needs a NavSatFix-to-local conversion, which LIO-SAM-V2 leaves to an external node that it does not launch
 - [ ] `THIRD_PARTY_NOTICES.md` (GTSAM BSD, PCL BSD, OpenCV Apache-2.0, Eigen MPL2, PROJ MIT, LASzip Apache-2.0, Qt LGPL if used)
 - [x] [User guide](docs/guide/README.md)
 - [ ] Migration note for LIO-SAM-V2 users

@@ -102,6 +102,18 @@ std::optional<double> surveyError(const Map& map, const Landmark& l) {
   return off->norm();
 }
 
+Influence influenceOf(const Map& map, const Landmark& l) {
+  const auto in = [&](const std::vector<ShapingPoint>& points) {
+    return std::any_of(points.begin(), points.end(), [&](const ShapingPoint& p) {  // also under another name
+      return p.name == l.name || (p.surveyed && l.surveyed && (*p.surveyed - *l.surveyed).head<2>().norm() < 0.002);
+    });
+  };
+  const auto& h = map.history;
+  const bool last = l.used || in(h.lastAdjust);
+  if (in(h.landmarks) || (last && map.unadjusted.empty())) return Influence::ForGood;
+  return last ? Influence::LastAdjust : in(h.placedBy) ? Influence::Placed : Influence::None;
+}
+
 void checkLandmarkName(const std::string& name) {
   if (name.find_first_not_of(" \t") == std::string::npos) throw std::runtime_error("a landmark needs a name");
   if (name.find_first_of(",\"\r\n") != std::string::npos)

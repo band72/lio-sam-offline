@@ -14,7 +14,7 @@ namespace lio_sam_offline {
 struct PointError {
   std::string name;
   bool check, hasHeight;
-  bool shaped;               // it helped to bend the path, now or earlier, so its error is no fair test of the map
+  bool shaped;               // it helped to bend or place the path, now or earlier, so its error is no fair test of the map
   std::size_t pass, passes;  // 1 for the first time that the point was seen, of so many
   std::size_t keyframe;
   double time;                  // seconds, as in the trajectory
@@ -30,11 +30,13 @@ struct PointError {
 std::vector<PointError> pointErrors(const Map& map);
 void writePointErrors(const Map& map, const std::string& path);  // as CSV, in the map's units
 
-// The longest stretch over which the error gets larger from each point to the next, if that is unlikely to be chance.
+// The stretch over which the horizontal or the height error grows most, getting larger from each point to the next. Only if
+// so many points in a row are unlikely to do so by chance, among as many points as there are.
 // Before Adjust, if that is known. Drift looks like this.
 struct Growth {
   std::size_t first, last;  // in `errors`
   double from, to;          // metres
+  bool height;              // of the height error, not the horizontal one
 };
 std::optional<Growth> growingError(const std::vector<PointError>& errors);
 

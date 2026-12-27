@@ -52,8 +52,8 @@ struct Doubt {
 };
 
 // After adjusting, every landmark fits, even a mistyped one. This leaves out each in turn instead and names
-// the most surprising one, if any is. Needs four surveyed landmarks. One bad landmark spoils its neighbours'
-// figures too, so correct it and ask again.
+// the one without which the others fit best, if where they put it is a surprise. Needs four surveyed landmarks. One bad landmark
+// spoils its neighbours' figures too, so correct it and ask again.
 std::optional<Doubt> doubtfulPoint(const Map& map);
 
 // What would make the control more trustworthy, most important first.

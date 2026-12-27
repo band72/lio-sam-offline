@@ -185,6 +185,20 @@ TEST(Advice, NamesTheMistypedPoint) {
   loop.map.landmarks.resize(3);
   EXPECT_FALSE(doubtfulPoint(loop.map));  // too few to tell
 }
+TEST(Advice, NamesTheMistypedPointHoweverWrong) {
+  // A point far off also bends the path for its neighbours, which must not be blamed.
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
+  for (std::size_t i = 0; i < 6; ++i)
+    for (const double off : {20., 200.})
+      for (const int axis : {0, 2}) {
+        Map map = loop.map;
+        (*map.landmarks[i].surveyed)[axis] += off;
+        const auto doubt = doubtfulPoint(map);
+        ASSERT_TRUE(doubt) << map.landmarks[i].name << " off by " << off << " along " << axis;
+        EXPECT_EQ(doubt->name, map.landmarks[i].name) << "off by " << off << " along " << axis;
+      }
+}
 TEST(Advice, FindsLongStretchesWithoutControl) {
   Loop loop;                                      // 251 m
   EXPECT_TRUE(coverageAdvice(loop.map).empty());  // nothing placed yet: the panel already says what to do

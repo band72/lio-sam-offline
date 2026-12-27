@@ -15,6 +15,7 @@
 #include <opencv2/core.hpp>
 #include <unordered_map>
 
+#include "big_stack.hpp"
 #include "lio_sam_offline/imu.hpp"
 #include "lio_sam_offline/loop_closure.hpp"
 #include <cstdio>
@@ -169,6 +170,12 @@ struct MapOptimization::Impl {
     params.relinearizeThreshold = 0.1;
     params.relinearizeSkip = 1;
     graph = gtsam::ISAM2(params);
+  }
+  ~Impl() {
+    try {
+      withBigStack([&] { graph.clear(); });
+    } catch (const std::exception&) {  // no thread: the graph is then deleted on this stack
+    }
   }
 
   std::optional<MappingResult> add(const MappingInput& input) {
@@ -368,21 +375,23 @@ struct MapOptimization::Impl {
   }
 
   void addKeyframe(std::int64_t stampNs) {
-    using gtsam::noiseModel::Diagonal;
     const auto id = keyframes.size();
     const gtsam::Pose3 now = toGtsam(pose);
     gtsam::NonlinearFactorGraph factors;
     gtsam::Values values;
     if (id == 0) {
-      const auto noise = Diagonal::Variances((gtsam::Vector(6) << 1e-2, 1e-2, kPi * kPi, 1e8, 1e8, 1e8).finished());
-      factors.addPrior(gtsam::Key(0), now, noise);
+      // Only says where the path starts, as all else is relative. LIO-SAM leaves its position open by 10 km and its heading by
+      // half a turn. Rounding errors outgrow that after some kilometres, and then GTSAM refuses to go on.
+      factors.addPrior(gtsam::Key(0), now, matchNoise);
     } else {
       factors.add(gtsam::BetweenFactor<gtsam::Pose3>(id - 1, id, toGtsam(keyframes.back().pose).between(now), matchNoise));
     }
     values.insert(gtsam::Key(id), now);
-    graph.update(factors, values);
-    graph.update();
-    pose = fromGtsam(graph.calculateEstimate<gtsam::Pose3>(id));
+    withBigStack([&] {
+      graph.update(factors, values);
+      graph.update();
+      pose = fromGtsam(graph.calculateEstimate<gtsam::Pose3>(id));
+    });
 
     keyframes.push_back({stampNs, pose, corners, surfaces});
     Point p;
@@ -414,9 +423,12 @@ struct MapOptimization::Impl {
   void tie(std::size_t now, std::size_t before, const gtsam::Pose3& between, const gtsam::SharedNoiseModel& noise) {
     gtsam::NonlinearFactorGraph factors;
     factors.add(gtsam::BetweenFactor<gtsam::Pose3>(now, before, between, noise));
-    graph.update(factors);
-    for (int i = 0; i < 6; ++i) graph.update();
-    const gtsam::Values all = graph.calculateEstimate();
+    gtsam::Values all;
+    withBigStack([&] {
+      graph.update(factors);
+      for (int i = 0; i < 6; ++i) graph.update();
+      all = graph.calculateEstimate();
+    });
     for (std::size_t i = 0; i < keyframes.size(); ++i) {
       keyframes[i].pose = fromGtsam(all.at<gtsam::Pose3>(i));
       auto& p = (*positions)[i];
@@ -550,7 +562,7 @@ struct MapOptimization::Impl {
 
   Config config;
   pcl::VoxelGrid<Point> cornerGrid, surfaceGrid, poseGrid;
-  gtsam::ISAM2 graph;
+  gtsam::ISAM2 graph;  // calls itself once per keyframe when it is corrected or deleted: use it in withBigStack()
   // Trust in one match between scans, whether of neighbours or of a revisited place: 1 mrad, 1 cm.
   const gtsam::SharedNoiseModel matchNoise =
       gtsam::noiseModel::Diagonal::Variances((gtsam::Vector(6) << 1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-4).finished());
