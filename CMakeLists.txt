@@ -62,7 +62,7 @@ add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/big_stack.cpp s
   src/bag_reader.cpp src/bag_mcap.cpp src/bag_ros1.cpp src/bag_sqlite.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
-  plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp plugins/measure/measure.cpp plugins/snap/snap.cpp
+  plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp plugins/measure/measure.cpp plugins/snap/snap.cpp plugins/snap/snap_landmark.cpp
   plugins/trajectory/control_lines.cpp plugins/trajectory/point_errors.cpp plugins/trajectory/track.cpp plugins/trajectory/track_check.cpp plugins/trajectory/track_file.cpp
   plugins/sensors/sensors.cpp plugins/sensors/velodyne/velodyne.cpp plugins/sensors/ouster/ouster.cpp
   plugins/sensors/livox/livox.cpp ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp)

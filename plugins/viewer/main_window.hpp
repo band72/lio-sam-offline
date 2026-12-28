@@ -12,7 +12,7 @@
 #include "lio_sam_offline/adjustment.hpp"
 #include "control_lines.hpp"
 #include "scene.hpp"
-#include "snap.hpp"
+#include "snap_landmark.hpp"
 #include "trajectory_dialogs.hpp"
 
 class QAction;
@@ -90,9 +90,10 @@ class MainWindow : public QMainWindow {
   // Measures distances and areas from above. In plugins/measure.
   void setMeasuring(bool on);
   bool isMeasuring() const { return measuring_; }
-  // Whether measuring goes to building corners and the centre of round things. In plugins/snap.
+  // Whether measuring and placing landmarks go to building corners and the centre of round things. In plugins/snap.
   void setSnapping(bool on);
   bool snapping() const;
+  std::string snapShown() const;  // what the marker says a click would take; empty: nothing
 
   // Shows only the path with its nodes, the control points and a grid, to edit node by node.
   void setEditor(bool on);
@@ -150,6 +151,11 @@ class MainWindow : public QMainWindow {
   void showSlice();
   void measureAt(int x, int y);
   std::optional<Snap> snapAt(int x, int y) const;
+  double snapReach(int x, int y) const;                         // metres
+  std::optional<SnappedLandmark> objectAt(int x, int y) const;  // that a landmark placed here would go to
+  void placeHover(int x, int y);
+  void placeLandmark(const std::function<Sighting()>& seen, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
+                     bool hasHeight);
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor);

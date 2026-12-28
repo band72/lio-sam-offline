@@ -2,7 +2,7 @@
 
 #include <random>
 
-#include "snap.hpp"
+#include "snap_landmark.hpp"
 using namespace lio_sam_offline;
 using P = Eigen::Vector2d;
 
@@ -141,4 +141,117 @@ TEST(Snap, HiddenPointsDoNotCount) {
   Site s;
   s.round({0, 0}, 0.1);
   EXPECT_FALSE(snapTo({0.1, 0}, 0.5, {}, s.cloud, [&](std::size_t i) { return s.cloud[i].z < 0.2f; }));
+}
+
+namespace {
+
+// A path along x that comes by twice, 80 scans each way, and the scans of both passes in one map.
+struct TwoPasses {
+  Map map;
+  std::vector<std::pair<std::size_t, MapCloud>> scans;
+  TwoPasses() {
+    for (int i = 0; i < 160; ++i) map.trajectory.push_back({double(i), {double(i < 80 ? i : 159 - i) - 40, -6, 2}, {0, 0, 0}});
+  }
+  void see(std::size_t keyframe, const Site& site) { scans.emplace_back(keyframe, site.cloud); }
+  const Map& done() {
+    map.cloud.reset(new MapCloud);
+    map.sizes.assign(map.trajectory.size(), {0, 0});
+    for (std::size_t k = 0; k < map.trajectory.size(); ++k)
+      for (const auto& [of, cloud] : scans)
+        if (of == k) *map.cloud += cloud, map.sizes[k].surfaces += std::uint32_t(cloud.size());
+    return map;
+  }
+};
+
+Site cornerAt(const P& at) {
+  Site s;
+  s.wall(at, at + P(4, 0)), s.wall(at, at + P(0, 4));
+  return s;
+}
+
+}  // namespace
+
+TEST(SnapLandmark, PlacesACornerAtItsFoot) {
+  TwoPasses t;
+  t.see(20, cornerAt({1, -0.5}));  // from 21 m away
+  t.see(41, cornerAt({1, -0.5}));  // from beside it
+  const auto s = snapLandmark(t.done(), {1.2, -0.3}, 0.6, kAll);
+  ASSERT_TRUE(s);
+  EXPECT_EQ(int(s->kind), int(SnapKind::Corner));
+  EXPECT_LT((s->at - Eigen::Vector3d(1, -0.5, 0)).norm(), 0.03) << s->at.transpose();
+  EXPECT_EQ(s->seen.keyframe, 41u);
+  EXPECT_LT((positionOf(t.map, s->seen) - s->at).norm(), 1e-9);
+}
+
+TEST(SnapLandmark, PlacesAPoleAtItsFoot) {
+  TwoPasses t;
+  Site site;
+  site.round({2, 1}, 0.1, 8);
+  t.see(42, site);
+  const auto s = snapLandmark(t.done(), {2.2, 1}, 0.6, kAll);
+  ASSERT_TRUE(s);
+  EXPECT_EQ(int(s->kind), int(SnapKind::Centre));
+  EXPECT_LT((s->at - Eigen::Vector3d(2, 1, 0)).norm(), 0.03) << s->at.transpose();
+}
+
+TEST(SnapLandmark, KeepsTheTwoPassesApart) {
+  // The second pass drifted, so the same corner is there twice.
+  const P first(1, -0.5), second(1.12, -0.38);
+  TwoPasses t;
+  t.see(41, cornerAt(first)), t.see(118, cornerAt(second));
+  const Map& map = t.done();
+  const auto a = snapLandmark(map, first - P(0.1, 0.1), 0.6, kAll), b = snapLandmark(map, second + P(0.3, 0.02), 0.6, kAll);
+  ASSERT_TRUE(a && b);
+  EXPECT_EQ(a->seen.keyframe, 41u);
+  EXPECT_LT((a->at.head<2>() - first).norm(), 0.02) << a->at.transpose();
+  EXPECT_EQ(b->seen.keyframe, 118u);
+  EXPECT_LT((b->at.head<2>() - second).norm(), 0.02) << b->at.transpose();
+}
+
+TEST(SnapLandmark, TakesBothPassesWhereEachSawOneWall) {
+  const P corner(1, -0.5);
+  Site one, other;
+  one.wall(corner, corner + P(4, 0)), other.wall(corner, corner + P(0, 4));
+  TwoPasses t;
+  t.see(41, one), t.see(118, other);
+  const auto s = snapLandmark(t.done(), {1.1, -0.4}, 0.6, kAll);
+  ASSERT_TRUE(s);
+  EXPECT_LT((s->at.head<2>() - corner).norm(), 0.03) << s->at.transpose();
+}
+
+TEST(SnapLandmark, FindsTheFootWhenTheGroundIsHidden) {
+  TwoPasses t;
+  t.see(41, cornerAt({1, -0.5}));
+  const Map& map = t.done();
+  const auto s = snapLandmark(map, {1.2, -0.3}, 0.6, [&](std::size_t i) { return (*map.cloud)[i].z > 0.3f; });
+  ASSERT_TRUE(s);
+  EXPECT_NEAR(s->at.z(), 0, 0.03);
+}
+
+TEST(SnapLandmark, LeavesWallsGroundAndMapsWithoutScansAlone) {
+  TwoPasses t;
+  t.see(41, cornerAt({1, -0.5}));
+  Map map = t.done();
+  EXPECT_FALSE(snapLandmark(map, {3.5, -0.4}, 0.6, kAll));  // a wall has no place to come back to
+  EXPECT_FALSE(snapLandmark(map, {-4, -4}, 0.6, kAll));
+  EXPECT_TRUE(snapLandmark(map, {1, -0.5}, 0.6, kAll));
+  map.sizes.clear();
+  EXPECT_FALSE(snapLandmark(map, {1, -0.5}, 0.6, kAll));
+  EXPECT_FALSE(snapLandmark(Map{}, {1, -0.5}, 0.6, kAll));
+}
+
+TEST(SnapLandmark, PrefersThePassThatCameClose) {
+  // The way back is 40 m off and sees the pole less exactly; but further out it is another copy, and that one can be meant.
+  for (const double shift : {0.06, 0.4}) {
+    TwoPasses t;
+    for (std::size_t k = 80; k < 160; ++k) t.map.trajectory[k].position.y() -= 40;
+    Site near, far;
+    near.round({2, 1}, 0.1), far.round({2 + shift, 1}, 0.1);
+    t.see(42, near), t.see(117, far);
+    const auto s = snapLandmark(t.done(), {2.25 + shift, 1}, 0.6, kAll);
+    ASSERT_TRUE(s);
+    const bool other = shift > 0.1;
+    EXPECT_EQ(s->seen.keyframe, other ? 117u : 42u) << shift;
+    EXPECT_LT((s->at - Eigen::Vector3d(other ? 2 + shift : 2, 1, 0)).norm(), 0.03) << s->at.transpose();
+  }
 }

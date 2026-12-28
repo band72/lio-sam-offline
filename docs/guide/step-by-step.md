@@ -95,7 +95,8 @@ above the ellipsoid, not above sea level. More: [Georeferencing](georeference.md
 1. **File → Import → Surveyed points…** and choose the CSV file, its coordinate system and its units. The points appear in the
    Landmarks table, not yet placed in the map.
 2. **Edit → Place landmark.** The view changes to Top the first time.
-3. Zoom in on the first point and click it in the map.
+3. Zoom in on the first point and click it in the map. Near a building corner or a pole a marker shows that the click will go exactly
+   to its corner or centre. **F3** turns that off.
 4. Choose its name from the list, and click **OK**.
 5. If the path passes the point again, place it there too, under the same name.
 6. Repeat this for every point.

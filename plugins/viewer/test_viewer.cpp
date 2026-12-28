@@ -1371,6 +1371,86 @@ class ViewerTest : public QObject {
     QVERIFY(w.snapping() && snap->isChecked());
   }
 
+  void landmarksSnapToCornersAndCentres() {
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 30; ++i) path.push_back({double(i), {double(i), 0, 1}, {0, 0, 0}});
+    // Around scan 17: a building's corner at (10, 5) and a pole at (25, 5.2), on ground at height 0.
+    Map map = makeMap(path, {}, {});
+    const auto add = [&](double x, double y, double z) {
+      pcl::PointXYZI p;
+      p.x = float(x), p.y = float(y), p.z = float(z);
+      map.cloud->push_back(p);
+    };
+    for (double x = 5; x < 30; x += 0.2)
+      for (double y = -3; y < 10; y += 0.2) add(x, y, 0);
+    for (double z = 0; z < 4; z += 0.2) {
+      for (double s = 0; s < 6; s += 0.04) add(10 - s, 5, z), add(10, 5 + s, z);
+      for (int i = 0; i < 24; ++i) add(25 + 0.1 * std::cos(i * M_PI / 12), 5.2 + 0.1 * std::sin(i * M_PI / 12), z);
+    }
+    map.sizes[17].surfaces = std::uint32_t(map.cloud->size());
+    const std::string folder = at("snapped").toStdString();
+    saveMap(map, folder);
+
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(QString::fromStdString(folder)); }), QString());
+    w.setSnapping(false);
+    auto* place = w.findChild<QPushButton*>("placeLandmark");
+    place->click();
+    QVERIFY(w.snapping());  // placing starts with it on
+    QVERIFY(w.statusBar()->currentMessage().contains("F3"));
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    s.lookAt({17, 3, 0});
+    auto* mouse = s.window()->GetInteractor();
+    const auto pixel = [&](double x, double y) { return Eigen::Vector2d(s.toPixels({x, y, 0}) + Eigen::Vector2d(4, -3)); };
+    const auto hover = [&](double x, double y) {
+      mouse->SetEventInformation(int(pixel(x, y).x()), int(pixel(x, y).y()));
+      mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+      return w.snapShown();
+    };
+    const auto click = [&](double x, double y, const QString& name) {
+      QTimer::singleShot(50, &w, [name] {
+        auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!d) return;
+        d->findChild<QComboBox*>()->setCurrentText(name);
+        d->accept();
+      });
+      drag(mouse, pixel(x, y), pixel(x, y));
+      QTest::qWait(150);
+      return int(w.map().landmarks.size());
+    };
+    QCOMPARE(hover(10, 5), std::string("Corner"));
+    QCOMPARE(hover(25, 5.2), std::string("Centre"));
+    QCOMPARE(hover(6, 5), std::string());  // a plain wall
+    QCOMPARE(click(10, 5, "HC"), 1);
+    QCOMPARE(click(25, 5.2, "LP"), 2);
+    const auto placed = [&](int i) { return positionOf(w.map(), w.map().landmarks[std::size_t(i)].seen.at(0)); };
+    QVERIFY((placed(0) - Eigen::Vector3d(10, 5, 0)).norm() < 0.02);
+    QVERIFY((placed(1) - Eigen::Vector3d(25, 5.2, 0)).norm() < 0.02);
+    QCOMPARE(int(w.map().landmarks[0].seen[0].keyframe), 17);
+
+    // Off: the very point that was clicked, which from above is the top.
+    hover(10, 5);
+    w.findChild<QAction*>("snap")->trigger();
+    QCOMPARE(w.snapShown(), std::string());
+    QCOMPARE(hover(10, 5), std::string());
+    QCOMPARE(click(10, 5, "top"), 3);
+    QVERIFY(placed(2).z() > 3);
+    // The marker goes with the tool, and with the view from above.
+    w.setSnapping(true);
+    QCOMPARE(hover(10, 5), std::string("Corner"));
+    w.setView(View::Perspective);
+    QCOMPARE(w.snapShown(), std::string());
+    w.setView(View::Top);
+    s.lookAt({17, 3, 0});
+    QCOMPARE(hover(10, 5), std::string("Corner"));
+    place->click();
+    QCOMPARE(w.snapShown(), std::string());
+    QCOMPARE(hover(10, 5), std::string());
+  }
+
   void snapMarkerSaysWhatItFound() {
     vtkNew<vtkRenderer> renderer;
     SnapMarker m(renderer);

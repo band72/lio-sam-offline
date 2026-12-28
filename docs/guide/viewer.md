@@ -92,8 +92,8 @@ In survey coordinates you also see the azimuth from grid north, and how far east
 differ from those on the ground by up to 4 cm per 100 m, and more at greater heights.
 
 ### Snap
-**Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. While you measure, a marker shows what a click
-within 10 pixels would take:
+**Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. It works in the Top view while you measure or
+place landmarks: a marker shows what a click within 10 pixels would take.
 
 | Marker | Takes |
 |---|---|
@@ -102,7 +102,8 @@ within 10 pixels would take:
 | Diamond, **Landmark** | A landmark you placed |
 | Cross, **Wall** | The nearest place on a wall, if none of the others is near |
 
-No marker: the click counts exactly where it is, as on open ground.
+No marker: the click counts exactly where it is, as on open ground. [Landmarks](control-points.md#snap-to-corners-and-poles) snap only to
+corners and centres, and **Place landmark** always starts with Snap on.
 
 - It looks only at what stands 0.5 to 2.5 m above the ground there, so roofs, treetops and the road do not disturb it. Walls hidden
   behind parked cars or hedges can be missed.
@@ -149,7 +150,7 @@ goes back to the map as opened and keeps the landmarks.
 | Ctrl+1 to Ctrl+4 | Top, side, perspective, first person |
 | Ctrl+E | Trajectory editor, and back |
 | Ctrl+M | Measure in 2D, and back |
-| F3 | Snap to corners and centres while measuring, on or off |
+| F3 | Snap to corners and centres, on or off |
 | Ctrl+0 | Show everything |
 | F11 | Full screen |
 | F1 | The step-by-step guide |

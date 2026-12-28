@@ -58,9 +58,8 @@ The check points are the honest result, because Adjust did not use them.
 **Check:** the errors are close to those of exercise 1. If one point is much worse, it has the wrong name: **Edit → Undo**, or select it in
 the table and place it again.
 
-**More practice:** import `landmarks-2-poles-and-corners.csv` as well, and place some of them. Click the middle of a pole's ring, or the
-corner of a house. They count for x and y only, because from above you click the top while the height was surveyed on the ground. So
-they cannot replace the targets.
+**More practice:** import `landmarks-2-poles-and-corners.csv` as well, and place some of them. Point near a pole's ring or
+the corner of a house, and click when the marker says "Centre" or "Corner". The file uses them for x and y only.
 
 ## Exercise 3: Compare with the true path
 On a real job you never have this, so use it to learn what the check points tell you.

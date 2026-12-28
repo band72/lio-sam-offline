@@ -42,22 +42,9 @@ void MainWindow::drawMeasurements(const std::optional<Eigen::Vector2d>& cursor) 
   if (!measuring_ || !snapping()) snapMarker_->show({});
 }
 
-bool MainWindow::snapping() const { return snapAction_->isChecked(); }
-
-void MainWindow::setSnapping(bool on) {
-  snapAction_->setChecked(on);
-  measure_->setSnaps(on);
-  drawMeasurements({});
-  redraw();
-  statusBar()->showMessage(!on          ? "Snap is off: measuring takes exactly the place you click"
-                           : measuring_ ? "Snap is on: to building corners, the centre of round things, landmarks and walls"
-                                        : "Snap is on. It works while you measure: Tools → Measure in 2D");
-}
-
 std::optional<Snap> MainWindow::snapAt(int x, int y) const {
-  constexpr double kReach = 10;  // pixels
   const Eigen::Vector2d at = scene_.fromAbove(x, y);
-  const double reach = kReach * (scene_.fromAbove(x + 1, y) - at).norm();
+  const double reach = snapReach(x, y);
   // The places of the unfinished measurement come first, so that a path can end and an area can close.
   if (measure_->measuring())
     if (const auto own = snapTo(at, reach / 2, measure_->all().back().at, {}, {})) return own;
