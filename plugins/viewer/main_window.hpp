@@ -74,6 +74,7 @@ class MainWindow : public QMainWindow {
   void setCheck(int landmark, bool check);                          // Adjust ignores check points
   void setCorrections(int landmark, bool horizontal, bool height);  // what Adjust corrects there; neither: a check point
   void removeLandmark(int landmark);
+  void zoomToLandmark(int landmark, bool next = false);  // `next`: where the path saw it another time
   // Surveyed coordinates from CSV, in this system and unit. See importControl().
   void importLandmarksFrom(const QString& path, int epsg = 0, Units units = Units::System);
   void moveWholeMap();  // the last step: onto the control points, without bending the path
@@ -193,6 +194,7 @@ class MainWindow : public QMainWindow {
   std::vector<ControlTie> ties_;
   View viewBefore_ = View::Perspective;  // the editor
   bool editorHid_ = false;               // the panel for stretches
+  std::size_t visit_ = 0;                // the sighting last zoomed to
   HelpWindow* help_ = nullptr;           // once opened
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;

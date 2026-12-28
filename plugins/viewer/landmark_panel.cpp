@@ -3,6 +3,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -30,6 +31,7 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   table_->horizontalHeaderItem(kVertical)->setToolTip(
       "Vertical: Adjust moves the map to the surveyed height of the ticked points");
   table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  table_->setToolTip("Click a point to zoom to it. Double-click to change its coordinates.");
   table_->setSelectionMode(QAbstractItemView::SingleSelection);
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table_->verticalHeader()->hide();
@@ -105,6 +107,20 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   connect(reset_, &QPushButton::clicked, this, &LandmarkPanel::resetRequested);
   connect(check_, &QPushButton::clicked, this, [this](bool on) { emit checkToggled(selected(), on); });
   connect(table_, &QTableWidget::itemSelectionChanged, this, &LandmarkPanel::selectionChanged);
+  // Not when show() fills the table: that blocks its signals.
+  connect(table_, &QTableWidget::itemSelectionChanged, this, [this] {
+    if (selected() >= 0) emit landmarkChosen(selected(), false);
+  });
+  connect(table_, &QTableWidget::cellClicked, this, [this](int row, int column) {
+    if (row == beforePress_ && column != kHorizontal && column != kVertical) emit landmarkChosen(row, true);
+  });
+  table_->viewport()->installEventFilter(this);
+}
+
+bool LandmarkPanel::eventFilter(QObject* object, QEvent* event) {
+  if (event->type() == QEvent::MouseButtonPress) beforePress_ = selected();
+  if (event->type() == QEvent::MouseButtonDblClick) beforePress_ = -1;  // that edits it
+  return QWidget::eventFilter(object, event);
 }
 
 void LandmarkPanel::selectionChanged() {

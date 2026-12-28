@@ -27,6 +27,8 @@ class LandmarkPanel : public QWidget {
  signals:
   void placingToggled(bool on);
   void placeRequested(int keyframe);  // look at this part of the path
+  // Chosen in the table by a person. `again`: it was already, and has been clicked once more.
+  void landmarkChosen(int landmark, bool again);
   void importRequested();
   void editRequested(int landmark);
   void removeRequested(int landmark);
@@ -35,6 +37,9 @@ class LandmarkPanel : public QWidget {
   void adjustRequested();
   void moveWholeRequested();
   void resetRequested();
+
+ protected:
+  bool eventFilter(QObject* object, QEvent* event) override;
 
  private:
   int selected() const;
@@ -45,6 +50,7 @@ class LandmarkPanel : public QWidget {
   QLabel* hint_;
   QListWidget* advice_;
   bool usable_ = false;
+  int beforePress_ = -1;      // the row that was selected when the mouse went down
   std::vector<bool> checks_;  // one per row
 };
 
