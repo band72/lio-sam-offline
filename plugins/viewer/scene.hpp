@@ -59,6 +59,9 @@ class Scene {
   void onNode(std::function<void(std::size_t, const Eigen::Vector2d&, bool done)> callback) { onNode_ = std::move(callback); }
   vtkIdType pointCount(Layer layer);
   void setColorBy(ColorBy mode);
+  // For something drawn in colours of its own: the map turns dark grey, and the path is left out.
+  void setBackdrop(bool on);
+  bool isBackdrop() const { return backdrop_; }
   void setPointSize(int pixels);
   // Number of the visible map point nearest the camera at this pixel (from the bottom left), if any.
   std::optional<std::size_t> pick(int x, int y);
@@ -135,7 +138,7 @@ class Scene {
   vtkNew<vtkActor> actors_[kLayers], selection_, handlesActor_, marker_;
   std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> names_;
   bool wanted_[kLayers] = {true, true, true, true, true};  // by the user; the editor hides some all the same
-  bool editor_ = false, grid_ = true;
+  bool editor_ = false, grid_ = true, backdrop_ = false;
   vtkNew<vtkActor> nodes_, leads_, differences_, controls_, checks_;
   vtkNew<vtkActor2D> gridLines_;
   std::vector<vtkSmartPointer<vtkTextActor>> gridTexts_;

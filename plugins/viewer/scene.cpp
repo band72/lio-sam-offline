@@ -328,7 +328,7 @@ void Scene::colorMap() {
   mapper->GetInput()->GetPointData()->SetScalars(values);
   mapper->SetLookupTable(colors);
   mapper->UseLookupTableScalarRangeOn();
-  mapper->ScalarVisibilityOn();
+  mapper->SetScalarVisibility(!backdrop_);
 }
 
 void Scene::setLine(Layer layer, const std::vector<TrajectoryPoint>& track) {
@@ -744,7 +744,8 @@ void Scene::setVisible(Layer layer, bool visible) {
 void Scene::showLayers() {
   for (int i = 0; i < kLayers; ++i) {
     const auto layer = static_cast<Layer>(i);
-    actors_[i]->SetVisibility(wanted_[i] && (!editor_ || layer == Layer::Path || layer == Layer::Landmarks));
+    actors_[i]->SetVisibility(wanted_[i] && (!editor_ || layer == Layer::Path || layer == Layer::Landmarks) &&
+                              !(backdrop_ && layer == Layer::Path));
   }
   for (auto& n : names_) n->SetVisibility(isVisible(Layer::Landmarks));
   nodes_->SetVisibility(editor_ && isVisible(Layer::Path));
@@ -856,6 +857,13 @@ vtkIdType Scene::pointCount(Layer layer) { return mapperOf(actor(layer))->GetInp
 void Scene::setColorBy(ColorBy mode) {
   colorBy_ = mode;
   colorMap();
+}
+
+void Scene::setBackdrop(bool on) {
+  backdrop_ = on;
+  actor(Layer::Map)->GetProperty()->SetColor(0.33, 0.35, 0.39);
+  mapperOf(actor(Layer::Map))->SetScalarVisibility(!on);
+  showLayers();
 }
 
 void Scene::setPointSize(int pixels) { actor(Layer::Map)->GetProperty()->SetPointSize(static_cast<float>(pixels)); }

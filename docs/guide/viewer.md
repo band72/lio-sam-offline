@@ -20,7 +20,7 @@
 |---|---|
 | **File** | Import a recording, surveyed points or a reference trajectory; open, [save](files.md#saving) and close maps; exit |
 | **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
-| **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor); layers, panels, full screen (F11) |
+| **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor), the [path shift](#path-shift); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
 | **Tools** | Run, Settings, Undo, [measuring](#measuring), [snap](#snap), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
@@ -68,6 +68,35 @@ In 2D, **Height slice** hides what is in the way. Tick **Show only heights** and
 ## Trajectory editor
 **View → Trajectory editor** (Ctrl+E) shows only the path, the control points and their lines, from above and over a grid. Every
 position of the path is a node that you can move. See [Editing single nodes](editing.md#edit-single-nodes).
+
+## Path shift
+**View → Path shift** (Ctrl+D) shows how a correction moved the path. It opens by itself after **Adjust map**, the last step,
+**Georeference** and correcting the path to a reference, and plays the movement once. Untick **Open this after each correction** if you
+do not want that.
+
+![A coloured line at each keyframe, longest and red at the two corners that moved most](../images/path-shift.png)
+
+- **At every keyframe stands a coloured line:** blue moved least, then cyan, green and yellow, and red moved most. The scale beside the map
+  gives the figures. The grey path is where it was, the white one where it is now. The map turns grey meanwhile.
+- **The lines are drawn larger than true,** because a few centimetres cannot be seen on a whole site. The map says how many times. The scale,
+  the graph and all figures are true.
+
+| Control | For |
+|---|---|
+| **Compare with** | **Before Adjust**: only how the path was bent. **Before the last change**: also moving the whole map, georeferencing and path edits. **The map as opened** |
+| **Colour by** | All movement, only horizontal, or only height: then red went up, blue went down and grey stayed |
+| **Lines** | **Beside the path**: as long as it moved, to be seen from every side; heights point left for up and right for down. **The way it moved**: the direction itself. From above that shows no change of height |
+| **Enlarge** | Automatic, or 1 to 1000 times |
+| **Play**, slider | The path moving from before to now |
+| **Go to largest** | Zooms to the keyframe that moved most. Pointing at the graph marks a keyframe, and a click goes there |
+| **Save picture…** | The map as you see it, with the scale, for a report |
+
+**How to read it:** a good correction grows and fades smoothly along the path. A sudden jump, or one short red stretch at a single control
+point, can mean that this point is wrong or badly placed: compare it with its neighbours and the
+[check points](control-points.md#how-accurate-is-it). The movement is not the error of the map, but what Adjust did about it.
+
+After placing a map that had no survey coordinates, both starts are laid on each other, since the position it had before means nothing. You
+then see how it turned and bent. Maps that were adjusted and saved earlier can be shown too.
 
 ## Measuring
 **Tools → Measure in 2D** (Ctrl+M) shows the map from above and measures between the places you click. Distances are horizontal:
@@ -149,6 +178,7 @@ goes back to the map as opened and keeps the landmarks.
 | Ctrl+Z | Undo |
 | Ctrl+1 to Ctrl+4 | Top, side, perspective, first person |
 | Ctrl+E | Trajectory editor, and back |
+| Ctrl+D | Path shift, and back |
 | Ctrl+M | Measure in 2D, and back |
 | F3 | Snap to corners and centres, on or off |
 | Ctrl+0 | Show everything |

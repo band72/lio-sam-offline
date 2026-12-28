@@ -18,6 +18,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QSlider>
 #include <QSignalSpy>
 #include <QStatusBar>
 #include <QPushButton>
@@ -44,6 +45,7 @@
 #include "coordinates.hpp"
 #include "lio_sam_offline/imu.hpp"
 #include "help_window.hpp"
+#include "shift_overlay.hpp"
 #include "main_window.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
@@ -61,6 +63,7 @@
 #include "point_errors.hpp"
 #include "trajectory_panel.hpp"
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QTableView>
 using namespace lio_sam_offline;
@@ -274,6 +277,92 @@ class ViewerTest : public QObject {
     QVERIFY(w.map().trajectory.back().position.y() > 1.9);
     QCOMPARE(int(w.map().landmarks.size()), 3);
     QVERIFY(!pressable(w, "reset"));
+  }
+
+  void showsHowAdjustMovedThePath() {
+    MainWindow w;
+    const auto action = [&] { return w.findChild<QAction*>("pathShift"); };
+    const auto figures = [&] { return w.findChild<QLabel*>("shiftFigures")->text(); };
+    auto* slider = w.findChild<QSlider*>("shiftSlider");
+    QVERIFY(action() && !action()->isEnabled());
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QVERIFY(!action()->isEnabled());  // nothing has moved
+    addThree(w);
+    QVERIFY(!action()->isEnabled());
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(w.isShifting() && action()->isChecked() && w.scene().isBackdrop());  // by itself
+    QVERIFY(!w.scene().isVisible(Layer::Path) && w.scene().isVisible(Layer::Map));
+    QCOMPARE(int(w.shiftOverlay().guides()), 101);  // one at each keyframe
+    QVERIFY(slider->value() < 200);                 // and it plays
+    QTRY_COMPARE(slider->value(), slider->maximum());
+    const auto& s = w.map();
+    for (int k : {0, 50, 100}) QVERIFY((w.shiftOverlay().guideEnd(k) - s.trajectory[k].position).norm() < 1e-4);
+    double most = 0;
+    int worst = 0;
+    for (int k = 0; k <= 100; ++k)
+      if (const double d = (s.trajectory[k].position - s.unadjusted[k].position).norm(); d > most) most = d, worst = k;
+    QVERIFY2(figures().contains("Largest " + QString::number(most, 'f', 3) + " m") &&
+                 figures().contains("keyframe " + QString::number(worst)),
+             qPrintable(figures()));
+    QVERIFY((w.shiftOverlay().guideColor(worst) - shiftColor(ShiftPart::Total, 1)).norm() < 0.01);
+    QVERIFY(QString::fromStdString(w.shiftOverlay().note()).contains("before Adjust"));
+
+    // Half way, enlarged tenfold.
+    auto* enlarge = w.findChild<QComboBox*>("shiftEnlarge");
+    enlarge->setCurrentIndex(enlarge->findData(10));
+    slider->setValue(slider->maximum() / 2);
+    const Eigen::Vector3d back = s.trajectory[worst].position - s.unadjusted[worst].position;
+    QVERIFY((w.shiftOverlay().guideEnd(worst) - (s.trajectory[worst].position - 5 * back)).norm() < 1e-3);
+    QVERIFY(QString::fromStdString(w.shiftOverlay().note()).contains("10 times larger"));
+    // Beside the path the lines are as long as the movement so far, and end at the keyframe.
+    QVERIFY(std::abs((w.shiftOverlay().guideStart(worst) - w.shiftOverlay().guideEnd(worst)).norm() - 5 * most) < 1e-3);
+    w.findChild<QComboBox*>("shiftLines")->setCurrentIndex(int(ShiftLines::Moved));
+    QVERIFY((w.shiftOverlay().guideStart(worst) - (s.trajectory[worst].position - 10 * back)).norm() < 1e-3);
+    w.findChild<QComboBox*>("shiftPart")->setCurrentIndex(int(ShiftPart::Height));
+    QVERIFY(std::abs(w.shiftOverlay().guideEnd(worst).x() - s.trajectory[worst].position.x()) < 1e-3);  // only up and down
+
+    // Closing puts everything back; another view of it comes from the menu.
+    w.findChild<QPushButton*>("shiftClose")->click();
+    QVERIFY(!w.isShifting() && w.scene().isVisible(Layer::Path) && !w.scene().isBackdrop() && w.shiftOverlay().guides() == 0);
+    action()->trigger();
+    QVERIFY(w.isShifting());
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!w.isShifting() && !action()->isEnabled() && !action()->isChecked());  // nothing is left to show
+
+    w.findChild<QCheckBox*>("shiftAuto")->setChecked(false);
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(!w.isShifting() && action()->isEnabled());
+    // Saved maps keep it.
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("shifted")); }), QString());
+    MainWindow other;
+    QCOMPARE(result(other, [&] { other.openMapAt(at("shifted")); }), QString());
+    other.findChild<QAction*>("pathShift")->trigger();
+    QCOMPARE(int(other.shiftOverlay().guides()), 101);
+    other.setEditor(true);
+    QVERIFY(!other.isShifting() && other.scene().isEditor());
+  }
+
+  void showsHowPlacingTurnedThePath() {
+    MainWindow w;
+    w.setMinimumSize(1600, 1000);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    QCOMPARE(result(w, [&] { w.moveWholeMap(); }), QString());
+    QVERIFY(w.isShifting());
+    QVERIFY(QString::fromStdString(w.shiftOverlay().note()).contains("starts are laid on each other"));
+    auto* scroll =
+        qobject_cast<QScrollArea*>(w.findChild<QComboBox*>("shiftSince")->parentWidget()->parentWidget()->parentWidget());
+    QVERIFY(scroll);
+    QTRY_COMPARE(scroll->verticalScrollBar()->maximum(), 0);  // the whole panel is in sight if there is room for it
+    auto* since = w.findChild<QComboBox*>("shiftSince");
+    QCOMPARE(since->currentText(), QString("Before the last change"));
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QCOMPARE(since->currentText(), QString("Before Adjust"));
+    since->setCurrentIndex(2);
+    QVERIFY(QString::fromStdString(w.shiftOverlay().note()).contains("as opened"));
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QVERIFY(!w.isShifting());
   }
 
   void movesTheWholeMapAsTheLastStep() {
@@ -1607,9 +1696,10 @@ class ViewerTest : public QObject {
           if (a->objectName() == name && !qobject_cast<QToolButton*>(m->parent())) return std::pair{m, a};
       return std::pair<QMenu*, QAction*>{};
     };
-    for (const char* name : {"import", "openFolder", "openFile", "saveMap", "saveMapAs", "closeMap", "exit", "export",
-                             "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors", "report", "run", "settings",
-                             "georeference", "undo", "measure", "snap"})
+    for (const char* name : {"import", "openFolder", "openFile",         "saveMap",         "saveMapAs",   "closeMap",
+                             "exit",   "export",     "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors",
+                             "report", "run",        "settings",         "georeference",    "undo",        "measure",
+                             "snap",   "pathShift"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");
