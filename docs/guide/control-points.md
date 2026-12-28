@@ -54,6 +54,7 @@ map has survey coordinates or enough other points are placed. That makes the res
 How Adjust works, and how far apart control should be: [Method and mathematics](methodology.md).
 
 Click **Adjust map**. The table shows each point's error. Change anything and click it again as often as you like. **Undo** goes back one step; **Reset** goes back to the map as opened.
+The [path shift](viewer.md#path-shift) then opens and shows with coloured lines how far each part of the path moved.
 
 You need at least two control points, or one landmark placed on two visits. **Use five or more, spread along the whole path**: two or three can leave a long path no
 better than before.

@@ -12,6 +12,7 @@
 #include "lio_sam_offline/adjustment.hpp"
 #include "control_lines.hpp"
 #include "scene.hpp"
+#include "shift.hpp"
 #include "snap_landmark.hpp"
 #include "trajectory_dialogs.hpp"
 
@@ -36,6 +37,9 @@ class LandmarkPanel;
 class MeasureOverlay;
 class MeasurePanel;
 class PathPanel;
+class ShiftOverlay;
+class ShiftPanel;
+enum class ShiftSince;
 class SnapMarker;
 class TrajectoryPanel;
 
@@ -94,6 +98,12 @@ class MainWindow : public QMainWindow {
   void setSnapping(bool on);
   bool snapping() const;
   std::string snapShown() const;  // what the marker says a click would take; empty: nothing
+
+  // Shows how a correction moved the path: guidelines at the keyframes, coloured by how far. In plugins/shift.
+  void setShift(bool on);
+  bool isShifting() const { return shifting_; }
+  const ShiftOverlay& shiftOverlay() const { return *shiftOverlay_; }
+  bool saveViewTo(const QString& path);  // the picture of the map as it is on screen
 
   // Shows only the path with its nodes, the control points and a grid, to edit node by node.
   void setEditor(bool on);
@@ -160,6 +170,13 @@ class MainWindow : public QMainWindow {
   bool measureKey(int key);  // false if it means nothing there
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor);
   void useFlatOnce();
+  std::optional<PathShift> shiftSince(ShiftSince since) const;  // nothing if there is nothing to compare with
+  void openShift(ShiftSince since);
+  void closeShift();
+  void showShift();  // after the map or what it is compared with changed
+  void drawShift();
+  void afterCorrection(ShiftSince since);
+  void chooseShiftPicture();
   void showTime(const TrajectoryPoint& at);
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
   void makeMenu();  // in main_menu.cpp
@@ -215,9 +232,14 @@ class MainWindow : public QMainWindow {
   TrajectoryPanel* trajectory_;
   QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
   NodePanel* nodes_;
-  QAction *editorAction_, *measureAction_, *snapAction_;
+  QAction *editorAction_, *measureAction_, *snapAction_, *shiftAction_;
   MeasurePanel* measure_;
   QDockWidget* measureDock_;
+  ShiftPanel* shiftPanel_;
+  QDockWidget* shiftDock_;
+  std::unique_ptr<ShiftOverlay> shiftOverlay_;
+  std::optional<PathShift> shift_;
+  bool shifting_ = false, shiftHid_ = false;  // the trajectory panel
   std::unique_ptr<MeasureOverlay> overlay_;
   std::unique_ptr<SnapMarker> snapMarker_;
   bool measuring_ = false, measureHid_ = false;  // the panel for stretches

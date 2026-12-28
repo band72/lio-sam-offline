@@ -86,6 +86,8 @@ void MainWindow::makeMenu() {
   press(view, named("viewFpv"), "First person (FPV)", QKeySequence("Ctrl+4"));
   editorAction_->setShortcut(QKeySequence("Ctrl+E"));
   view->addAction(editorAction_);
+  shiftAction_->setShortcut(QKeySequence("Ctrl+D"));
+  view->addAction(shiftAction_);
   auto* all = view->addAction("Show everything", this, [this] {
     scene_.frameAll();
     redraw();
@@ -97,7 +99,7 @@ void MainWindow::makeMenu() {
   for (auto* l : layers_) press(layers, l, l->text());
   auto* panels = view->addMenu("Panels");
   for (auto* d : findChildren<QDockWidget*>())
-    if (d != nodeDock_ && d != measureDock_) panels->addAction(d->toggleViewAction());
+    if (d != nodeDock_ && d != measureDock_ && d != shiftDock_) panels->addAction(d->toggleViewAction());
   view->addSeparator();
   auto* full = view->addAction("Full screen", this, [this] { setWindowState(windowState() ^ Qt::WindowFullScreen); });
   full->setShortcut(QKeySequence("F11"));
@@ -144,6 +146,7 @@ void MainWindow::makeMenu() {
   help->addSeparator();
   topic(help, "&Mouse and keys", "viewer#mouse");
   topic(help, "Forcing the &closure", "settings#forcing-the-closure");
+  topic(help, "How the path &shifted", "viewer#path-shift");
   topic(help, "&Guidelines for the trajectory", "methodology#11-guidelines-for-the-trajectory");
   topic(help, "How Adjust works: method and &mathematics", "methodology");
   topic(help, "When something goes &wrong", "troubleshooting");

@@ -1,6 +1,8 @@
 #include "main_window.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
+#include "shift_overlay.hpp"
+#include "shift_panel.hpp"
 #include "snap_marker.hpp"
 #include "export_dialog.hpp"
 #include "georeference_dialog.hpp"
@@ -455,6 +457,29 @@ MainWindow::MainWindow() {
     redraw();
   });
   connect(measure_, &MeasurePanel::closeRequested, this, [this] { setMeasuring(false); });
+  shiftPanel_ = new ShiftPanel;
+  shiftDock_ = new QDockWidget("Path shift");
+  shiftDock_->setFeatures(QDockWidget::NoDockWidgetFeatures);
+  shiftDock_->setWidget(new ScrollPanel(shiftPanel_));
+  addDockWidget(Qt::BottomDockWidgetArea, shiftDock_);
+  shiftDock_->hide();
+  shiftOverlay_ = std::make_unique<ShiftOverlay>(scene_.renderer());
+  shiftAction_ = action("pathShift", "Path shift", nullptr);
+  shiftAction_->setCheckable(true);
+  shiftAction_->setToolTip("How far each keyframe moved when the path was adjusted or placed, as coloured lines");
+  connect(shiftAction_, &QAction::triggered, this, &MainWindow::setShift);
+  connect(shiftPanel_, &ShiftPanel::sinceChanged, this, &MainWindow::showShift);
+  connect(shiftPanel_, &ShiftPanel::changed, this, &MainWindow::drawShift);
+  connect(shiftPanel_, &ShiftPanel::hovered, this, &MainWindow::pointAt);
+  connect(shiftPanel_, &ShiftPanel::picked, this, [this](int keyframe) {
+    if (busy_ || std::size_t(keyframe) >= map_.trajectory.size()) return;
+    showTime(map_.trajectory[std::size_t(keyframe)]);
+    scene_.setMarker(map_.trajectory[std::size_t(keyframe)].position);
+    scene_.zoomTo(map_.trajectory[std::size_t(keyframe)].position);
+    redraw();
+  });
+  connect(shiftPanel_, &ShiftPanel::pictureRequested, this, &MainWindow::chooseShiftPicture);
+  connect(shiftPanel_, &ShiftPanel::closeRequested, this, [this] { setShift(false); });
   scene_.onHover([this](int x, int y) { measureHover(x, y), placeHover(x, y); });
 
   scene_.onDrag([this](const PathChange& c, bool done) { dragging(c, done); });
@@ -630,6 +655,7 @@ void MainWindow::chooseSettings() {
 void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   if (map.trajectory.empty()) setEditor(false);
   if (!map.cloud) setMeasuring(false);
+  if (shifting_) setShift(false);
   original_ = base_ = map_ = std::move(map);
   node_ = 0;
   errors_.clear();
@@ -658,6 +684,7 @@ void MainWindow::runOrStop() {
 
 void MainWindow::runMapping() {
   if (busy_ || !bag_) return;
+  if (shifting_) setShift(false);
   setEditor(false);
   setMeasuring(false);
   auto state = run_state_ = std::make_shared<Run>();
@@ -851,6 +878,7 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
         doubt_.reset();
         unsaved_ = true;
         showMap(true);
+        afterCorrection(ShiftSince::LastChange);
         statusBar()->showMessage(
             QString("In %1: typically %2 %7 from GPS (95% within %3 %7), heights %4 %7. %5 of %6 positions used.")
                 .arg(QString::fromStdString(crsName(map_.epsg)))
@@ -998,6 +1026,7 @@ void MainWindow::correctPath(double sigma) {
         adjusted_ = false;
         edited_ = unsaved_ = true;
         showMap(true);
+        afterCorrection(ShiftSince::LastChange);
         statusBar()->showMessage(
             QString("Corrected: the path moved by up to %1 %2, with %3 positions of the reference%4. Undo goes back.")
                 .arg(c.largestMove / unit().metres, 0, 'f', 3)
@@ -1174,6 +1203,7 @@ void MainWindow::adjustMap() {
         errors_ = std::move(a.errors);
         adjusted_ = unsaved_ = true;
         showMap(true);
+        afterCorrection(ShiftSince::Adjust);
         statusBar()->showMessage(
             QString("Adjusted: the path moved by up to %1 %2").arg(a.largestMove / unit().metres, 0, 'f', 2).arg(unit().label));
       });
@@ -1201,6 +1231,7 @@ void MainWindow::moveWholeMap() {
         }
         unsaved_ = true;
         showMap(true);
+        afterCorrection(ShiftSince::LastChange);
         QString text = placed ? QString("The whole map was shifted by %1 %2, height %3 %2")
                                         .arg(metres(m.shift.head<2>().norm()), u.label, metres(m.shift.z())) +
                                     (m.turned ? QString(", and turned by %1°").arg(m.turn * 180 / M_PI, 0, 'f', 3) : QString())
@@ -1452,6 +1483,7 @@ void MainWindow::showMap(bool frame) {
   showSelection();
   if (frame) scene_.frameAll();
   showInfo();
+  showShift();
 }
 
 void MainWindow::showInfo() {
@@ -1636,7 +1668,7 @@ bool MainWindow::rideKey(int key) {
 void MainWindow::redraw() {
   // QWidget::update() would only repaint the previous image.
   if (!view_->isVisible()) return;
-  const bool twice = int(overlay_->addedText()) + int(snapMarker_->addedText()) > 0;
+  const bool twice = int(overlay_->addedText()) + int(snapMarker_->addedText()) + int(shiftOverlay_->addedText()) > 0;
   scene_.window()->Render();
   if (twice) scene_.window()->Render();
 }
@@ -1723,6 +1755,9 @@ void MainWindow::updateControls() {
   editorAction_->setChecked(scene_.isEditor());
   measureAction_->setEnabled(!busy_ && map_.cloud);
   measureAction_->setChecked(measuring_);
+  shiftAction_->setEnabled(!busy_ && (shifting_ || shiftSince(ShiftSince::Adjust) || shiftSince(ShiftSince::LastChange) ||
+                                      shiftSince(ShiftSince::Opened)));
+  shiftAction_->setChecked(shifting_);
   nodes_->setUsable(!busy_ && recorded);
 }
 

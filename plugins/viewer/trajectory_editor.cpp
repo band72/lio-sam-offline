@@ -19,6 +19,7 @@ void MainWindow::setEditor(bool on) {
   if (on != scene_.isEditor()) {
     if (on) {
       setMeasuring(false);
+      if (shifting_) setShift(false);
       landmarks_->stopPlacing();
       path_->stopSelecting();
       selection_.reset();
