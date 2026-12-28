@@ -23,7 +23,7 @@ MeasureOverlay::MeasureOverlay(vtkRenderer* renderer) : renderer_(renderer) {
     actor->GetProperty()->SetLineWidth(width);
     actor->GetProperty()->SetPointSize(width);
     actor->VisibilityOff();
-    renderer_->AddActor2D(actor);
+    renderer_->AddViewProp(actor);
   };
   add(edges_, 0.05, 0.06, 0.07, 6);
   add(lines_, 0.55, 1.0, 0.35, 3);
@@ -78,7 +78,7 @@ void MeasureOverlay::write(const Eigen::Vector2d& at, const std::string& text, b
     look->SetBackgroundColor(0.05, 0.06, 0.07);
     look->SetBackgroundOpacity(0.85);
     look->SetVerticalJustificationToCentered();
-    renderer_->AddActor2D(t);
+    renderer_->AddViewProp(t);
     texts_.push_back(t);
     added_ = true;
   }

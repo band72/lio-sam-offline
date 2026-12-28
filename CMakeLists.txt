@@ -62,11 +62,11 @@ add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/big_stack.cpp s
   src/bag_reader.cpp src/bag_mcap.cpp src/bag_ros1.cpp src/bag_sqlite.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
-  plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp plugins/measure/measure.cpp plugins/shift/shift.cpp plugins/snap/snap.cpp plugins/snap/snap_landmark.cpp
+  plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp plugins/measure/measure.cpp plugins/recorder/ouster_recording.cpp plugins/shift/shift.cpp plugins/snap/snap.cpp plugins/snap/snap_landmark.cpp
   plugins/trajectory/control_lines.cpp plugins/trajectory/point_errors.cpp plugins/trajectory/profile.cpp plugins/trajectory/track.cpp plugins/trajectory/track_check.cpp plugins/trajectory/track_file.cpp
   plugins/sensors/sensors.cpp plugins/sensors/velodyne/velodyne.cpp plugins/sensors/ouster/ouster.cpp
   plugins/sensors/livox/livox.cpp ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp)
-target_include_directories(lio_sam PUBLIC plugins/sensors plugins/georeference plugins/measure plugins/shift plugins/snap plugins/trajectory)
+target_include_directories(lio_sam PUBLIC plugins/sensors plugins/georeference plugins/measure plugins/recorder plugins/shift plugins/snap plugins/trajectory)
 target_include_directories(lio_sam PUBLIC src/include)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
 target_link_libraries(lio_sam
@@ -101,7 +101,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_config.cpp tests/test_measure.cpp tests/test_shift.cpp tests/test_snap.cpp tests/test_messages.cpp tests/test_path_edit.cpp tests/test_profile.cpp tests/test_bag_reader.cpp
     tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
-    tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_point_errors.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_track.cpp tests/test_track_check.cpp
+    tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_point_errors.cpp tests/test_recorder.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_track.cpp tests/test_track_check.cpp
     tests/test_track_file.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
   target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)

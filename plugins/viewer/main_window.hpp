@@ -54,6 +54,7 @@ class MainWindow : public QMainWindow {
   void importBagAt(const QString& bag, const QString& config);
   // With the settings kept for a sensor model, such as "livox/mid360", and the recording's own topics.
   void importBagFrom(const QString& bag, const QString& model);
+  void importRecording(const QString& file, const QString& model, int columns);  // that was made here
   void runMapping();   // maps the imported bag; the result is shown but not saved
   void stopMapping();  // ends the run early, keeping the map so far
   // Puts the map in its place on Earth with the imported bag's GPS. `epsg` 0: the UTM zone. See georeference().
@@ -185,6 +186,7 @@ class MainWindow : public QMainWindow {
   void afterCorrection(ShiftSince since);
   void chooseShiftPicture();
   void showTime(const TrajectoryPoint& at);
+  void chooseRecording();  // records an Ouster, then imports that
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
   void makeMenu();  // in main_menu.cpp
   void showAbout();
@@ -233,7 +235,7 @@ class MainWindow : public QMainWindow {
 
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
-  QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *exportErrors_,
+  QAction *import_, *record_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *exportErrors_,
       *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View

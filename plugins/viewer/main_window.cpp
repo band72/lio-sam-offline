@@ -39,6 +39,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolButton>
@@ -61,6 +62,7 @@
 #include "lio_sam_offline/mapper.hpp"
 #include "path_panel.hpp"
 #include "control_lines.hpp"
+#include "record_dialog.hpp"
 #include "point_errors.hpp"
 #include "node_panel.hpp"
 #include "scroll_panel.hpp"
@@ -200,6 +202,8 @@ MainWindow::MainWindow() {
     return a;
   };
   import_ = action("import", "Import bag…", &MainWindow::chooseBag);
+  record_ = action("record", "Record from Ouster…", &MainWindow::chooseRecording);
+  record_->setToolTip("Record from an Ouster lidar that is connected to this computer's network");
   run_ = action("run", "Run", &MainWindow::runOrStop);
   run_->setToolTip("Build the map from the imported bag");
   poll_ = new QTimer(this);
@@ -1755,7 +1759,7 @@ void MainWindow::setBusy(const QString& what) {
 }
 
 void MainWindow::updateControls() {
-  for (auto* a : {import_, openFolder_, openFile_}) a->setEnabled(!busy_);
+  for (auto* a : {import_, record_, openFolder_, openFile_}) a->setEnabled(!busy_);
   export_->setEnabled(!busy_ && map_.cloud);
   run_->setEnabled(run_state_ || (!busy_ && bag_));
   run_->setText(run_state_ ? "Stop" : "Run");
@@ -1836,6 +1840,22 @@ void MainWindow::chooseMapFile() {
   if (!mayDiscard()) return;
   const auto path = QFileDialog::getOpenFileName(this, "Open map file", {}, "Point clouds (*.pcd *.ply)");
   if (!path.isEmpty()) openMapAt(path);
+}
+
+void MainWindow::chooseRecording() {
+  RecordDialog dialog(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation), this);
+  if (dialog.exec() == QDialog::Accepted) importRecording(dialog.file(), dialog.model(), dialog.columns());
+}
+
+void MainWindow::importRecording(const QString& file, const QString& model, int columns) {
+  const auto settings = [m = model.toStdString(), columns] {
+    if (m.empty())
+      throw std::runtime_error("There are no settings for this scanner yet. Import the recording with a settings file.");
+    Config c = presetConfig(m);
+    c.Horizon_SCAN = columns;
+    return c;
+  };
+  importWith(file, settings, "Imported " + file + ". Run builds the map.");
 }
 
 void MainWindow::chooseBag() {

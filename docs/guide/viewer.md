@@ -18,7 +18,7 @@
 
 | Menu | For |
 |---|---|
-| **File** | Import a recording, surveyed points or a reference trajectory; open, [save](files.md#saving) and close maps; exit |
+| **File** | [Record from an Ouster](recordings.md#recording-an-ouster); import a recording, surveyed points or a reference trajectory; open, [save](files.md#saving) and close maps; exit |
 | **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
 | **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor), the [path shift](#path-shift); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
@@ -174,6 +174,7 @@ goes back to the map as opened and keeps the landmarks.
 | Key | Does |
 |---|---|
 | Ctrl+I, Ctrl+O, Ctrl+S | Import a bag, open a map folder, save the map |
+| Ctrl+Shift+R | Record from an Ouster |
 | F5 | Run, or stop |
 | Ctrl+Z | Undo |
 | Ctrl+1 to Ctrl+4 | Top, side, perspective, first person |

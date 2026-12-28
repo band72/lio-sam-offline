@@ -59,13 +59,13 @@ ShiftOverlay::ShiftOverlay(vtkRenderer* renderer) {
     t->ShadowOff();
   }
   scale_->VisibilityOff();
-  renderer->AddActor2D(scale_);
+  renderer->AddViewProp(scale_);
   note_->GetPositionCoordinate()->SetCoordinateSystemToNormalizedViewport();
   note_->SetPosition(0.17, 0.03);
   note_->GetTextProperty()->SetBackgroundColor(0.05, 0.06, 0.07);
   note_->GetTextProperty()->SetBackgroundOpacity(0.85);
   note_->VisibilityOff();
-  renderer->AddActor2D(note_);
+  renderer->AddViewProp(note_);
 }
 
 void ShiftOverlay::hide() {

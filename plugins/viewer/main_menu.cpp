@@ -51,7 +51,8 @@ void MainWindow::makeMenu() {
   save_->setShortcut(QKeySequence::Save);
   saveAs_->setShortcut(QKeySequence("Ctrl+Shift+S"));
   closeMap_->setShortcut(QKeySequence("Ctrl+W"));
-  file->addAction(import_);
+  record_->setShortcut(QKeySequence("Ctrl+Shift+R"));
+  file->addActions({record_, import_});
   auto* open = file->addMenu("Open map");
   open->addActions({openFolder_, openFile_});
   file->addSeparator();

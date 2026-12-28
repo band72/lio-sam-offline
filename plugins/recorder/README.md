@@ -1,7 +1,12 @@
 # Recorder
 
-Records an **Ouster** lidar and its built-in IMU to a `.bag` file that the viewer and the command line can read. Needs Python, but no ROS.
-Works on Linux and Windows. It is a separate program: the viewer itself only opens recordings.
+Records an **Ouster** lidar and its built-in IMU, without ROS, on Linux and Windows. There are two ways:
+
+- **In the viewer:** **File → Record from Ouster…** See the [guide](../../docs/guide/recordings.md#recording-an-ouster). Nothing else is
+  needed, and it writes `.mcap`.
+- **`ouster_record.py`,** for a computer without a screen. Needs Python and writes `.bag`. The rest of this page is about it.
+
+From the same data, both write the same points and IMU values, to the last digit (120 scans of an OS1-64).
 
 ## Set up
 1. Connect the sensor to this computer by network cable, and give the computer an address in the sensor's network.
@@ -28,8 +33,7 @@ python ouster_record.py os1-991900000000.local walk.bag --send-here
 - **Nobody should move close to the sensor at the start.** The map begins with what it sees then. In a small room, something large moving nearby
   in the first 3 seconds left the path 8 cm off to the end.
 
-Then import the file as **Ouster, 64 channels** (or 32, 128). In small rooms, choose **Other: use a settings file…** and
-[os64-indoor.yaml](os64-indoor.yaml) for a sensor with 64 channels.
+Then import the file as **Ouster, 64 channels** (or 32, 128). There is also one for 64 channels in a small room.
 
 ## Good to know
 - **Disk space:** 8.3 MB a second for 64 channels at 1024 x 10 while recording, in `walk.bag.raw`. The bag is written from that at the end, so for a

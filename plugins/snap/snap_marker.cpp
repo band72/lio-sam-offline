@@ -60,7 +60,7 @@ SnapMarker::SnapMarker(vtkRenderer* renderer) {
     actor->GetProperty()->SetLineWidth(width);
     actor->GetPositionCoordinate()->SetCoordinateSystemToWorld();
     actor->VisibilityOff();
-    renderer->AddActor2D(actor);
+    renderer->AddViewProp(actor);
   };
   add(edge_, 0.05, 0.06, 0.07, 6);
   add(shape_, 1.0, 0.95, 0.3, 3);
@@ -76,7 +76,7 @@ SnapMarker::SnapMarker(vtkRenderer* renderer) {
   text_->GetPositionCoordinate()->SetReferenceCoordinate(place_);
   text_->SetPosition(0, -kSize - 7);
   text_->VisibilityOff();
-  renderer->AddActor2D(text_);
+  renderer->AddViewProp(text_);
 }
 
 void SnapMarker::show(const std::optional<Snap>& snap) {

@@ -192,7 +192,7 @@ Scene::Scene() {
   gridLines_->GetProperty()->SetColor(0.27, 0.30, 0.34);
   gridLines_->GetProperty()->SetDisplayLocationToBackground();
   gridLines_->VisibilityOff();
-  renderer_->AddActor2D(gridLines_);
+  renderer_->AddViewProp(gridLines_);
   // Handles keep their size on screen while the view zooms.
   vtkNew<vtkCallbackCommand> resize;
   resize->SetClientData(this);
@@ -834,7 +834,7 @@ void Scene::drawGrid() {
         auto t = vtkSmartPointer<vtkTextActor>::New();
         t->GetTextProperty()->SetFontSize(13);
         t->GetTextProperty()->SetColor(0.65, 0.68, 0.72);
-        renderer_->AddActor2D(t);
+        renderer_->AddViewProp(t);
         gridTexts_.push_back(t);
       }
       auto& t = gridTexts_[texts++];

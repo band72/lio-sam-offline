@@ -14,11 +14,13 @@ To practise first, use the [example project](example-project.md).
 | Surveyed control points | 1 to 5, 8 to 13. Steps 6 and 7 as well if you have what they need |
 
 ## Step 1: Prepare
-1. Put the recording on this computer: a `.bag`, `.db3` or `.mcap` file, or a folder with all its parts. More: [Recordings](recordings.md).
-2. Find out **which lidar** made it, and **how the IMU was mounted** on it.
-3. If there are surveyed points, put them in a CSV file, one point per line, as below.
-4. Write down their **coordinate system**, their **unit** (metres or US survey feet) and their **height system**.
-5. Decide now which points will be **check points**. They only measure the accuracy and never correct the map. Choose some spread
+1. No recording yet, but an Ouster lidar? Connect it and choose **File → Record from Ouster…** See
+   [Recording an Ouster](recordings.md#recording-an-ouster). Then go on with step 3.
+2. Put the recording on this computer: a `.bag`, `.db3` or `.mcap` file, or a folder with all its parts. More: [Recordings](recordings.md).
+3. Find out **which lidar** made it, and **how the IMU was mounted** on it.
+4. If there are surveyed points, put them in a CSV file, one point per line, as below.
+5. Write down their **coordinate system**, their **unit** (metres or US survey feet) and their **height system**.
+6. Decide now which points will be **check points**. They only measure the accuracy and never correct the map. Choose some spread
    over the area, and leave at least five others as control points along the whole path.
 
 The surveyed points, with easting as x and northing as y:
