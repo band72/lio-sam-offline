@@ -37,9 +37,8 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | ✅ | **lio-sam-offline** (this one): Linux, Ubuntu 24.04. Needs no ROS or ROS 2 | [Install](docs/guide/install.md) |
 | ✅ | **lio-sam-win**: the same programs for Windows 10 and 11. Needs no ROS, ROS 2 or WSL | [lio-sam-win](https://github.com/band72/lio-sam-win) |
 | ✅ | **lio-sam-wsl**: LIO-SAM Studio, a different program, for Windows 11 through WSL2. Uses ROS 2 Jazzy, which comes with it | [lio-sam-wsl](https://github.com/band72/lio-sam-wsl) |
-| ⬜ | **RIEGL scanners** | [Why not yet](plugins/sensors/riegl/README.md) |
 
-✅ done, ⬜ to do. The full list is in [TODO.md](TODO.md).
+✅ done. The full list is in [TODO.md](TODO.md).
 
 ## Guide
 
@@ -56,7 +55,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 
 | | |
 |---|---|
-| **Reads** | [ROS 1 and ROS 2 recordings](docs/guide/recordings.md) (`.bag`, `.db3`, `.mcap`; also split or compressed) from Velodyne, Ouster and Livox. [RIEGL is not supported yet](plugins/sensors/riegl/README.md) |
+| **Reads** | [ROS 1 and ROS 2 recordings](docs/guide/recordings.md) (`.bag`, `.db3`, `.mcap`; also split or compressed) from Velodyne, Ouster and Livox. RIEGL is proprietary and [will not be supported](plugins/sensors/riegl/README.md) |
 | **Maps** | Combines lidar and IMU, and corrects drift where the path returns to a place |
 | **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check. Corrects the path to a better trajectory |
 | **Places** | Puts the map in any of some 5,000 coordinate systems with GPS, in metres or US survey feet |

@@ -7,7 +7,7 @@ Everything that differs between makes of lidar: one folder per make, with its re
 | [velodyne/](velodyne/) | VLP-16, VLP-32C, HDL-32E, VLS-128 | VLP-16 checked on a real recording; the others are settings only |
 | [ouster/](ouster/) | 32, 64 and 128 channels | Tested with made-up data only |
 | [livox/](livox/) | Mid-360, Avia, HAP | Tested with made-up data only |
-| [riegl/](riegl/) | none | Not supported; its README says why |
+| [riegl/](riegl/) | none | Proprietary, and will not be supported; its README says why |
 
 How to choose and adjust a model: [docs/guide/sensors.md](../../docs/guide/sensors.md).
 

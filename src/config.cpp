@@ -67,7 +67,7 @@ class Params {
 }  // namespace
 
 const char* const kRieglUnsupported =
-    "RIEGL scanners cannot be mapped with yet: their scans do not overlap the way this method needs. "
+    "RIEGL scanners are not supported: their files are proprietary, and their scans do not overlap the way this method needs. "
     "See plugins/sensors/riegl/README.md";
 
 static Config readConfig(const std::string& path, const std::function<YAML::Node()>& open);

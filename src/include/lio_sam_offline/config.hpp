@@ -56,7 +56,7 @@ Config loadConfig(const std::string& path);
 // The same from text; `name` is what errors call it.
 Config parseConfig(const std::string& yaml, const std::string& name);
 
-// RIEGL scanners cannot be mapped with yet; this says why.
+// RIEGL scanners are not supported; this says why.
 extern const char* const kRieglUnsupported;
 
 // Throws std::runtime_error naming the first setting whose value cannot work.
