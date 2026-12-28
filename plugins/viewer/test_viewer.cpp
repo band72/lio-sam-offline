@@ -1127,6 +1127,15 @@ class ViewerTest : public QObject {
     QVERIFY(std::abs(moved(50).y() - 1) < 0.001 && moved(50).x() == 0);
     QVERIFY(moved(48).y() > 0.1 && moved(48).y() < 0.9 && moved(40).isZero());
 
+    // Saved with the map, and there again when it is opened.
+    QCOMPARE(result(w, [&] { w.saveMapTo(this->at("nodes")); }), QString());
+    MainWindow again;
+    QCOMPARE(result(again, [&] { again.openMapAt(this->at("nodes")); }), QString());
+    for (const std::size_t k : {40, 48, 50}) {
+      QVERIFY((again.map().trajectory[k].position - w.map().trajectory[k].position).norm() < 1e-3);
+      QVERIFY(((*again.map().cloud)[k].getVector3fMap() - (*w.map().cloud)[k].getVector3fMap()).norm() < 1e-3);
+    }
+
     QCOMPARE(result(w, [&] { w.findChild<QPushButton*>("deleteNode")->click(); }), QString());
     QCOMPARE(int(w.map().trajectory.size()), 100);
 
