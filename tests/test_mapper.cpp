@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -27,7 +28,7 @@ void feed(Mapper& m, int scans) {
   int next = 0;
   for (int i = -50; i <= scans * 50 + 50; ++i) {
     const double t = 100 + i * 0.002;
-    if (next < scans && t >= 100 + 0.1 * next) m.addScan(boxScan(100 + 0.1 * next, 0, 0.05 * next)), ++next;
+    if (next < scans && t >= 100 + 0.1 * next) m.addScan(boxScan(100 + 0.1 * next, 0, 0.05 * next, 0, {0, 0.5})), ++next;
     auto s = imuAt(t);
     s.linearAcceleration.z() = 9.80511;
     m.addImu(s);
@@ -50,6 +51,35 @@ TEST(Mapper, MapsEveryScanAndFollowsMotion) {
   ASSERT_GE(m.keyframes().size(), 3u);
   const auto& last = m.keyframes().back();
   EXPECT_NEAR(last.pose.y, 0.5 * (last.stampNs / 1e9 - 100), 0.05);
+}
+TEST(Mapper, MapStaysSharpAtSpeed) {  // from rest to 2 m/s along y; the walls at x = +-10 are then crossed at an angle
+  Mapper m(mapperConfig());
+  const auto speed = [](double t) { return std::clamp(t - 0.5, 0.0, 2.0); };
+  const auto travelled = [](double t) { return t < 0.5 ? 0 : t < 2.5 ? (t - 0.5) * (t - 0.5) / 2 : 2 + 2 * (t - 2.5); };
+  int next = 0;
+  for (int i = -50; i <= 40 * 50 + 50; ++i) {
+    const double t = i * 0.002;
+    if (next < 40 && t >= 0.1 * next) {
+      const double at = 0.1 * next++;
+      m.addScan(boxScan(100 + at, 0, -3 + travelled(at), 0, {0, (travelled(at + 0.1) - travelled(at)) / 0.1}));
+    }
+    auto s = imuAt(100 + t);
+    s.linearAcceleration = {0, speed(t + 0.001) > speed(t - 0.001) ? 1.0 : 0.0, 9.80511};
+    m.addImu(s);
+  }
+  m.finish();
+  ASSERT_EQ(m.mapped(), 40u);
+  const auto& last = m.keyframes().back();
+  EXPECT_NEAR(last.pose.y, travelled(last.stampNs / 1e9 - 100), 0.03);
+  double worst = 0;
+  std::size_t off = 0, walls = 0;
+  for (const auto& p : m.globalMap()) {  // the box's end walls, y = +-6, as seen from the start at y = -3
+    if (std::abs(p.x) > 9 || std::abs(p.z) > 0.8 || std::hypot(p.x - 5, p.y - 5) < 0.8) continue;
+    const double miss = std::min(std::abs(p.y - 9), std::abs(p.y + 3));
+    worst = std::max(worst, miss), ++walls, off += miss > 0.05;
+  }
+  ASSERT_GT(walls, 500u);
+  EXPECT_LT(double(off) / double(walls), 0.02) << "worst " << worst << " m";
 }
 TEST(Mapper, CountsScansWithoutImuAsSkipped) {
   Mapper m(mapperConfig());

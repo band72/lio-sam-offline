@@ -31,7 +31,8 @@ class ImageProjection {
 
   // Returns nothing if the IMU samples so far do not span the whole scan.
   // Scans must arrive in time order: IMU samples older than the scan are discarded.
-  std::optional<ProjectedScan> project(const LidarScan& scan);
+  // `velocity` is the sensor's own, in metres per second along its axes at the start of the scan.
+  std::optional<ProjectedScan> project(const LidarScan& scan, const Eigen::Vector3f& velocity = Eigen::Vector3f::Zero());
 
  private:
   Config config_;
