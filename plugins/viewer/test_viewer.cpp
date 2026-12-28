@@ -1564,6 +1564,12 @@ class ViewerTest : public QObject {
     QVERIFY((measure().at[0] - Eigen::Vector2d(10, 5)).norm() > 0.05);  // where it was clicked
     box->click();
     QVERIFY(w.snapping() && snap->isChecked());
+    // What to click is said only while the tool is on.
+    w.setMeasuring(false);
+    w.setMeasuring(true);
+    QVERIFY(w.statusBar()->currentMessage().startsWith("Measure:"));
+    w.setMeasuring(false);
+    QCOMPARE(w.statusBar()->currentMessage(), QString());
   }
 
   void landmarksSnapToCornersAndCentres() {
@@ -1686,6 +1692,11 @@ class ViewerTest : public QObject {
     addThree(w);
     Scene& s = w.scene();
     auto* mouse = s.window()->GetInteractor();
+    editor->trigger();
+    QVERIFY(w.statusBar()->currentMessage().startsWith("Trajectory editor:"));
+    editor->trigger();
+    QVERIFY(!s.isEditor());
+    QCOMPARE(w.statusBar()->currentMessage(), QString());  // what to do is said only while it is open
     editor->trigger();
     QVERIFY(s.isEditor() && editor->isChecked() && s.view() == View::Top);
     QVERIFY(!s.isVisible(Layer::Map) && !s.isVisible(Layer::Gps) && s.isVisible(Layer::Path) && s.isVisible(Layer::Landmarks));
