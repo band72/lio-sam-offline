@@ -45,6 +45,9 @@
 #include "lio_sam_offline/imu.hpp"
 #include "help_window.hpp"
 #include "main_window.hpp"
+#include "measure_overlay.hpp"
+#include "measure_panel.hpp"
+#include "snap_marker.hpp"
 #include "imu_view.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
@@ -1219,6 +1222,185 @@ class ViewerTest : public QObject {
     QCOMPARE(camera->GetFocalPoint()[0], before);
     QVERIFY(w.statusBar()->currentMessage().contains("Place landmark"));
   }
+  void measuresFromAbove() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(!enabled(w, "measure"));
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    auto* tool = w.findChild<QAction*>("measure");
+    auto* panel = w.findChild<MeasurePanel*>();
+    auto* kind = w.findChild<QComboBox*>("measureKind");
+    auto* unit = w.findChild<QComboBox*>("measureUnit");
+    auto* list = w.findChild<QTableWidget*>("measureList");
+    tool->trigger();
+    QVERIFY(w.isMeasuring() && tool->isChecked() && s.view() == View::Top && panel->isVisible());
+    auto* mouse = s.window()->GetInteractor();
+    const auto click = [&](double x, double y, int beside = 0) {
+      const Eigen::Vector2d at = s.toPixels({x, y, 0}) + Eigen::Vector2d(beside, 0);
+      drag(mouse, at, at);
+      QTest::qWait(1);
+    };
+    // Landmarks catch a click a few pixels off. They are exactly 50 m apart along x, and 0.5 m aside.
+    const auto first = w.map().landmarks[0].seen[0], second = w.map().landmarks[1].seen[0];
+    const Eigen::Vector3d a = positionOf(w.map(), first), b = positionOf(w.map(), second);
+    click(a.x(), a.y(), 4);
+    QVERIFY(panel->measuring());
+    // The length follows the mouse before the second click.
+    const Eigen::Vector2d to = s.toPixels(b);
+    mouse->SetEventInformation(int(to.x()), int(to.y()));
+    mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+    QVERIFY(w.findChild<QLabel*>("measureNow")->text().contains(" m"));
+    click(b.x(), b.y(), -4);
+    QVERIFY(!panel->measuring());
+    QCOMPARE(int(panel->all().size()), 1);
+    QVERIFY(std::abs(lengthOf(panel->all()[0]) - (b - a).head<2>().norm()) < 1e-9);
+    if (qEnvironmentVariableIsSet("MEASURE_PICTURE")) w.grab().save(qEnvironmentVariable("MEASURE_PICTURE"));
+
+    // Feet change only what the tool shows.
+    const QString metres = list->item(0, 1)->text();
+    QVERIFY(metres.startsWith("50.00 m"));
+    unit->setCurrentIndex(1);
+    QVERIFY(list->item(0, 1)->text().startsWith("164.05 US ft"));
+    QVERIFY(w.map().units == Units::System);
+    unit->setCurrentIndex(0);
+    QCOMPARE(list->item(0, 1)->text(), metres);
+
+    // A path ends where its last place is clicked again, and an area at its first.
+    w.findChild<QCheckBox*>("measureSnap")->setChecked(false);
+    kind->setCurrentIndex(1);
+    for (const double x : {10., 20., 30., 30.}) click(x, 10);
+    QVERIFY(!panel->measuring());
+    QVERIFY(std::abs(lengthOf(panel->all()[1]) - 20) < 0.3);  // to a pixel or two
+    kind->setCurrentIndex(2);
+    click(10, 10), click(30, 10), click(30, -10), click(10, -10), click(10, 10);
+    QVERIFY(!panel->measuring());
+    QVERIFY(std::abs(areaOf(panel->all()[2]) - 400) < 12);
+    QCOMPARE(panel->table().count('\n'), 4);
+
+    // Dragging still moves the view, and places nothing.
+    drag(mouse, {500, 300}, {560, 300});
+    QTest::qWait(1);
+    QCOMPARE(int(panel->all().size()), 3);
+    // Esc drops the unfinished one first, then closes the tool. The others are there when it is opened again.
+    click(10, 10);
+    QTest::keyClick(&w, Qt::Key_Backspace);
+    QVERIFY(!panel->measuring());
+    click(10, 10), click(30, 10);
+    QTest::keyClick(&w, Qt::Key_Escape);
+    QVERIFY(w.isMeasuring() && !panel->measuring() && panel->all().size() == 3);
+    QTest::keyClick(&w, Qt::Key_Escape);
+    QVERIFY(!w.isMeasuring() && !tool->isChecked() && !panel->isVisible());
+    tool->trigger();
+    QCOMPARE(int(panel->all().size()), 3);
+    // Another view or tool ends it.
+    w.setView(View::Side);
+    QVERIFY(!w.isMeasuring());
+    tool->trigger();
+    w.findChild<QPushButton*>("placeLandmark")->click();
+    QVERIFY(!w.isMeasuring());
+    tool->trigger();
+    QVERIFY(w.isMeasuring() && !w.findChild<QPushButton*>("placeLandmark")->isChecked());
+    // They do not fit a map that has moved.
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QVERIFY(panel->all().empty() && w.isMeasuring());
+    w.closeMap();
+    QVERIFY(!w.isMeasuring() && !enabled(w, "measure"));
+  }
+
+  void measuringSnapsToCornersAndCentres() {
+    // A building's corner at (10, 5) and a pole at (25, 5.2), on the ground beside a path.
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 30; ++i) path.push_back({double(i), {double(i), 0, 1}, {0, 0, 0}});
+    Map map = makeMap(path, {{0, 1, -1}}, {{0, -1, -1}});
+    const auto add = [&](double x, double y, double z) {
+      pcl::PointXYZI p;
+      p.x = float(x), p.y = float(y), p.z = float(z);
+      map.cloud->push_back(p);
+    };
+    for (double z = 0; z < 4; z += 0.2) {
+      for (double s = 0; s < 6; s += 0.04) add(10 - s, 5, z), add(10, 5 + s, z);
+      for (int i = 0; i < 24; ++i) add(25 + 0.1 * std::cos(i * M_PI / 12), 5.2 + 0.1 * std::sin(i * M_PI / 12), z);
+    }
+    map.sizes.clear();  // its extra points belong to no scan
+    const std::string file = at("corner.pcd").toStdString();
+    exportCloud(*map.cloud, file);
+
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(QString::fromStdString(file)); }), QString());
+    auto* snap = w.findChild<QAction*>("snap");
+    auto* box = w.findChild<QCheckBox*>("measureSnap");
+    auto* panel = w.findChild<MeasurePanel*>();
+    QVERIFY(snap->isEnabled() && snap->isChecked() && w.snapping() && box->isChecked());
+    w.setMeasuring(true);
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    s.lookAt({17, 3, 0});
+    auto* mouse = s.window()->GetInteractor();
+    const auto pixel = [&](double x, double y) { return Eigen::Vector2d(s.toPixels({x, y, 0}) + Eigen::Vector2d(5, -4)); };
+    const auto measure = [&] {
+      for (const auto& p : {pixel(10, 5), pixel(25, 5.2)}) drag(mouse, p, p), QTest::qWait(1);
+      return panel->all().back();
+    };
+    const auto snapped = measure();
+    QVERIFY(snapped.done);
+    QVERIFY2((snapped.at[0] - Eigen::Vector2d(10, 5)).norm() < 0.01, qPrintable(QString::number(snapped.at[0].x())));
+    QVERIFY((snapped.at[1] - Eigen::Vector2d(25, 5.2)).norm() < 0.01);
+    if (qEnvironmentVariableIsSet("SNAP_PICTURE")) w.grab().save(qEnvironmentVariable("SNAP_PICTURE"));
+    // New words are there at once, also while the mouse rests: drawing again changes nothing.
+    auto* view = w.findChild<QOpenGLWidget*>();
+    const auto same = [&] {
+      const QImage first = view->grab().toImage();
+      s.window()->Render();
+      return view->grab().toImage() == first;
+    };
+    QVERIFY(same());
+    mouse->SetEventInformation(int(pixel(25, 5.2).x()), int(pixel(25, 5.2).y()));
+    mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+    QVERIFY(same());
+    // The menu and the panel are one switch.
+    snap->trigger();
+    QVERIFY(!w.snapping() && !box->isChecked());
+    QVERIFY((measure().at[0] - Eigen::Vector2d(10, 5)).norm() > 0.05);  // where it was clicked
+    box->click();
+    QVERIFY(w.snapping() && snap->isChecked());
+  }
+
+  void snapMarkerSaysWhatItFound() {
+    vtkNew<vtkRenderer> renderer;
+    SnapMarker m(renderer);
+    QCOMPARE(m.label(), std::string());
+    for (const auto& [kind, name] : {std::pair{SnapKind::Corner, "Corner"},
+                                     {SnapKind::Centre, "Centre"},
+                                     {SnapKind::Mark, "Landmark"},
+                                     {SnapKind::Wall, "Wall"}}) {
+      m.show(Snap{{1, 2}, kind});
+      QCOMPARE(m.label(), std::string(name));
+    }
+    m.show({});
+    QCOMPARE(m.label(), std::string());
+  }
+
+  void overlaySaysHowLong() {
+    vtkNew<vtkRenderer> renderer;
+    MeasureOverlay o(renderer);
+    const auto m = unitOf(Units::Metres, 0);
+    const std::vector<Eigen::Vector2d> three{{0, 0}, {3, 4}, {3, 14}};
+    o.show({{MeasureKind::Path, three, true}}, {}, m);
+    QCOMPARE(o.labels(), (std::vector<std::string>{"5.00 m", "10.00 m", "Total 15.00 m"}));
+    o.show({{MeasureKind::Distance, {{0, 0}}, false}}, Eigen::Vector2d(0, 2), m);  // up to the mouse
+    QCOMPARE(o.labels(), (std::vector<std::string>{"2.00 m"}));
+    o.show({{MeasureKind::Area, {{0, 0}, {2, 0}, {2, 2}}, true}}, {}, m);
+    QCOMPARE(o.labels().back(), std::string("2.00 m²"));
+    o.hide();
+    QVERIFY(o.labels().empty());
+  }
+
   void trajectoryEditorMovesNodes() {
     MainWindow w;
     w.resize(1400, 900);
@@ -1322,9 +1504,9 @@ class ViewerTest : public QObject {
           if (a->objectName() == name && !qobject_cast<QToolButton*>(m->parent())) return std::pair{m, a};
       return std::pair<QMenu*, QAction*>{};
     };
-    for (const char* name :
-         {"import", "openFolder", "openFile", "saveMap", "saveMapAs", "closeMap", "exit", "export", "exportTrajectory",
-          "exportLandmarks", "exportLines", "exportErrors", "report", "run", "settings", "georeference", "undo"})
+    for (const char* name : {"import", "openFolder", "openFile", "saveMap", "saveMapAs", "closeMap", "exit", "export",
+                             "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors", "report", "run", "settings",
+                             "georeference", "undo", "measure", "snap"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");

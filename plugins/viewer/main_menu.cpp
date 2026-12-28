@@ -97,7 +97,7 @@ void MainWindow::makeMenu() {
   for (auto* l : layers_) press(layers, l, l->text());
   auto* panels = view->addMenu("Panels");
   for (auto* d : findChildren<QDockWidget*>())
-    if (d != nodeDock_) panels->addAction(d->toggleViewAction());
+    if (d != nodeDock_ && d != measureDock_) panels->addAction(d->toggleViewAction());
   view->addSeparator();
   auto* full = view->addAction("Full screen", this, [this] { setWindowState(windowState() ^ Qt::WindowFullScreen); });
   full->setShortcut(QKeySequence("F11"));
@@ -112,6 +112,11 @@ void MainWindow::makeMenu() {
   tools->addAction(run_);
   tools->addAction(settings_);
   tools->addAction(undoAction_);
+  tools->addSeparator();
+  measureAction_->setShortcut(QKeySequence("Ctrl+M"));
+  tools->addAction(measureAction_);
+  snapAction_->setShortcut(QKeySequence("F3"));
+  tools->addAction(snapAction_);
   tools->addSeparator();
   press(tools, named("adjust"), "Adjust map");
   press(tools, named("moveWhole"), "Last step: move whole map to control");

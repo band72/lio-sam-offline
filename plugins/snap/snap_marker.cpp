@@ -1,0 +1,98 @@
+#include "snap_marker.hpp"
+
+#include <vtkCellArray.h>
+#include <vtkPoints.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataMapper2D.h>
+#include <vtkProperty2D.h>
+#include <vtkTextProperty.h>
+
+#include <cmath>
+
+namespace lio_sam_offline {
+namespace {
+
+constexpr double kSize = 9;  // pixels from the middle
+
+const char* nameOf(SnapKind kind) {
+  switch (kind) {
+    case SnapKind::Mark: return "Landmark";
+    case SnapKind::Corner: return "Corner";
+    case SnapKind::Centre: return "Centre";
+    default: return "Wall";
+  }
+}
+
+vtkSmartPointer<vtkPolyData> shapeOf(SnapKind kind) {
+  auto points = vtkSmartPointer<vtkPoints>::New();
+  auto lines = vtkSmartPointer<vtkCellArray>::New();
+  const auto line = [&](std::initializer_list<Eigen::Vector2d> through) {
+    lines->InsertNextCell(int(through.size()));
+    for (const auto& p : through) lines->InsertCellPoint(points->InsertNextPoint(p.x() * kSize, p.y() * kSize, 0));
+  };
+  if (kind == SnapKind::Corner) line({{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {-1, -1}});
+  if (kind == SnapKind::Mark) line({{0, -1.2}, {1.2, 0}, {0, 1.2}, {-1.2, 0}, {0, -1.2}});
+  if (kind == SnapKind::Wall) line({{-0.8, -0.8}, {0.8, 0.8}}), line({{-0.8, 0.8}, {0.8, -0.8}});
+  if (kind == SnapKind::Centre) {
+    constexpr int kSides = 32;
+    lines->InsertNextCell(kSides + 1);
+    for (int i = 0; i <= kSides; ++i) {
+      const double angle = 2 * M_PI * i / kSides;
+      lines->InsertCellPoint(points->InsertNextPoint(kSize * std::cos(angle), kSize * std::sin(angle), 0));
+    }
+    line({{-0.35, 0}, {0.35, 0}}), line({{0, -0.35}, {0, 0.35}});
+  }
+  auto out = vtkSmartPointer<vtkPolyData>::New();
+  out->SetPoints(points);
+  out->SetLines(lines);
+  return out;
+}
+
+}  // namespace
+
+SnapMarker::SnapMarker(vtkRenderer* renderer) {
+  const auto add = [&](vtkActor2D* actor, double r, double g, double b, float width) {
+    vtkNew<vtkPolyDataMapper2D> mapper;
+    vtkNew<vtkPolyData> empty;
+    mapper->SetInputData(empty);
+    actor->SetMapper(mapper);
+    actor->GetProperty()->SetColor(r, g, b);
+    actor->GetProperty()->SetLineWidth(width);
+    actor->GetPositionCoordinate()->SetCoordinateSystemToWorld();
+    actor->VisibilityOff();
+    renderer->AddActor2D(actor);
+  };
+  add(edge_, 0.05, 0.06, 0.07, 6);
+  add(shape_, 1.0, 0.95, 0.3, 3);
+  auto* look = text_->GetTextProperty();
+  look->SetFontSize(13);
+  look->SetColor(1.0, 0.95, 0.3);
+  look->SetBackgroundColor(0.05, 0.06, 0.07);
+  look->SetBackgroundOpacity(0.85);
+  look->SetJustificationToCentered();
+  look->SetVerticalJustificationToTop();
+  place_->SetCoordinateSystemToWorld();
+  text_->GetPositionCoordinate()->SetCoordinateSystemToViewport();
+  text_->GetPositionCoordinate()->SetReferenceCoordinate(place_);
+  text_->SetPosition(0, -kSize - 7);
+  text_->VisibilityOff();
+  renderer->AddActor2D(text_);
+}
+
+void SnapMarker::show(const std::optional<Snap>& snap) {
+  for (auto* a : {edge_.Get(), shape_.Get()}) {
+    a->SetVisibility(snap.has_value());
+    if (!snap) continue;
+    vtkPolyDataMapper2D::SafeDownCast(a->GetMapper())->SetInputData(shapeOf(snap->kind));
+    a->GetPositionCoordinate()->SetValue(snap->at.x(), snap->at.y(), 0);
+  }
+  text_->SetVisibility(snap.has_value());
+  if (!snap) return;
+  text_->SetInput(nameOf(snap->kind));
+  place_->SetValue(snap->at.x(), snap->at.y(), 0);
+  if (!std::exchange(shown_, true)) added_ = true;
+}
+
+std::string SnapMarker::label() const { return text_->GetVisibility() ? text_->GetInput() : ""; }
+
+}  // namespace lio_sam_offline

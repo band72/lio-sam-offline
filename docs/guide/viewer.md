@@ -22,7 +22,7 @@
 | **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
 | **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
-| **Tools** | Run, Settings, Undo, Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
+| **Tools** | Run, Settings, Undo, [measuring](#measuring), [snap](#snap), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
 
 A grey line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
@@ -69,6 +69,47 @@ In 2D, **Height slice** hides what is in the way. Tick **Show only heights** and
 **View → Trajectory editor** (Ctrl+E) shows only the path, the control points and their lines, from above and over a grid. Every
 position of the path is a node that you can move. See [Editing single nodes](editing.md#edit-single-nodes).
 
+## Measuring
+**Tools → Measure in 2D** (Ctrl+M) shows the map from above and measures between the places you click. Distances are horizontal:
+heights do not count.
+
+| Measure | For | How |
+|---|---|---|
+| **Distance** | Between two buildings, the width of a road, from a pole to a wall; comparing with a tape or a plan | Click two places |
+| **Path** | A route, a fence or a cable with bends | Click along it. Click the last place again, or press Enter, to end |
+| **Area** | A roof, a yard or a parking area, and the length around it | Click the corners. Click the first one again, or press Enter, to close |
+
+- **Metres or feet:** choose under **In**, also afterwards. It changes only what this tool shows, never the map. Feet are US survey feet;
+  over 100 m international feet differ by 0.2 mm. Large areas are also given in hectares or acres.
+- **Snap** is on at first, see [below](#snap). Turn it off to measure from exactly where you click.
+- **Zoom in before you click** when things stand close together. Drag still moves the view.
+- **Trees and roofs in the way?** Use the [height slice](#2d-and-3d): hidden points are not snapped to.
+- **Backspace** removes the last place, and **Esc** the unfinished measurement; Esc again closes the tool.
+- **Copy** puts the list with all coordinates on the clipboard, for a spreadsheet. Measurements are not saved with the map, and are
+  removed when the map changes, for example by Adjust.
+
+In survey coordinates you also see the azimuth from grid north, and how far east and north. Distances are then grid distances: in UTM they
+differ from those on the ground by up to 4 cm per 100 m, and more at greater heights.
+
+### Snap
+**Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. While you measure, a marker shows what a click
+within 10 pixels would take:
+
+| Marker | Takes |
+|---|---|
+| Square, **Corner** | The corner of a building: where the lines through its two walls cross |
+| Circle, **Centre** | The centre of something round, up to 6 m across: a light pole, a trunk, a column, a tank. About half of it must be scanned |
+| Diamond, **Landmark** | A landmark you placed |
+| Cross, **Wall** | The nearest place on a wall, if none of the others is near |
+
+No marker: the click counts exactly where it is, as on open ground.
+
+- It looks only at what stands 0.5 to 2.5 m above the ground there, so roofs, treetops and the road do not disturb it. Walls hidden
+  behind parked cars or hedges can be missed.
+- In an adjusted synthetic map with 14 surveyed corners and poles, 8 of 9 distances were within 1.5 cm of the surveyed ones, and one
+  within 4 cm, also with the whole site in view. The corners lay within 1 cm of the map's own walls: the rest is the map's error.
+  Real scans are noisier.
+
 ## Mouse
 
 | | Perspective | Top and Side |
@@ -107,6 +148,8 @@ goes back to the map as opened and keeps the landmarks.
 | Ctrl+Z | Undo |
 | Ctrl+1 to Ctrl+4 | Top, side, perspective, first person |
 | Ctrl+E | Trajectory editor, and back |
+| Ctrl+M | Measure in 2D, and back |
+| F3 | Snap to corners and centres while measuring, on or off |
 | Ctrl+0 | Show everything |
 | F11 | Full screen |
 | F1 | The step-by-step guide |

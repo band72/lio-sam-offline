@@ -18,6 +18,7 @@ void MainWindow::setEditor(bool on) {
   if (on && (busy_ || map_.trajectory.empty())) on = false;
   if (on != scene_.isEditor()) {
     if (on) {
+      setMeasuring(false);
       landmarks_->stopPlacing();
       path_->stopSelecting();
       selection_.reset();

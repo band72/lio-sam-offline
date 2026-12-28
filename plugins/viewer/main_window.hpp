@@ -12,6 +12,7 @@
 #include "lio_sam_offline/adjustment.hpp"
 #include "control_lines.hpp"
 #include "scene.hpp"
+#include "snap.hpp"
 #include "trajectory_dialogs.hpp"
 
 class QAction;
@@ -32,7 +33,10 @@ namespace lio_sam_offline {
 class HelpWindow;
 class NodePanel;
 class LandmarkPanel;
+class MeasureOverlay;
+class MeasurePanel;
 class PathPanel;
+class SnapMarker;
 class TrajectoryPanel;
 
 class MainWindow : public QMainWindow {
@@ -82,6 +86,13 @@ class MainWindow : public QMainWindow {
   void moveWholeMap();  // the last step: onto the control points, without bending the path
   void adjustMap();     // starts from the map before the last adjustment, with any path edits
   void resetMap();      // back to the map as opened, keeping the landmarks
+
+  // Measures distances and areas from above. In plugins/measure.
+  void setMeasuring(bool on);
+  bool isMeasuring() const { return measuring_; }
+  // Whether measuring goes to building corners and the centre of round things. In plugins/snap.
+  void setSnapping(bool on);
+  bool snapping() const;
 
   // Shows only the path with its nodes, the control points and a grid, to edit node by node.
   void setEditor(bool on);
@@ -137,6 +148,11 @@ class MainWindow : public QMainWindow {
   void dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done);
   void dragging(const PathChange& change, bool done);
   void showSlice();
+  void measureAt(int x, int y);
+  std::optional<Snap> snapAt(int x, int y) const;
+  void measureHover(int x, int y);
+  bool measureKey(int key);  // false if it means nothing there
+  void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor);
   void useFlatOnce();
   void showTime(const TrajectoryPoint& at);
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
@@ -193,7 +209,13 @@ class MainWindow : public QMainWindow {
   TrajectoryPanel* trajectory_;
   QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
   NodePanel* nodes_;
-  QAction* editorAction_;
+  QAction *editorAction_, *measureAction_, *snapAction_;
+  MeasurePanel* measure_;
+  QDockWidget* measureDock_;
+  std::unique_ptr<MeasureOverlay> overlay_;
+  std::unique_ptr<SnapMarker> snapMarker_;
+  bool measuring_ = false, measureHid_ = false;  // the panel for stretches
+  MapCloud::Ptr measuredIn_;
   std::size_t node_ = 0;  // selected in the editor
   std::vector<ControlTie> ties_;
   View viewBefore_ = View::Perspective;  // the editor

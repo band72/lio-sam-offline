@@ -12,6 +12,8 @@
 | [plugins/sensors/](../../plugins/sensors/) | Readers and settings for each make of lidar |
 | [plugins/georeference/](../../plugins/georeference/) | Coordinate systems, units and GPS |
 | [plugins/trajectory/](../../plugins/trajectory/) | Trajectory files, comparing and correcting |
+| [plugins/measure/](../../plugins/measure/) | Measuring distances and areas from above |
+| [plugins/snap/](../../plugins/snap/) | Finding building corners and the centre of round things near a click |
 | [plugins/recorder/](../../plugins/recorder/) | Records an Ouster to a bag without ROS. A Python program of its own |
 | [plugins/params/](../../plugins/params/) | Presets for tuning the mapping |
 | [tests/](../../tests/) | Unit tests and the campus regression check |
