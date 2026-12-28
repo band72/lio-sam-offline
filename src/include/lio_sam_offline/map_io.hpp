@@ -62,6 +62,11 @@ struct PathHistory {
   std::vector<ShapingPoint> lastAdjust;  // used by the last Adjust
 };
 
+// Two keyframes that loop closure matched to each other.
+struct LoopLink {
+  std::size_t now, before;
+};
+
 struct Map {
   MapCloud::Ptr cloud;                      // all keyframes' corners in order, then all their surfaces
   std::vector<TrajectoryPoint> trajectory;  // one per keyframe; empty when opened from a single file
@@ -80,7 +85,8 @@ struct Map {
   // since.
   std::vector<PathAccuracy> accuracy;
   PathHistory history;
-  Misclosure misclosure;  // of the run that made the map; stays as it was measured, whatever is done to the map
+  Misclosure misclosure;        // of the run that made the map; stays as it was measured, whatever is done to the map
+  std::vector<LoopLink> loops;  // of that run. Empty in older maps
 };
 
 // Survey coordinates minus this stay small enough for the map's 32-bit positions.

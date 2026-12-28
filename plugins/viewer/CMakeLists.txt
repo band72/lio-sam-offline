@@ -15,7 +15,16 @@ if(NOT Qt_FOUND OR NOT VTK_FOUND)
 endif()
 
 set(CMAKE_AUTOMOC ON)
-add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp landmark_panel.cpp landmark_panel.hpp
+set(CMAKE_AUTORCC ON)
+# The user guide, for the Help menu.
+file(GLOB guide RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/docs/guide/*.md ${PROJECT_SOURCE_DIR}/docs/images/*.png)
+set(guide_files "")
+foreach(f IN LISTS guide)
+  string(APPEND guide_files "<file alias=\"${f}\">${PROJECT_SOURCE_DIR}/${f}</file>\n")
+endforeach()
+file(CONFIGURE OUTPUT guide.qrc CONTENT "<RCC><qresource prefix=\"/\">\n@guide_files@</qresource></RCC>\n" @ONLY)
+add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.cpp trajectory_editor.cpp node_panel.cpp node_panel.hpp help_window.cpp help_window.hpp
+            scroll_panel.hpp ${CMAKE_CURRENT_BINARY_DIR}/guide.qrc landmark_panel.cpp landmark_panel.hpp
             path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp
             ../imu-vision/imu_view.cpp ../imu-vision/imu_view.hpp ../imu-vision/mounting.cpp ../imu-vision/mounting.hpp
             ../params/presets.cpp ../params/presets.hpp
@@ -26,6 +35,7 @@ add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp landmark_pa
 target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ../imu-vision ../params)
 target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt::Widgets Qt::Concurrent ${VTK_LIBRARIES})
 target_compile_options(lio_sam_viewer_ui PRIVATE ${LIO_SAM_WARNINGS})
+target_compile_definitions(lio_sam_viewer_ui PRIVATE LIO_SAM_VERSION="${PROJECT_VERSION}")
 
 add_executable(lio-sam-viewer main.cpp)
 if(WIN32)

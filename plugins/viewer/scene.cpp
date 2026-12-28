@@ -15,6 +15,8 @@
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
+#include <vtkPolyDataMapper2D.h>
+#include <vtkProperty2D.h>
 #include <vtkProperty.h>
 #include <vtkTextProperty.h>
 #include <vtkUnsignedCharArray.h>
@@ -163,12 +165,40 @@ Scene::Scene() {
   selection_->GetProperty()->SetLineWidth(6);
   handlesActor_->GetProperty()->SetLineWidth(4);
   handlesActor_->VisibilityOff();
+  const auto extra = [&](vtkActor* a, double r, double g, double b, float width, float size) {
+    vtkNew<vtkPolyDataMapper> mapper;
+    vtkNew<vtkPolyData> empty;
+    mapper->SetInputData(empty);
+    mapper->ScalarVisibilityOff();
+    a->SetMapper(mapper);
+    a->GetProperty()->LightingOff();
+    a->GetProperty()->SetColor(r, g, b);
+    a->GetProperty()->SetLineWidth(width);
+    a->GetProperty()->SetPointSize(size);
+    a->VisibilityOff();
+    renderer_->AddActor(a);
+    bringForward(a);
+  };
+  extra(leads_, 1.0, 0.8, 0.1, 2, 1);
+  extra(differences_, 1.0, 0.25, 0.25, 3, 1);
+  extra(controls_, 0.25, 0.9, 0.4, 1, 13);
+  extra(checks_, 0.2, 0.85, 0.95, 1, 13);
+  extra(nodes_, 0.55, 0.8, 1.0, 1, 7);
+  vtkNew<vtkPolyDataMapper2D> flat;
+  vtkNew<vtkPolyData> none;
+  flat->SetInputData(none);
+  gridLines_->SetMapper(flat);
+  gridLines_->GetProperty()->SetColor(0.27, 0.30, 0.34);
+  gridLines_->GetProperty()->SetDisplayLocationToBackground();
+  gridLines_->VisibilityOff();
+  renderer_->AddActor2D(gridLines_);
   // Handles keep their size on screen while the view zooms.
   vtkNew<vtkCallbackCommand> resize;
   resize->SetClientData(this);
   resize->SetCallback([](vtkObject*, unsigned long, void* scene, void*) {
     auto* s = static_cast<Scene*>(scene);
     if (s->centre_) s->handlesActor_->SetScale(s->handleSize());
+    s->drawGrid();
   });
   renderer_->AddObserver(vtkCommand::StartEvent, resize);
 }
@@ -192,6 +222,15 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
   };
   style->grab = [this](int x, int y) { return grab(x, y); };
   style->dragged = [this](int x, int y, bool done) {
+    if (heldNode_) {
+      const std::size_t node = *heldNode_;
+      Eigen::Vector2d moved = Eigen::Vector2d(x, y) - heldAt_;
+      if (moved.norm() <= 3) moved.setZero();  // a click; a hand is never quite still
+      if (done) heldNode_.reset();
+      const double metre = (toPixels({1, 0, 0}) - toPixels({0, 0, 0})).norm();
+      if (onNode_) onNode_(node, moved / metre, done);
+      return;
+    }
     const PathChange change = dragged(x, y);
     if (done) held_.reset();
     if (onDrag_) onDrag_(change, done);
@@ -300,6 +339,7 @@ void Scene::setLine(Layer layer, const std::vector<TrajectoryPoint>& track) {
   if (layer != Layer::Path) return;
   track_.clear();
   for (const auto& p : track) track_.push_back(p.position);
+  if (editor_) showNodes();
   if (track_.empty() && view_ == View::Fpv) setView(View::Perspective);
   setAlong(along_);
 }
@@ -333,6 +373,8 @@ void Scene::setLandmarks(const std::vector<std::pair<std::string, Eigen::Vector3
     text->GetTextProperty()->SetColor(1, 1, 1);
     text->GetTextProperty()->SetBackgroundColor(0.1, 0.11, 0.13);
     text->GetTextProperty()->SetBackgroundOpacity(0.6);
+    // Drawn as translucent, with some drivers they and everything flat, such as the grid, go missing.
+    text->ForceOpaqueOn();
     text->SetVisibility(isVisible(Layer::Landmarks));
     renderer_->AddActor(text);
     names_.emplace_back(text);
@@ -478,6 +520,15 @@ void Scene::setHandles(std::optional<Eigen::Vector3d> centre) {
 
 bool Scene::grab(int x, int y) {
   held_.reset();
+  heldNode_.reset();
+  if (editor_) {
+    double nearest = 9;  // pixels
+    const Eigen::Vector2d mouse(x, y);
+    for (std::size_t i = 0; i < track_.size(); ++i)
+      if (const double d = (toPixels(track_[i]) - mouse).norm(); d < nearest) nearest = d, heldNode_ = i;
+    heldAt_ = mouse;
+    return heldNode_.has_value();
+  }
   if (!centre_ || view_ == View::Fpv) return false;
   const double size = handleSize();
   const Eigen::Vector2d mouse(x, y);
@@ -658,9 +709,118 @@ void Scene::lookAt(const Eigen::Vector3d& place) {
 }
 
 void Scene::setVisible(Layer layer, bool visible) {
-  actor(layer)->SetVisibility(visible);
-  if (layer == Layer::Landmarks)
-    for (auto& n : names_) n->SetVisibility(visible);
+  wanted_[static_cast<int>(layer)] = visible;
+  showLayers();
+}
+
+void Scene::showLayers() {
+  for (int i = 0; i < kLayers; ++i) {
+    const auto layer = static_cast<Layer>(i);
+    actors_[i]->SetVisibility(wanted_[i] && (!editor_ || layer == Layer::Path || layer == Layer::Landmarks));
+  }
+  for (auto& n : names_) n->SetVisibility(isVisible(Layer::Landmarks));
+  nodes_->SetVisibility(editor_ && isVisible(Layer::Path));
+  for (auto* a : {leads_.Get(), differences_.Get(), controls_.Get(), checks_.Get()})
+    a->SetVisibility(editor_ && isVisible(Layer::Landmarks));
+}
+
+void Scene::setEditor(bool on) {
+  editor_ = on;
+  heldNode_.reset();
+  if (on) showNodes();
+  showLayers();
+}
+
+void Scene::showNodes() {
+  vtkNew<vtkPoints> points;
+  vtkNew<vtkCellArray> cells;
+  for (const auto& p : track_) {
+    const vtkIdType id = points->InsertNextPoint(p.data());
+    cells->InsertNextCell(1, &id);
+  }
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetVerts(cells);
+  mapperOf(nodes_)->SetInputData(data);
+}
+
+void Scene::setTies(const std::vector<Tie>& ties) {
+  struct Part {
+    vtkNew<vtkPoints> points;
+    vtkNew<vtkCellArray> cells;
+  } leads, differences, controls, checks;
+  const auto line = [](Part& p, const Eigen::Vector3d& a, const Eigen::Vector3d& b) {
+    const vtkIdType ids[] = {p.points->InsertNextPoint(a.data()), p.points->InsertNextPoint(b.data())};
+    p.cells->InsertNextCell(2, ids);
+  };
+  for (const auto& t : ties) {
+    line(leads, t.scanner, t.shown);
+    if (!t.control) continue;
+    line(differences, t.shown, *t.control);
+    Part& p = t.check ? checks : controls;
+    const vtkIdType id = p.points->InsertNextPoint(t.control->data());
+    p.cells->InsertNextCell(1, &id);
+  }
+  const auto put = [](vtkActor* a, Part& p, bool lines) {
+    vtkNew<vtkPolyData> data;
+    data->SetPoints(p.points);
+    lines ? data->SetLines(p.cells) : data->SetVerts(p.cells);
+    mapperOf(a)->SetInputData(data);
+  };
+  put(leads_, leads, true), put(differences_, differences, true), put(controls_, controls, false), put(checks_, checks, false);
+}
+
+void Scene::setCoordinates(const Eigen::Vector3d& origin, double metres) { origin_ = origin, metres_ = metres; }
+
+// In pixels, behind everything, and anew for every picture: so the lines stay thin and the numbers at the edges.
+void Scene::drawGrid() {
+  const bool on = editor_ && grid_ && isFlat();
+  gridLines_->SetVisibility(on);
+  for (auto& t : gridTexts_) t->VisibilityOff();
+  gridStep_ = 0;
+  if (!on) return;
+  const int* size = window_->GetSize();
+  const Eigen::Vector2d zero = toPixels({0, 0, 0});
+  const double pixels = (toPixels({1, 0, 0}) - zero).x() * metres_;  // per unit
+  if (!(pixels > 0) || size[0] < 10 || size[1] < 10) return;
+  constexpr double kLeast = 90;  // pixels between lines, so that the numbers fit
+  double step = std::pow(10, std::floor(std::log10(kLeast / pixels)));
+  for (const double more : {2.0, 5.0, 10.0})
+    if (step * pixels < kLeast) step = std::pow(10, std::floor(std::log10(kLeast / pixels))) * more;
+  gridStep_ = step;
+  const int decimals = std::max(0, int(std::ceil(-std::log10(step) - 1e-9)));
+  vtkNew<vtkPoints> points;
+  vtkNew<vtkCellArray> cells;
+  std::size_t texts = 0;
+  for (int axis = 0; axis < 2; ++axis) {
+    const double base = origin_[axis] / metres_, low = base - zero[axis] / pixels, high = low + size[axis] / pixels;
+    const double first = std::ceil(low / step);
+    for (int i = 0; (first + i) * step <= high && i < 200; ++i) {
+      const double value = (first + i) * step, at = (value - low) * pixels;
+      double a[3] = {0, 0, 0}, b[3] = {double(size[0]), double(size[1]), 0};
+      a[axis] = b[axis] = at;
+      const vtkIdType ids[] = {points->InsertNextPoint(a), points->InsertNextPoint(b)};
+      cells->InsertNextCell(2, ids);
+      if (texts == gridTexts_.size()) {
+        auto t = vtkSmartPointer<vtkTextActor>::New();
+        t->GetTextProperty()->SetFontSize(13);
+        t->GetTextProperty()->SetColor(0.65, 0.68, 0.72);
+        renderer_->AddActor2D(t);
+        gridTexts_.push_back(t);
+      }
+      auto& t = gridTexts_[texts++];
+      char number[40];
+      std::snprintf(number, sizeof number, "%.*f", decimals, value == 0 ? 0.0 : value);
+      t->SetInput(number);
+      // Those of y begin above the row of x.
+      axis == 0 ? t->SetDisplayPosition(int(at) + 4, 4) : t->SetDisplayPosition(4, int(at) + 3);
+      t->SetVisibility(axis == 0 || at > 20);
+    }
+  }
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetLines(cells);
+  vtkPolyDataMapper2D::SafeDownCast(gridLines_->GetMapper())->SetInputData(data);
 }
 
 vtkIdType Scene::pointCount(Layer layer) { return mapperOf(actor(layer))->GetInput()->GetNumberOfPoints(); }
@@ -681,6 +841,13 @@ void Scene::frameAll() {
   camera->SetViewUp(0, isFlat() ? 1 : 0, isFlat() ? 0 : 1);
   renderer_->ResetCamera();
   camera->Zoom(1.4);
+  double b[6];
+  renderer_->ComputeVisiblePropBounds(b);
+  const int* size = window_->GetSize();
+  if (!editor_ || b[0] > b[1] || size[0] < 1 || size[1] < 1) return;
+  // From above the path fills the window, with room for the buttons at the top and the numbers of the grid.
+  constexpr double kRoom = 1.3;
+  camera->SetParallelScale(std::max({(b[3] - b[2]) / 2, (b[1] - b[0]) / 2 * size[1] / size[0], 0.5}) * kRoom);
 }
 
 }  // namespace lio_sam_offline

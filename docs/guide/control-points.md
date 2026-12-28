@@ -56,6 +56,25 @@ Each surveyed point has two boxes in the table, before its coordinates:
 - At least two points need H, because heights do not say where the map is. If the map is placed already, by GPS or a reference
   trajectory, all points may have only V; then only the heights change.
 
+## Draw the control and lead lines
+**Export → Control and lead lines…** writes a DXF drawing for CAD, in the map's units. Before **Adjust map**, it shows what
+Adjust is going to correct; afterwards, both what it corrected and what is left. Differences need at least two placed control points.
+Its layers:
+
+| Layer | Shows |
+|---|---|
+| `CONTROL`, `CHECK` | The surveyed points and their names |
+| `LEAD_LINES` | From each place on the path where a point was picked to where the map shows that point. These are the ties that Adjust uses |
+| `DIFFERENCES` | From there on to the surveyed point, with dx, dy and dz: what is left to correct |
+| `TRAJECTORY` | The path through the keyframes |
+| `LOOP_CLOSURES` | Between places on the path that loop closure matched to each other |
+| `LANDMARKS` | Placed points without surveyed coordinates |
+| `TRAJECTORY_BEFORE`, `LEAD_LINES_BEFORE`, `DIFFERENCES_BEFORE` | The same before Adjust bent the path, with the map only shifted and turned into place: `DIFFERENCES_BEFORE` is what Adjust had to correct |
+
+The differences are surveyed minus mapped. In the [error table](report.md#trajectory-errors-at-surveyed-points) they have the opposite sign.
+Maps from older versions do not hold their loop closures: **Run** again to draw them. On the command line:
+`lio-sam-offline export MAP --out lines.dxf --control-lines yes`.
+
 ## Recommendations
 The list under the table says what would help most. Double-click a line to look at the place.
 

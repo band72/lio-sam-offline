@@ -374,6 +374,28 @@ Solution solve(const Map& map, const Sighting* about = nullptr, const Known& kno
 
 }  // namespace
 
+std::optional<Eigen::Isometry3d> surveyPlacement(const Map& map) {
+  Eigen::Isometry3d out = Eigen::Isometry3d::Identity();
+  if (map.origin) {
+    out.translation() = *map.origin;
+    return out;
+  }
+  std::vector<gtsam::Pose3> path;
+  for (const auto& p : map.trajectory) path.push_back(pose(p));
+  std::vector<const Landmark*> used;
+  std::vector<Vector3d> from, to, flat;
+  for (const auto& l : map.landmarks) {
+    if (l.seen.empty() || !(correctsHorizontal(l) || correctsHeight(l))) continue;
+    used.push_back(&l), from.push_back(middle(path, l)), to.push_back(*l.surveyed);
+    if (correctsHorizontal(l)) flat.push_back(*l.surveyed);
+  }
+  if (flat.size() < 2 || spread(flat) <= kMinimumSpread) return std::nullopt;
+  const auto fit = levelFit(from, to, used);
+  out.linear() = fit.rotation().matrix();
+  out.translation() = fit.translation();
+  return out;
+}
+
 Adjustment adjust(const Map& map) { return adjust(map, {}, Vector3d::Zero()); }
 
 Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const Vector3d& lever) {

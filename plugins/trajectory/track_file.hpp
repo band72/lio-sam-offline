@@ -36,6 +36,10 @@ const std::vector<TrackFormat>& trackFormats();  // that writeTrack() knows
 // Writes the format that the extension stands for: .csv, .sbet (and .smrmsg beside it if the accuracy is known), .tum,
 // .dxf, .kml or .geojson. Coordinates are in `units` where the format does not prescribe them. Existing files are replaced only
 // once the new one is complete. Returns the files written.
-std::vector<std::string> writeTrack(const Track& track, const std::string& path, Units units = Units::System);
+// `closed`: draws a line from the end back to the start. Only for files that hold a line, see drawsLine(): in the others it
+// would be a position where the scanner never was.
+std::vector<std::string> writeTrack(const Track& track, const std::string& path, Units units = Units::System,
+                                    bool closed = false);
+bool drawsLine(const std::string& path);  // .dxf, .kml and .geojson
 
 }  // namespace lio_sam_offline

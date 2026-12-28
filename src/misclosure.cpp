@@ -23,4 +23,10 @@ std::string describe(const Misclosure& m, const LengthUnit& unit) {
   return out + (m.measured() ? ": " + amount(m.left()) + " left." : ".");
 }
 
+std::string describeGap(const Misclosure& m, double apart, const LengthUnit& unit) {
+  if (m.how != Misclosure::ClearMatch || m.left().norm() >= 0.05 || !(apart >= 0.5)) return "";
+  return format("The loop is closed. The recording ended %.2f %s from its start, so that gap in the path is real.",
+                apart / unit.metres, unit.label);
+}
+
 }  // namespace lio_sam_offline

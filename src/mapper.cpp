@@ -121,6 +121,7 @@ Map toMap(const Mapper& mapper) {
   map.scans = mapper.scans();
   map.units = mapper.units();
   map.misclosure = mapper.misclosure();
+  for (const auto& l : mapper.loops()) map.loops.push_back({l.now, l.before});
   return map;
 }
 

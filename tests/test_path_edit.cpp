@@ -83,7 +83,10 @@ TEST(PathEdit, DeletingTakesPointsAndSightingsAlong) {
   m.landmarks = {{"A", {sightingOf(m, 10), sightingOf(m, 50), sightingOf(m, 90)}, {}},
                  {"B", {sightingOf(m, 45)}, Vector3d(1, 2, 3)}};
   const Vector3d late = positionOf(m, m.landmarks[0].seen[2]);
+  m.loops = {{90, 10}, {50, 5}, {95, 45}};
   const Map out = deleteStretch(m, {40, 60});
+  ASSERT_EQ(out.loops.size(), 1u);  // the others ended on the stretch
+  EXPECT_TRUE(out.loops[0].now == 69 && out.loops[0].before == 10);
   EXPECT_EQ(out.trajectory.size(), 80u);
   EXPECT_EQ(out.sizes.size(), 80u);
   EXPECT_EQ(out.cloud->size(), 240u);

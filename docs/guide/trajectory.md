@@ -7,7 +7,7 @@ See how good the path is, compare it with another trajectory, correct it to a be
 ![The Trajectory panel below the map: the difference between the path and GPS, in east, north and height](../images/trajectory.png)
 
 ## The Trajectory panel
-It is below the map. **Trajectory** at the top hides and shows it.
+It is below the map. **View → Panels** hides and shows it.
 
 | Tab | Shows |
 |---|---|
@@ -83,6 +83,9 @@ from true north); accuracies (`sd_east`, `sd_north`, `sd_up`); `quality`. The pr
 TUM files are taken to be in metres, whatever the coordinate system's unit is.
 
 **Export** asks which positions to write: keyframes, every scan, or a fixed number per second.
+
+**Close it** draws a line from the end of the path back to its start, for a closed outline in DXF, KML and GeoJSON. It changes only the
+drawing. The other formats hold measured positions, so there it is not offered.
 
 If the accuracy is known, SBET export also writes it, to a file with the same name ending in `.smrmsg`. If it is not known but such a
 file is already there, the export stops, as other programs would take the old accuracy for that of the new file.

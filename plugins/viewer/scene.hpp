@@ -1,5 +1,6 @@
 #pragma once
 #include <vtkActor.h>
+#include <vtkActor2D.h>
 #include <vtkBillboardTextActor3D.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkNew.h>
@@ -7,6 +8,7 @@
 #include <vtkRenderWindowInteractor.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
+#include <vtkTextActor.h>
 
 #include <functional>
 #include <optional>
@@ -38,6 +40,23 @@ class Scene {
   void setLandmarks(const std::vector<std::pair<std::string, Eigen::Vector3d>>& landmarks);
   void setVisible(Layer layer, bool visible);
   bool isVisible(Layer layer) { return actor(layer)->GetVisibility(); }
+
+  // The trajectory editor: only the path with all its nodes, the landmarks and their ties, over a grid. Seen from above; the
+  // window leaves it before it chooses another view.
+  void setEditor(bool on);
+  bool isEditor() const { return editor_; }
+  void setGrid(bool on) { grid_ = on; }
+  bool hasGrid() const { return grid_; }
+  double gridStep() const { return gridStep_; }  // between its lines, in the unit of the coordinates. 0: none drawn
+  void setCoordinates(const Eigen::Vector3d& origin, double metres);  // of the grid: what to add, and one unit in metres
+  struct Tie {
+    Eigen::Vector3d scanner, shown;          // the lead line
+    std::optional<Eigen::Vector3d> control;  // and from `shown` on to here, the difference
+    bool check;
+  };
+  void setTies(const std::vector<Tie>& ties);
+  // A node of the path is dragged this far, in metres; with `done` when it is let go. No distance: it was only clicked.
+  void onNode(std::function<void(std::size_t, const Eigen::Vector2d&, bool done)> callback) { onNode_ = std::move(callback); }
   vtkIdType pointCount(Layer layer);
   void setColorBy(ColorBy mode);
   void setPointSize(int pixels);
@@ -86,6 +105,9 @@ class Scene {
   Eigen::Vector3d eyeDirection() const;  // from what is looked at to the camera
   int facing() const;                    // the axis that points at the viewer, or -1 in perspective
   vtkActor* actor(Layer layer) { return actors_[static_cast<int>(layer)]; }
+  void showLayers();
+  void showNodes();
+  void drawGrid();
   Eigen::Vector3d placeAt(double position) const;
   void placeEye();
   void colorMap();
@@ -106,6 +128,15 @@ class Scene {
   vtkNew<vtkRenderer> renderer_;
   vtkNew<vtkActor> actors_[kLayers], selection_, handlesActor_, marker_;
   std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> names_;
+  bool wanted_[kLayers] = {true, true, true, true, true};  // by the user; the editor hides some all the same
+  bool editor_ = false, grid_ = true;
+  vtkNew<vtkActor> nodes_, leads_, differences_, controls_, checks_;
+  vtkNew<vtkActor2D> gridLines_;
+  std::vector<vtkSmartPointer<vtkTextActor>> gridTexts_;
+  double gridStep_ = 0, metres_ = 1;
+  Eigen::Vector3d origin_{0, 0, 0};
+  std::optional<std::size_t> heldNode_;
+  std::function<void(std::size_t, const Eigen::Vector2d&, bool)> onNode_;
   std::function<void(int, int)> onClick_;
   std::function<void(const PathChange&, bool)> onDrag_;
   std::function<void()> onRide_;

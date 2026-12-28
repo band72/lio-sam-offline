@@ -145,7 +145,7 @@ CorrectDialog::CorrectDialog(const Track& reference, const Comparison* compariso
 }
 double CorrectDialog::sigma() const { return typed_->isChecked() ? sigma_->value() * unit_ : 0; }
 
-PathExportDialog::PathExportDialog(const Map& map, QWidget* parent) : QDialog(parent) {
+PathExportDialog::PathExportDialog(const Map& map, const QString& path, QWidget* parent) : QDialog(parent) {
   setWindowTitle("Export trajectory");
   auto* form = new QFormLayout(this);
   const QLocale l;
@@ -174,8 +174,20 @@ PathExportDialog::PathExportDialog(const Map& map, QWidget* parent) : QDialog(pa
   row->addWidget(fixed_);
   row->addWidget(rate_, 1);
   form->addRow("", row);
+  const bool line = drawsLine(path.toStdString());
+  const LengthUnit unit = unitOf(map.units, map.epsg);
+  const double apart =
+      map.trajectory.empty() ? 0 : (map.trajectory.back().position - map.trajectory.front().position).norm() / unit.metres;
+  closed_ = new QCheckBox(
+      line ? QString("Close it: draw a line of %1 %2 from the end back to the start").arg(apart, 0, 'f', 2).arg(unit.label)
+           : QString("Close it: only for DXF, KML and GeoJSON"));
+  closed_->setObjectName("closed");
+  closed_->setEnabled(line);
+  closed_->setToolTip("Only in this drawing. The map and the measured path stay as they are.");
+  form->addRow("Outline", closed_);
   addButtons(this, form);
 }
+bool PathExportDialog::closed() const { return closed_->isChecked(); }
 Sampling PathExportDialog::sampling() const {
   if (scans_->isChecked()) return {Sampling::EveryScan, 0};
   if (fixed_->isChecked()) return {Sampling::FixedRate, rate_->value()};

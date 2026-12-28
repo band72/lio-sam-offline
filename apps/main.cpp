@@ -21,6 +21,7 @@
 #include "lio_sam_offline/mapper.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "../src/platform.hpp"
+#include "control_lines.hpp"
 #include "point_errors.hpp"
 #include "sensors.hpp"
 #include "track_check.hpp"
@@ -43,7 +44,8 @@ constexpr const char* kUsage =
     "       lio-sam-offline export MAP --out FILE.las|.ply|.pcd [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH]\n"
     "                              [--units UNITS]\n"
     "       lio-sam-offline export MAP --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--positions keyframes|scans|PER_SECOND]\n"
-    "                              [--epsg CODE] [--units UNITS]\n"
+    "                              [--close-outline yes] [--epsg CODE] [--units UNITS]\n"
+    "       lio-sam-offline export MAP --out LINES.dxf --control-lines yes [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline compare MAP REFERENCE [--out DIFFERENCES.csv] [--fit yes] [REFERENCE OPTIONS]\n"
     "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METRES] [REFERENCE OPTIONS]\n"
     "       lio-sam-offline convert TRAJECTORY --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--epsg CODE] [--units UNITS]\n"
@@ -105,6 +107,11 @@ int process(const std::string& bag, const Config& config, const std::string& out
   std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n",
               mapper.mapped(), mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
   if (const auto text = describe(mapper.misclosure(), unitOf(config.units, 0)); !text.empty()) std::printf("%s\n", text.c_str());
+  if (const auto& k = mapper.keyframes(); !k.empty()) {
+    const double apart = (k.back().pose.transform().translation() - k.front().pose.transform().translation()).norm();
+    if (const auto text = describeGap(mapper.misclosure(), apart, unitOf(config.units, 0)); !text.empty())
+      std::printf("%s\n", text.c_str());
+  }
   if (const auto& e = mapper.misclosure(); e.worthSpreading())
     std::printf("to spread it along the path, run again with misclosureDistribute: true and misclosure: [%.4f, %.4f, %.4f]\n",
                 e.error.x(), e.error.y(), e.error.z());
@@ -388,6 +395,14 @@ int exportTo(const std::string& path, const Options& options) {
     throw std::runtime_error("--only-z and --without-z are for the map's points; " + extensionOf(out) + " files hold the path");
   if (!track && options.count("--positions"))
     throw std::runtime_error("--positions is for files that hold the path, such as .csv");
+  const bool closed = options.count("--close-outline") > 0;
+  if (closed && get(options, "--close-outline") != "yes") throw std::runtime_error("--close-outline: only yes is possible");
+  if (closed && !drawsLine(out)) throw std::runtime_error("--close-outline is for .dxf, .kml and .geojson files");
+  const bool control = options.count("--control-lines") > 0;
+  if (control && get(options, "--control-lines") != "yes") throw std::runtime_error("--control-lines: only yes is possible");
+  if (control && extensionOf(out) != ".dxf") throw std::runtime_error("--control-lines writes a .dxf file");
+  if (control && (closed || options.count("--positions")))
+    throw std::runtime_error("--control-lines draws the keyframes; leave out --positions and --close-outline");
   Map map = track ? openPath(path) : openMap(path);
   applyUnits(options, map);
   if (const int epsg = epsgOf(options)) {
@@ -399,10 +414,17 @@ int exportTo(const std::string& path, const Options& options) {
                                "; to change that, use georeference with the other code");
     map.epsg = epsg;
   }
+  if (control) {
+    const ControlLines n = writeControlLines(map, out);
+    std::printf("%zu lead lines, %zu differences, %zu loop closures: %s\n", n.leads, n.differences, n.loops, out.c_str());
+    if (n.preview) std::printf("the differences are what adjust would correct; the map has not been adjusted yet\n");
+    if (n.leads > 0 && n.differences == 0) std::printf("for differences, place at least two surveyed control points\n");
+    return 0;
+  }
   if (track) {
     const Track t = trackOf(map, samplingOf(options));
     print(t.notes);
-    for (const auto& f : writeTrack(t, out, map.units)) std::printf("%zu positions: %s\n", t.points.size(), f.c_str());
+    for (const auto& f : writeTrack(t, out, map.units, closed)) std::printf("%zu positions: %s\n", t.points.size(), f.c_str());
     return 0;
   }
   const Map clipped = clip(map, filter);
@@ -464,7 +486,9 @@ int run(const std::vector<std::string>& args) {
                ? report(args[1], options)
                : -1;
   if (args[0] == "export")
-    return only({"--out", "--epsg", "--only-z", "--without-z", "--units", "--positions"}) ? exportTo(args[1], options) : -1;
+    return only({"--out", "--epsg", "--only-z", "--without-z", "--units", "--positions", "--close-outline", "--control-lines"})
+               ? exportTo(args[1], options)
+               : -1;
   if (has("--config") == has("--sensor")) return -1;
   const auto settings = [&] {
     Config config = has("--config") ? load(options["--config"]) : presetConfig(options["--sensor"]);

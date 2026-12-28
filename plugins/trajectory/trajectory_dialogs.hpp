@@ -54,12 +54,15 @@ class CorrectDialog : public QDialog {
 class PathExportDialog : public QDialog {
   Q_OBJECT
  public:
-  explicit PathExportDialog(const Map& map, QWidget* parent = nullptr);
+  // `path`: the file to write. Its format decides whether the outline can be closed.
+  explicit PathExportDialog(const Map& map, const QString& path, QWidget* parent = nullptr);
   Sampling sampling() const;
+  bool closed() const;
 
  private:
   QRadioButton *keyframes_, *scans_, *fixed_;
   QDoubleSpinBox* rate_;
+  QCheckBox* closed_;
 };
 
 }  // namespace lio_sam_offline

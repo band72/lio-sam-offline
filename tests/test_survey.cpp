@@ -503,6 +503,7 @@ TEST(Report, StatesTheMisclosureAndKeepsItWithTheMap) {
   EXPECT_NE(surveyReport(d.map, {}).find("Not measured."), std::string::npos);
   auto& c = d.map.misclosure;
   c.how = Misclosure::WeakMatch, c.error = {0.3, 0.4, -0.1}, c.corrected = {0.3, 0.4, 0}, c.length = 1000;
+  d.map.loops = {{20, 3}, {21, 4}};
   const Folder dir;
   saveMap(georeference(d.map, d.fixes, 0, kAntenna).map, dir("m"));
   Map m = openMap(dir("m"));
@@ -510,6 +511,7 @@ TEST(Report, StatesTheMisclosureAndKeepsItWithTheMap) {
   EXPECT_EQ(m.misclosure.error, c.error);
   EXPECT_EQ(m.misclosure.corrected, c.corrected);
   EXPECT_EQ(m.misclosure.length, 1000);
+  EXPECT_TRUE(m.loops.size() == 2 && m.loops[1].now == 21 && m.loops[1].before == 4);
   m.units = Units::Metres;
   const std::string html = surveyReport(m, {});
   const auto has = [](const std::string& in, const char* text) { return in.find(text) != std::string::npos; };

@@ -44,6 +44,10 @@ Adjustment adjust(const Map& map);
 // must have its survey coordinates already. The result is a new start for later adjustments: they keep what this one did.
 Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const Eigen::Vector3d& lever);
 
+// How to shift and turn the map into survey coordinates, as adjust() does before it bends the path. For a map that is there
+// already, only its origin. Nothing if the landmarks do not say.
+std::optional<Eigen::Isometry3d> surveyPlacement(const Map& map);
+
 // A surveyed landmark that the others contradict.
 struct Doubt {
   std::string name;
