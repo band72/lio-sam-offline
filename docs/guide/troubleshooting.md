@@ -16,7 +16,7 @@
 | `point cloud has no … field` | The driver was not set to record a ring and a time for each point. Both are needed; change the driver's settings and record again |
 | `the IMU data has no orientation` | Turn off **IMU measures orientation** |
 | `the IMU seems to report acceleration in g` | Turn on **Acceleration is in g** |
-| RIEGL scanners cannot be mapped with yet | See [why](../../plugins/sensors/riegl/README.md) |
+| RIEGL scanners are not supported | See [why](../../plugins/sensors/riegl/README.md) |
 
 ## The map is wrong
 

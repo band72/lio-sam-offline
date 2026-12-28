@@ -9,7 +9,7 @@
 | Velodyne | VLP-16, VLP-32C, HDL-32E, VLS-128 | `velodyne/vlp16`, `vlp32c`, `hdl32e`, `vls128` | `velodyne_driver` |
 | Ouster | 32, 64 or 128 channels; 64 also for small rooms | `ouster/os32`, `os64`, `os128`, `os64-indoor` | `ouster-ros` |
 | Livox | Mid-360, Avia, HAP | `livox/mid360`, `avia`, `hap` | `livox_ros_driver2` |
-| RIEGL | none yet | | [why, and what is needed](../../plugins/sensors/riegl/README.md) |
+| RIEGL | not supported | | proprietary: [why](../../plugins/sensors/riegl/README.md) |
 
 > **How far each is tested.** Only the VLP-16 has been checked on a real recording in motion. An OS1-64 has been checked
 > standing still, [recorded without ROS](recordings.md#recording-an-ouster). The other Ousters and Livox are tested with

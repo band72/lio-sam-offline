@@ -89,7 +89,6 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Record an Ouster without ROS, in the viewer or with Python ([plugins/recorder/](plugins/recorder/README.md))
 - [ ] Check Ouster in motion, and Livox, on real recordings. So far an OS1-64 standing still: mounting right, indoors only with finer settings
 - [ ] IMU position for Livox HAP and Horizon
-- [ ] RIEGL. Needs a different method and a sample file ([why](plugins/sensors/riegl/README.md))
 
 ## Phase 5: Survey output
 Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if there is a reason to.
@@ -119,6 +118,7 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [ ] Migration note for LIO-SAM-V2 users
 
 ## Out of scope
+- RIEGL scanners and their `.rxp` and `.rdbx` files, which are proprietary ([why](plugins/sensors/riegl/README.md))
 - Windows in this repository (see [Target platform](#target-platform-decided-2026-12)), and macOS
 - Live mapping, and recording other makes than Ouster
 - Automatic target detection (`targetDetector`). It publishes a target's position relative to the sensor, but the optimizer uses it as the vehicle's absolute position in the map, which distorts the map. It needs a redesign, not a port
