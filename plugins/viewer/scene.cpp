@@ -35,7 +35,7 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
  public:
   static ClickableStyle* New();
   vtkTypeMacro(ClickableStyle, vtkInteractorStyleTrackballCamera);
-  std::function<void(int, int)> clicked;
+  std::function<void(int, int)> clicked, hovered;
   std::function<void()> touched;
   std::function<bool()> flat;                        // the view may be moved but not turned
   std::function<bool(int, int)> grab;                // true: something was taken hold of
@@ -62,6 +62,7 @@ class ClickableStyle : public vtkInteractorStyleTrackballCamera {
       look(at[0] - before[0], at[1] - before[1]);
       return this->Interactor->Render();
     }
+    if (!holding_ && this->State == VTKIS_NONE) return hovered(at[0], at[1]);
     if (!holding_) return Superclass::OnMouseMove();
     dragged(at[0], at[1], false);
   }
@@ -207,6 +208,9 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
   vtkNew<ClickableStyle> style;
   style->clicked = [this](int x, int y) {
     if (onClick_) onClick_(x, y);
+  };
+  style->hovered = [this](int x, int y) {
+    if (onHover_) onHover_(x, y);
   };
   style->touched = [this] { touched_ = true; };
   style->flat = [this] { return view_ == View::Top || view_ == View::Side; };
@@ -403,7 +407,7 @@ std::optional<std::size_t> Scene::pick(int x, int y) {
   return best;
 }
 
-Eigen::Matrix<double, 4, 4, Eigen::RowMajor> Scene::projection() {
+Eigen::Matrix<double, 4, 4, Eigen::RowMajor> Scene::projection() const {
   const int* size = window_->GetSize();
   Eigen::Matrix<double, 4, 4, Eigen::RowMajor> out;
   vtkMatrix4x4::DeepCopy(out.data(),
@@ -411,11 +415,16 @@ Eigen::Matrix<double, 4, 4, Eigen::RowMajor> Scene::projection() {
   return out;
 }
 
-Eigen::Vector2d Scene::toPixels(const Eigen::Vector3d& place) {
+Eigen::Vector2d Scene::toPixels(const Eigen::Vector3d& place) const {
   const int* size = window_->GetSize();
   const Eigen::Vector4d q = projection() * place.homogeneous();
   if (q.w() <= 0) return {-1e6, -1e6};  // behind the camera
   return {(q.x() / q.w() + 1) * size[0] / 2, (q.y() / q.w() + 1) * size[1] / 2};
+}
+
+Eigen::Vector2d Scene::fromAbove(int x, int y) const {
+  const Eigen::Vector2d zero = toPixels({0, 0, 0});
+  return (Eigen::Vector2d(x, y) - zero) / (toPixels({1, 0, 0}) - zero).x();
 }
 
 std::optional<std::size_t> Scene::pickPath(int x, int y) {

@@ -39,7 +39,7 @@ class Scene {
   void setLine(Layer layer, const std::vector<TrajectoryPoint>& points);  // Path, Gps or Reference; empty clears it
   void setLandmarks(const std::vector<std::pair<std::string, Eigen::Vector3d>>& landmarks);
   void setVisible(Layer layer, bool visible);
-  bool isVisible(Layer layer) { return actor(layer)->GetVisibility(); }
+  bool isVisible(Layer layer) const { return actor(layer)->GetVisibility(); }
 
   // The trajectory editor: only the path with all its nodes, the landmarks and their ties, over a grid. Seen from above; the
   // window leaves it before it chooses another view.
@@ -64,6 +64,11 @@ class Scene {
   std::optional<std::size_t> pick(int x, int y);
   // Called with the pixel when the left button is pressed and released in one place, not dragged.
   void onClick(std::function<void(int, int)> callback) { onClick_ = std::move(callback); }
+  // Called with the pixel when the mouse moves without a button.
+  void onHover(std::function<void(int, int)> callback) { onHover_ = std::move(callback); }
+  Eigen::Vector2d fromAbove(int x, int y) const;                 // x and y of the map at this pixel, in the top view
+  bool shows(std::size_t point) const { return within(point); }  // of the map: not hidden by the slice
+  vtkRenderer* renderer() { return renderer_; }                  // for plugins that draw something of their own
   // Number of the path position nearest this pixel, if the path passes close to it.
   std::optional<std::size_t> pickPath(int x, int y);
 
@@ -96,7 +101,7 @@ class Scene {
   void setHandles(std::optional<Eigen::Vector3d> centre);
   // Called while a handle is dragged, and once more with `done` when it is let go.
   void onDrag(std::function<void(const PathChange&, bool done)> callback) { onDrag_ = std::move(callback); }
-  Eigen::Vector2d toPixels(const Eigen::Vector3d& place);
+  Eigen::Vector2d toPixels(const Eigen::Vector3d& place) const;
   double handleSize();  // metres; the arrows are this long, the rings 0.7 times this in radius
 
   bool viewTouched() const { return touched_; }  // the user moved the camera since frameAll()
@@ -105,7 +110,7 @@ class Scene {
  private:
   Eigen::Vector3d eyeDirection() const;  // from what is looked at to the camera
   int facing() const;                    // the axis that points at the viewer, or -1 in perspective
-  vtkActor* actor(Layer layer) { return actors_[static_cast<int>(layer)]; }
+  vtkActor* actor(Layer layer) const { return actors_[static_cast<int>(layer)]; }
   void showLayers();
   void showNodes();
   void drawGrid();
@@ -123,7 +128,7 @@ class Scene {
   void drawHandles();
   bool grab(int x, int y);
   PathChange dragged(int x, int y);
-  Eigen::Matrix<double, 4, 4, Eigen::RowMajor> projection();
+  Eigen::Matrix<double, 4, 4, Eigen::RowMajor> projection() const;
 
   vtkNew<vtkGenericOpenGLRenderWindow> window_;
   vtkNew<vtkRenderer> renderer_;
@@ -138,7 +143,7 @@ class Scene {
   Eigen::Vector3d origin_{0, 0, 0};
   std::optional<std::size_t> heldNode_;
   std::function<void(std::size_t, const Eigen::Vector2d&, bool)> onNode_;
-  std::function<void(int, int)> onClick_;
+  std::function<void(int, int)> onClick_, onHover_;
   std::function<void(const PathChange&, bool)> onDrag_;
   std::function<void()> onRide_;
   bool touched_ = false;

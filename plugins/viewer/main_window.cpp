@@ -1,4 +1,7 @@
 #include "main_window.hpp"
+#include "measure_overlay.hpp"
+#include "measure_panel.hpp"
+#include "snap_marker.hpp"
 #include "export_dialog.hpp"
 #include "georeference_dialog.hpp"
 
@@ -336,7 +339,7 @@ MainWindow::MainWindow() {
   connect(landmarks_, &LandmarkPanel::moveWholeRequested, this, &MainWindow::moveWholeMap);
   connect(landmarks_, &LandmarkPanel::resetRequested, this, &MainWindow::resetMap);
   connect(landmarks_, &LandmarkPanel::placingToggled, this, [this](bool on) {
-    if (on) setEditor(false), path_->stopSelecting(), useFlatOnce();
+    if (on) setMeasuring(false), setEditor(false), path_->stopSelecting(), useFlatOnce();
   });
   connect(landmarks_, &LandmarkPanel::placeRequested, this, [this](int keyframe) {
     if (std::size_t(keyframe) >= map_.trajectory.size()) return;
@@ -353,6 +356,7 @@ MainWindow::MainWindow() {
     firstEnd_.reset();
     if (!on) return updateControls();
     landmarks_->stopPlacing();
+    setMeasuring(false);
     setEditor(false);
     useFlatOnce();
     clearSelection();
@@ -419,6 +423,31 @@ MainWindow::MainWindow() {
   connect(nodes_, &NodePanel::gridToggled, this, [this](bool on) { scene_.setGrid(on), redraw(); });
   connect(nodes_, &NodePanel::closeRequested, this, [this] { setEditor(false); });
   scene_.onNode([this](std::size_t node, const Eigen::Vector2d& shift, bool done) { dragNode(node, shift, done); });
+
+  measure_ = new MeasurePanel;
+  measureDock_ = new QDockWidget("Measure in 2D");
+  measureDock_->setFeatures(QDockWidget::NoDockWidgetFeatures);
+  measureDock_->setWidget(new ScrollPanel(measure_));
+  addDockWidget(Qt::RightDockWidgetArea, measureDock_);
+  measureDock_->hide();
+  overlay_ = std::make_unique<MeasureOverlay>(scene_.renderer());
+  snapMarker_ = std::make_unique<SnapMarker>(scene_.renderer());
+  snapAction_ = action("snap", "Snap to corners and centres", nullptr);
+  snapAction_->setCheckable(true);
+  snapAction_->setChecked(true);
+  snapAction_->setToolTip("While measuring: go to building corners and the centre of poles and other round things");
+  connect(snapAction_, &QAction::triggered, this, &MainWindow::setSnapping);
+  connect(measure_, &MeasurePanel::snapsToggled, this, &MainWindow::setSnapping);
+  measureAction_ = action("measure", "Measure in 2D", nullptr);
+  measureAction_->setCheckable(true);
+  measureAction_->setToolTip("Distances and areas seen from above, in metres or feet");
+  connect(measureAction_, &QAction::triggered, this, &MainWindow::setMeasuring);
+  connect(measure_, &MeasurePanel::changed, this, [this] {
+    drawMeasurements({});
+    redraw();
+  });
+  connect(measure_, &MeasurePanel::closeRequested, this, [this] { setMeasuring(false); });
+  scene_.onHover([this](int x, int y) { measureHover(x, y); });
 
   scene_.onDrag([this](const PathChange& c, bool done) { dragging(c, done); });
   // Leave VTK's event handling before opening a dialog.
@@ -592,6 +621,7 @@ void MainWindow::chooseSettings() {
 
 void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   if (map.trajectory.empty()) setEditor(false);
+  if (!map.cloud) setMeasuring(false);
   original_ = base_ = map_ = std::move(map);
   node_ = 0;
   errors_.clear();
@@ -608,6 +638,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   scene_.setAlong(0);
   map_.trajectory.empty() ? time_->clear() : showTime(map_.trajectory.front());
   showMap(true);
+  measure_->setFeet(unit().metres != 1);
 }
 
 void MainWindow::runOrStop() {
@@ -620,6 +651,7 @@ void MainWindow::runOrStop() {
 void MainWindow::runMapping() {
   if (busy_ || !bag_) return;
   setEditor(false);
+  setMeasuring(false);
   auto state = run_state_ = std::make_shared<Run>();
   poll_->start();
   const QString name = QFileInfo(bagPath_).completeBaseName();
@@ -781,6 +813,7 @@ void MainWindow::setUnits(Units units) {
   if (map_.cloud && map_.units != units) unsaved_ = true;  // a map folder records them
   config_.units = map_.units = base_.units = original_.units = units;
   units_->setUnits(units);
+  measure_->setFeet(unit().metres != 1);
   if (!map_.cloud) return;
   showMap(false);
   updateControls();
@@ -1249,6 +1282,7 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event) {
 
 void MainWindow::setView(View view) {
   if (scene_.isEditor() && view != View::Top) setEditor(false);
+  if (measuring_ && view != View::Top) setMeasuring(false);
   (view == View::Top ? view2d_ : view3d_)->setChecked(true);
   scene_.setView(view);
   viewButtons_[int(scene_.view())]->setChecked(true);  // FPV needs a path
@@ -1386,6 +1420,7 @@ void MainWindow::deleteSelected() {
 
 void MainWindow::keyPressEvent(QKeyEvent* event) {
   if (rideKey(event->key())) return;
+  if (measureKey(event->key())) return;
   if (event->key() != Qt::Key_Escape) return QMainWindow::keyPressEvent(event);
   landmarks_->stopPlacing();
   path_->stopSelecting();
@@ -1393,6 +1428,9 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
 
 void MainWindow::showMap(bool frame) {
   map_.cloud ? scene_.setMap(map_.cloud, heightsAbovePath(map_)) : scene_.setMap(MapCloud::Ptr(new MapCloud));
+  if (measuredIn_ != map_.cloud) measure_->clear();  // the map has moved from under them
+  measuredIn_ = map_.cloud;
+  measure_->setOrigin(map_.origin ? std::optional<Eigen::Vector2d>(map_.origin->head<2>()) : std::nullopt);
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
   showLandmarks();
@@ -1467,6 +1505,7 @@ void MainWindow::zoomToLandmark(int landmark, bool next) {
 
 void MainWindow::clicked(int x, int y) {
   if (busy_) return;
+  if (measuring_) return measureAt(x, y);
   if (path_->selecting()) {
     const auto at = scene_.pickPath(x, y);
     if (!at) {
@@ -1580,7 +1619,10 @@ bool MainWindow::rideKey(int key) {
 
 void MainWindow::redraw() {
   // QWidget::update() would only repaint the previous image.
-  if (view_->isVisible()) scene_.window()->Render();
+  if (!view_->isVisible()) return;
+  const bool twice = int(overlay_->addedText()) + int(snapMarker_->addedText()) > 0;
+  scene_.window()->Render();
+  if (twice) scene_.window()->Render();
 }
 
 void MainWindow::showGps() {
@@ -1663,6 +1705,8 @@ void MainWindow::updateControls() {
   }
   editorAction_->setEnabled(!busy_ && !map_.trajectory.empty());
   editorAction_->setChecked(scene_.isEditor());
+  measureAction_->setEnabled(!busy_ && map_.cloud);
+  measureAction_->setChecked(measuring_);
   nodes_->setUsable(!busy_ && recorded);
 }
 
