@@ -89,7 +89,7 @@ class FakeOuster : public QObject {
     server_.listen(QHostAddress::LocalHost);
     for (auto* port : {&lidarPort_, &imuPort_}) {
       QUdpSocket free;
-      free.bind(QHostAddress::LocalHost, 0);
+      free.bind(QHostAddress(QHostAddress::LocalHost));
       *port = free.localPort();
     }
     connect(&server_, &QTcpServer::newConnection, this, [this] {
