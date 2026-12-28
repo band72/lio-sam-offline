@@ -1,9 +1,10 @@
 # Step-by-step guide
 
-[Guide](README.md) · Next: [Install](install.md)
+[Guide](README.md) · Next: [Example project](example-project.md)
 
 From a recording to a finished survey map with a report, in the order in which to do it. Each step says what to click, and how to
 see that it worked. In the program, open this guide with **Help → Step-by-step guide**, or press **F1**.
+To practise first, use the [example project](example-project.md).
 
 | You have | Do these steps |
 |---|---|
@@ -15,15 +16,18 @@ see that it worked. In the program, open this guide with **Help → Step-by-step
 ## Step 1: Prepare
 1. Put the recording on this computer: a `.bag`, `.db3` or `.mcap` file, or a folder with all its parts. More: [Recordings](recordings.md).
 2. Find out **which lidar** made it, and **how the IMU was mounted** on it.
-3. If there are surveyed points, put them in a CSV file, one point per line: name, easting, northing, height.
-   ```text
-   name,x,y,z
-   CP1,382145.120,4971022.340,212.450
-   CP2,382201.875,4971050.112,212.610
-   ```
+3. If there are surveyed points, put them in a CSV file, one point per line, as below.
 4. Write down their **coordinate system**, their **unit** (metres or US survey feet) and their **height system**.
 5. Decide now which points will be **check points**. They only measure the accuracy and never correct the map. Choose some spread
    over the area, and leave at least five others as control points along the whole path.
+
+The surveyed points, with easting as x and northing as y:
+
+```text
+name,x,y,z
+CP1,382145.120,4971022.340,212.450
+CP2,382201.875,4971050.112,212.610
+```
 
 **Check:** you know the lidar model, the coordinate system and the unit. A mistake in one of these is the most common cause of trouble.
 

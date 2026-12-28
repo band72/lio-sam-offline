@@ -120,7 +120,11 @@ void dress(QTextDocument& doc, const QPalette& colors) {
 
 const std::vector<HelpGroup>& helpGroups() {
   static const std::vector<HelpGroup> groups{
-      {"Start here", {{kStepByStep, "Step-by-step guide"}, {"quick-start", "Quick start"}, {"install", "Install"}}},
+      {"Start here",
+       {{kStepByStep, "Step-by-step guide"},
+        {"example-project", "Example project"},
+        {"quick-start", "Quick start"},
+        {"install", "Install"}}},
       {"Making a map",
        {{"recordings", "Recordings"},
         {"sensors", "Sensors and IMU mounting"},

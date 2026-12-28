@@ -45,7 +45,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 
 | Getting a map | Improving it | Reference |
 |---|---|---|
-| **[Step-by-step guide](docs/guide/step-by-step.md)** | | |
+| **[Step-by-step guide](docs/guide/step-by-step.md)** · **[Example project](docs/guide/example-project.md)** | | |
 | [Install](docs/guide/install.md) | [The viewer: 2D and 3D](docs/guide/viewer.md) | [All settings](docs/guide/settings.md) |
 | [Quick start](docs/guide/quick-start.md) | [Editing the path](docs/guide/editing.md) | [Command line](docs/guide/command-line.md) |
 | [Recordings](docs/guide/recordings.md) · [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) | [Files and export](docs/guide/files.md) |

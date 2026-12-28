@@ -375,17 +375,20 @@ class ViewerTest : public QObject {
   void theStepsNameMenusThatExist() {
     MainWindow w;
     w.showHelp("step-by-step");
-    QFile file(":/guide/step-by-step.md");
-    QVERIFY(file.open(QIODevice::ReadOnly));
+    QString steps;
+    for (const char* page : {"step-by-step", "example-project"}) {
+      QFile file(QString(":/guide/%1.md").arg(page));
+      QVERIFY(file.open(QIODevice::ReadOnly));
+      steps += QString::fromUtf8(file.readAll());
+    }
     int ways = 0;
-    QRegularExpressionMatchIterator all =
-        QRegularExpression("\\*\\*([^*\n]* → [^*\n]*?)\\.?\\*\\*").globalMatch(QString::fromUtf8(file.readAll()));
+    QRegularExpressionMatchIterator all = QRegularExpression("\\*\\*([^*\n]* → [^*\n]*?)\\.?\\*\\*").globalMatch(steps);
     while (all.hasNext()) {
       const QString way = all.next().captured(1);
       QVERIFY2(menuLine(w, way.split(" → ")), qPrintable(way));
       ++ways;
     }
-    QVERIFY2(ways > 20, qPrintable(QString::number(ways)));
+    QVERIFY2(ways > 40, qPrintable(QString::number(ways)));
   }
 
   void helpHasEveryPageAndNoDeadLinks() {

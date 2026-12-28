@@ -124,11 +124,12 @@ void MainWindow::makeMenu() {
     return a;
   };
   topic(help, "&Step-by-step guide", kStepByStep)->setShortcut(QKeySequence::HelpContents);
+  topic(help, "&Example project", "example-project");
   help->addSeparator();
   for (const auto& group : helpGroups()) {
     auto* m = help->addMenu(group.title);
     for (const auto& t : group.topics)
-      if (t.page != QString(kStepByStep)) topic(m, t.title, t.page);
+      if (t.page != QString(kStepByStep) && t.page != QString("example-project")) topic(m, t.title, t.page);
   }
   help->addSeparator();
   topic(help, "&Mouse and keys", "viewer#mouse");
