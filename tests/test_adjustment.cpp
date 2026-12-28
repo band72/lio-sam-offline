@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <filesystem>
 
 #include "lio_sam_offline/adjustment.hpp"
+#include "lio_sam_offline/map_io.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "map_maker.hpp"
 using namespace lio_sam_offline;
@@ -293,4 +295,209 @@ TEST(Advice, FindsLongStretchesWithoutControl) {
   EXPECT_TRUE(coverageAdvice(loop.map).empty());
   for (auto& l : loop.map.landmarks) l.hasHeight = false;
   EXPECT_NE(coverageAdvice(loop.map).at(0).text.find("height"), std::string::npos);
+}
+
+namespace {
+
+std::string moveRefusal(const Map& map) {
+  try {
+    moveToControl(map);
+  } catch (const std::runtime_error& e) {
+    return e.what();
+  }
+  return "";
+}
+
+// How far keyframes are from where a rigid copy of the other path has them, and its cloud points.
+double bent(const Map& a, const Map& b) {
+  const Eigen::Isometry3d move = b.trajectory[0].transform() * a.trajectory[0].transform().inverse();
+  double w = 0;
+  for (std::size_t i = 0; i < a.trajectory.size(); ++i)
+    w = std::max(w, ((move * a.trajectory[i].transform()).matrix() - b.trajectory[i].transform().matrix()).cwiseAbs().maxCoeff());
+  for (std::size_t i = 0; i < a.unadjusted.size(); ++i)
+    w = std::max(w, ((move * a.unadjusted[i].transform()).matrix() - b.unadjusted[i].transform().matrix()).cwiseAbs().maxCoeff());
+  for (std::size_t i = 0; i < a.cloud->size(); ++i)
+    w = std::max(w,
+                 (move * (*a.cloud)[i].getVector3fMap().cast<double>() - (*b.cloud)[i].getVector3fMap().cast<double>()).norm());
+  return w;
+}
+
+// A map of the right shape, whose survey coordinates are off by a turn of 0.02 and a shift.
+Loop misplaced() {
+  Loop loop;
+  loop.map = makeMap(loop.truth, {kPost}, {{0, 3, 0}, {5, 0, 1}});
+  const Eigen::Isometry3d off = Eigen::Translation3d(0.4, -0.3, 0.2) * Eigen::AngleAxisd(0.02, Vector3d::UnitZ());
+  for (auto& p : loop.map.trajectory) {
+    p.position = off * p.position;
+    p.rollPitchYaw.z() += 0.02;
+  }
+  for (auto& p : *loop.map.cloud) p.getVector3fMap() = (off * p.getVector3fMap().cast<double>()).cast<float>();
+  return loop;
+}
+
+}  // namespace
+
+TEST(MoveToControl, PutsAMapOfTheRightShapeInPlace) {
+  Loop loop = misplaced();
+  for (int k : {0, 40, 80}) loop.mark(k);
+  const WholeMove first = moveToControl(loop.map);  // from its own coordinates
+  EXPECT_LT(loop.worst(first.map), 1e-6);
+  EXPECT_LT(bent(loop.map, first.map), 1e-4);  // the cloud is in single precision
+  EXPECT_TRUE(first.turned);
+  ASSERT_EQ(first.points.size(), 3u);
+  EXPECT_FALSE(first.points[0].before);
+  EXPECT_LT(first.points[0].after.norm(), 1e-6);
+
+  Map off = first.map;  // now in survey coordinates, but turned and shifted
+  const Eigen::Isometry3d wrong = Eigen::Translation3d(1, 2, -0.5) * Eigen::AngleAxisd(0.1, Vector3d::UnitZ());
+  for (auto& p : off.trajectory) p.position = wrong * p.position, p.rollPitchYaw.z() += 0.1;
+  for (auto& p : *off.cloud) p.getVector3fMap() = (wrong * p.getVector3fMap().cast<double>()).cast<float>();
+  const WholeMove again = moveToControl(off);
+  EXPECT_LT(loop.worst(again.map), 1e-6);
+  EXPECT_NEAR(again.turn, -0.1, 1e-9);
+  EXPECT_NEAR(again.shift.z(), 0.5, 1e-9);
+  ASSERT_TRUE(again.points[0].before);
+  EXPECT_NEAR(again.points[0].before->z(), -0.5, 1e-9);
+  EXPECT_EQ(*again.map.origin, *off.origin);
+}
+
+TEST(MoveToControl, LeavesTheLeastSquaresAndDoesNotBend) {
+  Loop loop;
+  for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
+  const Map before = adjust(loop.map).map;
+  Map wrong = before;
+  for (std::size_t i = 0; i < 6; ++i) wrong.landmarks[i].surveyed->x() += i % 2 ? 0.3 : -0.1;
+  const WholeMove m = moveToControl(wrong);
+  EXPECT_LT(bent(before, m.map), 1e-4);
+  EXPECT_EQ(m.map.unadjusted.size(), before.trajectory.size());
+  Vector3d sum = Vector3d::Zero();
+  double cross = 0;
+  for (std::size_t i = 0; i < 6; ++i) {
+    const Vector3d r = m.points[i].after, at = *wrong.landmarks[i].surveyed - *wrong.landmarks[0].surveyed;
+    sum += r;
+    cross += at.x() * r.y() - at.y() * r.x();
+  }
+  EXPECT_LT(sum.norm(), 1e-6);       // no other shift
+  EXPECT_LT(std::abs(cross), 1e-5);  // or turn would leave less
+  // Adjusting again starts from the same path, now in the new place, and bends it as before.
+  Map right = m.map;
+  right.landmarks = before.landmarks;
+  const Adjustment a = adjust(right);
+  EXPECT_FALSE(a.map.history.movedWhole);
+  EXPECT_LT(loop.worst(a.map), loop.worst(before) + 0.01);
+}
+
+TEST(MoveToControl, CheckPointsStayIndependent) {
+  Loop loop = misplaced();
+  for (int k : {0, 40, 80, 100}) loop.mark(k);
+  loop.map.landmarks[3].check = true;
+  loop.map.landmarks[3].surveyed->x() += 7;
+  const WholeMove m = moveToControl(loop.map);
+  EXPECT_LT(loop.worst(m.map), 1e-6);
+  EXPECT_NEAR(m.points[3].after.x(), -7, 1e-6);
+  EXPECT_FALSE(m.points[3].horizontal || m.points[3].height);
+  EXPECT_EQ(influenceOf(m.map, m.map.landmarks[3]), Influence::None);
+  EXPECT_FALSE(heldByWholeMove(m.map, m.map.landmarks[3]));
+  Map now = m.map;
+  EXPECT_TRUE(heldByWholeMove(now, now.landmarks[0]));
+  now.landmarks[0].surveyed->y() += 0.01;  // corrected since
+  EXPECT_FALSE(heldByWholeMove(now, now.landmarks[0]));
+  now.landmarks[1].check = true;
+  EXPECT_EQ(influenceOf(now, now.landmarks[1]), Influence::Placed);
+}
+
+TEST(MoveToControl, OnePointOnlyShifts) {
+  Loop loop = misplaced();
+  for (int k : {0, 40, 80}) loop.mark(k);
+  Map placed = moveToControl(loop.map).map;
+  for (int i : {1, 2}) placed.landmarks[i].check = true;
+  *placed.landmarks[0].surveyed += Vector3d(1, 2, 3);
+  const WholeMove m = moveToControl(placed);
+  EXPECT_FALSE(m.turned);
+  EXPECT_EQ(m.turn, 0);
+  EXPECT_EQ(m.farEnd, 0);
+  EXPECT_LT((m.shift - Vector3d(1, 2, 3)).norm(), 1e-6);
+  for (std::size_t i = 0; i < loop.truth.size(); ++i)
+    EXPECT_LT((m.map.trajectory[i].position - placed.trajectory[i].position - Vector3d(1, 2, 3)).norm(), 1e-6) << i;
+  // The others still say which way it points, so they are no independent check.
+  EXPECT_EQ(influenceOf(m.map, m.map.landmarks[1]), Influence::Placed);
+  EXPECT_EQ(m.map.history.placedBy.size(), 3u);
+}
+
+TEST(MoveToControl, MovesOnlyThePartsThatCount) {
+  Loop loop = misplaced();
+  for (int k : {0, 40, 80}) loop.mark(k);
+  const Map placed = moveToControl(loop.map).map;
+  Map heights = placed, flat = placed;
+  for (auto& l : heights.landmarks) *l.surveyed += Vector3d(5, 5, 2), setCorrections(l, false, true);
+  for (auto& l : flat.landmarks) *l.surveyed += Vector3d(5, 5, 2), setCorrections(l, true, false);
+  const WholeMove h = moveToControl(heights), f = moveToControl(flat);
+  EXPECT_LT((h.shift - Vector3d(0, 0, 2)).norm(), 1e-6);
+  EXPECT_LT((f.shift - Vector3d(5, 5, 0)).norm(), 1e-6);
+  EXPECT_FALSE(h.turned);
+  EXPECT_NEAR(f.turn, 0, 1e-7);
+  EXPECT_EQ(h.map.history.placedBy.size(), 3u);
+  EXPECT_FALSE(h.map.history.placedBy[0].hasHeight);
+  EXPECT_EQ(h.map.history.levelledBy.size(), 3u);
+  EXPECT_EQ(f.map.history.levelledBy.size(), 3u);  // the first move gave the heights
+  EXPECT_FALSE(f.map.history.placedBy[0].hasHeight);
+  EXPECT_TRUE(heldByWholeMove(h.map, h.map.landmarks[0]) && heldByWholeMove(f.map, f.map.landmarks[0]));
+}
+
+TEST(MoveToControl, SaysWhatIsMissing) {
+  Loop loop = misplaced();
+  EXPECT_NE(moveRefusal(loop.map).find("needs surveyed points"), std::string::npos);
+  loop.mark(0);
+  EXPECT_NE(moveRefusal(loop.map).find("at least two"), std::string::npos);
+  loop.mark(Loop::kLap);  // the same place again
+  EXPECT_NE(moveRefusal(loop.map).find("more than 1 m apart"), std::string::npos);
+  loop.mark(40);
+  Map placed = moveToControl(loop.map).map;
+  for (auto& l : placed.landmarks) l.surveyed->x() += 5000;
+  EXPECT_EQ(moveRefusal(placed), "");  // its system is not known, so this may be right
+  EXPECT_LT((moveToControl(placed).shift - Vector3d(5000, 0, 0)).norm(), 1e-5);
+  placed.epsg = 32633;
+  EXPECT_NE(moveRefusal(placed).find("another system"), std::string::npos);
+}
+
+TEST(MoveToControl, PointsCloseTogetherSayLittleFarAway) {
+  std::vector<TrajectoryPoint> path;
+  for (int i = 0; i <= 500; ++i) path.push_back({100.0 + i, {double(i), 0, 0}, Vector3d::Zero()});
+  Map map = makeMap(path, {kPost}, {{0, 3, 0}, {5, 0, 1}});
+  const auto mark = [&](int k) {
+    map.landmarks.push_back({"P" + std::to_string(k), {sightingOf(map, k)}, Vector3d(path[k].position + kPost)});
+  };
+  mark(0), mark(10);
+  EXPECT_GT(moveToControl(map).farEnd, 1);
+  mark(500);
+  EXPECT_LT(moveToControl(map).farEnd, kFarEndNoticeable);
+}
+
+TEST(MoveToControl, TheReportAndTheFilesSaySo) {
+  Loop loop = misplaced();
+  for (int k : {0, 40, 80}) loop.mark(k);
+  const Map moved = moveToControl(loop.map).map;
+  const auto has = [](const std::string& text, const char* part) { return text.find(part) != std::string::npos; };
+  const std::string html = surveyReport(moved, {});
+  EXPECT_TRUE(has(html, "Moving the whole map onto control"));
+  EXPECT_TRUE(has(html, "then moved as a whole onto control points"));
+  EXPECT_TRUE(has(html, "No independent check points"));
+  EXPECT_FALSE(has(html, "has not been adjusted to"));
+  EXPECT_FALSE(has(html, "<p>None"));
+  EXPECT_FALSE(has(surveyReport(loop.map, {}), "moved as a whole"));
+  Map typo = moved;
+  typo.landmarks[1].surveyed->x() += 1;
+  EXPECT_TRUE(has(surveyReport(typo, {}), "has not been adjusted to: P40"));
+
+  const auto folder = (std::filesystem::temp_directory_path() / "lio_sam_moved_whole").string();
+  std::filesystem::remove_all(folder);
+  saveMap(moved, folder);
+  const Map back = openMap(folder);
+  EXPECT_TRUE(back.history.movedWhole);
+  EXPECT_TRUE(heldByWholeMove(back, back.landmarks[0]));
+  EXPECT_LT(loop.worst(back), 1e-3);
+  saveMap(adjust(back).map, folder + "2");
+  EXPECT_FALSE(openMap(folder + "2").history.movedWhole);
+  std::filesystem::remove_all(folder);
+  std::filesystem::remove_all(folder + "2");
 }

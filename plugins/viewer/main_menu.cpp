@@ -1,12 +1,15 @@
 // The menu bar: everything the window can do, including what the panels offer.
 #include <QAbstractButton>
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
+#include <QDesktopServices>
 #include <QDockWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QToolButton>
+#include <QUrl>
 
 #include "help_window.hpp"
 #include "main_window.hpp"
@@ -20,14 +23,20 @@ void MainWindow::makeMenu() {
     a->setObjectName("menu_" + button->objectName());
     a->setShortcut(keys);
     a->setCheckable(button->isCheckable());
-    connect(menu, &QMenu::aboutToShow, a, [a, button] {
-      a->setEnabled(button->isEnabled() && !button->isHidden());
+    const auto follow = [a, button] {
+      // Hidden on purpose, not just because its window has not been shown yet.
+      const bool away = button->isHidden() && button->testAttribute(Qt::WA_WState_ExplicitShowHide);
+      a->setEnabled(button->isEnabled() && !away);
       a->setChecked(button->isChecked());
-    });
-    // The shortcut must work without opening the menu first. A disabled button ignores it.
-    connect(menu, &QMenu::aboutToHide, a, [a] { a->setEnabled(true); });
+    };
+    follow();
+    connect(menu, &QMenu::aboutToShow, a, follow);
+    if (!keys.isEmpty()) {  // The shortcut must work without opening the menu first. A disabled button ignores it.
+      a->setEnabled(true);
+      connect(menu, &QMenu::aboutToHide, a, [a] { a->setEnabled(true); });
+    }
     connect(a, &QAction::triggered, button, [button] {
-      if (!button->isHidden()) button->click();
+      if (!button->isHidden() || !button->testAttribute(Qt::WA_WState_ExplicitShowHide)) button->click();
     });
   };
   const auto named = [this](const char* name) {
@@ -60,8 +69,9 @@ void MainWindow::makeMenu() {
   press(edit, named("editLandmark"), "Edit selected landmark…");
   press(edit, named("removeLandmark"), "Remove selected landmark");
   edit->addSeparator();
-  press(edit, named("selectStretch"), "Select stretch of the path");
+  press(edit, named("selectStretch"), "Select stretch");
   press(edit, named("clearSelection"), "Clear selection");
+  press(edit, named("smoothStretch"), "Smooth stretch");
   press(edit, named("deleteStretch"), "Delete stretch");
 
   auto* view = menuBar()->addMenu("&View");
@@ -98,7 +108,8 @@ void MainWindow::makeMenu() {
   tools->addAction(settings_);
   tools->addAction(undoAction_);
   tools->addSeparator();
-  press(tools, named("adjust"), "Adjust map to control points");
+  press(tools, named("adjust"), "Adjust map");
+  press(tools, named("moveWhole"), "Last step: move whole map to control");
   tools->addAction(georeference_);
   tools->addSeparator();
   press(tools, named("useGps"), "Compare with the bag's GPS");
@@ -106,26 +117,52 @@ void MainWindow::makeMenu() {
   press(tools, named("clearReference"), "Remove reference");
 
   auto* help = menuBar()->addMenu("&Help");
-  const auto page = [&](const QString& text, const char* name) {
-    return help->addAction(text, this, [this, name] {
-      if (!help_) help_ = new HelpWindow(this);
-      help_->open(name);
-    });
+  const auto topic = [this](QMenu* to, const QString& text, const QString& place) {
+    auto* a = to->addAction(text);
+    a->setObjectName("help_" + place);
+    connect(a, &QAction::triggered, this, [this, place] { showHelp(place); });
+    return a;
   };
-  auto* guide = page("User guide", "README.md");
-  guide->setObjectName("userGuide");
-  guide->setShortcut(QKeySequence("F1"));
-  page("Quick start", "quick-start.md");
-  page("Control points", "control-points.md");
-  page("Loop closure", "settings.md#forcing-the-closure");
-  page("Troubleshooting", "troubleshooting.md");
+  topic(help, "&Step-by-step guide", kStepByStep)->setShortcut(QKeySequence::HelpContents);
   help->addSeparator();
-  help->addAction("About", this, [this] {
-    QMessageBox::about(this, "About LIO-SAM Offline Viewer",
-                       "<b>LIO-SAM Offline Viewer " LIO_SAM_VERSION
-                       "</b><p>Turns recorded lidar and IMU data into survey maps, without ROS. Based on LIO-SAM.</p>"
-                       "<p><a href=\"https://github.com/band72/lio-sam-offline\">github.com/band72/lio-sam-offline</a></p>");
-  });
+  for (const auto& group : helpGroups()) {
+    auto* m = help->addMenu(group.title);
+    for (const auto& t : group.topics)
+      if (t.page != QString(kStepByStep)) topic(m, t.title, t.page);
+  }
+  help->addSeparator();
+  topic(help, "&Mouse and keys", "viewer#mouse");
+  topic(help, "Forcing the &closure", "settings#forcing-the-closure");
+  topic(help, "When something goes &wrong", "troubleshooting");
+  help->addSeparator();
+  auto* web = help->addAction("Project page on the web");
+  connect(web, &QAction::triggered, this, [] { QDesktopServices::openUrl(QUrl("https://github.com/band72/lio-sam-offline")); });
+  auto* about = help->addAction("&About");
+  about->setObjectName("about");
+  connect(about, &QAction::triggered, this, &MainWindow::showAbout);
+}
+
+void MainWindow::showHelp(const QString& place) {
+  if (!help_) {
+    help_ = new HelpWindow(this);
+    connect(help_, &HelpWindow::webRequested, this, [](const QUrl& url) { QDesktopServices::openUrl(url); });
+  }
+  help_->open(place);
+  help_->show();
+  help_->raise();
+  help_->activateWindow();
+}
+
+void MainWindow::showAbout() {
+  auto* box =
+      new QMessageBox(QMessageBox::NoIcon, "About LIO-SAM Offline",
+                      "<h3>LIO-SAM Offline Viewer</h3><p>lio-sam-offline " LIO_SAM_VERSION ", with Qt " + QString(qVersion()) +
+                          "</p><p>Makes survey maps from lidar and IMU recordings, without ROS.</p>"
+                          "<p>Based on LIO-SAM by Tixiao Shan and others (BSD 3-Clause). New code: MIT licence.</p>",
+                      QMessageBox::Ok, this);
+  box->setObjectName("aboutBox");
+  box->setAttribute(Qt::WA_DeleteOnClose);
+  box->open();
 }
 
 }  // namespace lio_sam_offline

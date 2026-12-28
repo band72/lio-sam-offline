@@ -44,7 +44,7 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 | `loops.csv` | Which keyframes loop closure matched to each other, if any |
 | `unadjusted.pcd` | The path before Adjust, so that it can start again |
 | `accuracy.csv` | Estimated accuracy of each keyframe in metres and radians, after Adjust or [Correct path](trajectory.md#correct-the-path-to-it). A height of 0 means unknown |
-| `history.csv` | Whether a reference corrected and placed the path, and which landmarks have placed and bent it, for the [report](report.md#asprs-statements) |
+| `history.csv` | Whether a reference corrected and placed the path, which landmarks have placed and bent it, and whether the whole map was moved onto them last, for the [report](report.md#asprs-statements) |
 
 Keep them together. Editing needs the first three.
 

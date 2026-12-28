@@ -22,6 +22,7 @@
 #include "lio_sam_offline/report.hpp"
 #include "../src/platform.hpp"
 #include "control_lines.hpp"
+#include "../src/text_file.hpp"
 #include "point_errors.hpp"
 #include "sensors.hpp"
 #include "track_check.hpp"
@@ -37,6 +38,7 @@ constexpr const char* kUsage =
     "       lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--units UNITS]\n"
     "       lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]\n"
+    "       lio-sam-offline move-to-control MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]\n"
     "                              [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]\n"
@@ -179,15 +181,55 @@ int placeWithGps(const std::string& map, const std::string& bag, const Options& 
   return 0;
 }
 
-int adjustMap(const std::string& path, const Options& options) {
-  const std::string out = get(options, "--out"), control = get(options, "--control");
-  checkOutputFolder(out);
+// The map, with the surveyed coordinates of --control if there is one.
+Map openWithControl(const std::string& path, const Options& options) {
+  const std::string control = get(options, "--control");
   Map map = openMap(path);
   applyUnits(options, map);
   if (!control.empty())
     importControl(map, control, epsgOf(options), map.units);
   else if (options.count("--epsg"))
     throw std::runtime_error("--epsg says which system the --control points are in; without them, use export or georeference");
+  return map;
+}
+
+int moveWhole(const std::string& path, const Options& options) {
+  const std::string out = get(options, "--out");
+  checkOutputFolder(out);
+  const WholeMove m = moveToControl(openWithControl(path, options));
+  saveMap(m.map, out);
+  const LengthUnit u = unitOf(m.map.units, m.map.epsg);
+  if (m.map.epsg != 0) std::printf("coordinate system: %s (EPSG:%d)\n", crsName(m.map.epsg).c_str(), m.map.epsg);
+  if (m.points.empty() || !m.points[0].before)
+    std::printf("the map now has the coordinates of its control points\n");
+  else
+    std::printf("shifted by %+.3f, %+.3f, height %+.3f %s; %s\n", m.shift.x() / u.metres, m.shift.y() / u.metres,
+                m.shift.z() / u.metres, u.label,
+                m.turned ? ("turned by " + format("%+.4f", m.turn * 180 / 3.14159265358979323846) + " degrees").c_str()
+                         : "not turned: that takes two points");
+  std::printf("left at each point, map minus survey, in %s:\n%-16s %9s %9s %9s %11s\n", u.name, "", "east", "north", "height",
+              "horizontal");
+  for (const auto& p : m.points) {
+    const auto& l =
+        *std::find_if(m.map.landmarks.begin(), m.map.landmarks.end(), [&](const auto& x) { return x.name == p.name; });
+    std::printf("%-16s %9.3f %9.3f %9s %11.3f%s\n", p.name.c_str(), p.after.x() / u.metres, p.after.y() / u.metres,
+                l.hasHeight ? format("%.3f", p.after.z() / u.metres).c_str() : "-", p.after.head<2>().norm() / u.metres,
+                !p.horizontal && !p.height ? "  (check point)"
+                : !p.height && l.hasHeight ? "  (horizontal only)"
+                : !p.horizontal            ? "  (height only)"
+                                           : "");
+  }
+  if (m.farEnd > kFarEndNoticeable)
+    std::printf("note: the points are close together for a path this long: %.2f %s at one of them means %.2f %s at the far end\n",
+                0.05 / u.metres, u.label, m.farEnd / u.metres, u.label);
+  std::printf("map: %s\n", out.c_str());
+  return 0;
+}
+
+int adjustMap(const std::string& path, const Options& options) {
+  const std::string out = get(options, "--out");
+  checkOutputFolder(out);
+  const Map map = openWithControl(path, options);
   const Adjustment result = adjust(map);
   saveMap(result.map, out);
   const LengthUnit u = unitOf(result.map.units, result.map.epsg);
@@ -480,6 +522,7 @@ int run(const std::vector<std::string>& args) {
   if (args[0] == "georeference")
     return only({"--out", "--epsg", "--antenna", "--gps-topic", "--units"}) ? placeWithGps(args[1], args[2], options) : -1;
   if (args[0] == "adjust") return only({"--out", "--control", "--epsg", "--units"}) ? adjustMap(args[1], options) : -1;
+  if (args[0] == "move-to-control") return only({"--out", "--control", "--epsg", "--units"}) ? moveWhole(args[1], options) : -1;
   if (args[0] == "report")
     return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes", "--units",
                  "--survey-accuracy", "--point-errors", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file"})

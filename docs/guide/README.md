@@ -1,8 +1,10 @@
 # Guide
 
-New here? Read the first four in order.
+**[Step-by-step guide](step-by-step.md):** a whole survey job from the recording to the report, in 13 steps. In the viewer: **Help**, or F1.
 
-1. [Install](install.md): libraries, desktop icon, updating and removing
+New here? Start with that, or read the first four pages in order.
+
+1. [Install](install.md): on Linux and on Windows, updating and removing
 2. [Quick start](quick-start.md): from a recording to a map
 3. [Recordings](recordings.md): ROS 1 and ROS 2 formats, and recordings in several parts
 4. [Sensors](sensors.md): choosing your lidar, and how the IMU is mounted

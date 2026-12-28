@@ -11,7 +11,8 @@
 | Livox | Mid-360, Avia, HAP | `livox/mid360`, `avia`, `hap` | `livox_ros_driver2` |
 | RIEGL | none yet | | [why, and what is needed](../../plugins/sensors/riegl/README.md) |
 
-> **How far each is tested.** Only the VLP-16 has been checked on a real recording. Ouster and Livox are tested with
+> **How far each is tested.** Only the VLP-16 has been checked on a real recording in motion. An OS1-64 has been checked
+> standing still, recorded with the [recorder](../../plugins/recorder/README.md). The other Ousters and Livox are tested with
 > made-up data in their drivers' formats. Try a short recording first, and please report what you find.
 
 Each model's settings are in [plugins/sensors/](../../plugins/sensors/). They are a starting point: they suit outdoor surveys
@@ -29,7 +30,8 @@ With a model, the topic names are found for you when the recording has just one 
 **Velodyne.** Has no IMU suitable for mapping, so you need a separate one. Enter its mounting and noise.
 
 **Ouster.** Uses the built-in IMU. Its mounting is filled in for the driver's usual `os_lidar` frame. The models expect 1024
-columns; for 512 or 2048, change **Points per ring**. Scans need the `ring` and `t` fields.
+columns; for 512 or 2048, change **Points per ring**. Scans need the `ring` and `t` fields. For 64 channels in a small room, use
+[os64-indoor.yaml](../../plugins/recorder/os64-indoor.yaml): with the outdoor settings, a sensor standing still seemed to move.
 
 **Livox.** Both of the driver's message formats work: its own `CustomMsg`, and `PointCloud2`. The built-in IMU reports in g,
 which the settings allow for.

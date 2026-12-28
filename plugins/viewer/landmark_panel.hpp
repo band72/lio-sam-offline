@@ -33,6 +33,7 @@ class LandmarkPanel : public QWidget {
   void checkToggled(int landmark, bool check);
   void correctionsChanged(int landmark, bool horizontal, bool height);  // what Adjust is to correct there
   void adjustRequested();
+  void moveWholeRequested();
   void resetRequested();
 
  private:
@@ -40,7 +41,7 @@ class LandmarkPanel : public QWidget {
   void selectionChanged();
   void enableBoxes();
   QTableWidget* table_;
-  QPushButton *place_, *import_, *edit_, *remove_, *check_, *adjust_, *reset_;
+  QPushButton *place_, *import_, *edit_, *remove_, *check_, *adjust_, *reset_, *whole_;
   QLabel* hint_;
   QListWidget* advice_;
   bool usable_ = false;

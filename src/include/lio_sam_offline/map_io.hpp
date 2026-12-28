@@ -60,6 +60,7 @@ struct PathHistory {
   std::vector<ShapingPoint> levelledBy;  // only the heights do, from an Adjust that left x and y alone
   std::vector<ShapingPoint> landmarks;   // bent the path that Adjust starts from, so adjusting again does not undo it
   std::vector<ShapingPoint> lastAdjust;  // used by the last Adjust
+  bool movedWhole = false;               // since the last change of its shape, it was moved onto control: see moveToControl()
 };
 
 // Two keyframes that loop closure matched to each other.

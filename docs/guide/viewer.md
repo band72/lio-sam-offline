@@ -6,13 +6,29 @@
 
 | Where | What |
 |---|---|
-| Menus at the top | **File** (import, open, save), **Edit** (undo, landmarks, stretches), **View** (views, layers, panels), **Export** (map, trajectory, landmarks, control lines, [report](report.md)), **Tools** (run, settings, undo, adjust, [georeference](georeference.md), correct) and **Help** (this guide, also without internet) |
+| Menus at the top | Everything in order: see [below](#the-menus) |
 | Left: **Display** | What is shown and how; facts about the map and the bag |
 | Middle | The map |
 | Right: **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
 | Right: **Edit path** | [Moving and deleting](editing.md) parts of the path. In the [trajectory editor](#trajectory-editor), its nodes |
 | Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path. **View → Panels** hides and shows it |
 | Bottom | Messages, the recording time, and progress |
+
+## The menus
+
+| Menu | For |
+|---|---|
+| **File** | Import a recording, surveyed points or a reference trajectory; open and save maps |
+| **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
+| **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor); layers, panels, full screen (F11) |
+| **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
+| **Tools** | Run, Settings, Undo, Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
+| **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
+
+A grey line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
+it leaves only the parts with all the words you type.
+
+The shortcuts are listed under [Keys](#keys).
 
 ## Top, Side, Perspective and FPV
 The four buttons at the top middle of the map choose where you look from:
@@ -92,7 +108,8 @@ goes back to the map as opened and keeps the landmarks.
 | Ctrl+E | Trajectory editor, and back |
 | Ctrl+0 | Show everything |
 | F11 | Full screen |
-| F1 | This guide |
+| F1 | The step-by-step guide |
+| Ctrl+Q | Quit |
 
 ## Small screens
 The side panels scroll. To make room for the map, close a panel with the × in its corner; **View → Panels** brings it back. Drag the

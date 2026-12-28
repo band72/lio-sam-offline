@@ -75,10 +75,10 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Survey report ([guide](docs/guide/report.md))
 - [x] Errors at surveyed points along the path, before and after Adjust ([guide](docs/guide/report.md#trajectory-errors-at-surveyed-points))
 - [x] Measure the misclosure after each run, and spread it along the path ([guide](docs/guide/settings.md#spreading-the-misclosure))
-- [ ] Translate and rotate to known control, as the last step, after editing and correcting errors: shift and turn the finished
-      map as a whole onto surveyed points, without bending the path again, and show what is left at each point. Adjust shifts and
-      turns first, and then bends
+- [x] Translate and rotate to known control, as the last step, after editing and correcting errors: shifts and turns the finished
+      map as a whole onto surveyed points, without bending the path again ([guide](docs/guide/control-points.md#5-last-step-move-the-whole-map-to-control))
 - [x] Export only chosen elevations ([guide](docs/guide/files.md#only-some-elevations))
+- [x] Menu bar, and a Help window with the whole guide and a [step-by-step guide](docs/guide/step-by-step.md)
 - [x] First person view along the path ([guide](docs/guide/viewer.md#fpv-first-person-view))
 
 ## Sensors
@@ -86,7 +86,8 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Velodyne, Ouster and Livox; IMUs without orientation
 - [x] Picture of the IMU's mounting in Settings ([plugins/imu-vision/](plugins/imu-vision/))
 - [ ] Compare the IMU mounting with gravity in the imported recording
-- [ ] Check Ouster and Livox on real recordings; so far only made-up data
+- [x] Record an Ouster without ROS ([plugins/recorder/](plugins/recorder/README.md))
+- [ ] Check Ouster in motion, and Livox, on real recordings. So far an OS1-64 standing still: mounting right, indoors only with finer settings
 - [ ] IMU position for Livox HAP and Horizon
 - [ ] RIEGL. Needs a different method and a sample file ([why](plugins/sensors/riegl/README.md))
 
@@ -119,5 +120,5 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 
 ## Out of scope
 - Windows in this repository (see [Target platform](#target-platform-decided-2026-12)), and macOS
-- Live mapping and sensor recording
+- Live mapping. Recording is a separate program, for Ouster only ([plugins/recorder/](plugins/recorder/README.md))
 - Automatic target detection (`targetDetector`). It publishes a target's position relative to the sensor, but the optimizer uses it as the vehicle's absolute position in the map, which distorts the map. It needs a redesign, not a port

@@ -52,6 +52,8 @@ enum class Influence {
   ForGood      // the path has been edited or corrected since, so Adjust starts from what it had bent
 };
 Influence influenceOf(const Map& map, const Landmark& landmark);
+// Whether moveToControl() was the last step and used this control point, with the coordinates and parts that it has now.
+bool heldByWholeMove(const Map& map, const Landmark& landmark);
 
 // Throws std::runtime_error if the name is empty or would break a CSV file.
 void checkLandmarkName(const std::string& name);

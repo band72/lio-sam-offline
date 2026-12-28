@@ -180,6 +180,7 @@ Map open(const std::string& path, bool withCloud) {
         p.surveyed = {std::stod(cell(2)), std::stod(cell(3)), p.hasHeight ? std::stod(cell(4)) : 0};
       if (cells[0] == "corrected") h.corrected = true;
       if (cells[0] == "placed") h.placed = true;
+      if (cells[0] == "moved_whole") h.movedWhole = true;
       if (cells[0] == "placed_by") h.placedBy.push_back(p);
       if (cells[0] == "levelled_by") h.levelledBy.push_back(p);
       if (cells[0] == "shaped_by") h.landmarks.push_back(p);
@@ -342,6 +343,7 @@ void saveMap(const Map& map, const std::string& dir) {
     const std::size_t nothing = text.size();
     if (h.corrected) text += "corrected,,,,\n";
     if (h.placed) text += "placed,,,,\n";
+    if (h.movedWhole) text += "moved_whole,,,,\n";
     const auto add = [&](const char* what, const std::vector<ShapingPoint>& points) {
       for (const auto& p : points)
         text += std::string(what) + "," + p.name +

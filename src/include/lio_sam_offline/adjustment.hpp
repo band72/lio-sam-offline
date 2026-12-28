@@ -48,6 +48,31 @@ Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const
 // already, only its origin. Nothing if the landmarks do not say.
 std::optional<Eigen::Isometry3d> surveyPlacement(const Map& map);
 
+// The map after moving it as a whole. All offsets are map minus survey, in metres.
+struct WholeMove {
+  struct Point {
+    std::string name;
+    std::optional<Eigen::Vector3d> before;  // nothing if the map was not in survey coordinates yet
+    Eigen::Vector3d after;                  // z is 0 if the height was not surveyed
+    bool horizontal, height;                // which parts it was moved onto; neither for a check point
+  };
+  Map map;
+  std::vector<Point> points;                        // every surveyed landmark that is placed in the map
+  double turn = 0;                                  // radians, counterclockwise seen from above
+  bool turned = false;                              // false: a single point, or points at one place, only shift it
+  Eigen::Vector3d shift = Eigen::Vector3d::Zero();  // of the middle of the control points. 0 if it had no survey coordinates
+  // How far the end of the path that is farthest from the points moves if one of them is off by 5 cm: large for points close
+  // together.
+  double farEnd = 0;
+};
+constexpr double kFarEndNoticeable = 0.25;  // metres of `farEnd` that are worth a warning
+
+// The last step, after editing and correcting: shifts the whole map and turns it about the vertical onto its control points, by
+// least squares, using the parts that each corrects. The shape stays as it is, so what does not fit is left at the points.
+// Takes two control points, or one if the map is in survey coordinates already; then heights alone do, too.
+// Throws std::runtime_error, saying what is missing.
+WholeMove moveToControl(const Map& map);
+
 // A surveyed landmark that the others contradict.
 struct Doubt {
   std::string name;

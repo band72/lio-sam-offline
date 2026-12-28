@@ -40,6 +40,7 @@
 | "… is not in metres or US survey feet", "has no eastings" or "does not count east and north" | Choose another [coordinate system](georeference.md#units) from the list |
 | Errors of hundreds of metres after Adjust | The control points were imported in the wrong units. Import them again |
 | Heights are tens of metres off | GPS heights are [not above sea level](georeference.md#what-to-know-about-the-coordinates) |
+| "their coordinates are in another system" | The control points are more than 1 km from the map. Import them again with the right coordinate system and units |
 | **Adjust map** is grey | Place at least two landmarks with surveyed coordinates, or one landmark on two visits |
 | "process the bag again to edit its path" | The map is a single file, or from an early version. Process the bag again |
 | Slow with a large map | Turn on the height slice in 2D, or make a map with a larger keyframe spacing |

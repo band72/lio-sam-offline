@@ -99,7 +99,7 @@ double errorOf(const std::vector<gtsam::Pose3>& path, const Landmark& l, const s
 
 // Heading and shift, without tilt, that best move `from` onto `to`, using what each landmark corrects.
 gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vector3d>& to,
-                      const std::vector<const Landmark*>& landmarks) {
+                      const std::vector<const Landmark*>& landmarks, bool turns = true) {
   Vector3d a = Vector3d::Zero(), b = a;
   double flat = 0;
   for (std::size_t i = 0; i < from.size(); ++i)
@@ -112,7 +112,7 @@ gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vecto
     dot += p.x() * q.x() + p.y() * q.y();
     cross += p.x() * q.y() - p.y() * q.x();
   }
-  const auto turn = gtsam::Rot3::Yaw(std::atan2(cross, dot));
+  const auto turn = gtsam::Rot3::Yaw(turns ? std::atan2(cross, dot) : 0);
   Vector3d shift = b - turn.rotate(a);
   double rise = 0, heights = 0;
   for (std::size_t i = 0; i < from.size(); ++i)
@@ -127,6 +127,8 @@ double spread(const std::vector<Vector3d>& points) {
     for (const auto& q : points) widest = std::max(widest, (p - q).head<2>().norm());
   return widest;
 }
+
+ShapingPoint asItIs(const Landmark& l) { return {l.name, l.surveyed, l.surveyed && l.hasHeight && l.vertical}; }
 
 struct Solution {
   std::vector<gtsam::Pose3> before, after;                                // `before`: only turned and shifted into place
@@ -418,7 +420,7 @@ Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const
     out.map.landmarks[i].used =
         std::any_of(s.used.begin(), s.used.end(), [&](const auto& u) { return u.first == &map.landmarks[i]; });
   auto& history = out.map.history;
-  const auto asItIs = [](const Landmark& l) { return ShapingPoint{l.name, l.surveyed, l.surveyed && l.hasHeight && l.vertical}; };
+  history.movedWhole = false;
   if (map.unadjusted.empty()) {  // so this starts from what the last Adjust made
     const auto add = [&](const ShapingPoint& p) {
       if (std::none_of(history.landmarks.begin(), history.landmarks.end(), [&](const auto& o) { return o.name == p.name; }))
@@ -450,6 +452,103 @@ Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const
   }
   movePoints(out.map, moves);
   if (!known.empty()) out.map.unadjusted.clear();
+  return out;
+}
+
+WholeMove moveToControl(const Map& map) {
+  std::vector<const Landmark*> control;
+  std::vector<gtsam::Pose3> path;
+  for (const auto& p : map.trajectory) path.push_back(pose(p));
+  std::vector<Vector3d> from, to, flat;  // `flat`: those that say where it is, as seen from above
+  Vector3d nearby = Vector3d::Zero();
+  bool heights = false;
+  for (const auto& l : map.landmarks) {
+    if (l.seen.empty() || (!correctsHorizontal(l) && !correctsHeight(l))) continue;
+    control.push_back(&l);
+    from.push_back(middle(path, l));
+    to.push_back(*l.surveyed);
+    if (correctsHorizontal(l)) {
+      if (flat.empty()) nearby.head<2>() = to.back().head<2>();
+      flat.push_back(to.back());
+    }
+    if (correctsHeight(l) && !heights) nearby.z() = to.back().z(), heights = true;
+  }
+  if (control.empty())
+    throw std::runtime_error(
+        "moving the map onto control needs surveyed points that are placed in the map and have H or V ticked");
+  WholeMove out{map, {}};
+  out.turned = flat.size() >= 2 && spread(flat) > kMinimumSpread;
+  if (!map.origin && !out.turned)
+    throw std::runtime_error(
+        "the map is not in survey coordinates yet, so moving it takes at least two control points that correct it horizontally (H) "
+        "and are more than 1 m apart");
+
+  const auto fitTo = [&](const Vector3d& origin) {
+    std::vector<Vector3d> targets = to;
+    for (auto& t : targets) t -= origin;
+    return levelFit(from, targets, control, out.turned);
+  };
+  Vector3d origin = map.origin ? *map.origin : chooseOrigin(nearby);
+  gtsam::Pose3 fit = fitTo(origin);
+  if (map.origin) {
+    const double off = (fit * from[0] - from[0]).head<2>().norm();
+    if (off > kSameSystem && map.epsg != 0)
+      throw std::runtime_error("the control points are " + std::to_string(std::lround(off / 1000)) +
+                               " km from where the map is: their coordinates are in another system");
+    if (off > kSameSystem) origin = chooseOrigin(nearby), fit = fitTo(origin);
+  }
+  out.turn = fit.rotation().yaw();
+
+  const Eigen::Isometry3d move(fit.matrix());
+  for (auto* positions : {&out.map.trajectory, &out.map.unadjusted})
+    for (auto& p : *positions) {
+      p.position = move * p.position;
+      p.rollPitchYaw.z() = std::remainder(p.rollPitchYaw.z() + out.turn, 2 * M_PI);
+    }
+  out.map.cloud.reset(new MapCloud(*map.cloud));
+#pragma omp parallel for
+  for (std::ptrdiff_t i = 0; i < std::ptrdiff_t(out.map.cloud->size()); ++i) {  // signed for MSVC's OpenMP 2.0
+    auto& p = (*out.map.cloud)[std::size_t(i)];
+    p.getVector3fMap() = (move * p.getVector3fMap().cast<double>()).cast<float>();
+  }
+  out.map.origin = origin;
+  out.map.accuracy.clear();  // that was of where it was before
+
+  // Whatever gave the parts that the points do not correct still does.
+  auto& history = out.map.history;
+  std::vector<ShapingPoint> before = history.levelledBy;
+  if (before.empty())
+    std::copy_if(history.placedBy.begin(), history.placedBy.end(), std::back_inserter(before),
+                 [](const ShapingPoint& p) { return p.hasHeight; });
+  history.levelledBy = heights ? std::vector<ShapingPoint>{} : before;
+  if (out.turned) history.placed = false, history.placedBy.clear();
+  for (auto& p : history.placedBy) p.hasHeight = false;  // they still say which way it points
+  for (const auto* l : control) {
+    if (!correctsHorizontal(*l)) {
+      history.levelledBy.push_back(asItIs(*l));
+      continue;
+    }
+    auto& placers = history.placedBy;
+    placers.erase(std::remove_if(placers.begin(), placers.end(), [&](const auto& p) { return p.name == l->name; }),
+                  placers.end());
+    placers.push_back(asItIs(*l));
+  }
+  history.movedWhole = true;
+
+  for (const auto& l : map.landmarks)
+    if (const auto after = surveyOffset(out.map, l))
+      out.points.push_back({l.name, surveyOffset(map, l), *after, correctsHorizontal(l), correctsHeight(l)});
+  Vector3d middleFrom = Vector3d::Zero();
+  double squares = 0, farthest = 0;
+  for (const auto& p : from) middleFrom += p / double(from.size());
+  if (map.origin) out.shift = move * middleFrom + origin - middleFrom - *map.origin;
+  if (out.turned) {
+    Vector3d centre = Vector3d::Zero();
+    for (const auto& p : flat) centre += p / double(flat.size());
+    for (const auto& p : flat) squares += (p - centre).head<2>().squaredNorm();
+    for (const auto& p : out.map.trajectory) farthest = std::max(farthest, (p.position + origin - centre).head<2>().norm());
+    out.farEnd = kSightingMetres * farthest / std::sqrt(squares);
+  }
   return out;
 }
 

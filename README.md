@@ -8,8 +8,8 @@ Build the map in a desktop viewer or on the command line, correct it with contro
 [LIO-SAM](https://github.com/TixiaoShan/LIO-SAM), rebuilt for processing recordings: the same recording and settings always give
 the same map.
 
-> **Early development.** Checked on one real recording, from a Velodyne VLP-16. Ouster and Livox support is tested only with
-> made-up data. What is planned: [TODO.md](TODO.md).
+> **Early development.** Checked on one real recording, from a Velodyne VLP-16, and on an Ouster OS1-64 standing still.
+> Livox support is tested only with made-up data. What is planned: [TODO.md](TODO.md).
 
 ## Start here
 
@@ -27,7 +27,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 
 | | Milestone | Guide |
 |---|---|---|
-| ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
+| ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure, and last move the whole map onto control | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
 | ✅ | **Trajectory survey grade support**: compare the path with post-processed GNSS/INS and correct it to that, estimated accuracy, graphs; SBET, RTKLIB, NMEA, CSV, TUM in, and SBET, CSV, DXF, KML, GeoJSON, TUM out | [Trajectory](docs/guide/trajectory.md) |
 | ✅ | **Survey report**: errors at control and check points, and where along the path they occur, ASPRS accuracy statements, landmarks used, misclosure | [Survey report](docs/guide/report.md) |
 | ✅ | **Export slices**: only chosen elevations, or all but those | [Files and export](docs/guide/files.md) |
@@ -45,6 +45,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 
 | Getting a map | Improving it | Reference |
 |---|---|---|
+| **[Step-by-step guide](docs/guide/step-by-step.md)** | | |
 | [Install](docs/guide/install.md) | [The viewer: 2D and 3D](docs/guide/viewer.md) | [All settings](docs/guide/settings.md) |
 | [Quick start](docs/guide/quick-start.md) | [Editing the path](docs/guide/editing.md) | [Command line](docs/guide/command-line.md) |
 | [Recordings](docs/guide/recordings.md) · [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) | [Files and export](docs/guide/files.md) |
