@@ -9,7 +9,8 @@ Trajectories from anywhere: reading, writing, comparing, and correcting a map's 
 | [track_check](track_check.hpp) | Difference from a reference, time offset, correction, and checks of the path itself |
 | [control_lines](control_lines.hpp) | A DXF drawing of the lines between the path and the control points |
 | [point_errors](point_errors.hpp) | How far the scans are from the surveyed points, along the path |
-| [track_graph](track_graph.hpp) | Draws up to three lines along the path. Qt; part of the viewer |
+| [profile](profile.hpp) | Heights along the path: where the survey wants them, and raising them at grips |
+| [track_graph](track_graph.hpp) | Draws up to three lines along the path, and grips to drag one of them. Qt; part of the viewer |
 | [trajectory_panel](trajectory_panel.hpp) | The panel with graph, positions and checks. Qt; part of the viewer |
 | [trajectory_dialogs](trajectory_dialogs.hpp) | Asks what a file does not say. Qt; part of the viewer |
 
@@ -39,4 +40,4 @@ How to use it: [docs/guide/trajectory.md](../../docs/guide/trajectory.md).
   kept in that one thread. The mapping does the same: there it overflowed when a loop closed after about 4000 keyframes.
 
 Tests: [test_track.cpp](../../tests/test_track.cpp), [test_track_file.cpp](../../tests/test_track_file.cpp),
-[test_track_check.cpp](../../tests/test_track_check.cpp), and the viewer's tests.
+[test_track_check.cpp](../../tests/test_track_check.cpp), [test_profile.cpp](../../tests/test_profile.cpp), and the viewer's tests.

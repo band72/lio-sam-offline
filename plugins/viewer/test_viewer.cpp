@@ -2432,6 +2432,141 @@ class ViewerTest : public QObject {
       if (round == 0) QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
     }
   }
+  // Drags a grip of the graph by so many pixels, up being positive.
+  static void dragGrip(TrackGraph* graph, int position, int up, Qt::KeyboardModifiers keys = {}) {
+    const QPoint from = graph->pointOf(position).toPoint();
+    const auto send = [&](QEvent::Type type, const QPoint& at, Qt::MouseButton button, Qt::MouseButtons buttons) {
+      QMouseEvent e(type, QPointF(at), QPointF(graph->mapToGlobal(at)), button, buttons, keys);
+      QCoreApplication::sendEvent(graph, &e);
+    };
+    send(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+    for (const int part : {2, 1}) send(QEvent::MouseMove, from - QPoint(0, up / part), Qt::NoButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, from - QPoint(0, up), Qt::LeftButton, Qt::NoButton);
+  }
+  // A survey whose heights still can be improved: adjusted to three points, with a fourth that is only shown.
+  void openAdjusted(MainWindow& w) {
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    w.setShift(false);
+    w.findChild<TrackGraph*>("trackGraph")->resize(900, 220);
+  }
+  void showsTheFinalProfileAndTheOneBefore() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    auto* graph = w.findChild<TrackGraph*>("trackGraph");
+    QCOMPARE(int(graph->series().size()), 1);
+    addThree(w);
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QCOMPARE(int(graph->series().size()), 2);
+    QCOMPARE(graph->series()[0].name, QString("Final adjusted"));
+    QCOMPARE(graph->series()[1].name, QString("Before Adjust"));
+    QVERIFY(graph->series()[1].quiet);
+    for (const int k : {0, 50, 100}) {
+      QVERIFY(std::abs(graph->series()[1].values[std::size_t(k)] -
+                       (w.map().unadjusted[std::size_t(k)].position.z() + w.map().origin->z())) < 1e-9);
+      const auto& grips = w.findChild<TrajectoryPanel*>()->grips();
+      QVERIFY(std::count(grips.begin(), grips.end(), std::size_t(k)));  // at the control points
+    }
+    QCOMPARE(int(graph->marks().size()), 3);
+    w.undo();
+    QCOMPARE(int(graph->series().size()), 1);
+  }
+  void draggingAGripCorrectsTheHeights() {
+    MainWindow w;
+    openAdjusted(w);
+    auto* graph = w.findChild<TrackGraph*>("trackGraph");
+    auto* panel = w.findChild<TrajectoryPanel*>();
+    const auto before = w.map();
+    const std::size_t grip = panel->grips()[2], beside = panel->grips()[3];
+    QVERIFY(grip != 50 && beside != 50);
+    QCOMPARE(result(w, [&] { dragGrip(graph, int(grip), 40); }), QString());
+    const auto rise = [&](std::size_t k) { return w.map().trajectory[k].position.z() - before.trajectory[k].position.z(); };
+    QVERIFY(rise(grip) > 0);
+    QCOMPARE(rise(beside), 0.0);
+    QCOMPARE(rise(100), 0.0);
+    QCOMPARE(w.map().trajectory[grip].position.x(), before.trajectory[grip].position.x());
+    QVERIFY(std::abs(w.map().cloud->at(grip).z - before.cloud->at(grip).z - rise(grip)) < 1e-4);
+    QVERIFY(w.statusBar()->currentMessage().startsWith("Raised"));
+    // The line from before Adjust is still there to compare with, and also after another edit.
+    QCOMPARE(graph->series()[0].name, QString("Final, edited"));
+    QCOMPARE(graph->series()[1].name, QString("Before Adjust"));
+    const double coarse = rise(grip);
+    w.undo();
+    QCOMPARE(rise(grip), 0.0);
+    QCOMPARE(graph->series()[0].name, QString("Final adjusted"));
+    QCOMPARE(result(w, [&] { dragGrip(graph, int(grip), 40, Qt::ShiftModifier); }), QString());
+    QVERIFY(std::abs(rise(grip) - coarse / 10) < coarse / 100);
+    w.undo();
+    // A click goes there, without changing anything.
+    QSignalSpy picked(panel, &TrajectoryPanel::picked);
+    dragGrip(graph, int(grip), 0);
+    QCOMPARE(picked.count(), 1);
+    QCOMPARE(rise(grip), 0.0);
+  }
+  void aGripGoesToAControlHeightButNotToACheck() {
+    MainWindow w;
+    openAdjusted(w);
+    auto* graph = w.findChild<TrackGraph*>("trackGraph");
+    auto* panel = w.findChild<TrajectoryPanel*>();
+    // Someone surveyed the middle point again, 0.2 m higher.
+    w.setSurveyed(1, Eigen::Vector3d(50, 1, 0.2));
+    const auto fits = [&] { return std::abs(surveyOffset(w.map(), w.map().landmarks[1])->z()); };
+    const auto mark = [&] {
+      const auto& all = graph->marks();
+      return *std::find_if(all.begin(), all.end(), [](const auto& m) { return m.name == "P50"; });
+    };
+    QVERIFY(mark().holds);
+    QString said;  // while dragging
+    const auto spy = connect(graph, &TrackGraph::gripDragged, &w, [&](int, double, const QString&, bool done) {
+      if (!done) said = graph->heldText();
+    });
+    const auto pixels = [&] {
+      const double each = graph->series()[0].values[50] - graph->valueAt(graph->pointOf(50).y() + 1);
+      return int(std::lround((mark().value - graph->series()[0].values[50]) / each));
+    };
+    QCOMPARE(result(w, [&] { dragGrip(graph, 50, pixels() - 3); }), QString());
+    QVERIFY(fits() < 1e-4);
+    QVERIFY(w.statusBar()->currentMessage().contains("P50"));
+    QVERIFY2(said.endsWith(", at P50"), qPrintable(said));
+    w.undo();
+    w.setCheck(1, true);
+    QVERIFY(!mark().holds);
+    QCOMPARE(result(w, [&] { dragGrip(graph, 50, pixels() - 3); }), QString());
+    QVERIFY(fits() > 1e-3);
+    QVERIFY2(said.endsWith(" from P50 (check)"), qPrintable(said));
+    disconnect(spy);
+    w.undo();
+    QCOMPARE(result(w, [&] { panel->setGripHeight(50, w.map().origin->z() + 0.123); }), QString());
+    QVERIFY(std::abs(w.map().trajectory[50].position.z() - 0.123) < 1e-9);
+  }
+  void gripsCanBeAddedRemovedAndHidden() {
+    MainWindow w;
+    openAdjusted(w);
+    auto* graph = w.findChild<TrackGraph*>("trackGraph");
+    auto* panel = w.findChild<TrajectoryPanel*>();
+    const auto usual = panel->grips();
+    const auto has = [&](std::size_t k) { return std::count(panel->grips().begin(), panel->grips().end(), k) == 1; };
+    QVERIFY(!has(47));
+    panel->addGrip(47);
+    QVERIFY(has(47));
+    QCOMPARE(result(w, [&] { dragGrip(graph, 47, 30); }), QString());
+    QVERIFY(has(47));  // also after an edit
+    panel->removeGrip(47);
+    QVERIFY(!has(47));
+    panel->removeGrip(50);
+    panel->resetGrips();
+    QVERIFY(panel->grips() == usual);
+    // Hidden, or in another graph, there is nothing to grab: dragging selects.
+    auto* box = w.findChild<QCheckBox*>("showGrips");
+    box->setChecked(false);
+    const auto z = w.map().trajectory[50].position.z();
+    dragGrip(graph, 50, 30);
+    QCOMPARE(w.map().trajectory[50].position.z(), z);
+    w.findChild<QComboBox*>("graphOf")->setCurrentIndex(1);
+    QVERIFY(box->isHidden());
+    QVERIFY(!graph->grab().isNull());
+  }
   void drawsLongPathsQuickly() {
     TrackGraph graph;
     graph.resize(1200, 250);

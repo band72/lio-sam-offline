@@ -77,9 +77,8 @@ std::vector<float> heightsAbovePath(const Map& map) {
   return out;
 }
 
-namespace {
-// The map with its points moved along to this path.
 Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
+  check(map, {0, 0});
   Map out = map;
   out.trajectory = std::move(path);
   out.unadjusted.clear();  // Adjust starts from the edited path
@@ -91,7 +90,6 @@ Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   movePoints(out, moves);
   return out;
 }
-}  // namespace
 
 Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade) {
   return withPath(map, movedPath(map, stretch, change, fade));

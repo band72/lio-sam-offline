@@ -36,6 +36,8 @@ only X, Y and Heading count.
 **Blend** is how much of the path on each side shares the change, so that there is no jump. The default is 10 m. Use more for
 larger moves; 0 moves only the selected part.
 
+**For heights along the path,** [drag the grips in the height graph](trajectory.md#correct-the-heights).
+
 To type the coordinates of one position instead, use the [Trajectory panel](trajectory.md#the-trajectory-panel).
 
 ## Edit single nodes
