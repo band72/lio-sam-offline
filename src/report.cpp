@@ -287,28 +287,28 @@ std::string plan(const Map& map, const LengthUnit& unit) {
 // What the ASPRS standard asks to be said. `a` in metres, from check points.
 std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double surveyHeight) {
   constexpr std::size_t kFull = 30;
-  const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, 2nd Edition (2023)";
+  const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, Edition 2, Version 2 (2024)";
   const auto statement = [&](std::size_t points, double metres, const char* symbol, const char* kind, const char* found) {
     const double cm = 100 * metres;
     const std::string accuracyClass = format("%.0f", std::max(1.0, std::ceil(cm - 0.05))), value = format("%.1f", cm);
     const std::string of = "RMSE<sub>" + std::string(symbol) + "</sub>";
     if (points >= kFull)
       return "This data set was tested to meet " + std::string(name) + " for a " + accuracyClass + " cm " + of + " " + kind +
-             " accuracy class. The tested " + found + " was found to be " + of + " = " + value + " cm.";
+             " Accuracy Class. The " + found + " was found to be " + of + " = " + value + " cm.";
     return "This data set was tested as required by " + std::string(name) +
-           ". Although the standard calls for a minimum of thirty (30) checkpoints, this test was performed using ONLY " +
+           ". Although the Standards call for a minimum of thirty (30) checkpoints, this test was performed using ONLY " +
            std::to_string(points) + (points == 1 ? " checkpoint" : " checkpoints") + ". This data set was produced to meet a " +
-           accuracyClass + " cm " + of + " " + kind + " accuracy class. The tested " + found + " was found to be " + of + " = " +
-           value + " cm using the reduced number of checkpoints.";
+           accuracyClass + " cm " + of + " " + kind + " Accuracy Class. The " + found + " was found to be " + of + " = " + value +
+           " cm using the reduced number of checkpoints.";
   };
   const double flat = std::hypot(a.horizontal, surveyHorizontal), up = std::hypot(a.height, surveyHeight);
-  std::string out =
-      "<blockquote><p>" + statement(a.points, flat, "H", "horizontal positional", "horizontal positional accuracy") + "</p>\n";
+  std::string out = "<blockquote><p>" +
+                    statement(a.points, flat, "H", "Horizontal Positional", "tested horizontal positional accuracy") + "</p>\n";
   if (a.heights > 0) {
-    out += "<p>" + statement(a.heights, up, "Z", "vertical", "non-vegetated vertical accuracy (NVA)") + "</p>\n";
+    out += "<p>" + statement(a.heights, up, "V", "Vertical", "Non-Vegetated Vertical Accuracy (NVA)") + "</p>\n";
     out += "<p>" +
-           statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "three-dimensional positional",
-                     "three-dimensional accuracy") +
+           statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "Three-Dimensional Positional",
+                     "tested three-dimensional accuracy") +
            "</p>\n";
   }
   out +=
@@ -319,8 +319,88 @@ std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double s
                    100 * surveyHorizontal, 100 * surveyHeight)
           : std::string(
                 "The accuracy of the check points' own survey was not given, so it is not included, although the standard asks for that. ");
-  return out + (a.heights > 0 ? "Vertical accuracy holds for open, hard ground, if that is where the check points are. " : "") +
+  return out +
+         (a.heights > 0
+              ? "Vertical accuracy holds for open, hard ground, if that is where the check points are: the standard wants them on even "
+                "ground, preferably three metres or more from walls, poles and other abrupt changes of height. "
+              : "") +
          "</p>\n";
+}
+
+// The error that 95 of 100 points stay below, as seen from above.
+// NSSDA (FGDC-STD-007.3-1998), appendix 3-A: 1.7308 RMSE_r if both axes are equally good, and 2.4477 times their mean if the
+// better one has at least 0.6 of the RMSE of the other. Beyond that it has none; 1.96 RMSE_r is then the most it can be.
+struct Horizontal95 {
+  double value;
+  bool uneven;
+};
+Horizontal95 horizontal95(const Accuracy& a) {
+  const double low = std::min(a.x, a.y), high = std::max(a.x, a.y);
+  if (low >= 0.6 * high) return {2.4477 * 0.5 * (a.x + a.y), false};
+  return {1.96 * a.horizontal, true};
+}
+
+// How Adjust works and with which numbers, for this map. The whole of it is in docs/guide/methodology.md.
+std::string methodSection(const Map& map) {
+  const auto& history = map.history;
+  std::size_t flat = 0, up = 0, ties = 0, sightings = 0;
+  for (const auto& l : map.landmarks) {
+    if (!l.used || l.seen.empty()) continue;
+    flat += correctsHorizontal(l), up += correctsHeight(l), ties += !l.surveyed;
+    sightings += l.seen.size();
+  }
+  std::string out =
+      "<h2>Method of adjustment</h2>\n<p>The path was corrected after the survey by weighted least squares on a factor graph. The "
+      "unknowns are the position and attitude <b>T</b><sub>k</sub> of the scanner at each keyframe and the position "
+      "<b>l</b><sub>i</sub> of each landmark. Adjust finds those that make the sum of the squares of all differences, each "
+      "divided by its standard deviation σ, as small as possible:</p>\n<table class=facts>\n";
+  const auto row = [&](const std::string& what, const std::string& formula, const std::string& sigma) {
+    out += "<tr><th>" + what + "</th><td>" + formula + "</td><td>" + sigma + "</td></tr>\n";
+  };
+  row("Steps of the path", "Log(<b>Z</b><sub>k</sub><sup>−1</sup> <b>T</b><sub>k−1</sub><sup>−1</sup> <b>T</b><sub>k</sub>)",
+      format("σ = %.3f metres · √s and %.3f radians · √s, with s = step in metres + turn in radians + %.2f", trust::kStepMetres,
+             trust::kStepRadians, trust::kStepLeast));
+  row("Landmarks seen by a scan", "<b>T</b><sub>k</sub><sup>−1</sup> <b>l</b><sub>i</sub> − <b>m</b><sub>ik</sub>",
+      format("σ = %.3f metres on each axis", trust::kSightingMetres));
+  row("Surveyed control", "<b>l</b><sub>i</sub> − <b>p</b><sub>i</sub>, only the parts ticked: E and N, H, or all",
+      format("σ = %.3f metres on each axis", trust::kSurveyMetres));
+  row("Level of the first keyframe", "roll and pitch as mapped", format("σ = %.3f radians", trust::kLevelRadians));
+  out +=
+      "</table>\n<p><b>Z</b><sub>k</sub> is the step between two keyframes as mapped from lidar and IMU, <b>m</b><sub>ik</sub> where "
+      "scan k saw landmark i, and <b>p</b><sub>i</sub> its surveyed coordinates. First the map is shifted and turned about the "
+      "vertical onto the control, without tilt or scale. Then the sum is minimised with the Levenberg-Marquardt method (GTSAM), "
+      "and every map point moves with the keyframe that measured it: <b>x</b>′ = <b>T</b>′<sub>k</sub> "
+      "<b>T</b><sub>k</sub><sup>−1</sup> <b>x</b>. Check points take no part.</p>\n";
+  if (map.unadjusted.empty())
+    out += "<p>The path was edited or corrected again after Adjust, so its figures are not repeated here.</p>\n";
+  else
+    out += "<p>In this map: " + std::to_string(map.trajectory.size()) + " keyframes, " + std::to_string(sightings) +
+           (sightings == 1 ? " sighting" : " sightings") + " of landmarks, control for " + std::to_string(flat) +
+           " horizontally and " + std::to_string(up) + " in height" +
+           (ties > 0 ? ", and " + std::to_string(ties) + " landmarks without coordinates that tie visits together" : "") +
+           ".</p>\n";
+  if (const auto t = globalTest(map)) {
+    out += facts({{"Weighted sum of squares", number(t->sumOfSquares, 3)},
+                  {"Redundancy", std::to_string(t->redundancy)},
+                  {"Variance factor", format("%.4f", t->factor())},
+                  {"Expected sum, 95% (χ²)", number(t->low, 2) + " to " + number(t->high, 2)}});
+    out +=
+        t->sumOfSquares > t->high
+            ? "<p class=warn>Global test failed: control, scans and path contradict each other more than the standard deviations "
+              "above allow. Look for a mistyped, misplaced or badly surveyed point before using this map.</p>\n"
+        : t->sumOfSquares < t->low
+            ? "<p class=note>Global test: everything agrees better than the standard deviations above expect. They are cautious for this "
+              "map, so the estimated accuracy is too. It is not a measured accuracy.</p>\n"
+            : "<p class=note>Global test passed: everything agrees as well as the standard deviations above expect.</p>\n";
+  }
+  if (history.movedWhole)
+    out +=
+        "<p>Last, the finished map was shifted and turned about the vertical as a whole onto control, by unweighted least squares, "
+        "without bending it.</p>\n";
+  return out +
+         "<p class=note>The standard deviations are fixed in the program. They were not taken from the survey of the control, nor "
+         "estimated from this map. No scale is estimated: distances are as measured, not reduced to the grid. The accuracy of the "
+         "map is what independent check points show.</p>\n";
 }
 
 struct Line {
@@ -670,9 +750,13 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
         "The map is not in survey coordinates, so its accuracy cannot be stated. Adjust it to control points or georeference it first.");
   else if (check.points > 0) {
     if (independent)
-      out += "<p>At 95% confidence, from the check points (NSSDA): <b>" + number(1.7308 * check.horizontal) + m +
+      out += "<p>At 95% confidence, from the check points (NSSDA): <b>" + number(horizontal95(check).value) + m +
              " horizontal</b>" + (check.heights > 0 ? " and <b>" + number(1.96 * check.height) + m + " vertical</b>" : "") +
              ".</p>\n";
+    if (independent && horizontal95(check).uneven)
+      warn(
+          "The errors in easting and northing differ much: the RMSE of one is less than 0.6 of the other, for which NSSDA gives no "
+          "factor. The horizontal figure is 1.96 times both together, the most that it can be for normally distributed errors.");
     if (check.points < 20)
       warn("NSSDA asks for at least 20 check points and ASPRS for 30; this survey has " + std::to_string(check.points) +
            ", so treat the figures as an indication.");
@@ -722,6 +806,8 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
              ? "<p>None. GPS placed the map; its errors are under “Compared with GPS” if the recording was given.</p>\n"
              : "<p>None.</p>\n";
   out += movedOnto;
+
+  if (map.origin && fitted) out += methodSection(inMetres);
 
   out += "<h2>Plan</h2>\n" + plan(map, unit);
 

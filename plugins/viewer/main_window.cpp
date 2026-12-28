@@ -105,7 +105,7 @@ struct MainWindow::Run {
 };
 
 MainWindow::MainWindow() {
-  setWindowTitle("LIO-SAM Offline Viewer");
+  setWindowTitle("LIO-SAM Offline Viewer " LIO_SAM_VERSION);
   // As large as is useful, but never larger than the screen has room for, with some left for the title bar.
   const QSize room = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableSize() : QSize(1200, 800);
   resize(QSize(1600, 1000).boundedTo(room - QSize(40, 80)));
@@ -1697,7 +1697,7 @@ void MainWindow::updateControls() {
                         : "Save to " + folder_ + ". The version before is kept in its subfolder previous-version.");
   saveButton_->setEnabled(save_->isEnabled());
   saveButton_->setToolTip(save_->toolTip());
-  setWindowTitle((map_.cloud ? title_ + "[*] – " : QString()) + "LIO-SAM Offline Viewer");
+  setWindowTitle((map_.cloud ? title_ + "[*] – " : QString()) + "LIO-SAM Offline Viewer " LIO_SAM_VERSION);
   setWindowModified(map_.cloud && unsaved_);
   report_->setEnabled(!busy_ && map_.trajectory.size() >= 2);
   georeference_->setEnabled(!busy_ && !map_.trajectory.empty() && bag_ && !bag_->fixes.empty());

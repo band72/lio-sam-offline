@@ -51,6 +51,8 @@ more than once, click it again for the next place. A point that is not placed ye
 map has survey coordinates or enough other points are placed. That makes the rest easier to place.
 
 ## 4. Adjust
+How Adjust works, and how far apart control should be: [Method and mathematics](methodology.md).
+
 Click **Adjust map**. The table shows each point's error. Change anything and click it again as often as you like. **Undo** goes back one step; **Reset** goes back to the map as opened.
 
 You need at least two control points, or one landmark placed on two visits. **Use five or more, spread along the whole path**: two or three can leave a long path no
