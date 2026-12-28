@@ -33,7 +33,7 @@ program for it. Without it, follow the [step-by-step guide](step-by-step.md) wit
    surveyed, and the red line between them is the difference. Press Ctrl+E again to go back.
 4. **Tools → Adjust map**
 5. Look at the double houses again, and at the errors in the Landmarks table.
-6. **File → Save map folder…** (Ctrl+S) and choose a new folder, such as `my-adjusted-map`.
+6. **File → Save map as…** (Ctrl+Shift+S) and name a new folder, such as `my-adjusted-map`.
 
 **Check:** the message says that the path moved by up to 4.52 m, and the houses are there once.
 
@@ -85,7 +85,7 @@ said the same without knowing the truth.
 1. **File → Import bag…**, choose `recording.mcap` in `3-recording`, and **Velodyne HDL-32E** as the lidar. The left panel shows 3536
    lidar scans, 70768 IMU samples and 353 GPS fixes.
 2. **Tools → Run**. It takes a few minutes. To skip it, open `4-map-from-recording` and go to step 5.
-3. **File → Save map folder…** and choose a new folder.
+3. **File → Save map as…** and name a new folder.
 4. Place the targets as in exercise 2. In this map they are coarser: two small bright spots that touch at a corner.
 5. **Tools → Adjust map**
 6. To compare it, use the `true-trajectory.csv` in `3-recording`, not the one in the main folder.

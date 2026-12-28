@@ -58,10 +58,11 @@ CP2,382201.875,4971050.112,212.610
 run. See [The map is wrong](troubleshooting.md#the-map-is-wrong).
 
 ## Step 5: Save
-1. **File → Save map folder…** (Ctrl+S)
-2. Choose a new or empty folder, such as `job-raw`.
+1. **Save map**, at the right end of the menu bar (Ctrl+S)
+2. Type a name for its folder, such as `job-raw`.
 
-Until you save, the map is only in memory. Existing files are never replaced, so use a new folder after each important step:
+Until you save, the map is only in memory. Later, **Save map** saves to the same folder and keeps one version back. After each
+important step, use **File → Save map as…** instead, to keep them all:
 `job-raw`, `job-adjusted`, `job-final`. You can go back to any of them with **File → Open map → Map folder…**
 
 **Check:** the message at the bottom says where the map was saved.
@@ -146,7 +147,7 @@ again after this step unless you want to bend the path again. More:
 accuracy. More: [Survey report](report.md).
 
 ## Step 13: Save and export
-1. **File → Save map folder…** once more, to a new folder such as `job-final`.
+1. **File → Save map as…**, to a new folder such as `job-final`.
 2. **Export → Map…** for the points: LAS for survey software, PLY or PCD for others. You can leave out elevations.
 3. **Export → Trajectory…** for the path: CSV, SBET, DXF, KML, GeoJSON or TUM.
 4. **Export → Landmarks…** and **Errors at surveyed points…** for the points and their errors as tables.

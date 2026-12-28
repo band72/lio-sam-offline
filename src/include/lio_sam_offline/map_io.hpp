@@ -102,6 +102,10 @@ Map openPath(const std::string& folder);
 // Writes a map folder. `dir` must be new or empty: existing results are never overwritten.
 void saveMap(const Map& map, const std::string& dir);
 
+// Saves over the map in `dir`, whose files move to the subfolder previous-version, in place of those there. Other files stay.
+// If anything fails, the map in `dir` is as it was. A new or empty folder is used as by saveMap().
+void replaceMap(const Map& map, const std::string& dir);
+
 // Throws std::runtime_error unless `dir` could be used by saveMap(). Lets callers fail early.
 void checkOutputFolder(const std::string& dir);
 

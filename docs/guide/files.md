@@ -30,7 +30,7 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 **Survey report…** is described [on its own page](report.md).
 
 ## The map folder
-**Save map folder…** and `process` both write this. The folder must be new or empty: existing files are never replaced.
+**Save map** and `process` both write this. `process` needs a new or empty folder.
 
 | File | Contains |
 |---|---|
@@ -47,6 +47,14 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 | `history.csv` | Whether a reference corrected and placed the path, which landmarks have placed and bent it, and whether the whole map was moved onto them last, for the [report](report.md#asprs-statements) |
 
 Keep them together. Editing needs the first three.
+
+### Saving
+- **Save map** (Ctrl+S, or the button at the right end of the menu bar) becomes active when there is something to save. A new
+  map asks for a folder name the first time. After that it saves to the same folder, also when you opened the map from there.
+- The version before is kept in the subfolder `previous-version`, one version back. To return to it, open that folder. Your own
+  files in the folder, such as `map.las`, are not touched.
+- **Save map as…** (Ctrl+Shift+S) saves to a new folder and leaves the old one as it is. Use it before changes you may want to undo later.
+- **Close map** (Ctrl+W) and **Exit** (Ctrl+Q) offer to save first.
 
 ## Coordinates
 - **At first:** the map starts at 0, 0, 0 where the recording began, with z up.

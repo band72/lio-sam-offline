@@ -5,6 +5,7 @@
 
 #include "lio_sam_offline/map_io.hpp"
 #include "../src/platform.hpp"
+#include "map_maker.hpp"
 using namespace lio_sam_offline;
 namespace fs = std::filesystem;
 
@@ -73,4 +74,42 @@ TEST_F(MapIo, EmptyMapFails) {
   std::ofstream(at("e.pcd")) << "VERSION 0.7\nFIELDS x y z intensity\nSIZE 4 4 4 4\nTYPE F F F F\nCOUNT 1 1 1 1\n"
                                 "WIDTH 0\nHEIGHT 0\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS 0\nDATA ascii\n";
   EXPECT_THROW(openMap(at("e.pcd")), std::runtime_error);
+}
+
+namespace {
+Map lineTo(double x) { return makeMap({{0, {0, 0, 0}, {0, 0, 0}}, {1, {x, 0, 0}, {0, 0, 0}}}, {{0, 1, 0}}, {{0, -1, 0}}); }
+double endOf(const std::string& folder) { return openMap(folder).trajectory.back().position.x(); }
+}  // namespace
+
+TEST_F(MapIo, ReplacingAMapKeepsTheVersionBefore) {
+  const auto job = at("job");
+  replaceMap(lineTo(1), job);  // nothing there yet
+  EXPECT_EQ(endOf(job), 1);
+  EXPECT_FALSE(fs::exists(job + "/previous-version"));
+  std::ofstream(job + "/map.las") << "exported";
+  std::ofstream(job + "/loops.csv") << "keyframe,earlier_keyframe\n1,0\n";  // which the next version does not have
+  replaceMap(lineTo(2), job);
+  replaceMap(lineTo(3), job);
+  EXPECT_EQ(endOf(job), 3);
+  EXPECT_TRUE(openMap(job).loops.empty());
+  EXPECT_EQ(endOf(job + "/previous-version"), 2);
+  EXPECT_TRUE(openMap(job + "/previous-version").loops.empty());  // files of different versions are not mixed
+  EXPECT_EQ(fs::file_size(job + "/map.las"), 8u);
+  for (const auto& e : fs::directory_iterator(job)) EXPECT_EQ(e.path().filename().string().find(".saving"), std::string::npos);
+}
+TEST_F(MapIo, ReplacesOnlyMaps) {
+  std::ofstream(at("notes.txt")) << "keep";
+  EXPECT_THROW(replaceMap(lineTo(1), dir.string()), std::runtime_error);
+  EXPECT_FALSE(fs::exists(at("GlobalMap.pcd")));
+}
+TEST_F(MapIo, FailedReplacementLeavesTheMap) {
+  const auto job = at("job");
+  replaceMap(lineTo(1), job);
+  EXPECT_THROW(replaceMap(Map{}, job), std::runtime_error);
+  EXPECT_EQ(endOf(job), 1);
+  // Not enough to write: something is in the way of keeping the version before.
+  std::ofstream(job + "/previous-version") << "a file";
+  EXPECT_THROW(replaceMap(lineTo(2), job), std::runtime_error);
+  EXPECT_EQ(endOf(job), 1);
+  for (const auto& e : fs::directory_iterator(job)) EXPECT_EQ(e.path().filename().string().find(".saving"), std::string::npos);
 }

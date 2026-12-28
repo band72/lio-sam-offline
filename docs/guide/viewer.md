@@ -18,7 +18,7 @@
 
 | Menu | For |
 |---|---|
-| **File** | Import a recording, surveyed points or a reference trajectory; open and save maps |
+| **File** | Import a recording, surveyed points or a reference trajectory; open, [save](files.md#saving) and close maps; exit |
 | **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
 | **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
@@ -110,7 +110,10 @@ goes back to the map as opened and keeps the landmarks.
 | Ctrl+0 | Show everything |
 | F11 | Full screen |
 | F1 | The step-by-step guide |
-| Ctrl+Q | Quit |
+| Ctrl+S | Save map |
+| Ctrl+Shift+S | Save map as… |
+| Ctrl+W | Close map |
+| Ctrl+Q | Exit |
 
 ## Small screens
 The side panels scroll. To make room for the map, close a panel with the × in its corner; **View → Panels** brings it back. Drag the

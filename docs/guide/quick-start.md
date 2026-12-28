@@ -23,7 +23,7 @@ already been. Returning lets the program find and correct drift.
    map. See [Sensors](sensors.md#how-the-imu-is-mounted).
 4. **Run.** The map grows as it is built. **Stop** ends early and keeps the map so far. The bottom of the window shows the
    recording time in seconds and nanoseconds.
-5. **Save map folder…** Until then the map is only in memory.
+5. **Save map**, at the right end of the menu bar. Until then the map is only in memory.
 
 Then correct drift with [control points](control-points.md), [edit the path](editing.md), [georeference](georeference.md) it, write a [survey report](report.md), or [export](files.md#export).
 

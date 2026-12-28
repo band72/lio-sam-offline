@@ -49,17 +49,22 @@ void MainWindow::makeMenu() {
   import_->setShortcut(QKeySequence("Ctrl+I"));
   openFolder_->setShortcut(QKeySequence::Open);
   save_->setShortcut(QKeySequence::Save);
+  saveAs_->setShortcut(QKeySequence("Ctrl+Shift+S"));
+  closeMap_->setShortcut(QKeySequence("Ctrl+W"));
   file->addAction(import_);
   auto* open = file->addMenu("Open map");
   open->addActions({openFolder_, openFile_});
-  file->addAction(save_);
+  file->addSeparator();
+  file->addActions({save_, saveAs_});
   file->addSeparator();
   auto* import = file->addMenu("Import");
   press(import, named("importLandmarks"), "Surveyed points…");
   press(import, named("importReference"), "Reference trajectory…");
   file->addSeparator();
-  auto* quit = file->addAction("Quit", this, &QWidget::close);
-  quit->setShortcut(QKeySequence("Ctrl+Q"));
+  file->addAction(closeMap_);
+  auto* exit = file->addAction("Exit", this, &QWidget::close);
+  exit->setObjectName("exit");
+  exit->setShortcut(QKeySequence("Ctrl+Q"));
 
   auto* edit = menuBar()->addMenu("&Edit");
   edit->addAction(undoAction_);

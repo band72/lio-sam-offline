@@ -72,6 +72,6 @@ moving people.
 ## Good practice
 - In 2D, turn on the height slice so that walls show as thin lines, and move until they line up.
 - Work in small steps. **Undo** goes back one step.
-- Then use **Save map folder…** with a new folder. The map you opened is never changed.
+- Then **Save map** (Ctrl+S). To leave the map you opened as it is, use **File → Save map as…** and name a new folder.
 
 Maps made by early versions cannot be edited: process the bag again.
