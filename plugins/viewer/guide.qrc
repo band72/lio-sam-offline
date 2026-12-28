@@ -14,6 +14,7 @@
     <file alias="control-points.md">../../docs/guide/control-points.md</file>
     <file alias="georeference.md">../../docs/guide/georeference.md</file>
     <file alias="report.md">../../docs/guide/report.md</file>
+    <file alias="methodology.md">../../docs/guide/methodology.md</file>
     <file alias="files.md">../../docs/guide/files.md</file>
     <file alias="command-line.md">../../docs/guide/command-line.md</file>
     <file alias="troubleshooting.md">../../docs/guide/troubleshooting.md</file>
@@ -22,5 +23,30 @@
     <file alias="example-targets.png">../../docs/images/example-targets.png</file>
     <file alias="imu-mounting.png">../../docs/images/imu-mounting.png</file>
     <file alias="trajectory.png">../../docs/images/trajectory.png</file>
+    <file alias="methodology/asprs.png">../../docs/images/methodology/asprs.png</file>
+    <file alias="methodology/cloud.png">../../docs/images/methodology/cloud.png</file>
+    <file alias="methodology/cost.png">../../docs/images/methodology/cost.png</file>
+    <file alias="methodology/covariance.png">../../docs/images/methodology/covariance.png</file>
+    <file alias="methodology/doubt.png">../../docs/images/methodology/doubt.png</file>
+    <file alias="methodology/first.png">../../docs/images/methodology/first.png</file>
+    <file alias="methodology/global.png">../../docs/images/methodology/global.png</file>
+    <file alias="methodology/gnss.png">../../docs/images/methodology/gnss.png</file>
+    <file alias="methodology/linear.png">../../docs/images/methodology/linear.png</file>
+    <file alias="methodology/more.png">../../docs/images/methodology/more.png</file>
+    <file alias="methodology/nssda.png">../../docs/images/methodology/nssda.png</file>
+    <file alias="methodology/parts.png">../../docs/images/methodology/parts.png</file>
+    <file alias="methodology/placement.png">../../docs/images/methodology/placement.png</file>
+    <file alias="methodology/posterior.png">../../docs/images/methodology/posterior.png</file>
+    <file alias="methodology/redundancy.png">../../docs/images/methodology/redundancy.png</file>
+    <file alias="methodology/rmse.png">../../docs/images/methodology/rmse.png</file>
+    <file alias="methodology/robust.png">../../docs/images/methodology/robust.png</file>
+    <file alias="methodology/rule.png">../../docs/images/methodology/rule.png</file>
+    <file alias="methodology/seen.png">../../docs/images/methodology/seen.png</file>
+    <file alias="methodology/shift.png">../../docs/images/methodology/shift.png</file>
+    <file alias="methodology/step.png">../../docs/images/methodology/step.png</file>
+    <file alias="methodology/stepsigma.png">../../docs/images/methodology/stepsigma.png</file>
+    <file alias="methodology/survey.png">../../docs/images/methodology/survey.png</file>
+    <file alias="methodology/unknowns.png">../../docs/images/methodology/unknowns.png</file>
+    <file alias="methodology/update.png">../../docs/images/methodology/update.png</file>
   </qresource>
 </RCC>

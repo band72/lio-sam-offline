@@ -447,6 +447,28 @@ class ViewerTest : public QObject {
     QVERIFY(places > 80);
   }
 
+  void helpExplainsTheMethodWithItsEquations() {
+    HelpWindow h;
+    h.open("methodology");
+    auto* text = h.findChild<QTextBrowser*>("helpText");
+    int equations = 0;
+    for (QTextBlock b = text->document()->begin(); b.isValid(); b = b.next())
+      for (auto it = b.begin(); !it.atEnd(); ++it)
+        if (const auto f = it.fragment().charFormat(); f.isImageFormat()) {
+          const auto image = text->loadResource(QTextDocument::ImageResource, f.toImageFormat().name());
+          QVERIFY2(!image.isNull(), qPrintable(f.toImageFormat().name()));
+          ++equations;
+        }
+    QVERIFY(equations >= 20);
+    h.show();
+    QTest::qWait(100);
+    QCOMPARE(text->horizontalScrollBar()->maximum(), 0);  // the widest equation fits
+    const auto shown = text->toPlainText();
+    QVERIFY(shown.contains("Bowditch") && !shown.contains("<sub>"));
+    h.open("methodology#11-guidelines-for-the-trajectory");
+    QVERIFY(h.atHeading());
+  }
+
   void helpGoesBackAndSearches() {
     HelpWindow h;
     if (qEnvironmentVariableIsSet("HELP_PICTURE")) h.grab().save(qEnvironmentVariable("HELP_PICTURE"));
@@ -505,7 +527,8 @@ class ViewerTest : public QObject {
     QCOMPARE(h->place(), QString("report"));
     menuLine(w, {"Help", "About"})->trigger();
     auto* about = w.findChild<QMessageBox*>("aboutBox");
-    QVERIFY(about && about->text().contains("lio-sam-offline 0."));
+    QVERIFY(about && about->text().contains("Version " LIO_SAM_VERSION));
+    QVERIFY(w.windowTitle().endsWith("LIO-SAM Offline Viewer " LIO_SAM_VERSION));
     about->close();
   }
 

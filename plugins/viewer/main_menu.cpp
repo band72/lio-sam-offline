@@ -144,6 +144,8 @@ void MainWindow::makeMenu() {
   help->addSeparator();
   topic(help, "&Mouse and keys", "viewer#mouse");
   topic(help, "Forcing the &closure", "settings#forcing-the-closure");
+  topic(help, "&Guidelines for the trajectory", "methodology#11-guidelines-for-the-trajectory");
+  topic(help, "How Adjust works: method and &mathematics", "methodology");
   topic(help, "When something goes &wrong", "troubleshooting");
   help->addSeparator();
   auto* web = help->addAction("Project page on the web");
@@ -165,13 +167,15 @@ void MainWindow::showHelp(const QString& place) {
 }
 
 void MainWindow::showAbout() {
-  auto* box =
-      new QMessageBox(QMessageBox::NoIcon, "About LIO-SAM Offline",
-                      "<h3>LIO-SAM Offline Viewer</h3><p>lio-sam-offline " LIO_SAM_VERSION ", with Qt " + QString(qVersion()) +
-                          "</p><p>Makes survey maps from lidar and IMU recordings, without ROS.</p>"
-                          "<p>Based on LIO-SAM by Tixiao Shan and others (BSD 3-Clause). New code: MIT licence.</p>",
-                      QMessageBox::Ok, this);
+  auto* box = new QMessageBox(QMessageBox::NoIcon, "About LIO-SAM Offline",
+                              "<h3>LIO-SAM Offline Viewer</h3><p><b>Version " LIO_SAM_VERSION "</b>" +
+                                  QString(*LIO_SAM_REVISION ? "<br>Source revision " LIO_SAM_REVISION : "") +
+                                  "<br>Built with Qt " + qVersion() +
+                                  "</p><p>Makes survey maps from lidar and IMU recordings, without ROS.</p>"
+                                  "<p>Based on LIO-SAM by Tixiao Shan and others (BSD 3-Clause). New code: MIT licence.</p>",
+                              QMessageBox::Ok, this);
   box->setObjectName("aboutBox");
+  box->setTextInteractionFlags(Qt::TextBrowserInteraction);  // to copy the version into a report
   box->setAttribute(Qt::WA_DeleteOnClose);
   box->open();
 }

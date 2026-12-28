@@ -25,6 +25,7 @@ metres or US survey feet, and says which.
 | Heading | Project, recording, coordinate system, units, method, and what placed the map on Earth: control points, a reference trajectory or GPS |
 | Accuracy | Root mean square errors at control and check points, the 95% figure, and the statements of the ASPRS standard |
 | Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place. If the whole map was [moved to control](control-points.md#5-last-step-move-the-whole-map-to-control) last, also what is left at each point |
+| Method of adjustment | How Adjust works, its fixed standard deviations, the numbers for this map and the [global test](methodology.md#global-test). For the whole method see [Method and mathematics](methodology.md) |
 | Plan | The path, the points, and their errors as enlarged red lines |
 | Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS. Graphs of the height, the estimated accuracy and the difference from the reference |
 | Control points, check points | Surveyed coordinates and the differences ΔE, ΔN, ΔH for each |
@@ -66,14 +67,15 @@ surveyed too, but Adjust ignores it. Its error is a fair measure of the map.
 
 Select a point in the Landmarks panel and click **Check only**. Do this for some of your points, spread over the area. The 95%
 figure is calculated from check points only, following the NSSDA standard, which asks for at least 20 of them. With fewer,
-the report says that it is an indication.
+the report says that it is an indication. If easting and northing are not equally good, it uses the standard's
+[formula for that](methodology.md#8-stating-the-accuracy).
 
 A control point that corrects [only horizontally or only the height](control-points.md#horizontal-vertical-or-both) is listed as
 such. Its other error is still shown in the point's own line, but it is not counted in the totals and graphs.
 
 ### ASPRS statements
-The report also states the accuracy in the words of the *ASPRS Positional Accuracy Standards for Digital Geospatial Data*, 2nd
-Edition (2023), as horizontal, vertical and 3D root mean square errors in centimetres. That standard asks for:
+The report also states the accuracy in the words of the *ASPRS Positional Accuracy Standards for Digital Geospatial Data*, Edition 2,
+Version 2 (2024), as horizontal, vertical and 3D root mean square errors in centimetres. That standard asks for:
 
 - **At least 30 check points,** spread over the area. With fewer, the report uses the wording that the standard prescribes for that.
 - **The accuracy of the check points' own survey** as part of the result. Enter it with the project details, or give
@@ -83,7 +85,7 @@ Edition (2023), as horizontal, vertical and 3D root mean square errors in centim
   ASPRS statement. With fewer than ten points no error can be that large, so more than six times that of the others counts too. Find
   out why first: a mistake in its survey, its name or its place in the map, or a real fault of the map.
 
-The vertical statement is for open, hard ground; put your check points there. The report states what was measured. Whether that is
+The vertical statement is for open, hard ground; put your check points for heights there, preferably 3 m or more from walls and poles. The report states what was measured. Whether that is
 enough for your project is for you, or a licensed surveyor, to decide.
 
 The report warns if a check point was used by the last Adjust, or if a surveyed point has not been used yet. **Adjust map** again

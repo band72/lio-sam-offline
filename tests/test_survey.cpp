@@ -481,8 +481,8 @@ TEST(Report, StatesTheAsprsAccuracyOfEnoughCheckPoints) {
   const std::string html = surveyReport(m, info);
   const auto has = [](const std::string& in, const char* text) { return in.find(text) != std::string::npos; };
   // The survey's own 4 cm make 3 cm into 5.
-  EXPECT_TRUE(has(html, "2nd Edition (2023) for a 5 cm RMSE<sub>H</sub> horizontal positional accuracy class"));
-  EXPECT_TRUE(has(html, "RMSE<sub>H</sub> = 5.0 cm.") && has(html, "RMSE<sub>Z</sub> = 2.0 cm."));
+  EXPECT_TRUE(has(html, "Edition 2, Version 2 (2024) for a 5 cm RMSE<sub>H</sub> Horizontal Positional Accuracy Class"));
+  EXPECT_TRUE(has(html, "RMSE<sub>H</sub> = 5.0 cm.") && has(html, "RMSE<sub>V</sub> = 2.0 cm."));
   EXPECT_TRUE(has(html, "RMSE<sub>3D</sub> = 5.4 cm.") && has(html, "for a 6 cm RMSE<sub>3D</sub>"));
   EXPECT_FALSE(has(html, "ONLY") || has(html, "treat the figures"));
   EXPECT_TRUE(has(html, "off in the same direction") && has(html, "ΔH -0.020"));
@@ -552,7 +552,7 @@ TEST(Report, ListsTheLandmarksUsedAndTheirErrors) {
   const Accuracy a = accuracy(m, true);
   const std::string html = surveyReport(feet, {});
   char want[60];
-  std::snprintf(want, sizeof want, "%.3f US ft horizontal", 1.7308 * a.horizontal * 3937 / 1200);
+  std::snprintf(want, sizeof want, "%.3f US ft horizontal", 2.4477 * 0.5 * (a.x + a.y) * 3937 / 1200);
   EXPECT_NE(html.find(want), std::string::npos) << want;
   EXPECT_NE(section(html).find("Errors in US survey feet"), std::string::npos);
   EXPECT_NE(html.find("1200/3937"), std::string::npos);
@@ -566,6 +566,41 @@ TEST(Report, ListsTheLandmarksUsedAndTheirErrors) {
   EXPECT_NE(changed.find("has not been adjusted to: P110"), std::string::npos);
   const std::string gps = surveyReport(georeference(d.map, d.fixes, 0, kAntenna).map, {});
   EXPECT_NE(gps.find("GPS placed the map"), std::string::npos);
+}
+TEST(Report, FollowsNssdaWhereTheAxesDiffer) {
+  Drive d;
+  for (int k : {5, 60, 150, 195}) d.mark(k);
+  const Map adjusted = adjust(d.map).map;
+  const auto with = [&](double east, double north) {
+    Map m = adjusted;
+    for (int i = 0; i < 20; ++i) {
+      Landmark l{"C" + std::to_string(i), {sightingOf(m, std::size_t(10 + 6 * i))}, {}};
+      l.surveyed = positionOf(m, l.seen[0]) + *m.origin + Vector3d(i % 2 ? east : -east, i % 4 < 2 ? north : -north, 0);
+      l.check = true;
+      m.landmarks.push_back(l);
+    }
+    return surveyReport(m, {});
+  };
+  const auto has = [](const std::string& in, const char* text) { return in.find(text) != std::string::npos; };
+  EXPECT_TRUE(has(with(0.1, 0.1), "0.245 m horizontal"));   // 1.7308 times the 0.1414 of both
+  EXPECT_TRUE(has(with(0.1, 0.07), "0.208 m horizontal"));  // 2.4477 times the mean of the two
+  const std::string uneven = with(0.1, 0.01);               // for which NSSDA has no factor: at most 1.96 times 0.1005
+  EXPECT_TRUE(has(uneven, "0.197 m horizontal") && has(uneven, "less than 0.6"));
+  EXPECT_FALSE(has(with(0.1, 0.07), "less than 0.6"));
+}
+TEST(Report, ExplainsTheAdjustmentAndTestsIt) {
+  Drive d;
+  for (int k : {5, 60, 150, 195}) d.mark(k);
+  d.map.landmarks[1].horizontal = false;
+  const Map m = adjust(d.map).map;
+  const std::string html = surveyReport(m, {});
+  const auto has = [&](const char* text) { return html.find(text) != std::string::npos; };
+  EXPECT_TRUE(has("<h2>Method of adjustment</h2>") && has("0.050 metres") && has("0.010 metres"));
+  EXPECT_TRUE(has("3 horizontally and 4 in height"));
+  EXPECT_TRUE(has("Variance factor") && has("Redundancy"));
+  EXPECT_FALSE(has("nan"));
+  // Not of a map that was never adjusted.
+  EXPECT_EQ(surveyReport(d.map, {}).find("Method of adjustment"), std::string::npos);
 }
 TEST(Report, DoesNotClaimAccuracyItCannotKnow) {
   Drive d;
