@@ -602,6 +602,47 @@ TEST(Report, ExplainsTheAdjustmentAndTestsIt) {
   // Not of a map that was never adjusted.
   EXPECT_EQ(surveyReport(d.map, {}).find("Method of adjustment"), std::string::npos);
 }
+TEST(Report, ShowsHowThePathShifted) {
+  Drive d;
+  for (int k : {5, 60, 150, 195}) d.mark(k);
+  *d.map.landmarks[1].surveyed += Vector3d(0.3, 0.2, 0.4);  // so that the path has to bend
+  const auto section = [](const std::string& html) {
+    const auto from = html.find("<h2>Path shift</h2>");
+    return from == std::string::npos ? std::string() : html.substr(from, html.find("<h2>", from + 5) - from);
+  };
+  const auto count = [](const std::string& in, const std::string& what) {
+    std::size_t n = 0;
+    for (auto at = in.find(what); at != std::string::npos; at = in.find(what, at + 1)) ++n;
+    return n;
+  };
+  EXPECT_TRUE(section(surveyReport(d.map, {})).empty());  // never adjusted
+  Map m = adjust(d.map).map;
+  const std::string html = section(surveyReport(m, {}));
+  EXPECT_EQ(count(html, "<line class=shift "), 2 * m.trajectory.size());  // one at each keyframe, in both pictures
+  double most = 0;
+  for (std::size_t k = 0; k < m.trajectory.size(); ++k)
+    most = std::max(most, (m.trajectory[k].position - m.unadjusted[k].position).norm());
+  char want[40];
+  std::snprintf(want, sizeof want, "<td>%.3f</td>", most);
+  EXPECT_NE(html.find(want), std::string::npos) << want;
+  EXPECT_NE(html.find("times larger than true"), std::string::npos);
+  EXPECT_EQ(html.find("nan"), std::string::npos);
+  // In feet the figures change, and the pictures stay.
+  Map feet = m;
+  feet.units = Units::UsSurveyFeet;
+  const std::string other = section(surveyReport(feet, {}));
+  std::snprintf(want, sizeof want, "<td>%.3f</td>", most * 3937 / 1200);
+  EXPECT_NE(other.find(want), std::string::npos) << want;
+  EXPECT_EQ(other.find(" m "), std::string::npos);
+  // A long path does not make a report of many megabytes.
+  while (m.trajectory.size() < 20000)
+    for (auto* path : {&m.trajectory, &m.unadjusted}) path->insert(path->end(), path->begin(), path->begin() + 200);
+  m.accuracy.clear();
+  EXPECT_LT(section(surveyReport(m, {})).size(), 400000u);
+  // Nor is there a picture of nothing.
+  m.unadjusted = m.trajectory;
+  EXPECT_EQ(count(section(surveyReport(m, {})), "<line"), 0u);
+}
 TEST(Report, DoesNotClaimAccuracyItCannotKnow) {
   Drive d;
   EXPECT_NE(surveyReport(d.map, {}).find("accuracy cannot be stated"), std::string::npos);
