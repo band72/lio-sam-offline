@@ -48,7 +48,9 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
     b->setToolTip(tip);
     return b;
   };
-  place_ = button("placeLandmark", "Place landmark", "Then click a point in the map. Dragging still turns the view.");
+  place_ = button("placeLandmark", "Place landmark",
+                  "Then click a point in the map. In the Top view it goes to the building corner or the centre of the "
+                  "pole that you click near; F3 turns that off.");
   place_->setCheckable(true);
   import_ = button("importLandmarks", "Import CSV…",
                    "Surveyed coordinates, one per line: name,x,y,z. Leave out z if the height is not known. You choose their "

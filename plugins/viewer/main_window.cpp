@@ -339,7 +339,14 @@ MainWindow::MainWindow() {
   connect(landmarks_, &LandmarkPanel::moveWholeRequested, this, &MainWindow::moveWholeMap);
   connect(landmarks_, &LandmarkPanel::resetRequested, this, &MainWindow::resetMap);
   connect(landmarks_, &LandmarkPanel::placingToggled, this, [this](bool on) {
-    if (on) setMeasuring(false), setEditor(false), path_->stopSelecting(), useFlatOnce();
+    snapMarker_->show({});
+    if (on) {
+      setMeasuring(false), setEditor(false), path_->stopSelecting(), useFlatOnce();
+      setSnapping(true);
+      statusBar()->showMessage(scene_.isFlat() ? "Click a building corner, a pole or any other point. F3 turns snap off"
+                                               : "Click a point in the map. Snap (F3) finds corners and centres in the Top view");
+    }
+    redraw();
   });
   connect(landmarks_, &LandmarkPanel::placeRequested, this, [this](int keyframe) {
     if (std::size_t(keyframe) >= map_.trajectory.size()) return;
@@ -435,7 +442,8 @@ MainWindow::MainWindow() {
   snapAction_ = action("snap", "Snap to corners and centres", nullptr);
   snapAction_->setCheckable(true);
   snapAction_->setChecked(true);
-  snapAction_->setToolTip("While measuring: go to building corners and the centre of poles and other round things");
+  snapAction_->setToolTip(
+      "While measuring or placing landmarks: go to building corners and the centre of poles and other round things");
   connect(snapAction_, &QAction::triggered, this, &MainWindow::setSnapping);
   connect(measure_, &MeasurePanel::snapsToggled, this, &MainWindow::setSnapping);
   measureAction_ = action("measure", "Measure in 2D", nullptr);
@@ -447,7 +455,7 @@ MainWindow::MainWindow() {
     redraw();
   });
   connect(measure_, &MeasurePanel::closeRequested, this, [this] { setMeasuring(false); });
-  scene_.onHover([this](int x, int y) { measureHover(x, y); });
+  scene_.onHover([this](int x, int y) { measureHover(x, y), placeHover(x, y); });
 
   scene_.onDrag([this](const PathChange& c, bool done) { dragging(c, done); });
   // Leave VTK's event handling before opening a dialog.
@@ -1096,10 +1104,15 @@ void setPosition(Landmark& l, const std::optional<Eigen::Vector3d>& surveyed, bo
 
 void MainWindow::addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
                              bool hasHeight) {
+  placeLandmark([&] { return sightingOf(map_, point); }, name, surveyed, hasHeight);
+}
+
+void MainWindow::placeLandmark(const std::function<Sighting()>& where, const QString& name,
+                               const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight) {
   changeLandmarks([&](std::vector<Landmark>& all) {
     const std::string n = name.trimmed().toStdString();
     checkLandmarkName(n);
-    const Sighting seen = sightingOf(map_, point);
+    const Sighting seen = where();
     auto l = std::find_if(all.begin(), all.end(), [&](const Landmark& o) { return o.name == n; });
     if (l == all.end()) l = all.insert(l, {n, {}, {}});
     l->seen.push_back(seen);
@@ -1283,6 +1296,7 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event) {
 void MainWindow::setView(View view) {
   if (scene_.isEditor() && view != View::Top) setEditor(false);
   if (measuring_ && view != View::Top) setMeasuring(false);
+  if (view != View::Top) snapMarker_->show({});
   (view == View::Top ? view2d_ : view3d_)->setChecked(true);
   scene_.setView(view);
   viewButtons_[int(scene_.view())]->setChecked(true);  // FPV needs a path
@@ -1534,14 +1548,16 @@ void MainWindow::clicked(int x, int y) {
     return;
   }
   // Mouse positions are in device pixels, as is the picture.
-  const auto point = scene_.pick(x, y);
-  if (!point) {
+  const auto object = objectAt(x, y);
+  const auto point = object ? std::nullopt : scene_.pick(x, y);
+  if (!object && !point) {
     statusBar()->showMessage("No map point there: click directly on a point, or zoom in");
     return;
   }
   const auto entry = askLandmark(this, map_.landmarks, nullptr, unit());
   if (!entry) return;
-  addLandmark(*point, entry->name, entry->surveyed, entry->hasHeight);
+  if (!object) return addLandmark(*point, entry->name, entry->surveyed, entry->hasHeight);
+  placeLandmark([&] { return object->seen; }, entry->name, entry->surveyed, entry->hasHeight);
 }
 
 void MainWindow::editLandmark(int landmark) {
