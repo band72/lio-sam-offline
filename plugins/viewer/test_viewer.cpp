@@ -27,6 +27,9 @@
 #include <QToolButton>
 #include <QMenu>
 #include <QMenuBar>
+#include <QFileDialog>
+#include <QTimer>
+#include <QDir>
 #include <QMessageBox>
 #include <QRegularExpression>
 #include <QTextBlock>
@@ -540,7 +543,7 @@ class ViewerTest : public QObject {
     QVERIFY(!enabled(w, "saveMap") && !enabled(w, "exportTrajectory") && !enabled(w, "exportLandmarks"));
     const QString source = driftedFolder();
     QCOMPARE(result(w, [&] { w.openMapAt(source); }), QString());
-    QVERIFY(enabled(w, "saveMap") && enabled(w, "exportTrajectory") && !enabled(w, "exportLandmarks"));
+    QVERIFY(enabled(w, "saveMapAs") && enabled(w, "exportTrajectory") && !enabled(w, "exportLandmarks"));
     addThree(w);
     QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
     QVERIFY(enabled(w, "exportLandmarks"));
@@ -553,6 +556,88 @@ class ViewerTest : public QObject {
     QCOMPARE(result(again, [&] { again.openMapAt(at("adjusted")); }), QString());
     QCOMPARE(int(again.map().landmarks.size()), 3);
     QVERIFY(std::abs(again.map().trajectory.back().position.y()) < 0.1);
+  }
+
+  void saveIsReadyWhenThereIsSomethingToSave() {
+    MainWindow w;
+    auto* button = w.findChild<QToolButton*>("saveButton");
+    QVERIFY(button);
+    const auto ready = [&](bool save, bool as) {
+      return enabled(w, "saveMap") == save && button->isEnabled() == save && enabled(w, "saveMapAs") == as &&
+             enabled(w, "closeMap") == as;
+    };
+    QVERIFY(ready(false, false));
+    const QString folder = driftedFolder();
+    QCOMPARE(result(w, [&] { w.openMapAt(folder); }), QString());
+    QVERIFY(ready(false, true) && !w.isWindowModified());  // it is on disk already
+    addThree(w);
+    QVERIFY(ready(true, true) && w.isWindowModified());
+    if (qEnvironmentVariableIsSet("SAVE_PICTURE")) {
+      w.resize(1300, 750), w.show();
+      QTest::qWait(300);
+      w.grab().save(qEnvironmentVariable("SAVE_PICTURE"));
+      QMenu* file = w.menuBar()->actions().front()->menu();
+      file->popup({0, 0});
+      QTest::qWait(100);
+      file->grab().save(qEnvironmentVariable("SAVE_PICTURE") + ".menu.png");
+      file->hide();
+    }
+    QCOMPARE(result(w, [&] { button->click(); }), QString());  // to where it came from, without asking
+    QVERIFY(ready(false, true) && !w.isWindowModified());
+    QCOMPARE(int(openMap(folder.toStdString()).landmarks.size()), 3);
+    QVERIFY(openMap((folder + "/previous-version").toStdString()).landmarks.empty());
+    // After Save as, Save goes to the new folder.
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("elsewhere")); }), QString());
+    w.removeLandmark(0);
+    QCOMPARE(result(w, [&] { w.findChild<QAction*>("saveMap")->trigger(); }), QString());
+    QCOMPARE(int(openMap(at("elsewhere").toStdString()).landmarks.size()), 2);
+    QCOMPARE(int(openMap(folder.toStdString()).landmarks.size()), 3);
+    w.setUnits(Units::UsSurveyFeet);  // which the folder records
+    QVERIFY(ready(true, true));
+  }
+
+  void closingAMapLeavesTheProgramOpen() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    w.show();
+    w.setView(View::Fpv);
+    w.findChild<QAction*>("closeMap")->trigger();
+    QVERIFY(w.isVisible() && !w.map().cloud && w.map().trajectory.empty() && w.scene().pointCount(Layer::Map) == 0);
+    QVERIFY(w.scene().pointCount(Layer::Path) == 0 && w.scene().view() != View::Fpv);
+    QCOMPARE(w.findChild<QLabel*>("mapInfo")->text(), QString("None open"));
+    for (const char* name : {"saveMap", "saveMapAs", "closeMap", "export", "undo", "report", "trajectoryEditor"})
+      QVERIFY2(!enabled(w, name), name);
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());  // and another can be opened
+    QVERIFY(w.scene().pointCount(Layer::Map) > 0);
+  }
+
+  void closingOffersToSave() {
+    MainWindow w;
+    const QString folder = driftedFolder();
+    QCOMPARE(result(w, [&] { w.openMapAt(folder); }), QString());
+    addThree(w);
+    const auto answer = [&](QMessageBox::StandardButton b) {
+      QTimer::singleShot(0, &w, [&w, b] {
+        auto* box = w.findChild<QMessageBox*>("unsavedBox");
+        QVERIFY(box && box->button(b));
+        box->button(b)->click();
+      });
+      w.findChild<QAction*>("closeMap")->trigger();
+    };
+    answer(QMessageBox::Cancel);
+    QVERIFY(w.map().cloud);
+    answer(QMessageBox::Save);
+    QVERIFY(!w.map().cloud);
+    QCOMPARE(int(openMap(folder.toStdString()).landmarks.size()), 3);
+    // If it cannot be saved, it stays open.
+    QCOMPARE(result(w, [&] { w.openMapAt(folder); }), QString());
+    w.removeLandmark(0);
+    QVERIFY(QDir(folder).removeRecursively());
+    std::ofstream(folder.toStdString()) << "a file in its place";
+    answer(QMessageBox::Save);
+    QVERIFY(w.map().cloud && enabled(w, "saveMap"));
+    answer(QMessageBox::Discard);
+    QVERIFY(!w.map().cloud);
   }
 
   void picksThePointUnderTheCursor() {
@@ -1237,8 +1322,9 @@ class ViewerTest : public QObject {
           if (a->objectName() == name && !qobject_cast<QToolButton*>(m->parent())) return std::pair{m, a};
       return std::pair<QMenu*, QAction*>{};
     };
-    for (const char* name : {"import", "openFolder", "openFile", "saveMap", "export", "exportTrajectory", "exportLandmarks",
-                             "exportLines", "exportErrors", "report", "run", "settings", "georeference", "undo"})
+    for (const char* name :
+         {"import", "openFolder", "openFile", "saveMap", "saveMapAs", "closeMap", "exit", "export", "exportTrajectory",
+          "exportLandmarks", "exportLines", "exportErrors", "report", "run", "settings", "georeference", "undo"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");
@@ -1647,6 +1733,17 @@ class ViewerTest : public QObject {
     QVERIFY(std::abs(moved - 0.25 * seconds) < 0.1);
     QVERIFY(w.scene().pointCount(Layer::Map) > 1000);
     QVERIFY(pressable(w, "placeLandmark"));
+    // Save asks where a new map goes, and proposes a folder beside the recording.
+    QVERIFY(enabled(w, "saveMap"));
+    QTimer::singleShot(0, &w, [&w] {
+      auto* dialog = w.findChild<QFileDialog*>("saveMapDialog");
+      QVERIFY(dialog);
+      QTimer::singleShot(0, dialog,
+                         [dialog] { dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save)->click(); });
+    });
+    QCOMPARE(result(w, [&] { w.findChild<QAction*>("saveMap")->trigger(); }), QString());
+    QVERIFY(!enabled(w, "saveMap"));
+    QCOMPARE(openMap(at("box-map").toStdString()).sizes.size(), w.map().sizes.size());
     QCOMPARE(result(w, [&] { w.saveMapTo(at("run_out")); }), QString());
     QCOMPARE(openMap(at("run_out").toStdString()).sizes.size(), w.map().sizes.size());
   }

@@ -360,6 +360,42 @@ void saveMap(const Map& map, const std::string& dir) {
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
 }
 
+void replaceMap(const Map& map, const std::string& dir) {
+  // GlobalMap.pcd leaves first and arrives last, because a folder that has it is complete.
+  static const char* const kFiles[] = {"GlobalMap.pcd",  "transformations.pcd", "keyframes.csv",  "origin.csv",
+                                       "misclosure.csv", "loops.csv",           "unadjusted.pcd", "scans.csv",
+                                       "accuracy.csv",   "history.csv",         "landmarks.csv"};
+  const fs::path folder(dir), before = folder / "previous-version";
+  if (!fs::exists(folder / "GlobalMap.pcd")) return saveMap(map, dir);
+
+  // Written completely beside the old version first, so running out of space cannot harm that.
+  const fs::path fresh = folder / (".saving-" + std::to_string(platform::processId()));
+  std::vector<std::pair<fs::path, fs::path>> moved;
+  const auto move = [&](const fs::path& from, const fs::path& to) {
+    if (!fs::exists(from)) return;
+    fs::rename(from, to);
+    moved.push_back({from, to});
+  };
+  const fs::path older = fresh / "older";  // the version that previous-version holds now
+  try {
+    saveMap(map, fresh.string());
+    fs::create_directory(older);
+    fs::create_directories(before);
+    for (const char* f : kFiles) move(before / f, older / f);
+    for (const char* f : kFiles) move(folder / f, before / f);
+    for (auto f = std::rbegin(kFiles); f != std::rend(kFiles); ++f) move(fresh / *f, folder / *f);
+  } catch (const std::exception& e) {
+    std::error_code error;
+    for (auto m = moved.rbegin(); m != moved.rend() && !error; ++m) fs::rename(m->second, m->first, error);
+    if (error)
+      throw std::runtime_error(dir + ": could not be saved. Its files are in " + before.string() + " and " + fresh.string());
+    fs::remove_all(fresh, error);
+    throw std::runtime_error(dir + ": not saved, the map there is unchanged: " + e.what());
+  }
+  std::error_code error;
+  fs::remove_all(fresh, error);
+}
+
 void exportTrajectory(const Map& map, const std::string& path) {
   if (map.trajectory.empty()) throw std::runtime_error("this map has no trajectory to export");
   writeTrack(trackOf(map), path, map.units);

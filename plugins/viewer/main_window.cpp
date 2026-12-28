@@ -9,6 +9,8 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QDir>
+#include <QEventLoop>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
@@ -24,6 +26,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QScreen>
@@ -197,7 +200,13 @@ MainWindow::MainWindow() {
   connect(poll_, &QTimer::timeout, this, &MainWindow::showProgress);
   openFolder_ = action("openFolder", "Map folder…", &MainWindow::chooseMapFolder);
   openFile_ = action("openFile", "PCD or PLY file…", &MainWindow::chooseMapFile);
-  save_ = action("saveMap", "Save map folder…", &MainWindow::chooseSave);
+  save_ = action("saveMap", "Save map", &MainWindow::save);
+  saveAs_ = action("saveMapAs", "Save map as…", &MainWindow::chooseSave);
+  saveAs_->setToolTip("Save to a new folder. From then on, Save map goes there.");
+  closeMap_ = action("closeMap", "Close map", nullptr);
+  connect(closeMap_, &QAction::triggered, this, [this] {
+    if (!busy_ && mayDiscard()) closeMap();
+  });
   export_ = action("export", "Map…", &MainWindow::chooseExport);
   exportTrajectory_ = action("exportTrajectory", "Trajectory…", &MainWindow::chooseTrajectoryExport);
   exportLandmarks_ = action("exportLandmarks", "Landmarks…", &MainWindow::chooseLandmarkExport);
@@ -423,6 +432,16 @@ MainWindow::MainWindow() {
   progress_ = new QProgressBar;
   progress_->setMaximumWidth(200);
   statusBar()->addPermanentWidget(progress_);
+  saveButton_ = new QToolButton;  // always in sight, at the end of the menu bar
+  saveButton_->setObjectName("saveButton");
+  saveButton_->setText("Save map");
+  saveButton_->setAutoRaise(true);
+  saveButton_->setStyleSheet(
+      "QToolButton { padding: 3px 12px; margin: 1px 6px; border-radius: 4px; }"
+      "QToolButton:enabled { background: #1f6fb5; color: white; font-weight: bold; }"
+      "QToolButton:enabled:hover { background: #2a85d6; }");
+  connect(saveButton_, &QToolButton::clicked, save_, &QAction::trigger);
+  menuBar()->setCornerWidget(saveButton_, Qt::TopRightCorner);
   setBusy({});
   makeMenu();  // which takes over what can be used now
   statusBar()->showMessage("Open a map or import a bag in the File menu to begin. Help → Step-by-step guide (F1) shows how.");
@@ -485,6 +504,7 @@ void MainWindow::openMapAt(const QString& path) {
       "Opening " + path + " …", [p = path.toStdString()] { return openMap(p); },
       [this, path](Map map) {
         setMap(std::move(map), QFileInfo(path).fileName(), false);
+        if (QFileInfo(path).isDir()) folder_ = path;
         statusBar()->showMessage("Opened " + path);
       });
 }
@@ -581,6 +601,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   adjusted_ = edited_ = choseView_ = false;
   path_->stopSelecting();
   unsaved_ = unsaved;
+  folder_.clear();
   landmarks_->stopPlacing();
   title_ = title;
   play_->setChecked(false);
@@ -626,7 +647,7 @@ void MainWindow::runMapping() {
         QString text = QString::fromStdString(describe(closure, unit()));
         if (!gap.isEmpty()) text += " " + gap;
         if (closure.worthSpreading()) text += " Settings can spread it along the path.";
-        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%6%5%4 Use Save map folder to keep the map.")
+        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%6%5%4 Use Save map to keep it.")
                                      .arg(stopped ? "Stopped" : "Finished")
                                      .arg(seconds, 0, 'f', 0)
                                      .arg(state->loops.load())
@@ -757,6 +778,7 @@ void MainWindow::nameSystem(int epsg) {
 
 void MainWindow::setUnits(Units units) {
   if (busy_) return units_->setUnits(map_.units);
+  if (map_.cloud && map_.units != units) unsaved_ = true;  // a map folder records them
   config_.units = map_.units = base_.units = original_.units = units;
   units_->setUnits(units);
   if (!map_.cloud) return;
@@ -976,10 +998,36 @@ void MainWindow::exportPointErrorsTo(const QString& path) {
 void MainWindow::saveMapTo(const QString& folder) {
   inBackground<bool>(
       "Saving " + folder + " …", [map = map_, p = folder.toStdString()] { return saveMap(map, p), true; },
-      [this, folder](bool) {
-        unsaved_ = false;
-        statusBar()->showMessage("Saved " + folder);
+      [this, folder](bool) { saved(folder, "Saved " + folder); });
+}
+
+void MainWindow::save() {
+  if (busy_ || !map_.cloud) return;
+  if (folder_.isEmpty()) return chooseSave();
+  inBackground<bool>(
+      "Saving " + folder_ + " …", [map = map_, p = folder_.toStdString()] { return replaceMap(map, p), true; },
+      [this, folder = folder_](bool) {
+        saved(folder, "Saved " + folder + ". The version before is in its subfolder previous-version.");
       });
+}
+
+void MainWindow::saved(const QString& folder, const QString& message) {
+  unsaved_ = false;
+  folder_ = folder;
+  title_ = QFileInfo(folder).fileName();
+  showInfo();
+  statusBar()->showMessage(message);
+}
+
+void MainWindow::closeMap() {
+  if (busy_ || !map_.cloud) return;
+  if (scene_.view() == View::Fpv) setView(View::Perspective);
+  Map none;
+  none.units = map_.units;
+  setMap(std::move(none), {}, false);
+  updateControls();
+  redraw();
+  statusBar()->showMessage("Closed the map. Open a map or import a bag in the File menu.");
 }
 
 void MainWindow::changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change) {
@@ -1344,13 +1392,18 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
 }
 
 void MainWindow::showMap(bool frame) {
-  scene_.setMap(map_.cloud, heightsAbovePath(map_));
+  map_.cloud ? scene_.setMap(map_.cloud, heightsAbovePath(map_)) : scene_.setMap(MapCloud::Ptr(new MapCloud));
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
   showLandmarks();
   showReference();
   showSelection();
   if (frame) scene_.frameAll();
+  showInfo();
+}
+
+void MainWindow::showInfo() {
+  if (!map_.cloud) return mapInfo_->setText("None open");
   const QString title = title_ + (edited_ ? " (path edited)" : "") + (adjusted_ ? " (adjusted)" : "");
   const std::string gap = edited_ || adjusted_ ? "" : gapOf(map_, unit());
   mapInfo_->setText(QLocale(QLocale::English).toString(qulonglong(map_.cloud->size())) + " points\n" +
@@ -1459,13 +1512,26 @@ void MainWindow::editLandmark(int landmark) {
 
 bool MainWindow::mayDiscard(bool landmarksStay) {
   if (!unsaved_ && !run_state_) return true;
-  return QMessageBox::question(this, run_state_ ? "Mapping is running" : "Unsaved changes",
-                               run_state_ ? "Stop mapping and discard the result?"
-                               : landmarksStay
-                                   ? "The map has not been saved to a map folder. Discard it? If this bag was recorded at the "
-                                     "same time, its landmarks are kept for the new map."
-                                   : "The map or its landmarks have not been saved to a map folder. Discard them?",
-                               QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard;
+  QMessageBox box(QMessageBox::Question, run_state_ ? "Mapping is running" : "Unsaved changes",
+                  run_state_ ? "Stop mapping and discard the result?"
+                  : landmarksStay
+                      ? "The map has not been saved. Save it first? If this bag was recorded at the same time, its landmarks "
+                        "are kept for the new map."
+                      : "The map or its landmarks have changes that are not saved. Save them?",
+                  QMessageBox::Discard | QMessageBox::Cancel, this);
+  box.setObjectName("unsavedBox");
+  if (!busy_) box.addButton(QMessageBox::Save);
+  box.setDefaultButton(busy_ ? QMessageBox::Cancel : QMessageBox::Save);
+  const int answer = box.exec();
+  if (answer != QMessageBox::Save) return answer == QMessageBox::Discard;
+  save();
+  if (busy_) {
+    QEventLoop wait;  // the window stays responsive, but busy
+    connect(this, &MainWindow::finished, &wait, &QEventLoop::quit);
+    connect(this, &MainWindow::failed, &wait, &QEventLoop::quit);
+    wait.exec();
+  }
+  return !unsaved_;
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) { event->setAccepted(mayDiscard()); }
@@ -1563,7 +1629,18 @@ void MainWindow::updateControls() {
   viewButtons_[int(View::Fpv)]->setEnabled(scene_.pathSize() > 1);
   viewButtons_[int(scene_.view())]->setChecked(true);
   showRide();
-  save_->setEnabled(!busy_ && map_.cloud);
+  save_->setEnabled(!busy_ && map_.cloud && unsaved_);
+  saveAs_->setEnabled(!busy_ && map_.cloud);
+  closeMap_->setEnabled(!busy_ && map_.cloud);
+  save_->setToolTip(!map_.cloud ? "Ready once a map is open or Run has made one"
+                    : !unsaved_ ? "Everything is saved"
+                    : folder_.isEmpty()
+                        ? "Save the map to a new folder"
+                        : "Save to " + folder_ + ". The version before is kept in its subfolder previous-version.");
+  saveButton_->setEnabled(save_->isEnabled());
+  saveButton_->setToolTip(save_->toolTip());
+  setWindowTitle((map_.cloud ? title_ + "[*] – " : QString()) + "LIO-SAM Offline Viewer");
+  setWindowModified(map_.cloud && unsaved_);
   report_->setEnabled(!busy_ && map_.trajectory.size() >= 2);
   georeference_->setEnabled(!busy_ && !map_.trajectory.empty() && bag_ && !bag_->fixes.empty());
   exportTrajectory_->setEnabled(!busy_ && !map_.trajectory.empty());
@@ -1786,8 +1863,21 @@ void MainWindow::chooseLandmarkImport() {
 }
 
 void MainWindow::chooseSave() {
-  const auto path = QFileDialog::getExistingDirectory(this, "Save map: choose or create an empty folder");
-  if (!path.isEmpty()) saveMapTo(path);
+  // Beside the folder it is in, or the recording it was made from.
+  const QString beside = !folder_.isEmpty() ? folder_ : bagPath_;
+  const QDir parent = beside.isEmpty() ? QDir::home() : QFileInfo(beside).absoluteDir();
+  QString name = title_.section(" (", 0, 0);
+  if (folder_.isEmpty()) name = QFileInfo(name).completeBaseName() + "-map";
+  QString free = name;
+  for (int n = 2; parent.exists(free); ++n) free = name + "-" + QString::number(n);
+  QFileDialog dialog(this, "Save map: name a new folder for it", parent.path());
+  dialog.setObjectName("saveMapDialog");
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setOption(QFileDialog::DontConfirmOverwrite);  // nothing is: saveMap() refuses a folder with files
+  dialog.setLabelText(QFileDialog::FileName, "Folder name:");
+  dialog.setNameFilter("Map folder (*)");
+  dialog.selectFile(free);
+  if (dialog.exec() == QDialog::Accepted) saveMapTo(dialog.selectedFiles().first());
 }
 
 }  // namespace lio_sam_offline

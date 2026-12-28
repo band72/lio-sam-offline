@@ -65,7 +65,9 @@ class MainWindow : public QMainWindow {
   void exportLandmarksTo(const QString& path);
   void exportControlLinesTo(const QString& path);  // see writeControlLines()
   void exportPointErrorsTo(const QString& path);   // of each pass by a surveyed point
-  void saveMapTo(const QString& folder);
+  void saveMapTo(const QString& folder);           // new or empty. From then on, save() goes there
+  void save();      // over the folder it was opened from or saved to; asks for one if there is none
+  void closeMap();  // discards what is not saved. An imported bag stays
 
   // Places a landmark at a map point. An existing name gains another sighting.
   // Without `hasHeight`, only x and y of `surveyed` count.
@@ -165,8 +167,10 @@ class MainWindow : public QMainWindow {
   void clicked(int x, int y);
   void editLandmark(int landmark);
   bool canReset() const { return adjusted_ || edited_ || map_.origin != original_.origin || map_.cloud != original_.cloud; }
-  bool mayDiscard(bool landmarksStay = false);  // asks if landmarks or an adjustment would be lost
+  bool mayDiscard(bool landmarksStay = false);  // offers to save first, if anything would be lost
+  void saved(const QString& folder, const QString& message);
   void showMap(bool frame);
+  void showInfo();  // about the map, in the Display panel
   void showLandmarks();
   void setMap(Map map, const QString& title, bool unsaved);
   void showProgress();
@@ -182,7 +186,7 @@ class MainWindow : public QMainWindow {
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
   QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *exportErrors_,
-      *exportLines_, *save_, *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
+      *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
@@ -221,7 +225,8 @@ class MainWindow : public QMainWindow {
   std::optional<std::size_t> firstEnd_;  // clicked, while the other end is still to come
   std::optional<Doubt> doubt_;           // from the last adjustment
   bool edited_ = false, choseView_ = false;
-  QString title_;
+  QString title_, folder_;  // where save() writes; empty if the map is in no map folder
+  QToolButton* saveButton_;
   std::vector<LandmarkError> errors_;  // from the last adjustment
   bool adjusted_ = false, unsaved_ = false;
   Eigen::Vector3d antenna_ = Eigen::Vector3d::Zero();
