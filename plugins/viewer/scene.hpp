@@ -85,6 +85,7 @@ class Scene {
   void look(double left, double up);  // turns the first person view by these angles in radians
   // Called when the mouse wheel has moved the first person view.
   void onRide(std::function<void()> callback) { onRide_ = std::move(callback); }
+  void zoomTo(const Eigen::Vector3d& place);  // the same from close by, or as close as it is already
   void lookAt(const Eigen::Vector3d& place);  // moves the view without turning it
 
   // Highlights part of the path, drawn over everything else. Empty clears it.

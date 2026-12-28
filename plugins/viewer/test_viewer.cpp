@@ -1,3 +1,4 @@
+#include <vtkCamera.h>
 #include <vtkImageData.h>
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
@@ -1061,6 +1062,78 @@ class ViewerTest : public QObject {
     QVERIFY(picture->grab().toImage() == pack);
   }
 
+  void choosingALandmarkZoomsToIt() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    QCOMPARE(result(w, [&] { w.addLandmark(90, "P0", Eigen::Vector3d(0, 1, 0)); }), QString());  // seen twice
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    auto* camera = s.window()->GetRenderers()->GetFirstRenderer()->GetActiveCamera();
+    auto* table = w.findChild<QTableWidget*>("landmarkTable");
+    const auto place = [&](int i, std::size_t visit = 0) {
+      return positionOf(w.map(), w.map().landmarks[std::size_t(i)].seen[visit]);
+    };
+    const auto off = [&](const Eigen::Vector3d& at) { return (Eigen::Vector3d(camera->GetFocalPoint()) - at).norm(); };
+    const auto click = [&](int row) {
+      QTest::mouseClick(table->viewport(), Qt::LeftButton, {}, table->visualItemRect(table->item(row, 0)).center());
+    };
+    w.setView(View::Top);
+    s.frameAll();
+    QVERIFY(camera->GetParallelScale() > 10);
+    click(1);
+    QVERIFY(off(place(1)) < 1e-6 && camera->GetParallelScale() <= 4);
+    camera->SetParallelScale(2);
+    QTest::keyClick(table, Qt::Key_Down);  // the keys do, too, and stay as close as one is
+    QVERIFY(off(place(2)) < 1e-6 && camera->GetParallelScale() == 2);
+    click(0);
+    QVERIFY(off(place(0, 0)) < 1e-6);
+    click(0);
+    QVERIFY(off(place(0, 1)) < 1e-6 && w.statusBar()->currentMessage().contains("place 2 of 2"));
+    click(0);
+    QVERIFY(off(place(0, 0)) < 1e-6);
+
+    w.setView(View::Perspective);
+    s.frameAll();
+    click(1);
+    QVERIFY(off(place(1)) < 1e-6 && std::abs(camera->GetDistance() * std::tan(camera->GetViewAngle() * M_PI / 360) - 4) < 0.01);
+    w.setView(View::Fpv);
+    click(2);
+    const Eigen::Vector3d eye(camera->GetPosition()), ahead = Eigen::Vector3d(camera->GetFocalPoint()) - eye;
+    QVERIFY((eye - place(2)).norm() < 3);
+    QVERIFY(ahead.normalized().dot((place(2) - eye).normalized()) > 0.999);
+    QCOMPARE(w.findChild<QSlider*>("rideSlider")->value(), 100);
+    w.setView(View::Top);
+
+    // What is not a choice leaves the view alone: changes to the map, and the boxes of the chosen point.
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    s.lookAt({20, 9, 0});
+    table->item(1, table->columnCount() - 1)->setCheckState(Qt::Unchecked);
+    QTRY_VERIFY(!w.map().landmarks[1].vertical);
+    QVERIFY(off({20, 9, 0}) < 1e-6 && table->currentRow() == 2);
+    click(1);
+    QVERIFY(off(place(1)) < 1e-6);
+
+    // Not placed yet: where its coordinates say.
+    std::ofstream(at("more.csv").toStdString()) << "Q,30,1,0\n";
+    w.importLandmarksFrom(at("more.csv"));
+    const int q = table->rowCount() - 1;
+    table->selectRow(q);
+    QVERIFY(off(Eigen::Vector3d(30, 1, 0) - *w.map().origin) < 1e-6 && w.statusBar()->currentMessage().contains("not placed"));
+  }
+  void unplacedLandmarksWithoutCoordinatesLeaveTheView() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    std::ofstream(at("alone.csv").toStdString()) << "Q,30,1,0\n";
+    w.importLandmarksFrom(at("alone.csv"));
+    auto* camera = w.scene().window()->GetRenderers()->GetFirstRenderer()->GetActiveCamera();
+    const double before = camera->GetFocalPoint()[0];
+    w.findChild<QTableWidget*>("landmarkTable")->selectRow(0);
+    QCOMPARE(camera->GetFocalPoint()[0], before);
+    QVERIFY(w.statusBar()->currentMessage().contains("Place landmark"));
+  }
   void trajectoryEditorMovesNodes() {
     MainWindow w;
     w.resize(1400, 900);

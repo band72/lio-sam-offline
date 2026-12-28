@@ -77,6 +77,7 @@ position of the path is a node that you can move. See [Editing single nodes](edi
 | Middle drag, or Shift + left drag | Move | Move |
 | Wheel | Zoom | Zoom |
 | Click the path | Shows the recording time there | The same |
+| Click a point in the Landmarks table | Zooms to it | The same |
 
 **Esc** cancels placing or selecting. **Ctrl+Z** undoes.
 

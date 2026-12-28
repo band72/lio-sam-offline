@@ -708,6 +708,25 @@ void Scene::lookAt(const Eigen::Vector3d& place) {
   touched_ = true;
 }
 
+void Scene::zoomTo(const Eigen::Vector3d& place) {
+  constexpr double kNear = 4;  // metres from the middle of the picture to its top
+  lookAt(place);
+  auto* camera = renderer_->GetActiveCamera();
+  if (view_ == View::Fpv) {  // turn to it as well
+    const Eigen::Vector3d eye(camera->GetPosition()), way = place - eye, now = Eigen::Vector3d(camera->GetFocalPoint()) - eye;
+    const auto up = [](const Eigen::Vector3d& v) { return std::atan2(v.z(), v.head<2>().norm()); };
+    return look(std::atan2(way.y(), way.x()) - std::atan2(now.y(), now.x()), up(way) - up(now));
+  }
+  if (view_ == View::Perspective) {
+    const double distance = kNear / std::tan(camera->GetViewAngle() * M_PI / 360);
+    const Eigen::Vector3d away = Eigen::Vector3d(camera->GetPosition()) - place;
+    if (away.norm() > distance) camera->SetPosition(Eigen::Vector3d(place + away.normalized() * distance).data());
+  } else {
+    camera->SetParallelScale(std::min(camera->GetParallelScale(), kNear));
+  }
+  renderer_->ResetCameraClippingRange();
+}
+
 void Scene::setVisible(Layer layer, bool visible) {
   wanted_[static_cast<int>(layer)] = visible;
   showLayers();

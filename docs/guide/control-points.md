@@ -33,6 +33,10 @@ wrong, the map cannot be made to fit. They appear in the table, not yet placed i
 If the path passes the same object twice, place it on both visits under the same name. This also removes doubled walls, and works
 without surveyed coordinates.
 
+**To find a point again,** click it in the table, or go through the table with the arrow keys: the view zooms to it. If it is placed
+more than once, click it again for the next place. A point that is not placed yet is shown where its coordinates say, as soon as the
+map has survey coordinates or enough other points are placed. That makes the rest easier to place.
+
 ## 4. Adjust
 Click **Adjust map**. The table shows each point's error. Change anything and click it again as often as you like. **Undo** goes back one step; **Reset** goes back to the map as opened.
 

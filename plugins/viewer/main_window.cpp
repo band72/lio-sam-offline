@@ -322,6 +322,7 @@ MainWindow::MainWindow() {
   // Queued, because it replaces the very box that was clicked.
   connect(landmarks_, &LandmarkPanel::correctionsChanged, this, &MainWindow::setCorrections, Qt::QueuedConnection);
   connect(landmarks_, &LandmarkPanel::removeRequested, this, &MainWindow::removeLandmark);
+  connect(landmarks_, &LandmarkPanel::landmarkChosen, this, &MainWindow::zoomToLandmark);
   connect(landmarks_, &LandmarkPanel::adjustRequested, this, &MainWindow::adjustMap);
   connect(landmarks_, &LandmarkPanel::moveWholeRequested, this, &MainWindow::moveWholeMap);
   connect(landmarks_, &LandmarkPanel::resetRequested, this, &MainWindow::resetMap);
@@ -1385,6 +1386,30 @@ void MainWindow::showLandmarks() {
     for (const auto& l : map_.landmarks)
       if (l.name == doubt_->name && !l.seen.empty()) advice.front().keyframe = l.seen[0].keyframe;
   landmarks_->showAdvice(advice);
+}
+
+void MainWindow::zoomToLandmark(int landmark, bool next) {
+  if (landmark < 0 || std::size_t(landmark) >= map_.landmarks.size()) return;
+  const Landmark& l = map_.landmarks[std::size_t(landmark)];
+  const QString name = QString::fromStdString(l.name);
+  if (!l.seen.empty()) {
+    visit_ = next ? (visit_ + 1) % l.seen.size() : 0;
+    scene_.zoomTo(positionOf(map_, l.seen[visit_]));
+    statusBar()->showMessage(
+        l.seen.size() == 1
+            ? name
+            : QString("%1, place %2 of %3. Click it again for the next.").arg(name).arg(visit_ + 1).arg(l.seen.size()));
+  } else if (const auto placed = l.surveyed ? surveyPlacement(map_) : std::nullopt) {
+    Eigen::Vector3d at = placed->inverse() * *l.surveyed;
+    if (!l.hasHeight && !map_.trajectory.empty()) at.z() = map_.trajectory.front().position.z();
+    scene_.zoomTo(at);
+    statusBar()->showMessage(name + " is not placed yet. By its coordinates it should be about here.");
+  } else {
+    statusBar()->showMessage(name + " is not placed yet, so where it is in the map is not known: use Place landmark");
+    return;
+  }
+  showRide();
+  redraw();
 }
 
 void MainWindow::clicked(int x, int y) {
