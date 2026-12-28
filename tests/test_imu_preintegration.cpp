@@ -20,9 +20,8 @@ Config imuConfig() {
   return c;
 }
 
-// Moves along x at `speed`, corrected at 10 Hz for `seconds`; returns the prediction one scan later.
-std::optional<Pose> cruise(const Config& c, double speed, double seconds, double accBias = 0) {
-  ImuPreintegration p(c);
+// Moves along x at `speed`, corrected at 10 Hz for `seconds`. The IMU data goes on for one more scan.
+void cruise(ImuPreintegration& p, double speed, double seconds, double accBias = 0, double yaw = 0) {
   auto imu = imuAt(0);
   imu.linearAcceleration = {accBias, 0, kGravity};
   double fed = 100;
@@ -34,9 +33,15 @@ std::optional<Pose> cruise(const Config& c, double speed, double seconds, double
     }
     Pose at;
     at.x = float(speed * 0.1 * i);
+    at.yaw = float(yaw);
     p.correct(ns(100 + 0.1 * i), at, false);
   }
-  return p.predict(ns(100 + 0.1 * (scans + 1)));
+}
+// The prediction one scan later.
+std::optional<Pose> cruise(const Config& c, double speed, double seconds, double accBias = 0) {
+  ImuPreintegration p(c);
+  cruise(p, speed, seconds, accBias);
+  return p.predict(ns(100 + 0.1 * (int(seconds * 10) + 1)));
 }
 
 }  // namespace
@@ -100,4 +105,20 @@ TEST(ImuPreintegration, PredictsRotation) {
     p.correct(ns(100 + 0.1 * i), at, false);
   }
   EXPECT_NEAR(p.predict(ns(102.1))->yaw, 1.05, 0.005);
+}
+TEST(ImuPreintegration, GivesVelocityAsTheSensorSeesIt) {  // moving along the map's x while facing its y
+  ImuPreintegration p(imuConfig());
+  cruise(p, 1.5, 25, 0, M_PI / 2);
+  const auto v = p.velocity(ns(125), ns(125.1));
+  ASSERT_TRUE(v);
+  EXPECT_LT((*v - Eigen::Vector3f(0, -1.5f, 0)).norm(), 0.02);
+}
+TEST(ImuPreintegration, NoVelocityWithoutPrediction) {
+  ImuPreintegration p(imuConfig());
+  for (int i = 0; i < 200; ++i) p.addImu(imuAt(100 + i * 0.002));
+  EXPECT_FALSE(p.velocity(ns(100.05), ns(100.15)));
+  p.correct(ns(100.1), {}, false);
+  p.correct(ns(100.2), {}, false);
+  EXPECT_FALSE(p.velocity(ns(100.35), ns(101)));
+  EXPECT_FALSE(p.velocity(ns(100.3), ns(100.3)));  // a scan that takes no time
 }

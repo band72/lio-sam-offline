@@ -30,6 +30,8 @@ If a folder has the same recording in several formats, `.mcap` is used first, th
 
 ## What must be in it
 - **Point clouds:** `sensor_msgs/PointCloud2`, or Livox's own `CustomMsg`, with a ring and a time for each point.
+  Turn off any motion correction in the scanner's driver: mapping corrects each scan for turning and movement itself, and
+  doing it twice displaces the points.
 - **IMU data:** `sensor_msgs/Imu`.
 - **GPS**, if you have it: `sensor_msgs/NavSatFix`.
 
