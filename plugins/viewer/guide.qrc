@@ -21,6 +21,7 @@
   </qresource>
   <qresource prefix="/images">
     <file alias="example-targets.png">../../docs/images/example-targets.png</file>
+    <file alias="height-grips.png">../../docs/images/height-grips.png</file>
     <file alias="imu-mounting.png">../../docs/images/imu-mounting.png</file>
     <file alias="path-shift.png">../../docs/images/path-shift.png</file>
     <file alias="trajectory.png">../../docs/images/trajectory.png</file>

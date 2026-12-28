@@ -48,6 +48,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -65,6 +66,7 @@
 #include "scroll_panel.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
+#include "profile.hpp"
 #include "track_file.hpp"
 #include "trajectory_panel.hpp"
 
@@ -407,6 +409,7 @@ MainWindow::MainWindow() {
   });
   connect(trajectory_, &TrajectoryPanel::stretchChosen, this,
           [this](int from, int to) { selectStretch(std::size_t(from), std::size_t(to)); });
+  connect(trajectory_, &TrajectoryPanel::profileDragged, this, &MainWindow::dragProfile);
   connect(trajectory_, &TrajectoryPanel::placeTyped, this,
           [this](int position, const Eigen::Vector3d& at) { placePosition(std::size_t(position), at, path_->fade()); });
 
@@ -663,6 +666,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   undo_.clear();
   selection_.reset();
   adjusted_ = edited_ = choseView_ = false;
+  before_.reset();
   path_->stopSelecting();
   unsaved_ = unsaved;
   folder_.clear();
@@ -1004,6 +1008,63 @@ void MainWindow::showReference() {
   trajectory_->setSelection(selection_);
 }
 
+void MainWindow::showProfile() {
+  const auto& now = map_.trajectory;
+  if (!now.empty() && map_.unadjusted.size() == now.size()) before_ = PathBefore{map_.unadjusted, map_.origin};
+  TrajectoryPanel::Profile p;
+  p.control = controlHeights(map_);
+  p.name = before_ ? (map_.unadjusted.empty() ? "Final, edited" : "Final adjusted") : edited_ ? "Edited path" : "Path";
+  std::optional<PathShift> shift;
+  if (before_)
+    p.nameBefore = "Before Adjust", shift = pathShift(before_->path, before_->origin, now, map_.origin);
+  else if (edited_)
+    p.nameBefore = "As opened", shift = pathShift(original_.trajectory, original_.origin, now, map_.origin);
+  if (shift) {
+    if (shift->startsJoined) p.nameBefore += ", moved to the same start";
+    p.before.assign(now.size(), std::numeric_limits<double>::quiet_NaN());
+    for (std::size_t i = 0; i < shift->keyframe.size(); ++i) p.before[shift->keyframe[i]] = shift->before[i].z();
+  }
+  trajectory_->setProfile(std::move(p));
+}
+
+void MainWindow::dragProfile(const std::vector<double>& rise, const QString& setTo, bool done) {
+  if (busy_ || rise.size() != map_.trajectory.size()) return;
+  if (done) return raiseProfile(rise, setTo);
+  // The map points follow once the grip is let go.
+  auto path = map_.trajectory;
+  for (std::size_t k = 0; k < path.size(); ++k) path[k].position.z() += rise[k];
+  scene_.setLine(Layer::Path, path);
+  redraw();
+}
+
+void MainWindow::raiseProfile(const std::vector<double>& rise, const QString& setTo) {
+  if (busy_ || rise.size() != map_.trajectory.size() || map_.sizes.empty()) return;
+  double most = 0;
+  for (const double r : rise)
+    if (std::abs(r) > std::abs(most)) most = r;
+  if (most == 0) {
+    scene_.setLine(Layer::Path, map_.trajectory);
+    updateControls();
+    return redraw();
+  }
+  const LengthUnit u = unit();
+  QString done = QString("%1 the path by up to %2 %3")
+                     .arg(most > 0 ? "Raised" : "Lowered")
+                     .arg(std::abs(most) / u.metres, 0, 'f', 3)
+                     .arg(u.label);
+  if (!setTo.isEmpty()) done += ", to the surveyed height of " + setTo;
+  done += ". Undo goes back.";
+  if (const auto apart = loopApart(map_, rise))
+    done += QString(" Careful: positions %1 and %2 are at the same place, and are now %3 %4 further apart in height.")
+                .arg(apart->loop.before)
+                .arg(apart->loop.now)
+                .arg(apart->metres / u.metres, 0, 'f', 3)
+                .arg(u.label);
+  changePath(
+      "Changing the heights …", [map = map_, rise, name = setTo.toStdString()] { return raiseHeights(map, rise, name); }, done,
+      selection_);
+}
+
 void MainWindow::pointAt(int position) {
   if (run_state_) return;  // the scene shows the growing map, and the graph the one before
   if (position < 0 || std::size_t(position) >= map_.trajectory.size())
@@ -1270,6 +1331,7 @@ void MainWindow::resetMap() {
   base_ = map_;
   errors_.clear();
   doubt_.reset();
+  before_.reset();
   adjusted_ = edited_ = false;
   selection_.reset();
   showMap(true);
@@ -1281,7 +1343,7 @@ void MainWindow::resetMap() {
 
 void MainWindow::remember() {
   constexpr std::size_t kMostSteps = 10, kMostBytes = std::size_t{2} << 30;
-  undo_.push_back({map_, base_, errors_, doubt_, adjusted_, edited_});
+  undo_.push_back({map_, base_, errors_, doubt_, adjusted_, edited_, before_});
   const auto bytes = [&] {
     std::set<const MapCloud*> clouds;
     for (const auto& s : undo_) clouds.insert({s.map.cloud.get(), s.base.cloud.get()});
@@ -1306,6 +1368,7 @@ void MainWindow::undo() {
   doubt_ = std::move(s.doubt);
   adjusted_ = s.adjusted;
   edited_ = s.edited;
+  before_ = std::move(s.before);
   unsaved_ = true;
   moved ? showMap(elsewhere) : showLandmarks();
   updateControls();
@@ -1480,6 +1543,7 @@ void MainWindow::showMap(bool frame) {
   showGps();
   showLandmarks();
   showReference();
+  showProfile();
   showSelection();
   if (frame) scene_.frameAll();
   showInfo();
@@ -1509,6 +1573,7 @@ void MainWindow::showLandmarks() {
   showTies(map_.trajectory);
   showNode();
   landmarks_->show(map_, errors_);
+  if (trajectory_) showProfile();
   auto advice = coverageAdvice(map_);
   if (doubt_)
     advice.insert(advice.begin(),

@@ -11,7 +11,7 @@
 | Middle | The map |
 | Right: **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
 | Right: **Edit path** | [Moving and deleting](editing.md) parts of the path. In the [trajectory editor](#trajectory-editor), its nodes |
-| Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path. **View → Panels** hides and shows it |
+| Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path, and [grips to correct its heights](trajectory.md#correct-the-heights). **View → Panels** hides and shows it |
 | Bottom | Messages, the recording time, and progress |
 
 ## The menus

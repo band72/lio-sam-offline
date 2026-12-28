@@ -121,6 +121,8 @@ class MainWindow : public QMainWindow {
   void smoothSelected(double metres);
   // Moves one path position to full coordinates in metres. The path follows, fading over `fade` metres on each side.
   void placePosition(std::size_t position, const Eigen::Vector3d& place, double fade);
+  // Raises each path position by its entry of `rise`, in metres. `setTo`: see raiseHeights().
+  void raiseProfile(const std::vector<double>& rise, const QString& setTo = {});
   void undo();
   void showHelp(const QString& place);  // see HelpWindow::open()
 
@@ -144,12 +146,17 @@ class MainWindow : public QMainWindow {
   void keyPressEvent(QKeyEvent* event) override;
 
  private:
+  struct PathBefore {
+    std::vector<TrajectoryPoint> path;
+    std::optional<Eigen::Vector3d> origin;
+  };
   // Everything an edit can change. Maps share their points until one is edited.
   struct State {
     Map map, base;
     std::vector<LandmarkError> errors;
     std::optional<Doubt> doubt;
     bool adjusted, edited;
+    std::optional<PathBefore> before;
   };
   void remember();
   void changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected);
@@ -198,6 +205,8 @@ class MainWindow : public QMainWindow {
   void chooseReference();
   void chooseCorrection();
   void setReference(Track track, const QString& name, const ReferenceSettings& settings);
+  void showProfile();  // the heights of the path, those before, and those of the control points
+  void dragProfile(const std::vector<double>& rise, const QString& setTo, bool done);
   void showReference();  // and what it says about the path
   void pointAt(int position);
   void chooseLandmarkExport();
@@ -269,7 +278,8 @@ class MainWindow : public QMainWindow {
   QLabel* rideAt_;
   QTimer* rideTimer_;
   QElapsedTimer rideClock_;
-  Map original_;  // as opened
+  Map original_;                      // as opened
+  std::optional<PathBefore> before_;  // the last Adjust, also after edits that Map::unadjusted does not outlive
   std::vector<State> undo_;
   std::optional<Stretch> selection_;
   std::optional<std::size_t> firstEnd_;  // clicked, while the other end is still to come

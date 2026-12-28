@@ -1,12 +1,15 @@
 #include "trajectory_panel.hpp"
 
 #include <QAbstractTableModel>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -173,12 +176,18 @@ TrajectoryPanel::TrajectoryPanel(QWidget* parent) : QWidget(parent) {
   tabs_->setObjectName("trajectoryTabs");
   graph_ = new TrackGraph;
   graph_->setObjectName("trackGraph");
-  graph_->setToolTip("Click: go there. Drag: select a stretch. Wheel: zoom. Double-click: show all.");
   tabs_->addTab(graph_, "Graph");
   // Beside the tabs, where there is room: in the row above, they made the window too wide for small screens.
   auto* choice = new QWidget;
   auto* choices = new QHBoxLayout(choice);
   choices->setContentsMargins(0, 0, 0, 2);
+  showGrips_ = new QCheckBox("Grips");
+  showGrips_->setObjectName("showGrips");
+  showGrips_->setChecked(true);
+  showGrips_->setToolTip(
+      "Squares on the height of the path. Drag one up or down to correct the height there; the grips beside it stay. "
+      "With Shift: ten times finer. Double-click: type the height. Right-click: add or remove a grip.");
+  choices->addWidget(showGrips_);
   choices->addWidget(what_);
   choices->addWidget(against_);
   tabs_->setCornerWidget(choice);
@@ -197,6 +206,13 @@ TrajectoryPanel::TrajectoryPanel(QWidget* parent) : QWidget(parent) {
   column->addWidget(tabs_, 1);
 
   for (auto* box : {what_, against_}) connect(box, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { draw(); });
+  connect(showGrips_, &QCheckBox::toggled, this, [this] { draw(); });
+  connect(graph_, &TrackGraph::gripDragged, this, [this](int k, double change, const QString& mark, bool done) {
+    dragGrip(std::size_t(k), change * unitOf(map_.units, map_.epsg).metres, mark, done);
+  });
+  connect(graph_, &TrackGraph::gripOpened, this, [this](int k) { typeHeight(std::size_t(k)); });
+  connect(graph_, &TrackGraph::menuRequested, this,
+          [this](int k, bool on, const QPoint& at) { openMenu(std::size_t(k), on, at); });
   connect(graph_, &TrackGraph::hovered, this, &TrajectoryPanel::hovered);
   connect(graph_, &TrackGraph::clicked, this, &TrajectoryPanel::picked);
   connect(graph_, &TrackGraph::dragged, this, &TrajectoryPanel::stretchChosen);
@@ -234,6 +250,9 @@ void TrajectoryPanel::setGraph(Graph graph) { what_->setCurrentIndex(int(graph))
 
 void TrajectoryPanel::show(const Map& map, const Comparison* comparison, const Reference* reference, const QString& name,
                            const QString& why) {
+  if (map.trajectory.size() != map_.trajectory.size() ||
+      (!map.trajectory.empty() && map.trajectory[0].time != map_.trajectory[0].time))
+    ownGrips_ = false;  // another path
   map_ = Map();
   map_.trajectory = map.trajectory, map_.origin = map.origin, map_.epsg = map.epsg, map_.units = map.units;
   map_.accuracy = map.accuracy, map_.scans = map.scans;
@@ -303,6 +322,83 @@ void TrajectoryPanel::show(const Map& map, const Comparison* comparison, const R
   draw();
 }
 
+void TrajectoryPanel::setProfile(Profile profile) {
+  profile_ = std::move(profile);
+  draw();
+}
+
+void TrajectoryPanel::addGrip(std::size_t position) {
+  if (position >= map_.trajectory.size() || std::count(grips_.begin(), grips_.end(), position)) return;
+  grips_.insert(std::lower_bound(grips_.begin(), grips_.end(), position), position);
+  ownGrips_ = true;
+  draw();
+}
+void TrajectoryPanel::removeGrip(std::size_t position) {
+  if (grips_.size() < 2) return;
+  grips_.erase(std::remove(grips_.begin(), grips_.end(), position), grips_.end());
+  ownGrips_ = true;
+  draw();
+}
+void TrajectoryPanel::resetGrips() {
+  ownGrips_ = false;
+  draw();
+}
+
+std::vector<double> TrajectoryPanel::heights() const {
+  const double metres = unitOf(map_.units, map_.epsg).metres, origin = map_.origin ? map_.origin->z() : 0;
+  std::vector<double> out;
+  for (const auto& p : map_.trajectory) out.push_back((p.position.z() + origin) / metres);
+  return out;
+}
+
+void TrajectoryPanel::dragGrip(std::size_t position, double metres, const QString& setTo, bool done) {
+  const auto rise = riseOf(map_.trajectory, grips_, position, metres);
+  auto line = heights();
+  for (std::size_t k = 0; k < line.size(); ++k) line[k] += rise[k] / unitOf(map_.units, map_.epsg).metres;
+  graph_->setPreview(std::move(line));  // stays until the map has followed
+  emit profileDragged(rise, setTo, done);
+}
+
+void TrajectoryPanel::setGripHeight(std::size_t position, double height) {
+  if (!std::count(grips_.begin(), grips_.end(), position)) return;
+  const double now = map_.trajectory.at(position).position.z() + (map_.origin ? map_.origin->z() : 0);
+  // The same height as a control point, as far as it can be typed, is that of the control point.
+  QString setTo;
+  for (const auto& c : profile_.control)
+    if (c.control && c.keyframe == position && std::abs(c.height + (map_.origin ? map_.origin->z() : 0) - height) < 0.00051)
+      setTo = QString::fromStdString(c.name);
+  dragGrip(position, height - now, setTo, true);
+}
+
+void TrajectoryPanel::typeHeight(std::size_t position) {
+  const LengthUnit u = unitOf(map_.units, map_.epsg);
+  const double now = heights().at(position);
+  QString label = QString("Height of the path at position %1, in %2:").arg(position).arg(u.label);
+  for (const auto& c : profile_.control)
+    if (c.keyframe == position)
+      label += QString("\n%1 asks for %2%3")
+                   .arg(QString::fromStdString(c.name))
+                   .arg((c.height + (map_.origin ? map_.origin->z() : 0)) / u.metres, 0, 'f', 3)
+                   .arg(c.control ? "" : " (check only: setting the path to it spoils the check)");
+  bool ok = false;
+  const double typed = QInputDialog::getDouble(this, "Height", label, now, -1e6, 1e6, 3, &ok);
+  if (ok && std::abs(typed - now) > 0.00051) setGripHeight(position, typed * u.metres);
+}
+
+void TrajectoryPanel::openMenu(std::size_t position, bool onGrip, const QPoint& at) {
+  auto* menu = new QMenu(this);
+  menu->setObjectName("gripMenu");
+  menu->setAttribute(Qt::WA_DeleteOnClose);
+  if (onGrip) {
+    menu->addAction("Type the height…", this, [this, position] { typeHeight(position); });
+    menu->addAction("Remove this grip", this, [this, position] { removeGrip(position); })->setEnabled(grips_.size() > 1);
+  } else {
+    menu->addAction("Add a grip here", this, [this, position] { addGrip(position); });
+  }
+  menu->addAction("Usual grips again", this, &TrajectoryPanel::resetGrips)->setEnabled(ownGrips_);
+  menu->popup(at);
+}
+
 void TrajectoryPanel::draw() {
   const auto& path = map_.trajectory;
   const LengthUnit u = unitOf(map_.units, map_.epsg);
@@ -337,11 +433,21 @@ void TrajectoryPanel::draw() {
   QString unit = u.label,
           nothing = path.empty() ? "Open a map to see its trajectory." : "Import a reference to see how far the path is from it.";
   int decimals = 3;
-  switch (Graph(what_->currentIndex())) {
+  const auto graph = Graph(what_->currentIndex());
+  showGrips_->setVisible(graph == Graph::Height);
+  graph_->setToolTip(QString("Click: go there. Drag: select a stretch. Wheel: zoom. Double-click: show all.") +
+                     (graph == Graph::Height && showGrips_->isChecked()
+                          ? "\nDrag a square: correct the height. With Shift: finer. Double-click it: type the height. "
+                            "Right-click: add or remove one.\nGreen: where the path meets a surveyed height. Hollow: check only."
+                          : ""));
+  switch (graph) {
     case Graph::Height:
-      series.push_back({"Path", each([&](std::size_t k) { return (path[k].position.z() + height) / u.metres; })});
+      series.push_back({profile_.name, heights()});
       if (!referenceHeight_.empty())
         series.push_back({"Reference", each([&](std::size_t k) { return (referenceHeight_[k] + height) / u.metres; })});
+      if (!path.empty() && profile_.before.size() == path.size())
+        series.push_back(
+            {profile_.nameBefore, each([&](std::size_t k) { return (profile_.before[k] + height) / u.metres; }), true});
       break;
     case Graph::Speed:
       series.push_back({"Speed", each([&](std::size_t k) {
@@ -397,6 +503,17 @@ void TrajectoryPanel::draw() {
   }
   graph_->setData(std::move(along), byTime ? QString("s from the start") : u.label + QString(" along the path"),
                   std::move(series), unit, decimals, nothing);
+  if (!ownGrips_) {
+    std::vector<std::size_t> control;
+    for (const auto& c : profile_.control) control.push_back(c.keyframe);
+    grips_ = usualGrips(path, control);
+  }
+  if (graph != Graph::Height) return;
+  std::vector<TrackGraph::Mark> marks;
+  for (const auto& c : profile_.control)
+    marks.push_back({int(c.keyframe), (c.height + height) / u.metres, QString::fromStdString(c.name), c.control});
+  graph_->setGrips(showGrips_->isChecked() ? std::vector<int>(grips_.begin(), grips_.end()) : std::vector<int>{},
+                   std::move(marks));
 }
 
 void TrajectoryPanel::setSelection(const std::optional<Stretch>& stretch) {
@@ -421,6 +538,9 @@ void TrajectoryPanel::setState(bool idle, bool editable, bool hasGps, bool hasRe
   correct_->setEnabled(idle && editable && mayCorrect);
   export_->setEnabled(idle && path);
   positions_->setEditable(idle && editable);
+  graph_->setMovable(idle && editable);
+  showGrips_->setEnabled(editable);
+  if (idle && !graph_->isHeld()) graph_->setPreview({});
 }
 
 }  // namespace lio_sam_offline
