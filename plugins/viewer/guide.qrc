@@ -2,6 +2,7 @@
   <qresource prefix="/guide">
     <file alias="README.md">../../docs/guide/README.md</file>
     <file alias="step-by-step.md">../../docs/guide/step-by-step.md</file>
+    <file alias="example-project.md">../../docs/guide/example-project.md</file>
     <file alias="install.md">../../docs/guide/install.md</file>
     <file alias="quick-start.md">../../docs/guide/quick-start.md</file>
     <file alias="recordings.md">../../docs/guide/recordings.md</file>
@@ -18,6 +19,7 @@
     <file alias="troubleshooting.md">../../docs/guide/troubleshooting.md</file>
   </qresource>
   <qresource prefix="/images">
+    <file alias="example-targets.png">../../docs/images/example-targets.png</file>
     <file alias="imu-mounting.png">../../docs/images/imu-mounting.png</file>
     <file alias="trajectory.png">../../docs/images/trajectory.png</file>
   </qresource>

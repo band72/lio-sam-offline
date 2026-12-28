@@ -10,6 +10,7 @@
 #include "lio_sam_offline/bag_summary.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "lio_sam_offline/adjustment.hpp"
+#include "control_lines.hpp"
 #include "scene.hpp"
 #include "trajectory_dialogs.hpp"
 
@@ -29,6 +30,7 @@ class QSlider;
 namespace lio_sam_offline {
 
 class HelpWindow;
+class NodePanel;
 class LandmarkPanel;
 class PathPanel;
 class TrajectoryPanel;
@@ -53,7 +55,7 @@ class MainWindow : public QMainWindow {
   void nameSystem(int epsg);   // of control point coordinates; for files, it moves nothing
   void setUnits(Units units);  // of everything shown, exported and reported; nothing moves
   // By extension, see writeTrack().
-  void exportTrajectoryTo(const QString& path, const Sampling& sampling = {});
+  void exportTrajectoryTo(const QString& path, const Sampling& sampling = {}, bool closed = false);
   // A trajectory to compare the path with. It stays until another is imported or it is cleared, also for other maps.
   void importReferenceFrom(const QString& path, const ReferenceSettings& settings = {});
   void useGpsAsReference();  // of the imported bag
@@ -61,7 +63,8 @@ class MainWindow : public QMainWindow {
   void correctPath(double sigma);  // to the reference. metres; 0: as it says itself. See correct()
   const std::optional<Comparison>& comparison() const { return comparison_; }
   void exportLandmarksTo(const QString& path);
-  void exportPointErrorsTo(const QString& path);  // of each pass by a surveyed point
+  void exportControlLinesTo(const QString& path);  // see writeControlLines()
+  void exportPointErrorsTo(const QString& path);   // of each pass by a surveyed point
   void saveMapTo(const QString& folder);
 
   // Places a landmark at a map point. An existing name gains another sighting.
@@ -77,6 +80,12 @@ class MainWindow : public QMainWindow {
   void adjustMap();     // starts from the map before the last adjustment, with any path edits
   void resetMap();      // back to the map as opened, keeping the landmarks
 
+  // Shows only the path with its nodes, the control points and a grid, to edit node by node.
+  void setEditor(bool on);
+  void selectNode(std::size_t node);
+  void moveNode(std::size_t node, const Eigen::Vector3d& shift);  // metres; the nodes around it follow, see NodePanel::fade()
+  void deleteNode();                                              // the selected one
+  std::size_t selectedNode() const { return node_; }
   void setView(View view);  // Top is 2D, which also limits what editPath() may change
   void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
   void selectStretch(std::size_t a, std::size_t b);
@@ -120,12 +129,15 @@ class MainWindow : public QMainWindow {
   void remember();
   void changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected);
   void showSelection();
+  void showNode();
+  void showTies(const std::vector<TrajectoryPoint>& path);
+  void dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done);
   void dragging(const PathChange& change, bool done);
   void showSlice();
   void useFlatOnce();
   void showTime(const TrajectoryPoint& at);
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
-  void buildMenus();
+  void makeMenu();  // in main_menu.cpp
   void showAbout();
   void chooseSettings();
   void runOrStop();
@@ -136,6 +148,7 @@ class MainWindow : public QMainWindow {
   void chooseGeoreference();
   void chooseReport();
   void choosePointErrorExport();
+  void chooseControlLineExport();
   std::optional<Place> place() const;  // of the imported bag
   LengthUnit unit() const { return unitOf(map_.units, map_.epsg); }
   bool askSystem();  // false if cancelled
@@ -167,14 +180,20 @@ class MainWindow : public QMainWindow {
 
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
-  QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *exportErrors_, *save_,
-      *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
+  QAction *import_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *exportErrors_,
+      *exportLines_, *save_, *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
   TrajectoryPanel* trajectory_;
-  HelpWindow* help_ = nullptr;  // once it was opened
-  QDockWidget* trajectoryDock_;
+  QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
+  NodePanel* nodes_;
+  QAction* editorAction_;
+  std::size_t node_ = 0;  // selected in the editor
+  std::vector<ControlTie> ties_;
+  View viewBefore_ = View::Perspective;  // the editor
+  bool editorHid_ = false;               // the panel for stretches
+  HelpWindow* help_ = nullptr;           // once opened
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;
   QCheckBox* layers_[kLayers];

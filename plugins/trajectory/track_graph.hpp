@@ -27,7 +27,7 @@ class TrackGraph : public QWidget {
   std::pair<double, double> shown() const { return {from_, to_}; }  // of the horizontal axis
   int positionAt(int x) const;                                      // nearest to this pixel, or -1
   QSize sizeHint() const override { return {600, 180}; }
-  QSize minimumSizeHint() const override { return {200, 100}; }
+  QSize minimumSizeHint() const override { return {200, 60 + 4 * fontMetrics().height()}; }
 
  signals:
   void hovered(int position);  // -1: no longer

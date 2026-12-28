@@ -103,9 +103,11 @@ void TrackGraph::paintEvent(QPaintEvent*) {
   for (const auto& s : series_)
     for (std::size_t i = first; i < std::min(last, s.values.size()); ++i)
       if (std::isfinite(s.values[i])) low = std::min(low, s.values[i]), high = std::max(high, s.values[i]);
-  if (!(low <= high) || area.width() < 20 || area.height() < 20) {
+  const bool small = area.width() < 20 || area.height() < 20;
+  if (!(low <= high) || small) {
     p.setPen(quiet);
-    p.drawText(rect().adjusted(16, 8, -16, -8), Qt::AlignCenter | Qt::TextWordWrap, nothing_);
+    p.drawText(rect().adjusted(16, 8, -16, -8), Qt::AlignCenter | Qt::TextWordWrap,
+               low <= high ? "Make this panel larger to see the graph." : nothing_);
     return;
   }
   const double least = std::pow(10, -decimals_) * 4;  // do not blow up what is only rounding

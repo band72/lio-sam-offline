@@ -334,6 +334,31 @@ TEST_F(TrackFile, WritesForCadAndMaps) {
   EXPECT_THROW(writeTrack(t, at("b.xyz")), std::runtime_error);
   EXPECT_FALSE(fs::exists(at("b.sbet")));
 }
+TEST_F(TrackFile, ClosesTheOutlineOnlyInDrawings) {
+  const Track t = shortTrack();
+  writeTrack(t, at("open.dxf"));
+  writeTrack(t, at("closed.dxf"), Units::System, true);
+  EXPECT_NE(read("open.dxf").find("66\n1\n70\n8\n"), std::string::npos);
+  EXPECT_NE(read("closed.dxf").find("66\n1\n70\n9\n"), std::string::npos);
+  const auto ends = [&](const char* name, const std::string& before, const std::string& after) {
+    const std::string text = read(name);
+    const auto from = text.find(before) + before.size(), to = text.rfind(after);
+    const std::string inside = text.substr(from, to - from);
+    return std::pair{inside.substr(0, inside.find('\n')), inside.substr(inside.rfind('\n', inside.size() - 2) + 1)};
+  };
+  for (const bool closed : {false, true}) {
+    writeTrack(t, at("a.kml"), Units::System, closed);
+    const auto kml = ends("a.kml", "<coordinates>\n", "</coordinates>");
+    EXPECT_EQ(kml.first + "\n" == kml.second, closed);
+    writeTrack(t, at("a.geojson"), Units::System, closed);
+    const auto json = ends("a.geojson", "\"coordinates\":[\n", "]}}]}");
+    EXPECT_EQ(json.first == json.second + ",", closed);
+  }
+  for (const char* name : {"a.csv", "a.sbet", "a.tum"}) {
+    EXPECT_THROW(writeTrack(t, at(name), Units::System, true), std::runtime_error);
+    EXPECT_FALSE(fs::exists(at(name)));
+  }
+}
 TEST_F(TrackFile, ReadsMapFolders) {
   const Map map = driveMap();
   saveMap(map, at("map"));

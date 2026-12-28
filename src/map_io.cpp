@@ -199,6 +199,14 @@ Map open(const std::string& path, bool withCloud) {
       map.misclosure.corrected = {value(4), value(5), value(6)};
       map.misclosure.length = value(7);
     });
+  if (fs::exists(dir / "loops.csv"))
+    readLines((dir / "loops.csv").string(), [&](std::size_t n, const std::string& line) {
+      if (n == 1) return;
+      const auto cells = splitCells(line);
+      const LoopLink l{std::stoul(cells.at(0)), std::stoul(cells.at(1))};
+      if (std::max(l.now, l.before) >= map.trajectory.size()) throw std::runtime_error("this loop does not belong to this map");
+      map.loops.push_back(l);
+    });
   if (!map.sizes.empty() && fs::exists(dir / "unadjusted.pcd")) {
     auto before = readTrajectory(dir / "unadjusted.pcd", hasAttitude);
     if (hasAttitude && before.size() == map.trajectory.size()) map.unadjusted = std::move(before);
@@ -307,6 +315,11 @@ void saveMap(const Map& map, const std::string& dir) {
                          : m.how == Misclosure::NoMatch   ? "none"
                                                           : "short",
                          m.error.x(), m.error.y(), m.error.z(), m.corrected.x(), m.corrected.y(), m.corrected.z(), m.length));
+  if (!map.loops.empty()) {
+    std::string text = "keyframe,earlier_keyframe\n";
+    for (const auto& l : map.loops) text += std::to_string(l.now) + "," + std::to_string(l.before) + "\n";
+    writeFile(at("loops.csv"), text);
+  }
   if (!map.unadjusted.empty()) saveTrajectory(map.unadjusted, at("unadjusted.pcd"));
   if (!map.scans.empty()) {
     std::string text = "time_ns,after,x,y,z,roll,pitch,yaw\n";

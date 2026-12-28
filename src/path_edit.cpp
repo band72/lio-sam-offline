@@ -165,6 +165,12 @@ Map deleteStretch(const Map& map, const Stretch& s) {
                   out.scans.end());
   for (auto& x : out.scans)
     if (x.after >= first) x.after -= std::uint32_t(count);
+  out.loops.erase(
+      std::remove_if(out.loops.begin(), out.loops.end(), [&](const LoopLink& l) { return gone(l.now) || gone(l.before); }),
+      out.loops.end());
+  for (auto& l : out.loops)
+    for (auto* k : {&l.now, &l.before})
+      if (*k > first) *k -= count;
   for (auto& l : out.landmarks) {
     l.seen.erase(std::remove_if(l.seen.begin(), l.seen.end(), [&](const Sighting& x) { return gone(x.keyframe); }), l.seen.end());
     for (auto& x : l.seen)

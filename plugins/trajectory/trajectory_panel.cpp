@@ -152,13 +152,10 @@ TrajectoryPanel::TrajectoryPanel(QWidget* parent) : QWidget(parent) {
   against_ = new QComboBox;
   against_->setObjectName("graphAgainst");
   against_->addItems({"by distance", "by time"});
-  row->addWidget(what_);
-  row->addWidget(against_);
   summary_ = new QLabel;
   summary_->setObjectName("referenceInfo");
   summary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   summary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // a long text must not widen the window
-  row->addSpacing(8);
   row->addWidget(summary_, 1);
   import_ = button("importReference", "Import reference…",
                    "A trajectory to compare the path with, such as post-processed GNSS/INS: SBET, RTKLIB .pos, NMEA, CSV, TUM",
@@ -178,6 +175,13 @@ TrajectoryPanel::TrajectoryPanel(QWidget* parent) : QWidget(parent) {
   graph_->setObjectName("trackGraph");
   graph_->setToolTip("Click: go there. Drag: select a stretch. Wheel: zoom. Double-click: show all.");
   tabs_->addTab(graph_, "Graph");
+  // Beside the tabs, where there is room: in the row above, they made the window too wide for small screens.
+  auto* choice = new QWidget;
+  auto* choices = new QHBoxLayout(choice);
+  choices->setContentsMargins(0, 0, 0, 2);
+  choices->addWidget(what_);
+  choices->addWidget(against_);
+  tabs_->setCornerWidget(choice);
   positions_ = new PositionTable(this);
   table_ = new QTableView;
   table_->setObjectName("positions");

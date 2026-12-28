@@ -41,7 +41,7 @@ double number(const QString& text, const QString& key) {
 }  // namespace
 
 SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QWidget* parent, const Misclosure& measured,
-                               const LengthUnit& unit)
+                               const LengthUnit& unit, const QString& gap)
     : QDialog(parent), base_(current), presets_(tuningPresets(imported)) {
   setWindowTitle("SLAM settings");
   auto* column = new QVBoxLayout(this);
@@ -176,11 +176,12 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
       : measured.how == Misclosure::TooShort
           ? "Not measured: the recording is too short."
           : QString::fromStdString(describe(measured, unit)) +
-                (measured.measured() ? "" : " If it ends exactly on the start, the button gives the distance between them."));
+                (measured.measured() ? "" : " If it ends exactly on the start, spreading uses the distance between them.") +
+                (gap.isEmpty() ? "" : " " + gap));
   form->addRow("Misclosure of this map", found);
   yes(AT(misclosureDistribute), "Spread the misclosure along the path",
-      "The next Run takes the amount below out of the end of the path, and out of every earlier place in proportion to the "
-      "distance travelled (compass rule).");
+      "Fills in the misclosure of this map below. The next Run takes that amount out of the end of the path, and out of every "
+      "earlier place in proportion to the distance travelled (compass rule).");
   matrix(AT(misclosure), "Misclosure to spread (m)",
          "x, y, z: where the end was mapped minus where it should be. Each Run fills in what it measured, unless spreading is "
          "turned on.");
@@ -188,10 +189,20 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   use->setObjectName("useMeasured");
   use->setEnabled(measured.how == Misclosure::NoMatch || measured.measured());
   form->addRow("", use);
-  connect(use, &QPushButton::clicked, this, [this, measured] {
+  const auto useMeasured = [this, measured] {
     QStringList cells;
     for (const double v : measured.error) cells << QString::number(v, 'f', 4);
     findChild<QLineEdit*>("misclosure")->setText(cells.join(", "));
+  };
+  connect(use, &QPushButton::clicked, this, useMeasured);
+  // Only when the user ticks it: filling in the form must keep the amount in the settings.
+  connect(findChild<QCheckBox*>("misclosureDistribute"), &QCheckBox::clicked, this, [this, use, useMeasured](bool on) {
+    if (!on) return;
+    if (use->isEnabled()) useMeasured();
+    findChild<QCheckBox*>("loopClosureForce")->setChecked(false);  // one or the other
+  });
+  connect(findChild<QCheckBox*>("loopClosureForce"), &QCheckBox::clicked, this, [this](bool on) {
+    if (on) findChild<QCheckBox*>("misclosureDistribute")->setChecked(false);
   });
   real(AT(historyKeyframeSearchRadius), "Search within (m)", "How far off the path may have drifted and still be recognised.");
   real(AT(historyKeyframeSearchTimeDiff), "Only places seen before (s)", "Ignore places seen more recently than this.");

@@ -2,7 +2,7 @@
 
 [Guide](README.md) · Before: [Sensors](sensors.md) · Next: [The viewer](viewer.md)
 
-In the viewer, import a bag and click **Settings…** Changes apply to the next **Run**, not to a map already made. Point at a
+In the viewer, import a bag and choose **Tools → Settings…** Changes apply to the next **Run**, not to a map already made. Point at a
 field for an explanation and its name in the settings file.
 
 - **Restore** goes back to the settings the bag was imported with.
@@ -95,18 +95,23 @@ If a recording ends where it started, the end of the path should come out on the
 1:1700 means 1 m of error in 1700 m of path. To take the error out:
 
 1. **Run**, and read the misclosure in the message or at the left under **Map**.
-2. Open **Settings… → Loop closure**. The amount is filled in already. Turn on **Spread the misclosure along the path**.
+2. Open **Settings… → Loop closure**. Turn on **Spread the misclosure along the path**. That fills in the misclosure of
+   this map; change the amount afterwards if you want another.
 3. **Run** again. The end moves by the whole amount, and every earlier place by its share of the distance travelled: half way
    along, half of it. The start stays. The message and the [survey report](report.md) say how much was spread and how much is left.
 
 Good to know:
 - A few centimetres may be the error of the scan match itself. Below 5 cm the program does not suggest spreading.
+- "The loop is closed. The recording ended 7.72 m from its start" means that there is nothing to correct: the scanner really stopped that
+  far away. For a closed outline in a drawing, use [**Close it**](trajectory.md#formats) when you export the path.
+- Turning on spreading turns off **Force closure**, and the other way round.
 - Only positions are corrected, not headings. If walls are still doubled near the start, use **Force closure** below, which also turns the path.
 - Normal loop closure comes first, so the amount is only what that left over. For the raw drift, turn off **Correct drift where the path returns**.
 - The amount belongs to one recording and one set of settings. If you change other settings, turn spreading off, **Run** to measure again,
   and turn it on again.
-- "The end does not look like the start" means it was not measured. If you are sure that you stopped exactly on the starting point,
-  **Use the misclosure of this map** fills in the distance between the two.
+- "The end does not look like the start" means it was not measured. Turning on spreading then fills in the distance between the two,
+  which is right only if you stopped exactly on the starting point.
+- **Use the misclosure of this map** fills the amount in again, for example after another run while spreading was on.
 - Stopping early measures and spreads nothing.
 
 #### Forcing the closure

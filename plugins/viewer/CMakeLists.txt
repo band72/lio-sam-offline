@@ -16,8 +16,8 @@ endif()
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
-add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.cpp help_window.cpp help_window.hpp guide.qrc
-            landmark_panel.cpp landmark_panel.hpp
+add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.cpp trajectory_editor.cpp node_panel.cpp node_panel.hpp
+            help_window.cpp help_window.hpp guide.qrc scroll_panel.hpp landmark_panel.cpp landmark_panel.hpp
             path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp
             ../imu-vision/imu_view.cpp ../imu-vision/imu_view.hpp ../imu-vision/mounting.cpp ../imu-vision/mounting.hpp
             ../params/presets.cpp ../params/presets.hpp

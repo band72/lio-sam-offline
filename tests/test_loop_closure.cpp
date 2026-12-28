@@ -372,6 +372,20 @@ TEST(Misclosure, IsDescribedInTheMapsUnits) {
   EXPECT_EQ(describe(m, unitOf(Units::UsSurveyFeet, 0)),
             "Misclosure 1.640 US ft (1:1700). 1.614 US ft spread along the path: 0.033 US ft left.");
 }
+TEST(Misclosure, SaysWhenTheGapIsReal) {
+  const LengthUnit metres = unitOf(Units::Metres, 0);
+  Misclosure m;
+  EXPECT_EQ(describeGap(m, 7.7, metres), "");
+  m.how = Misclosure::ClearMatch, m.error = {0.02, 0, 0.01}, m.length = 548;
+  EXPECT_NE(describeGap(m, 7.715, metres).find("The recording ended 7.7"), std::string::npos);
+  EXPECT_EQ(describeGap(m, 0.1, metres), "");  // back at the start
+  m.error = {1, 0, 0};
+  EXPECT_EQ(describeGap(m, 7.7, metres), "");  // drifted
+  m.corrected = {1, 0, 0};
+  EXPECT_NE(describeGap(m, 7.7, metres), "");
+  m.how = Misclosure::WeakMatch;
+  EXPECT_EQ(describeGap(m, 7.7, metres), "");  // not sure enough
+}
 TEST(LoopClosure, SearchesByRecordingTime) {
   auto c = slipConfig();
   c.loopClosureFrequency = 0.01f;  // every 100 s: the first search happens before there is a loop

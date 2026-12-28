@@ -16,7 +16,7 @@ Adjust stops, because their coordinates are then in another system.
 
 ## With GPS, in the viewer
 1. Import the bag and **Run**, or open a map and import the bag it was made from.
-2. Click **Georeference…**
+2. Choose **Tools → Georeference…**
 3. **Coordinate system:** choose it from the list, or leave **Automatic** for UTM. Type to search by name or EPSG code. The list
    starts with the systems made for the recording's place, local ones first; untick **Only systems made for this place** to
    see all of some 5,000.

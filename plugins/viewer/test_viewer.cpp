@@ -1,3 +1,14 @@
+#include <vtkImageData.h>
+#include <vtkRenderer.h>
+#include <vtkRendererCollection.h>
+#include <vtkWindowToImageFilter.h>
+#include <QMenu>
+#include <QOpenGLWidget>
+#include <QTextBlock>
+#include <QTextBrowser>
+#include <QRegularExpression>
+#include <QMenuBar>
+#include <QDirIterator>
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
@@ -39,6 +50,7 @@
 #include "track_file.hpp"
 #include "track_graph.hpp"
 #include "trajectory_dialogs.hpp"
+#include "help_window.hpp"
 #include "point_errors.hpp"
 #include "trajectory_panel.hpp"
 #include <QRadioButton>
@@ -331,18 +343,15 @@ class ViewerTest : public QObject {
 
   void menusPressTheSameButtons() {
     MainWindow w;
-    QStringList names;
-    for (auto* a : w.menuBar()->actions()) names << a->text().remove('&');
-    QCOMPARE(names, QStringList({"File", "Edit", "View", "Process", "Trajectory", "Survey", "Help"}));
-    for (const char* name : {"menu_adjust", "menu_selectStretch", "menu_filePoints", "menu_clearReference"})
+    for (const char* name : {"menu_adjust", "menu_selectStretch", "menu_importLandmarks", "menu_clearReference"})
       QVERIFY2(!enabled(w, name), name);
-    QVERIFY(!menuLine(w, {"Survey", "Adjust map"})->isEnabled());
+    QVERIFY(!menuLine(w, {"Tools", "Adjust map"})->isEnabled());
     QVERIFY(!menuLine(w, {"Edit", "Select stretch"})->isEnabled());
     QVERIFY(menuLine(w, {"File", "Open map", "Map folder…"})->isEnabled());
     QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
     addThree(w);
-    QVERIFY(menuLine(w, {"Survey", "Adjust map"})->isEnabled());
-    QCOMPARE(result(w, [&] { menuLine(w, {"Survey", "Adjust map"})->trigger(); }), QString());
+    QVERIFY(menuLine(w, {"Tools", "Adjust map"})->isEnabled());
+    QCOMPARE(result(w, [&] { menuLine(w, {"Tools", "Adjust map"})->trigger(); }), QString());
     QVERIFY(!w.map().unadjusted.empty());
     QCOMPARE(result(w, [&] { menuLine(w, {"Edit", "Reset to the map as opened"})->trigger(); }), QString());
     QVERIFY(w.map().unadjusted.empty());
@@ -354,7 +363,7 @@ class ViewerTest : public QObject {
     QVERIFY(!box(w, "layerPath")->isChecked() && !menuLine(w, {"View", "Layers", "Path"})->isChecked());
     menuLine(w, {"View", "Side"})->trigger();
     QCOMPARE(int(w.scene().view()), int(View::Side));
-    QVERIFY(menuLine(w, {"View", "Side"})->isChecked() && !menuLine(w, {"View", "Top"})->isChecked());
+    QVERIFY(menuLine(w, {"View", "Side"})->isChecked() && !menuLine(w, {"View", "Top (2D)"})->isChecked());
     // No two lines share a shortcut, which would make both do nothing.
     QStringList keys;
     for (auto* a : w.findChildren<QAction*>())
@@ -366,17 +375,20 @@ class ViewerTest : public QObject {
   void theStepsNameMenusThatExist() {
     MainWindow w;
     w.showHelp("step-by-step");
-    QFile file(":/guide/step-by-step.md");
-    QVERIFY(file.open(QIODevice::ReadOnly));
+    QString steps;
+    for (const char* page : {"step-by-step", "example-project"}) {
+      QFile file(QString(":/guide/%1.md").arg(page));
+      QVERIFY(file.open(QIODevice::ReadOnly));
+      steps += QString::fromUtf8(file.readAll());
+    }
     int ways = 0;
-    QRegularExpressionMatchIterator all =
-        QRegularExpression("\\*\\*([^*\n]* → [^*\n]*?)\\.?\\*\\*").globalMatch(QString::fromUtf8(file.readAll()));
+    QRegularExpressionMatchIterator all = QRegularExpression("\\*\\*([^*\n]* → [^*\n]*?)\\.?\\*\\*").globalMatch(steps);
     while (all.hasNext()) {
       const QString way = all.next().captured(1);
       QVERIFY2(menuLine(w, way.split(" → ")), qPrintable(way));
       ++ways;
     }
-    QVERIFY2(ways > 20, qPrintable(QString::number(ways)));
+    QVERIFY2(ways > 40, qPrintable(QString::number(ways)));
   }
 
   void helpHasEveryPageAndNoDeadLinks() {
@@ -488,12 +500,6 @@ class ViewerTest : public QObject {
     auto* about = w.findChild<QMessageBox*>("aboutBox");
     QVERIFY(about && about->text().contains("lio-sam-offline 0."));
     about->close();
-    if (qEnvironmentVariableIsSet("MENU_PICTURE")) {
-      w.grab().save(qEnvironmentVariable("MENU_PICTURE") + "/window.png");
-      for (const char* m :
-           {"menuFile", "menuImport", "menuEdit", "menuView", "menuProcess", "menuTrajectory", "menuSurvey", "menuHelp"})
-        w.findChild<QMenu*>(m)->grab().save(qEnvironmentVariable("MENU_PICTURE") + "/" + m + ".png");
-    }
   }
 
   void adjustExplainsWhatIsMissing() {
@@ -1055,6 +1061,165 @@ class ViewerTest : public QObject {
     QVERIFY(picture->grab().toImage() == pack);
   }
 
+  void trajectoryEditorMovesNodes() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    auto* editor = w.findChild<QAction*>("trajectoryEditor");
+    QVERIFY(!editor->isEnabled());  // nothing to edit yet
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    Scene& s = w.scene();
+    auto* mouse = s.window()->GetInteractor();
+    editor->trigger();
+    QVERIFY(s.isEditor() && editor->isChecked() && s.view() == View::Top);
+    QVERIFY(!s.isVisible(Layer::Map) && !s.isVisible(Layer::Gps) && s.isVisible(Layer::Path) && s.isVisible(Layer::Landmarks));
+    s.window()->SetSize(1000, 600);  // stays 0 where there is no OpenGL, as on the CI machine
+    // What comes before each picture. Without OpenGL there are none.
+    const auto prepare = [&] { s.window()->GetRenderers()->GetFirstRenderer()->InvokeEvent(vtkCommand::StartEvent); };
+    prepare();
+    QVERIFY(s.hasGrid() && s.gridStep() > 0);
+    if (w.findChild<QOpenGLWidget*>()->isValid()) {  // Really drawn, also with the names of landmarks in view.
+      vtkNew<vtkWindowToImageFilter> picture;
+      picture->SetInput(s.window());
+      picture->ReadFrontBufferOff();
+      picture->Update();
+      auto* image = picture->GetOutput();
+      const auto* pixels = static_cast<const unsigned char*>(image->GetScalarPointer());
+      int grid = 0;
+      for (vtkIdType i = 0; i < image->GetNumberOfPoints(); ++i)
+        grid += std::abs(pixels[3 * i] - 69) < 3 && std::abs(pixels[3 * i + 1] - 77) < 3 && std::abs(pixels[3 * i + 2] - 87) < 3;
+      QVERIFY2(grid > 500, qPrintable(QString::number(grid)));
+    }
+    auto* x = w.findChild<QDoubleSpinBox*>("nodeX");
+    auto* y = w.findChild<QDoubleSpinBox*>("nodeY");
+    auto* fade = w.findChild<QDoubleSpinBox*>("nodeFade");
+    QVERIFY(x->isVisible());
+
+    // Closer, so that the nodes are well apart.
+    s.lookAt(w.map().trajectory[50].position);
+    for (int i = 0; i < 12; ++i) mouse->InvokeEvent(vtkCommand::MouseWheelForwardEvent);
+    const auto at = [&](std::size_t k) { return s.toPixels(w.map().trajectory[k].position); };
+    QVERIFY((at(51) - at(50)).norm() > 25);
+    drag(mouse, at(52), at(52));  // a click chooses
+    QVERIFY(w.selectedNode() == 52 && w.map().trajectory[52].position.x() == 52);
+    QCOMPARE(x->value(), 52.0);
+
+    // Dragging one node, alone.
+    fade->setValue(0);
+    const Map before = w.map();
+    const double metre = (at(51) - at(50)).norm() / (before.trajectory[51].position - before.trajectory[50].position).norm();
+    QCOMPARE(result(w, [&] { drag(mouse, at(50), at(50) + Eigen::Vector2d(10, 30)); }), QString());
+    const auto moved = [&](std::size_t k) {
+      return Eigen::Vector3d(w.map().trajectory[k].position - before.trajectory[k].position);
+    };
+    QVERIFY((moved(50) - Eigen::Vector3d(10, 30, 0) / metre).norm() < 1.5 / metre);
+    QVERIFY(moved(49).isZero() && moved(51).isZero() && w.selectedNode() == 50);
+    QVERIFY(s.isEditor() && !s.isVisible(Layer::Map));  // still
+    QVERIFY(std::abs(y->value() - w.map().trajectory[50].position.y()) < 0.001);
+    // Its scan's points went along.
+    QVERIFY(((*w.map().cloud)[50].getVector3fMap() - (*before.cloud)[50].getVector3fMap()).norm() > 0.1);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(moved(50).isZero());
+
+    // By its coordinates, with its neighbours following.
+    fade->setValue(5);
+    w.selectNode(50);
+    y->setValue(y->value() + 1);
+    QCOMPARE(result(w, [&] { w.findChild<QPushButton*>("moveNode")->click(); }), QString());
+    QVERIFY(std::abs(moved(50).y() - 1) < 0.001 && moved(50).x() == 0);
+    QVERIFY(moved(48).y() > 0.1 && moved(48).y() < 0.9 && moved(40).isZero());
+
+    // Saved with the map, and there again when it is opened.
+    QCOMPARE(result(w, [&] { w.saveMapTo(this->at("nodes")); }), QString());
+    MainWindow again;
+    QCOMPARE(result(again, [&] { again.openMapAt(this->at("nodes")); }), QString());
+    for (const std::size_t k : {40, 48, 50}) {
+      QVERIFY((again.map().trajectory[k].position - w.map().trajectory[k].position).norm() < 1e-3);
+      QVERIFY(((*again.map().cloud)[k].getVector3fMap() - (*w.map().cloud)[k].getVector3fMap()).norm() < 1e-3);
+    }
+
+    QCOMPARE(result(w, [&] { w.findChild<QPushButton*>("deleteNode")->click(); }), QString());
+    QCOMPARE(int(w.map().trajectory.size()), 100);
+
+    w.findChild<QCheckBox*>("gridLines")->setChecked(false);
+    prepare();
+    QCOMPARE(s.gridStep(), 0.0);
+    w.findChild<QToolButton*>("viewPerspective")->click();  // another view leaves the editor
+    QVERIFY(!s.isEditor() && !editor->isChecked() && s.isVisible(Layer::Map) && !x->isVisible());
+    QVERIFY(s.view() == View::Perspective);
+    editor->trigger();
+    QVERIFY(s.isEditor());
+    w.findChild<QPushButton*>("closeEditor")->click();
+    QVERIFY(!s.isEditor() && s.view() == View::Perspective);
+  }
+  void menuReachesEverything() {
+    MainWindow w;
+    QStringList names;
+    for (auto* a : w.menuBar()->actions()) names << a->text().remove('&');
+    QCOMPARE(names, QStringList({"File", "Edit", "View", "Export", "Tools", "Help"}));
+    const auto menuOf = [&](const char* name) {
+      for (auto* m : w.findChildren<QMenu*>())
+        for (auto* a : m->actions())
+          if (a->objectName() == name && !qobject_cast<QToolButton*>(m->parent())) return std::pair{m, a};
+      return std::pair<QMenu*, QAction*>{};
+    };
+    for (const char* name : {"import", "openFolder", "openFile", "saveMap", "export", "exportTrajectory", "exportLandmarks",
+                             "exportLines", "exportErrors", "report", "run", "settings", "georeference", "undo"})
+      QVERIFY2(menuOf(name).first, name);
+    // Those that stand for a button follow it.
+    const auto [menu, place] = menuOf("menu_placeLandmark");
+    QVERIFY(menu);
+    emit menu->aboutToShow();
+    QVERIFY(!place->isEnabled());
+    emit menu->aboutToHide();
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    emit menu->aboutToShow();
+    QVERIFY(place->isEnabled() && !place->isChecked());
+    place->trigger();
+    QVERIFY(w.findChild<QPushButton*>("placeLandmark")->isChecked());
+    const auto [tools, remove] = menuOf("menu_clearReference");
+    emit tools->aboutToShow();
+    QVERIFY(!remove->isEnabled());  // there is none
+    // Each view's entry says what it does, and shows which one is on.
+    for (const auto& [name, words] :
+         {std::pair{"viewTop", "Top"}, {"viewSide", "Side"}, {"viewFpv", "First person"}, {"viewPerspective", "Perspective"}}) {
+      const auto [views, entry] = menuOf(qPrintable(QString("menu_") + name));
+      QVERIFY(views && entry->text().startsWith(words));
+      entry->trigger();
+      QVERIFY(w.findChild<QToolButton*>(name)->isChecked());
+      emit views->aboutToShow();
+      for (auto* a : views->actions())
+        if (a->objectName().startsWith("menu_view")) QCOMPARE(a->isChecked(), a == entry);
+      emit views->aboutToHide();
+    }
+    // No two share a shortcut: neither would work.
+    QStringList keys;
+    for (auto* a : w.findChildren<QAction*>())
+      if (!a->shortcut().isEmpty()) keys << a->shortcut().toString();
+    QCOMPARE(keys.removeDuplicates(), 0);
+  }
+  void fitsOnASmallScreen() {
+    MainWindow w;
+    QFont large = w.font();  // as with a text scaling of 1.25
+    large.setPointSizeF(large.pointSizeF() * 1.25);
+    w.setFont(large);
+    w.resize(1280, 680);  // a laptop's 1366 x 768 without the desktop's bars
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QVERIFY2(w.height() <= 680 && w.width() <= 1280, qPrintable(QString("%1 x %2").arg(w.width()).arg(w.height())));
+    auto* graph = w.findChild<QWidget*>("trackGraph");
+    QVERIFY(graph->isVisible() && graph->height() >= 60 + 4 * graph->fontMetrics().height());  // room for the graph itself
+    QVERIFY(graph->mapTo(&w, QPoint(0, graph->height())).y() <= w.height());
+    // Scrolling over a box leaves its value alone.
+    auto* units = w.findChild<UnitsBox*>("units")->findChild<QComboBox*>();
+    const int before = units->currentIndex();
+    const QPointF at(5, 5);
+    QWheelEvent wheel(at, units->mapToGlobal(at.toPoint()), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase,
+                      false);
+    QApplication::sendEvent(units, &wheel);
+    QCOMPARE(units->currentIndex(), before);
+  }
   void misclosureIsOfferedAndSpread() {
     Misclosure found;
     found.how = Misclosure::ClearMatch, found.error = {0.12344, -0.5, 0}, found.length = 500;
@@ -1063,15 +1228,32 @@ class ViewerTest : public QObject {
     QVERIFY(d.findChild<QLabel*>("measuredMisclosure")->text().contains("1:971"));
     auto* ok = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
     auto* spread = d.findChild<QCheckBox*>("misclosureDistribute");
-    spread->setChecked(true);
-    QVERIFY(!ok->isEnabled());  // no amount yet
-    d.findChild<QPushButton*>("useMeasured")->click();
+    spread->click();  // fills in the gap of this map
     QVERIFY(ok->isEnabled());
     QCOMPARE(d.config().misclosure.x(), 0.1234);
+    auto* amount = d.findChild<QLineEdit*>("misclosure");
+    amount->setText("1, 2, 3");
+    spread->click();  // turning it off leaves the amount alone
+    QCOMPARE(d.config().misclosure.x(), 1.0);
+    d.findChild<QPushButton*>("useMeasured")->click();
+    QCOMPARE(d.config().misclosure.x(), 0.1234);
+    spread->click();
+    Config kept;  // an amount from a settings file is not replaced by opening the window
+    kept.misclosureDistribute = true, kept.misclosure = {0.2, 0.1, 0};
+    QCOMPARE(SettingsDialog(kept, kept, nullptr, found).config().misclosure.x(), 0.2);
     d.findChild<QCheckBox*>("loopClosureForce")->setChecked(true);
     QVERIFY(!ok->isEnabled());  // one or the other
+    d.findChild<QCheckBox*>("loopClosureForce")->click();
+    d.findChild<QCheckBox*>("loopClosureForce")->click();  // turning one on turns the other off
+    QVERIFY(d.config().loopClosureForce && !d.config().misclosureDistribute && ok->isEnabled());
+    spread->click();
+    QVERIFY(!d.config().loopClosureForce && d.config().misclosureDistribute && ok->isEnabled());
+    SettingsDialog real(c, c, nullptr, found, unitOf(Units::Metres, 0), "That gap is real.");
+    QVERIFY(real.findChild<QLabel*>("measuredMisclosure")->text().endsWith("That gap is real."));
     SettingsDialog none(c, c);
     QVERIFY(!none.findChild<QPushButton*>("useMeasured")->isEnabled());
+    none.findChild<QCheckBox*>("misclosureDistribute")->click();
+    QVERIFY(!none.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled());  // no map, no amount
 
     MainWindow w;  // and through a run
     importBox(w);
@@ -1211,6 +1393,10 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
     QVERIFY(w.map().units == Units::UsSurveyFeet && w.map().landmarks[0].used);
     QVERIFY(enabled(w, "exportErrors"));
+    QVERIFY(enabled(w, "exportLines"));
+    QCOMPARE(result(w, [&] { w.exportControlLinesTo(at("lines.dxf")); }), QString());
+    QFile lines(at("lines.dxf"));
+    QVERIFY(lines.open(QIODevice::ReadOnly) && lines.readAll().contains("DIFFERENCES_BEFORE"));
     QCOMPARE(result(w, [&] { w.exportPointErrorsTo(at("errors.csv")); }), QString());
     QFile errors(at("errors.csv"));
     QVERIFY(errors.open(QIODevice::ReadOnly));
@@ -1421,7 +1607,7 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
     QCOMPARE(result(w, [&] { w.importReferenceFrom(driveReference()); }), QString());
     QVERIFY(w.scene().pointCount(Layer::Reference) > 0);
-    QVERIFY(menuLine(w, {"Trajectory", "Remove reference"})->isEnabled());
+    QVERIFY(menuLine(w, {"Tools", "Remove reference"})->isEnabled());
     int left = -1;  // when the new map first shows
     connect(&w, &MainWindow::progressed, &w, [&] {
       if (left < 0 && w.scene().pointCount(Layer::Path) != 301) left = w.scene().pointCount(Layer::Reference);
@@ -1726,6 +1912,16 @@ class ViewerTest : public QObject {
       QVERIFY(w.statusBar()->currentMessage().contains("3,001") || w.statusBar()->currentMessage().contains("3001"));
     }
   }
+  void closesTheOutlineInADrawing() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    const auto last = w.map().trajectory.back().position;
+    QCOMPARE(result(w, [&] { w.exportTrajectoryTo(at("outline.dxf"), {}, true); }), QString());
+    QFile f(at("outline.dxf"));
+    QVERIFY(f.open(QIODevice::ReadOnly) && f.readAll().contains("66\n1\n70\n9\n"));
+    QVERIFY(w.map().trajectory.back().position == last);
+    QVERIFY(!result(w, [&] { w.exportTrajectoryTo(at("outline.csv"), {}, true); }).isEmpty());
+  }
   void trajectoryDialogsAskOnlyWhatIsNotKnown() {
     const Map map = driveMap();
     Track t = readTrack(driveReference().toStdString());
@@ -1742,7 +1938,12 @@ class ViewerTest : public QObject {
     QCOMPARE(known.sigma(), 0.0);
     known.findChild<QRadioButton*>("sigmaTyped")->setChecked(true);
     QCOMPARE(known.sigma(), 0.05);
-    PathExportDialog positions(map);
+    PathExportDialog drawing(map, "path.dxf");
+    QVERIFY(!drawing.closed());
+    drawing.findChild<QCheckBox*>("closed")->click();
+    QVERIFY(drawing.closed());
+    PathExportDialog positions(map, "path.csv");
+    QVERIFY(!positions.findChild<QCheckBox*>("closed")->isEnabled());
     QVERIFY(!positions.findChild<QRadioButton*>("scans")->isEnabled());
     QCOMPARE(int(positions.sampling().how), int(Sampling::Keyframes));
     positions.findChild<QRadioButton*>("fixed")->setChecked(true);

@@ -1,4 +1,4 @@
-// The menu bar of the main window. Everything here can also be reached with a button; the menus have it in order.
+// The menu bar: everything the window can do, including what the panels offer.
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
@@ -15,113 +15,108 @@
 #include "main_window.hpp"
 
 namespace lio_sam_offline {
-namespace {
 
-// A menu line that presses a button elsewhere in the window, and is grey or ticked when the button is.
-QAction* press(QMenu* menu, QAbstractButton* button, const QString& text) {
-  auto* a = menu->addAction(text);
-  a->setObjectName("menu_" + button->objectName());
-  a->setToolTip(button->toolTip());
-  a->setCheckable(button->isCheckable());
-  const auto follow = [a, button] {
-    // Hidden on purpose, not just because its window has not been shown yet.
-    const bool away = button->isHidden() && button->testAttribute(Qt::WA_WState_ExplicitShowHide);
-    a->setEnabled(button->isEnabled() && !away);
-    a->setChecked(button->isChecked());
+void MainWindow::makeMenu() {
+  // Does what a button elsewhere in the window does, and can be used when that can.
+  const auto press = [this](QMenu* menu, QAbstractButton* button, const QString& text, const QKeySequence& keys = {}) {
+    auto* a = menu->addAction(text);
+    a->setObjectName("menu_" + button->objectName());
+    a->setShortcut(keys);
+    a->setCheckable(button->isCheckable());
+    const auto follow = [a, button] {
+      // Hidden on purpose, not just because its window has not been shown yet.
+      const bool away = button->isHidden() && button->testAttribute(Qt::WA_WState_ExplicitShowHide);
+      a->setEnabled(button->isEnabled() && !away);
+      a->setChecked(button->isChecked());
+    };
+    follow();
+    connect(menu, &QMenu::aboutToShow, a, follow);
+    if (!keys.isEmpty()) {  // The shortcut must work without opening the menu first. A disabled button ignores it.
+      a->setEnabled(true);
+      connect(menu, &QMenu::aboutToHide, a, [a] { a->setEnabled(true); });
+    }
+    connect(a, &QAction::triggered, button, [button] {
+      if (!button->isHidden() || !button->testAttribute(Qt::WA_WState_ExplicitShowHide)) button->click();
+    });
   };
-  follow();
-  QObject::connect(menu, &QMenu::aboutToShow, a, follow);
-  QObject::connect(a, &QAction::triggered, button, [button] { button->click(); });
-  return a;
-}
-
-}  // namespace
-
-void MainWindow::buildMenus() {
-  const auto menu = [this](const char* name, const QString& text, QMenu* in = nullptr) {
-    auto* m = in ? in->addMenu(text) : menuBar()->addMenu(text);
-    m->setObjectName(name);
-    m->setToolTipsVisible(true);
-    return m;
-  };
-  const auto button = [this](const char* name) {
+  const auto named = [this](const char* name) {
     auto* b = findChild<QAbstractButton*>(name);
     Q_ASSERT(b);
     return b;
   };
-  import_->setIconText(import_->text());  // on the toolbar
-  import_->setText("Bag…");
+
+  auto* file = menuBar()->addMenu("&File");
   import_->setShortcut(QKeySequence("Ctrl+I"));
   openFolder_->setShortcut(QKeySequence::Open);
   save_->setShortcut(QKeySequence::Save);
-  run_->setShortcut(QKeySequence("Ctrl+R"));
-
-  auto* file = menu("menuFile", "&File");
-  auto* open = menu("menuOpen", "&Open map", file);
+  file->addAction(import_);
+  auto* open = file->addMenu("Open map");
   open->addActions({openFolder_, openFile_});
   file->addAction(save_);
   file->addSeparator();
-  auto* in = menu("menuImport", "&Import", file);
-  in->addAction(import_);
-  press(in, button("importLandmarks"), "Surveyed points…")->setObjectName("menu_filePoints");
-  press(in, button("importReference"), "Reference trajectory…")->setObjectName("menu_fileReference");
-  menu("menuExport", "&Export", file)->addActions({export_, exportTrajectory_, exportLandmarks_, exportErrors_});
-  file->addAction(report_);
+  auto* import = file->addMenu("Import");
+  press(import, named("importLandmarks"), "Surveyed points…");
+  press(import, named("importReference"), "Reference trajectory…");
   file->addSeparator();
-  auto* quit = file->addAction("E&xit", this, &QWidget::close);
-  quit->setObjectName("quit");
+  auto* quit = file->addAction("Quit", this, &QWidget::close);
   quit->setShortcut(QKeySequence("Ctrl+Q"));
 
-  auto* edit = menu("menuEdit", "&Edit");
+  auto* edit = menuBar()->addMenu("&Edit");
   edit->addAction(undoAction_);
-  press(edit, button("reset"), "Reset to the map as opened");
+  press(edit, named("reset"), "Reset to the map as opened");
   edit->addSeparator();
-  press(edit, button("selectStretch"), "Select stretch");
-  press(edit, button("clearSelection"), "Clear selection");
+  press(edit, named("placeLandmark"), "Place landmark");
+  press(edit, named("editLandmark"), "Edit selected landmark…");
+  press(edit, named("removeLandmark"), "Remove selected landmark");
   edit->addSeparator();
-  press(edit, button("smoothStretch"), "Smooth stretch");
-  press(edit, button("deleteStretch"), "Delete stretch");
+  press(edit, named("selectStretch"), "Select stretch");
+  press(edit, named("clearSelection"), "Clear selection");
+  press(edit, named("smoothStretch"), "Smooth stretch");
+  press(edit, named("deleteStretch"), "Delete stretch");
 
-  auto* view = menu("menuView", "&View");
-  for (const View v : {View::Top, View::Side, View::Perspective, View::Fpv})
-    press(view, viewButtons_[int(v)], viewButtons_[int(v)]->text());
+  auto* view = menuBar()->addMenu("&View");
+  press(view, named("viewTop"), "Top (2D)", QKeySequence("Ctrl+1"));
+  press(view, named("viewSide"), "Side", QKeySequence("Ctrl+2"));
+  press(view, named("viewPerspective"), "Perspective (3D)", QKeySequence("Ctrl+3"));
+  press(view, named("viewFpv"), "First person (FPV)", QKeySequence("Ctrl+4"));
+  editorAction_->setShortcut(QKeySequence("Ctrl+E"));
+  view->addAction(editorAction_);
+  auto* all = view->addAction("Show everything", this, [this] {
+    scene_.frameAll();
+    redraw();
+  });
+  all->setObjectName("showEverything");
+  all->setShortcut(QKeySequence("Ctrl+0"));
   view->addSeparator();
-  auto* layers = menu("menuLayers", "&Layers", view);
-  for (auto* box : layers_) press(layers, box, box->text());
-  press(view, slice_, "Height slice (2D)");
-  view->addAction(trajectoryDock_->toggleViewAction());
+  auto* layers = view->addMenu("Layers");
+  for (auto* l : layers_) press(layers, l, l->text());
+  auto* panels = view->addMenu("Panels");
+  for (auto* d : findChildren<QDockWidget*>())
+    if (d != nodeDock_) panels->addAction(d->toggleViewAction());
   view->addSeparator();
-  auto* full = view->addAction("Full screen");
-  full->setObjectName("fullScreen");
-  full->setCheckable(true);
+  auto* full = view->addAction("Full screen", this, [this] { setWindowState(windowState() ^ Qt::WindowFullScreen); });
   full->setShortcut(QKeySequence("F11"));
-  connect(full, &QAction::triggered, this, [this] { setWindowState(windowState() ^ Qt::WindowFullScreen); });
-  connect(view, &QMenu::aboutToShow, full, [this, full] { full->setChecked(isFullScreen()); });
 
-  auto* process = menu("menuProcess", "&Process");
-  process->addActions({settings_, run_});
-  process->addSeparator();
-  process->addAction(georeference_);
+  auto* out = menuBar()->addMenu("E&xport");
+  out->addActions({export_, exportTrajectory_, exportLandmarks_, exportLines_, exportErrors_});
+  out->addSeparator();
+  out->addAction(report_);
 
-  auto* path = menu("menuTrajectory", "&Trajectory");
-  press(path, button("importReference"), "Import reference…");
-  press(path, button("useGps"), "Use the bag's GPS as reference");
-  press(path, button("clearReference"), "Remove reference");
-  path->addSeparator();
-  press(path, button("correctPath"), "Correct path…");
-  path->addSeparator();
-  press(path, button("exportPath"), "Export trajectory…");
+  auto* tools = menuBar()->addMenu("&Tools");
+  run_->setShortcut(QKeySequence("F5"));
+  tools->addAction(run_);
+  tools->addAction(settings_);
+  tools->addAction(undoAction_);
+  tools->addSeparator();
+  press(tools, named("adjust"), "Adjust map");
+  press(tools, named("moveWhole"), "Last step: move whole map to control");
+  tools->addAction(georeference_);
+  tools->addSeparator();
+  press(tools, named("useGps"), "Compare with the bag's GPS");
+  press(tools, named("correctPath"), "Correct path to the reference…");
+  press(tools, named("clearReference"), "Remove reference");
 
-  auto* survey = menu("menuSurvey", "&Survey");
-  press(survey, button("importLandmarks"), "Import surveyed points…");
-  press(survey, button("placeLandmark"), "Place landmark");
-  survey->addSeparator();
-  press(survey, button("adjust"), "Adjust map");
-  press(survey, button("moveWhole"), "Last step: move whole map to control");
-  survey->addSeparator();
-  survey->addAction(report_);
-
-  auto* help = menu("menuHelp", "&Help");
+  auto* help = menuBar()->addMenu("&Help");
   const auto topic = [this](QMenu* to, const QString& text, const QString& place) {
     auto* a = to->addAction(text);
     a->setObjectName("help_" + place);
@@ -129,14 +124,16 @@ void MainWindow::buildMenus() {
     return a;
   };
   topic(help, "&Step-by-step guide", kStepByStep)->setShortcut(QKeySequence::HelpContents);
+  topic(help, "&Example project", "example-project");
   help->addSeparator();
   for (const auto& group : helpGroups()) {
-    auto* m = menu("", group.title, help);
+    auto* m = help->addMenu(group.title);
     for (const auto& t : group.topics)
-      if (t.page != QString(kStepByStep)) topic(m, t.title, t.page);
+      if (t.page != QString(kStepByStep) && t.page != QString("example-project")) topic(m, t.title, t.page);
   }
   help->addSeparator();
   topic(help, "&Mouse and keys", "viewer#mouse");
+  topic(help, "Forcing the &closure", "settings#forcing-the-closure");
   topic(help, "When something goes &wrong", "troubleshooting");
   help->addSeparator();
   auto* web = help->addAction("Project page on the web");
