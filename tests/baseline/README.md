@@ -9,6 +9,7 @@ Reference results from LIO-SAM-V2 (`80252e9`, `ros2` branch) on the campus bag (
 | lio-sam-offline, same settings | 0.31 | 0.76 | 1.73 |
 | lio-sam-offline, keyframes 1 m apart | 0.30 | 0.72 | 1.72 |
 | the same, with loop closure (5 loops, all at the end) | 0.31 | 0.67 | 1.63 |
+| the same, with travel during each scan corrected (`accepted.csv`) | 0.28 | 0.65 | 1.66 |
 
 - `ref1` to `ref3`: `lio-sam-v2.patch` applied (reads the `sensor` setting, uses reliable queues), played at 0.4x speed, no scans lost. They still differ from each other by 7 to 15 m (RMSE), so they are **not** a usable accuracy target. GPS is.
 - `stock1`: only the `sensor` fix, normal speed. It lost 40% of the scans and diverged.

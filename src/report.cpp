@@ -5,6 +5,7 @@
 
 #include "coordinates.hpp"
 #include "point_errors.hpp"
+#include "shift.hpp"
 #include "text_file.hpp"
 
 namespace lio_sam_offline {
@@ -207,6 +208,19 @@ std::string misclosureTable(const Misclosure& c, const LengthUnit& unit) {
 }
 
 // The plan, north up.
+// Of a plan that is 720 wide. `y`: the bottom of the bar.
+std::string scaleBarAndNorth(double size, double scale, double y, const LengthUnit& unit) {
+  double bar = std::pow(10, std::floor(std::log10(size / 3)));
+  for (const double step : {5.0, 2.0})
+    if (bar * step <= size / 3) {
+      bar *= step;
+      break;
+    }
+  return format("<path class=bar d='M10 %.1fv8h%.1fv-8'/><text x=%.1f y=%.1f>%g %s</text>\n", y - 8, bar * scale,
+                16 + bar * scale, y, bar, unit.label) +
+         "<path class=bar d='M700 40v-30m-5 9l5-9l5 9'/><text x=695 y=54>N</text>\n";
+}
+
 std::string plan(const Map& map, const LengthUnit& unit) {
   constexpr double kWidth = 720, kMargin = 50, kLongestError = 45;
   std::vector<Vector2d> path;
@@ -266,16 +280,7 @@ std::string plan(const Map& map, const LengthUnit& unit) {
       out += format("<path class=control d='M%.1f %.1fl7 12h-14z'/>", p.x(), p.y() - 8);
     out += format("<text x=%.1f y=%.1f>", p.x() + 10, p.y() + 4) + safe(m.landmark->name) + "</text>\n";
   }
-  double bar = std::pow(10, std::floor(std::log10(size.maxCoeff() / 3)));
-  for (const double step : {5.0, 2.0})
-    if (bar * step <= size.maxCoeff() / 3) {
-      bar *= step;
-      break;
-    }
-  const double y = height - 14;
-  out += format("<path class=bar d='M10 %.1fv8h%.1fv-8'/><text x=%.1f y=%.1f>%g %s</text>\n", y - 8, bar * scale,
-                16 + bar * scale, y, bar, unit.label);
-  out += "<path class=bar d='M700 40v-30m-5 9l5-9l5 9'/><text x=695 y=54>N</text>\n</svg>\n";
+  out += scaleBarAndNorth(size.maxCoeff(), scale, height - 14, unit) + "</svg>\n";
   std::string caption = "<p class=note>Green dot: start. Red square: end. ";
   if (std::any_of(marks.begin(), marks.end(), [](const Mark& m) { return m.landmark->surveyed.has_value(); }))
     caption += "Triangle: control point. Circle: check point. ";
@@ -287,28 +292,28 @@ std::string plan(const Map& map, const LengthUnit& unit) {
 // What the ASPRS standard asks to be said. `a` in metres, from check points.
 std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double surveyHeight) {
   constexpr std::size_t kFull = 30;
-  const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, 2nd Edition (2023)";
+  const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, Edition 2, Version 2 (2024)";
   const auto statement = [&](std::size_t points, double metres, const char* symbol, const char* kind, const char* found) {
     const double cm = 100 * metres;
     const std::string accuracyClass = format("%.0f", std::max(1.0, std::ceil(cm - 0.05))), value = format("%.1f", cm);
     const std::string of = "RMSE<sub>" + std::string(symbol) + "</sub>";
     if (points >= kFull)
       return "This data set was tested to meet " + std::string(name) + " for a " + accuracyClass + " cm " + of + " " + kind +
-             " accuracy class. The tested " + found + " was found to be " + of + " = " + value + " cm.";
+             " Accuracy Class. The " + found + " was found to be " + of + " = " + value + " cm.";
     return "This data set was tested as required by " + std::string(name) +
-           ". Although the standard calls for a minimum of thirty (30) checkpoints, this test was performed using ONLY " +
+           ". Although the Standards call for a minimum of thirty (30) checkpoints, this test was performed using ONLY " +
            std::to_string(points) + (points == 1 ? " checkpoint" : " checkpoints") + ". This data set was produced to meet a " +
-           accuracyClass + " cm " + of + " " + kind + " accuracy class. The tested " + found + " was found to be " + of + " = " +
-           value + " cm using the reduced number of checkpoints.";
+           accuracyClass + " cm " + of + " " + kind + " Accuracy Class. The " + found + " was found to be " + of + " = " + value +
+           " cm using the reduced number of checkpoints.";
   };
   const double flat = std::hypot(a.horizontal, surveyHorizontal), up = std::hypot(a.height, surveyHeight);
-  std::string out =
-      "<blockquote><p>" + statement(a.points, flat, "H", "horizontal positional", "horizontal positional accuracy") + "</p>\n";
+  std::string out = "<blockquote><p>" +
+                    statement(a.points, flat, "H", "Horizontal Positional", "tested horizontal positional accuracy") + "</p>\n";
   if (a.heights > 0) {
-    out += "<p>" + statement(a.heights, up, "Z", "vertical", "non-vegetated vertical accuracy (NVA)") + "</p>\n";
+    out += "<p>" + statement(a.heights, up, "V", "Vertical", "Non-Vegetated Vertical Accuracy (NVA)") + "</p>\n";
     out += "<p>" +
-           statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "three-dimensional positional",
-                     "three-dimensional accuracy") +
+           statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "Three-Dimensional Positional",
+                     "tested three-dimensional accuracy") +
            "</p>\n";
   }
   out +=
@@ -319,8 +324,88 @@ std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double s
                    100 * surveyHorizontal, 100 * surveyHeight)
           : std::string(
                 "The accuracy of the check points' own survey was not given, so it is not included, although the standard asks for that. ");
-  return out + (a.heights > 0 ? "Vertical accuracy holds for open, hard ground, if that is where the check points are. " : "") +
+  return out +
+         (a.heights > 0
+              ? "Vertical accuracy holds for open, hard ground, if that is where the check points are: the standard wants them on even "
+                "ground, preferably three metres or more from walls, poles and other abrupt changes of height. "
+              : "") +
          "</p>\n";
+}
+
+// The error that 95 of 100 points stay below, as seen from above.
+// NSSDA (FGDC-STD-007.3-1998), appendix 3-A: 1.7308 RMSE_r if both axes are equally good, and 2.4477 times their mean if the
+// better one has at least 0.6 of the RMSE of the other. Beyond that it has none; 1.96 RMSE_r is then the most it can be.
+struct Horizontal95 {
+  double value;
+  bool uneven;
+};
+Horizontal95 horizontal95(const Accuracy& a) {
+  const double low = std::min(a.x, a.y), high = std::max(a.x, a.y);
+  if (low >= 0.6 * high) return {2.4477 * 0.5 * (a.x + a.y), false};
+  return {1.96 * a.horizontal, true};
+}
+
+// How Adjust works and with which numbers, for this map. The whole of it is in docs/guide/methodology.md.
+std::string methodSection(const Map& map) {
+  const auto& history = map.history;
+  std::size_t flat = 0, up = 0, ties = 0, sightings = 0;
+  for (const auto& l : map.landmarks) {
+    if (!l.used || l.seen.empty()) continue;
+    flat += correctsHorizontal(l), up += correctsHeight(l), ties += !l.surveyed;
+    sightings += l.seen.size();
+  }
+  std::string out =
+      "<h2>Method of adjustment</h2>\n<p>The path was corrected after the survey by weighted least squares on a factor graph. The "
+      "unknowns are the position and attitude <b>T</b><sub>k</sub> of the scanner at each keyframe and the position "
+      "<b>l</b><sub>i</sub> of each landmark. Adjust finds those that make the sum of the squares of all differences, each "
+      "divided by its standard deviation σ, as small as possible:</p>\n<table class=facts>\n";
+  const auto row = [&](const std::string& what, const std::string& formula, const std::string& sigma) {
+    out += "<tr><th>" + what + "</th><td>" + formula + "</td><td>" + sigma + "</td></tr>\n";
+  };
+  row("Steps of the path", "Log(<b>Z</b><sub>k</sub><sup>−1</sup> <b>T</b><sub>k−1</sub><sup>−1</sup> <b>T</b><sub>k</sub>)",
+      format("σ = %.3f metres · √s and %.3f radians · √s, with s = step in metres + turn in radians + %.2f", trust::kStepMetres,
+             trust::kStepRadians, trust::kStepLeast));
+  row("Landmarks seen by a scan", "<b>T</b><sub>k</sub><sup>−1</sup> <b>l</b><sub>i</sub> − <b>m</b><sub>ik</sub>",
+      format("σ = %.3f metres on each axis", trust::kSightingMetres));
+  row("Surveyed control", "<b>l</b><sub>i</sub> − <b>p</b><sub>i</sub>, only the parts ticked: E and N, H, or all",
+      format("σ = %.3f metres on each axis", trust::kSurveyMetres));
+  row("Level of the first keyframe", "roll and pitch as mapped", format("σ = %.3f radians", trust::kLevelRadians));
+  out +=
+      "</table>\n<p><b>Z</b><sub>k</sub> is the step between two keyframes as mapped from lidar and IMU, <b>m</b><sub>ik</sub> where "
+      "scan k saw landmark i, and <b>p</b><sub>i</sub> its surveyed coordinates. First the map is shifted and turned about the "
+      "vertical onto the control, without tilt or scale. Then the sum is minimised with the Levenberg-Marquardt method (GTSAM), "
+      "and every map point moves with the keyframe that measured it: <b>x</b>′ = <b>T</b>′<sub>k</sub> "
+      "<b>T</b><sub>k</sub><sup>−1</sup> <b>x</b>. Check points take no part.</p>\n";
+  if (map.unadjusted.empty())
+    out += "<p>The path was edited or corrected again after Adjust, so its figures are not repeated here.</p>\n";
+  else
+    out += "<p>In this map: " + std::to_string(map.trajectory.size()) + " keyframes, " + std::to_string(sightings) +
+           (sightings == 1 ? " sighting" : " sightings") + " of landmarks, control for " + std::to_string(flat) +
+           " horizontally and " + std::to_string(up) + " in height" +
+           (ties > 0 ? ", and " + std::to_string(ties) + " landmarks without coordinates that tie visits together" : "") +
+           ".</p>\n";
+  if (const auto t = globalTest(map)) {
+    out += facts({{"Weighted sum of squares", number(t->sumOfSquares, 3)},
+                  {"Redundancy", std::to_string(t->redundancy)},
+                  {"Variance factor", format("%.4f", t->factor())},
+                  {"Expected sum, 95% (χ²)", number(t->low, 2) + " to " + number(t->high, 2)}});
+    out +=
+        t->sumOfSquares > t->high
+            ? "<p class=warn>Global test failed: control, scans and path contradict each other more than the standard deviations "
+              "above allow. Look for a mistyped, misplaced or badly surveyed point before using this map.</p>\n"
+        : t->sumOfSquares < t->low
+            ? "<p class=note>Global test: everything agrees better than the standard deviations above expect. They are cautious for this "
+              "map, so the estimated accuracy is too. It is not a measured accuracy.</p>\n"
+            : "<p class=note>Global test passed: everything agrees as well as the standard deviations above expect.</p>\n";
+  }
+  if (history.movedWhole)
+    out +=
+        "<p>Last, the finished map was shifted and turned about the vertical as a whole onto control, by unweighted least squares, "
+        "without bending it.</p>\n";
+  return out +
+         "<p class=note>The standard deviations are fixed in the program. They were not taken from the survey of the control, nor "
+         "estimated from this map. No scale is estimated: distances are as measured, not reduced to the grid. The accuracy of the "
+         "map is what independent check points show.</p>\n";
 }
 
 struct Line {
@@ -370,6 +455,114 @@ std::string graph(const std::vector<Line>& lines, const std::string& about, cons
   }
   return out +
          format("<text x=%.0f y=16 text-anchor=end>In %s, by %s along the path</text>\n</svg>\n", kRight, unit.label, unit.label);
+}
+
+std::string hex(const Vector3d& color) {  // each from 0 to 1
+  const auto part = [&](int i) { return int(std::lround(255 * color[i])); };
+  return format("#%02x%02x%02x", part(0), part(1), part(2));
+}
+
+// The path with a line beside it at each keyframe, coloured by how far that moved.
+std::string shiftPicture(const Map& map, const PathShift& shift, ShiftPart part, const LengthUnit& unit) {
+  constexpr double kWidth = 720, kMargin = 50, kTallest = 270;  // two fit on a printed page
+  constexpr std::size_t kMostLines = 800;                       // more could not be told apart
+  const auto summary = summarize(shift, part);
+  const double largest = std::max(std::abs(summary.largest), 1e-6);
+  const int enlarged = enlargementFor(shift);
+  Vector2d low = shift.after[0].head<2>(), high = low;
+  for (const auto& p : shift.after) low = low.cwiseMin(p.head<2>()), high = high.cwiseMax(p.head<2>());
+  const Vector2d size = (high - low).cwiseMax(1);
+  const double scale = std::min((kWidth - 2 * kMargin) / size.x(), kTallest / size.y());
+  const double height = size.y() * scale + 2 * kMargin + 30, left = (kWidth - size.x() * scale) / 2;
+  const auto at = [&](const Vector3d& p) {
+    return Vector2d(left + (p.x() - low.x()) * scale, kMargin + (high.y() - p.y()) * scale);
+  };
+  std::vector<std::size_t> shown;
+  const std::size_t every = (shift.after.size() - 1) / kMostLines + 1;
+  for (std::size_t i = 0; i < shift.after.size(); ++i)
+    if (i % every == 0 || i == summary.largestAt || i + 1 == shift.after.size()) shown.push_back(i);
+
+  const bool up = part == ShiftPart::Height;
+  std::string out = format("<svg viewBox='0 0 %.0f %.0f' role=img aria-label='%s of each part of the path'>\n", kWidth, height,
+                           up ? "Change of height" : "Movement");
+  const auto line = [&](const char* kind, double progress) {
+    std::string text = format("<polyline class=%s points='", kind);
+    for (const auto i : shown) {
+      const Vector2d p = at(drawnAt(shift, i, enlarged, progress));
+      text += format("%.1f,%.1f ", p.x(), p.y());
+    }
+    return text + "'/>\n";
+  };
+  out += line("was", 0);
+  for (const auto i : shown) {
+    const double moved = shift.moved(i, part);
+    const Vector2d p = at(shift.after[i]), q = at(shift.after[i] + enlarged * moved * besideAt(shift, i));
+    out += format("<line class=shift x1=%.1f y1=%.1f x2=%.1f y2=%.1f stroke='", p.x(), p.y(), q.x(), q.y()) +
+           hex(shiftColor(part, moved / largest)) + "'/>\n";
+  }
+  out += line("now", 1);
+  for (const auto& l : map.landmarks) {
+    if (!l.surveyed || l.seen.empty()) continue;
+    const Vector2d p = at(positionOf(map, l.seen[0]));
+    out += l.check ? format("<circle class=check cx=%.1f cy=%.1f r=5 />", p.x(), p.y())
+                   : format("<path class=control d='M%.1f %.1fl6 10h-12z'/>", p.x(), p.y() - 7);
+    out += format("<text x=%.1f y=%.1f>", p.x() + 9, p.y() + 4) + safe(l.name) + "</text>\n";
+  }
+  // The scale of the colours, at the bottom right.
+  constexpr double kLeft = 440, kLong = 240;
+  const double y = height - 34;
+  const std::string name = up ? "shift-height" : "shift-all";
+  out += "<defs><linearGradient id=" + name + ">";
+  for (int i = 0; i <= 8; ++i) {
+    out += format("<stop offset=%.3f stop-color='", i / 8.) + hex(shiftColor(part, up ? i / 4. - 1 : i / 8.)) + "'/>";
+  }
+  out += format("</linearGradient></defs><rect x=%.0f y=%.1f width=%.0f height=10 fill='url(#%s)'/>\n", kLeft, y, kLong,
+                name.c_str());
+  const std::vector<double> ends = up ? std::vector<double>{-largest, 0, largest} : std::vector<double>{0, largest / 2, largest};
+  for (std::size_t i = 0; i < 3; ++i)
+    out += format("<text x=%.0f y=%.1f text-anchor=middle>", kLeft + kLong * double(i) / 2, y + 24) +
+           (up ? difference(ends[i]) : number(ends[i])) + (i == 2 ? std::string(" ") + unit.label : "") + "</text>";
+  return out + "\n" + scaleBarAndNorth(size.maxCoeff(), scale, height - 14, unit) + "</svg>\n";
+}
+
+// How Adjust moved the path. Empty if the map does not say where it was.
+std::string shiftSection(const Map& map, const LengthUnit& unit) {
+  if (map.unadjusted.size() != map.trajectory.size()) return {};
+  const auto shift = pathShift(map.unadjusted, map.origin, map.trajectory, map.origin);
+  if (!shift) return {};
+  std::string out = "<h2>Path shift</h2>\n";
+  const auto all = summarize(*shift, ShiftPart::Total), flat = summarize(*shift, ShiftPart::Horizontal),
+             up = summarize(*shift, ShiftPart::Height);
+  if (all.largest * unit.metres < 5e-4) return out + "<p>Adjust left the path where it was.</p>\n";
+  const auto row = [&](const char* name, const ShiftSummary& s, bool sign) {
+    return std::vector<std::string>{name,
+                                    sign ? difference(s.largest) : number(s.largest),
+                                    std::to_string(shift->keyframe[s.largestAt]),
+                                    number(shift->along[s.largestAt], 1),
+                                    sign ? difference(s.mean) : number(s.mean),
+                                    number(s.rms)};
+  };
+  out += "<p>How far Adjust moved each part of the path, after the whole map had been put in its place.</p>\n" +
+         table({"In " + std::string(unit.name), "Largest", "At keyframe", "Along the path", "Mean", "RMS"},
+               {row("All movement", all, false), row("Horizontal", flat, false), row("Height", up, true)}) +
+         format("<p>Heading changed by up to %.3f°.</p>\n", std::abs(all.turned));
+  const int enlarged = enlargementFor(*shift);
+  const std::string larger = enlarged > 1 ? "drawn " + std::to_string(enlarged) + " times larger than true" : "true to scale";
+  out += "<h3>All movement</h3>\n<p class=note>The line at each keyframe is as long as it moved, " + larger +
+         ", and coloured by the scale. Black: path now. Grey: path before Adjust, " + larger + ".</p>\n" +
+         shiftPicture(map, *shift, ShiftPart::Total, unit);
+  out +=
+      "<h3>Change of height</h3>\n<p class=note>Red went up, blue went down. Along the way the scanner went, lines to the left are up "
+      "and lines to the right are down, " +
+      larger + ".</p>\n" + shiftPicture(map, *shift, ShiftPart::Height, unit);
+  std::vector<Line> lines{{"Horizontal", {}}, {"Height", {}}};
+  for (std::size_t i = 0; i < shift->after.size(); ++i) {
+    lines[0].points.emplace_back(shift->along[i], shift->moved(i, ShiftPart::Horizontal));
+    lines[1].points.emplace_back(shift->along[i], shift->moved(i, ShiftPart::Height));
+  }
+  return out + "<h3>Along the path</h3>\n" + graph(lines, "Movement along the path", unit) +
+         "<p class=note>This is what the correction did, not how accurate the map is: only independent check points show that. A sudden "
+         "jump, or one short stretch that moved far, can mean that a control point there is wrong.</p>\n";
 }
 
 // The path against a reference, with everything of `c` in metres.
@@ -527,8 +720,9 @@ svg{width:100%;margin-top:4px;border:1px solid #ccd;break-inside:avoid}svg text{
 .path{fill:none;stroke:#2563a8;stroke-width:1.6}.start{fill:#1a8f3c}.end{fill:#c62828}.control{fill:#fff;stroke:#111;stroke-width:1.5}
 .graph text{stroke:none;fill:#444;font-size:11px}.grid{stroke:#dde;fill:none}.zero{stroke:#889;fill:none}blockquote{margin:8px 0;padding:2px 14px;border-left:4px solid #2563a8}
 .check{fill:#fff;stroke:#111;stroke-width:1.5}.other{fill:#777}.error{stroke:#c62828;stroke-width:1.5}.bar{fill:none;stroke:#111;stroke-width:1.5}
+.shift{stroke-width:2}.was{fill:none;stroke:#8a9099;stroke-width:1.4}.now{fill:none;stroke:#111;stroke-width:1.4}
 .sign td{height:44px;vertical-align:bottom;border-bottom:1px solid #333;width:33%}.sign{border-spacing:20px 0;border-collapse:separate}
-@page{margin:16mm}@media print{body{margin:0;max-width:none;font-size:11px}h2{break-after:avoid}}
+@page{margin:16mm}@media print{body{margin:0;max-width:none;font-size:11px}h2,h3,h3+.note{break-after:avoid}}
 )";
 
 }  // namespace
@@ -670,9 +864,13 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
         "The map is not in survey coordinates, so its accuracy cannot be stated. Adjust it to control points or georeference it first.");
   else if (check.points > 0) {
     if (independent)
-      out += "<p>At 95% confidence, from the check points (NSSDA): <b>" + number(1.7308 * check.horizontal) + m +
+      out += "<p>At 95% confidence, from the check points (NSSDA): <b>" + number(horizontal95(check).value) + m +
              " horizontal</b>" + (check.heights > 0 ? " and <b>" + number(1.96 * check.height) + m + " vertical</b>" : "") +
              ".</p>\n";
+    if (independent && horizontal95(check).uneven)
+      warn(
+          "The errors in easting and northing differ much: the RMSE of one is less than 0.6 of the other, for which NSSDA gives no "
+          "factor. The horizontal figure is 1.96 times both together, the most that it can be for normally distributed errors.");
     if (check.points < 20)
       warn("NSSDA asks for at least 20 check points and ASPRS for 30; this survey has " + std::to_string(check.points) +
            ", so treat the figures as an indication.");
@@ -723,7 +921,10 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
              : "<p>None.</p>\n";
   out += movedOnto;
 
+  if (map.origin && fitted) out += methodSection(inMetres);
+
   out += "<h2>Plan</h2>\n" + plan(map, unit);
+  out += shiftSection(map, unit);
 
   out += "<h2>Trajectory</h2>\n";
   const Vector3d a = low + origin, b = high + origin;

@@ -10,6 +10,7 @@
 #include "lio_sam_offline/adjustment.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "map_maker.hpp"
+#include "control_lines.hpp"
 #include "point_errors.hpp"
 #include "track_check.hpp"
 using namespace lio_sam_offline;
@@ -68,6 +69,89 @@ TEST(PointErrors, SayWhenWhereAndWhichWay) {
     EXPECT_NEAR(p.left, -0.1, 1e-6);
   }
   EXPECT_FALSE(e[0].before);
+}
+namespace {
+// The six numbers of every LINE on a layer.
+std::vector<std::vector<double>> linesOn(const std::string& layer, const std::string& path) {
+  std::ifstream in(path);
+  std::vector<std::vector<double>> out;
+  std::string code, value, kind;
+  bool here = false;
+  while (std::getline(in, code) && std::getline(in, value)) {
+    if (code == "0") kind = value, here = false;
+    if (code == "8" && kind == "LINE" && value == layer) here = true, out.emplace_back();
+    if (here && (code.size() == 2) && (code[1] == '0' || code[1] == '1') && code[0] <= '3')
+      out.back().push_back(std::stod(value));
+  }
+  return out;
+}
+}  // namespace
+TEST(ControlLines, LeadFromThePathToTheControl) {
+  Map m = outAndBack();
+  m.landmarks.push_back(seenAt(m, "A", {{40, {0.1, 0.2, 0.05}}, {160, {0, 0, 0}}}, {-3, 40, 4}));
+  m.landmarks.push_back(seenAt(m, "flat", {{10, {0.3, 0, 7}}}, {-3, 10, 4}));
+  m.landmarks[1].hasHeight = false, m.landmarks[1].check = true;
+  m.landmarks.push_back({"loose", {{10, kPost}}, {}});
+  m.landmarks.push_back({"not placed", {}, kOrigin});
+  File f;
+  const ControlLines n = writeControlLines(m, f.path);
+  EXPECT_TRUE(n.leads == 4 && n.differences == 3);
+  const auto leads = linesOn("LEAD_LINES", f.path), off = linesOn("DIFFERENCES", f.path);
+  ASSERT_TRUE(leads.size() == 4 && off.size() == 3);
+  const auto same = [](const std::vector<double>& line, const Vector3d& from, const Vector3d& to) {
+    ASSERT_EQ(line.size(), 6u);
+    EXPECT_LT((Vector3d(line[0], line[1], line[2]) - from - kOrigin).norm(), 2e-4);
+    EXPECT_LT((Vector3d(line[3], line[4], line[5]) - to - kOrigin).norm(), 2e-4);
+  };
+  same(leads[0], {0, 40, 0}, {-2.9, 40.2, 4.05});
+  same(off[0], {-2.9, 40.2, 4.05}, {-3, 40, 4});
+  same(off[2], {-2.7, 10, 11}, {-3, 10, 11});  // level: the height was not surveyed
+  std::ifstream in(f.path);
+  const std::string all((std::istreambuf_iterator<char>(in)), {});
+  in.close();  // Windows does not replace a file that is open
+  EXPECT_TRUE(has(all, "\ndx -0.100 dy -0.200 dz -0.050\n") && has(all, "\ndx -0.300 dy +0.000\n"));
+  EXPECT_TRUE(has(all, "\nCHECK\n") && has(all, "\nLANDMARKS\n") && has(all, "\nnot placed\n") && !has(all, "_BEFORE"));
+
+  m.unadjusted = m.trajectory;  // Adjust moved everything 1 m north
+  for (auto& p : m.unadjusted) p.position.y() -= 1;
+  writeControlLines(m, f.path);
+  same(linesOn("LEAD_LINES_BEFORE", f.path).at(0), {0, 39, 0}, {-2.9, 39.2, 4.05});
+  same(linesOn("DIFFERENCES_BEFORE", f.path).at(0), {-2.9, 39.2, 4.05}, {-3, 40, 4});
+
+  m.landmarks.clear();
+  EXPECT_THROW(writeControlLines(m, f.path), std::runtime_error);
+  m.loops = {{160, 40}};
+  EXPECT_EQ(writeControlLines(m, f.path).loops, 1u);
+  same(linesOn("LOOP_CLOSURES", f.path).at(0), m.trajectory[160].position, m.trajectory[40].position);
+}
+TEST(ControlLines, ShowWhatAdjustIsGoingToCorrect) {
+  Map m = outAndBack();
+  for (const auto& [k, off] : {std::pair{10, 0.1}, {50, -0.1}, {90, 0.1}})
+    m.landmarks.push_back(seenAt(m, "P" + std::to_string(k), {{std::size_t(k), {off, 0, 0}}}, {-3, double(k), 4}));
+  m.origin.reset();
+  File f;
+  const ControlLines n = writeControlLines(m, f.path);
+  EXPECT_TRUE(n.preview && n.differences == 3 && !m.origin);
+  const Adjustment a = adjust(m);
+  const auto off = linesOn("DIFFERENCES", f.path);
+  ASSERT_EQ(off.size(), 3u);
+  for (std::size_t i = 0; i < 3; ++i) {
+    EXPECT_NEAR((Vector3d(off[i][0], off[i][1], off[i][2]) - Vector3d(off[i][3], off[i][4], off[i][5])).norm(),
+                a.errors[i].before, 3e-4);
+    EXPECT_GT(a.errors[i].before, 0.05);
+  }
+  // The same, seen from the map: the control points moved to it rather than it to them.
+  const auto ties = controlTies(m);
+  ASSERT_EQ(ties.size(), 3u);
+  for (std::size_t i = 0; i < 3; ++i) {
+    const Vector3d shown = m.trajectory[ties[i].keyframe].transform() * ties[i].local;
+    ASSERT_TRUE(ties[i].control);
+    EXPECT_NEAR((*ties[i].control - shown).norm(), a.errors[i].before, 1e-6);
+  }
+  m.landmarks.resize(1);  // one point does not say where the map is
+  EXPECT_FALSE(controlTies(m).at(0).control);
+  const ControlLines one = writeControlLines(m, f.path);
+  EXPECT_TRUE(!one.preview && one.leads == 1 && one.differences == 0);
 }
 TEST(PointErrors, OnlyWhereTheyMeanSomething) {
   Map m = outAndBack();

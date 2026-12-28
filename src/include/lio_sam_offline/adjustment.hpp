@@ -7,6 +7,16 @@
 
 namespace lio_sam_offline {
 
+// How far Adjust trusts each measurement: one standard deviation, in metres and radians. Fixed: they are not taken from the
+// survey, nor estimated from the map.
+namespace trust {
+constexpr double kStepMetres = 0.02, kStepRadians = 0.005;  // per square root of a metre travelled
+constexpr double kStepLeast = 0.05;                         // metres that every step counts for at least
+constexpr double kSightingMetres = 0.05;                    // about the spacing of map points
+constexpr double kSurveyMetres = 0.01;
+constexpr double kLevelRadians = 0.02;  // the first keyframe is levelled by gravity
+}  // namespace trust
+
 // How far a landmark is from where it should be, in metres: from its surveyed coordinates, or for
 // one without them, between its sightings.
 struct LandmarkError {
@@ -43,6 +53,21 @@ Adjustment adjust(const Map& map);
 // accuracy asks for, while the scans keep the shape in between. Those that contradict the rest are left out. The map
 // must have its survey coordinates already. The result is a new start for later adjustments: they keep what this one did.
 Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const Eigen::Vector3d& lever);
+
+// Whether everything that the last Adjust combined agrees as well as `trust` says it should.
+struct GlobalTest {
+  double sumOfSquares;  // of all that was left, each in its standard deviations
+  int redundancy;       // measurements beyond those that were needed
+  double low, high;     // between which the sum lies in 95 of 100 cases if `trust` is right
+  double factor() const { return sumOfSquares / redundancy; }
+};
+// Repeats the adjustment for this. Nothing if the map or its landmarks have changed since, if nothing is redundant, or if
+// known positions took part.
+std::optional<GlobalTest> globalTest(const Map& map);
+
+// How to shift and turn the map into survey coordinates, as adjust() does before it bends the path. For a map that is there
+// already, only its origin. Nothing if the landmarks do not say.
+std::optional<Eigen::Isometry3d> surveyPlacement(const Map& map);
 
 // The map after moving it as a whole. All offsets are map minus survey, in metres.
 struct WholeMove {

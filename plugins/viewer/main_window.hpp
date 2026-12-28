@@ -10,7 +10,10 @@
 #include "lio_sam_offline/bag_summary.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "lio_sam_offline/adjustment.hpp"
+#include "control_lines.hpp"
 #include "scene.hpp"
+#include "shift.hpp"
+#include "snap_landmark.hpp"
 #include "trajectory_dialogs.hpp"
 
 class QAction;
@@ -29,8 +32,15 @@ class QSlider;
 namespace lio_sam_offline {
 
 class HelpWindow;
+class NodePanel;
 class LandmarkPanel;
+class MeasureOverlay;
+class MeasurePanel;
 class PathPanel;
+class ShiftOverlay;
+class ShiftPanel;
+enum class ShiftSince;
+class SnapMarker;
 class TrajectoryPanel;
 
 class MainWindow : public QMainWindow {
@@ -54,7 +64,7 @@ class MainWindow : public QMainWindow {
   void nameSystem(int epsg);   // of control point coordinates; for files, it moves nothing
   void setUnits(Units units);  // of everything shown, exported and reported; nothing moves
   // By extension, see writeTrack().
-  void exportTrajectoryTo(const QString& path, const Sampling& sampling = {});
+  void exportTrajectoryTo(const QString& path, const Sampling& sampling = {}, bool closed = false);
   // A trajectory to compare the path with. It stays until another is imported or it is cleared, also for other maps.
   void importReferenceFrom(const QString& path, const ReferenceSettings& settings = {});
   void useGpsAsReference();  // of the imported bag
@@ -62,8 +72,11 @@ class MainWindow : public QMainWindow {
   void correctPath(double sigma);  // to the reference. metres; 0: as it says itself. See correct()
   const std::optional<Comparison>& comparison() const { return comparison_; }
   void exportLandmarksTo(const QString& path);
-  void exportPointErrorsTo(const QString& path);  // of each pass by a surveyed point
-  void saveMapTo(const QString& folder);
+  void exportControlLinesTo(const QString& path);  // see writeControlLines()
+  void exportPointErrorsTo(const QString& path);   // of each pass by a surveyed point
+  void saveMapTo(const QString& folder);           // new or empty. From then on, save() goes there
+  void save();      // over the folder it was opened from or saved to; asks for one if there is none
+  void closeMap();  // discards what is not saved. An imported bag stays
 
   // Places a landmark at a map point. An existing name gains another sighting.
   // Without `hasHeight`, only x and y of `surveyed` count.
@@ -72,12 +85,33 @@ class MainWindow : public QMainWindow {
   void setCheck(int landmark, bool check);                          // Adjust ignores check points
   void setCorrections(int landmark, bool horizontal, bool height);  // what Adjust corrects there; neither: a check point
   void removeLandmark(int landmark);
+  void zoomToLandmark(int landmark, bool next = false);  // `next`: where the path saw it another time
   // Surveyed coordinates from CSV, in this system and unit. See importControl().
   void importLandmarksFrom(const QString& path, int epsg = 0, Units units = Units::System);
   void moveWholeMap();  // the last step: onto the control points, without bending the path
   void adjustMap();     // starts from the map before the last adjustment, with any path edits
   void resetMap();      // back to the map as opened, keeping the landmarks
 
+  // Measures distances and areas from above. In plugins/measure.
+  void setMeasuring(bool on);
+  bool isMeasuring() const { return measuring_; }
+  // Whether measuring and placing landmarks go to building corners and the centre of round things. In plugins/snap.
+  void setSnapping(bool on);
+  bool snapping() const;
+  std::string snapShown() const;  // what the marker says a click would take; empty: nothing
+
+  // Shows how a correction moved the path: guidelines at the keyframes, coloured by how far. In plugins/shift.
+  void setShift(bool on);
+  bool isShifting() const { return shifting_; }
+  const ShiftOverlay& shiftOverlay() const { return *shiftOverlay_; }
+  bool saveViewTo(const QString& path);  // the picture of the map as it is on screen
+
+  // Shows only the path with its nodes, the control points and a grid, to edit node by node.
+  void setEditor(bool on);
+  void selectNode(std::size_t node);
+  void moveNode(std::size_t node, const Eigen::Vector3d& shift);  // metres; the nodes around it follow, see NodePanel::fade()
+  void deleteNode();                                              // the selected one
+  std::size_t selectedNode() const { return node_; }
   void setView(View view);  // Top is 2D, which also limits what editPath() may change
   void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
   void selectStretch(std::size_t a, std::size_t b);
@@ -88,6 +122,8 @@ class MainWindow : public QMainWindow {
   void smoothSelected(double metres);
   // Moves one path position to full coordinates in metres. The path follows, fading over `fade` metres on each side.
   void placePosition(std::size_t position, const Eigen::Vector3d& place, double fade);
+  // Raises each path position by its entry of `rise`, in metres. `setTo`: see raiseHeights().
+  void raiseProfile(const std::vector<double>& rise, const QString& setTo = {});
   void undo();
   void showHelp(const QString& place);  // see HelpWindow::open()
 
@@ -111,23 +147,48 @@ class MainWindow : public QMainWindow {
   void keyPressEvent(QKeyEvent* event) override;
 
  private:
+  struct PathBefore {
+    std::vector<TrajectoryPoint> path;
+    std::optional<Eigen::Vector3d> origin;
+  };
   // Everything an edit can change. Maps share their points until one is edited.
   struct State {
     Map map, base;
     std::vector<LandmarkError> errors;
     std::optional<Doubt> doubt;
     bool adjusted, edited;
+    std::optional<PathBefore> before;
   };
   void remember();
   void changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected);
   void showSelection();
+  void showNode();
+  void showTies(const std::vector<TrajectoryPoint>& path);
+  void dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done);
   void dragging(const PathChange& change, bool done);
   void showSlice();
+  void measureAt(int x, int y);
+  std::optional<Snap> snapAt(int x, int y) const;
+  double snapReach(int x, int y) const;                         // metres
+  std::optional<SnappedLandmark> objectAt(int x, int y) const;  // that a landmark placed here would go to
+  void placeHover(int x, int y);
+  void placeLandmark(const std::function<Sighting()>& seen, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
+                     bool hasHeight);
+  void measureHover(int x, int y);
+  bool measureKey(int key);  // false if it means nothing there
+  void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor);
   void useFlatOnce();
+  std::optional<PathShift> shiftSince(ShiftSince since) const;  // nothing if there is nothing to compare with
+  void openShift(ShiftSince since);
+  void closeShift();
+  void showShift();  // after the map or what it is compared with changed
+  void drawShift();
+  void afterCorrection(ShiftSince since);
+  void chooseShiftPicture();
   void showTime(const TrajectoryPoint& at);
   void chooseRecording();  // records an Ouster, then imports that
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
-  void buildMenus();
+  void makeMenu();  // in main_menu.cpp
   void showAbout();
   void chooseSettings();
   void runOrStop();
@@ -138,6 +199,7 @@ class MainWindow : public QMainWindow {
   void chooseGeoreference();
   void chooseReport();
   void choosePointErrorExport();
+  void chooseControlLineExport();
   std::optional<Place> place() const;  // of the imported bag
   LengthUnit unit() const { return unitOf(map_.units, map_.epsg); }
   bool askSystem();  // false if cancelled
@@ -145,6 +207,8 @@ class MainWindow : public QMainWindow {
   void chooseReference();
   void chooseCorrection();
   void setReference(Track track, const QString& name, const ReferenceSettings& settings);
+  void showProfile();  // the heights of the path, those before, and those of the control points
+  void dragProfile(const std::vector<double>& rise, const QString& setTo, bool done);
   void showReference();  // and what it says about the path
   void pointAt(int position);
   void chooseLandmarkExport();
@@ -153,8 +217,10 @@ class MainWindow : public QMainWindow {
   void clicked(int x, int y);
   void editLandmark(int landmark);
   bool canReset() const { return adjusted_ || edited_ || map_.origin != original_.origin || map_.cloud != original_.cloud; }
-  bool mayDiscard(bool landmarksStay = false);  // asks if landmarks or an adjustment would be lost
+  bool mayDiscard(bool landmarksStay = false);  // offers to save first, if anything would be lost
+  void saved(const QString& folder, const QString& message);
   void showMap(bool frame);
+  void showInfo();  // about the map, in the Display panel
   void showLandmarks();
   void setMap(Map map, const QString& title, bool unsaved);
   void showProgress();
@@ -170,13 +236,31 @@ class MainWindow : public QMainWindow {
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
   QAction *import_, *record_, *run_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *exportErrors_,
-      *save_, *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
+      *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
   TrajectoryPanel* trajectory_;
-  HelpWindow* help_ = nullptr;  // once it was opened
-  QDockWidget* trajectoryDock_;
+  QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
+  NodePanel* nodes_;
+  QAction *editorAction_, *measureAction_, *snapAction_, *shiftAction_;
+  MeasurePanel* measure_;
+  QDockWidget* measureDock_;
+  ShiftPanel* shiftPanel_;
+  QDockWidget* shiftDock_;
+  std::unique_ptr<ShiftOverlay> shiftOverlay_;
+  std::optional<PathShift> shift_;
+  bool shifting_ = false, shiftHid_ = false;  // the trajectory panel
+  std::unique_ptr<MeasureOverlay> overlay_;
+  std::unique_ptr<SnapMarker> snapMarker_;
+  bool measuring_ = false, measureHid_ = false;  // the panel for stretches
+  MapCloud::Ptr measuredIn_;
+  std::size_t node_ = 0;  // selected in the editor
+  std::vector<ControlTie> ties_;
+  View viewBefore_ = View::Perspective;  // the editor
+  bool editorHid_ = false;               // the panel for stretches
+  std::size_t visit_ = 0;                // the sighting last zoomed to
+  HelpWindow* help_ = nullptr;           // once opened
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;
   QCheckBox* layers_[kLayers];
@@ -196,13 +280,15 @@ class MainWindow : public QMainWindow {
   QLabel* rideAt_;
   QTimer* rideTimer_;
   QElapsedTimer rideClock_;
-  Map original_;  // as opened
+  Map original_;                      // as opened
+  std::optional<PathBefore> before_;  // the last Adjust, also after edits that Map::unadjusted does not outlive
   std::vector<State> undo_;
   std::optional<Stretch> selection_;
   std::optional<std::size_t> firstEnd_;  // clicked, while the other end is still to come
   std::optional<Doubt> doubt_;           // from the last adjustment
   bool edited_ = false, choseView_ = false;
-  QString title_;
+  QString title_, folder_;  // where save() writes; empty if the map is in no map folder
+  QToolButton* saveButton_;
   std::vector<LandmarkError> errors_;  // from the last adjustment
   bool adjusted_ = false, unsaved_ = false;
   Eigen::Vector3d antenna_ = Eigen::Vector3d::Zero();

@@ -28,6 +28,9 @@ Eigen::Vector3d middleOf(const Map& map, const Stretch& stretch);
 // path on each side. The one from moveStretch(), without the cost of moving the points.
 std::vector<TrajectoryPoint> movedPath(const Map& map, const Stretch& stretch, const PathChange& change, double fade);
 
+// The map with its points moved along to this path of as many keyframes. A later Adjust starts from it.
+Map withPath(const Map& map, std::vector<TrajectoryPoint> path);
+
 // Both return a new map and leave the input alone. They throw std::runtime_error if the map does not
 // record its scans or the stretch is not on the path.
 Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade);

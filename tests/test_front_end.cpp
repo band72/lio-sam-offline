@@ -86,6 +86,16 @@ TEST(ImageProjection, RemovesRotationDuringTheScan) {
   EXPECT_TRUE(s.imuAvailable);
   for (const auto& p : s.cloud) ASSERT_NEAR(std::max(std::abs(p.x) / 10, std::abs(p.y) / 6), 1, 3e-3);
 }
+TEST(ImageProjection, RemovesTravelDuringTheScan) {  // 30 cm during the scan
+  ImageProjection p(vlp16());
+  for (int i = -10; i <= 60; ++i) p.addImu(imuAt(100 + i * 0.002));
+  const auto s = p.project(boxScan(100, 0, 0, 0, {2.4, 1.8}), Eigen::Vector3f(2.4f, 1.8f, 0));
+  ASSERT_TRUE(s);
+  for (const auto& q : s->cloud) {
+    if (std::hypot(q.x - 5, q.y - 2) < 0.6) continue;  // the pillar
+    ASSERT_NEAR(std::max({std::abs(q.x) / 10, std::abs(q.y) / 6, std::abs(q.z)}), 1, 1e-4);
+  }
+}
 TEST(ImageProjection, ReportsAttitudeAtScanStart) {
   ImageProjection p(vlp16());
   for (int i = -10; i <= 60; ++i) p.addImu(imuAt(100 + i * 0.002, 0, i <= 0 ? 0.5 : 0.9));

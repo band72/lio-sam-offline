@@ -1,0 +1,110 @@
+// The trajectory editor: the path alone, from above, with its nodes, the control points and a grid.
+#include <QAction>
+#include <QCheckBox>
+#include <QDockWidget>
+#include <QStatusBar>
+#include <algorithm>
+
+#include "control_lines.hpp"
+#include "landmark_panel.hpp"
+#include "main_window.hpp"
+#include "node_panel.hpp"
+#include "path_panel.hpp"
+#include "trajectory_panel.hpp"
+
+namespace lio_sam_offline {
+
+void MainWindow::setEditor(bool on) {
+  if (on && (busy_ || map_.trajectory.empty())) on = false;
+  if (on != scene_.isEditor()) {
+    if (on) {
+      setMeasuring(false);
+      if (shifting_) setShift(false);
+      landmarks_->stopPlacing();
+      path_->stopSelecting();
+      selection_.reset();
+      viewBefore_ = scene_.view();
+      editorHid_ = !pathDock_->isHidden();
+      pathDock_->hide();
+      node_ = std::min(node_, map_.trajectory.size() - 1);
+      setView(View::Top);
+      scene_.setEditor(true);
+      showTies(map_.trajectory);
+      scene_.frameAll();
+      statusBar()->showMessage("Trajectory editor: drag a node, or click it and type its coordinates");
+    } else {
+      scene_.setEditor(false);
+      scene_.setMarker({});
+      if (editorHid_) pathDock_->show();
+      if (scene_.view() == View::Top) setView(viewBefore_);
+    }
+    nodeDock_->setVisible(on);
+    showNode();
+  }
+  updateControls();
+  redraw();
+}
+
+void MainWindow::showNode() {
+  if (!scene_.isEditor() || map_.trajectory.empty()) return;
+  node_ = std::min(node_, map_.trajectory.size() - 1);
+  const Eigen::Vector3d at = map_.trajectory[node_].position;
+  nodes_->show(int(node_), int(map_.trajectory.size()), at + map_.origin.value_or(Eigen::Vector3d::Zero()), unit());
+  scene_.setMarker(at);
+}
+
+void MainWindow::selectNode(std::size_t node) {
+  if (node >= map_.trajectory.size()) return;
+  node_ = node;
+  showNode();
+  showTime(map_.trajectory[node]);
+  trajectory_->setMarker(node);
+  redraw();
+}
+
+void MainWindow::showTies(const std::vector<TrajectoryPoint>& path) {
+  if (!scene_.isEditor()) return;
+  if (&path == &map_.trajectory) ties_ = controlTies(map_);
+  std::vector<Scene::Tie> lines;
+  for (const auto& t : ties_)
+    lines.push_back({path.at(t.keyframe).position, path[t.keyframe].transform() * t.local, t.control, t.check});
+  scene_.setTies(lines);
+  scene_.setCoordinates(map_.origin.value_or(Eigen::Vector3d::Zero()), unit().metres);
+}
+
+void MainWindow::dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done) {
+  if (busy_ || node >= map_.trajectory.size()) return;
+  if (node != node_) selectNode(node);
+  const Eigen::Vector3d move(shift.x(), shift.y(), 0);
+  if (done) return moveNode(node, move);
+  if (map_.sizes.empty()) return;
+  // The map points follow once the node is let go.
+  const auto path = movedPath(map_, {node, node}, {move, {0, 0, 0}}, nodes_->fade());
+  scene_.setLine(Layer::Path, path);
+  showTies(path);
+  scene_.setMarker(path[node].position);
+  nodes_->show(int(node), int(path.size()), path[node].position + map_.origin.value_or(Eigen::Vector3d::Zero()), unit());
+  redraw();
+}
+
+void MainWindow::moveNode(std::size_t node, const Eigen::Vector3d& shift) {
+  if (busy_ || node >= map_.trajectory.size()) return;
+  if (map_.sizes.empty()) {
+    statusBar()->showMessage("This map does not record its scans. Process the bag again to edit its path.");
+    return;
+  }
+  if (shift.isZero()) return selectNode(node);
+  changePath(
+      "Moving the node …",
+      [map = map_, node, shift, fade = nodes_->fade()] { return moveStretch(map, {node, node}, {shift, {0, 0, 0}}, fade); },
+      QString("Moved node %1 by %2 %3. Undo goes back.").arg(node).arg(shift.norm() / unit().metres, 0, 'f', 3).arg(unit().label),
+      {});
+}
+
+void MainWindow::deleteNode() {
+  if (busy_ || !scene_.isEditor() || map_.sizes.empty()) return;
+  changePath("Deleting the node …", [map = map_, node = node_] { return deleteStretch(map, {node, node}); },
+             QString("Deleted node %1. Undo goes back.").arg(node_), {});
+}
+
+}  // namespace lio_sam_offline

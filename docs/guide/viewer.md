@@ -6,31 +6,29 @@
 
 | Where | What |
 |---|---|
-| Menu bar | Everything in order: see [below](#the-menus) |
-| Top | [Record](recordings.md#recording-an-ouster), Import bag, Settings, Run, [Georeference](georeference.md), Open map, Save map folder, Export, Undo, 2D and 3D, [Trajectory](trajectory.md) |
+| Menus at the top | Everything in order: see [below](#the-menus) |
 | Left: **Display** | What is shown and how; facts about the map and the bag |
 | Middle | The map |
 | Right: **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
-| Right: **Edit path** | [Moving and deleting](editing.md) parts of the path |
-| Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path. **Trajectory** at the top hides and shows it |
+| Right: **Edit path** | [Moving and deleting](editing.md) parts of the path. In the [trajectory editor](#trajectory-editor), its nodes |
+| Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path, and [grips to correct its heights](trajectory.md#correct-the-heights). **View → Panels** hides and shows it |
 | Bottom | Messages, the recording time, and progress |
 
 ## The menus
 
 | Menu | For |
 |---|---|
-| **File** | Record from an Ouster; open, save, import and export; the survey report |
-| **Edit** | Undo, Reset, and parts of the path: select, smooth, delete |
-| **View** | Top, Side, Perspective, FPV; layers, height slice, full screen (F11) |
-| **Process** | Settings, Run, Georeference |
-| **Trajectory** | A reference to compare with, and correcting the path to it |
-| **Survey** | Surveyed points, Adjust map, and the last step |
+| **File** | [Record from an Ouster](recordings.md#recording-an-ouster); import a recording, surveyed points or a reference trajectory; open, [save](files.md#saving) and close maps; exit |
+| **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
+| **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor), the [path shift](#path-shift); layers, panels, full screen (F11) |
+| **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
+| **Tools** | Run, Settings, Undo, [measuring](#measuring), [snap](#snap), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
 
 A grey line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
 it leaves only the parts with all the words you type.
 
-Keys: Ctrl+I imports a bag, Ctrl+O opens a map folder, Ctrl+S saves one, Ctrl+R runs, Ctrl+Z undoes, Ctrl+Q closes.
+The shortcuts are listed under [Keys](#keys).
 
 ## Top, Side, Perspective and FPV
 The four buttons at the top middle of the map choose where you look from:
@@ -58,14 +56,89 @@ The bottom of the window shows the recording time at that place. While a map is 
 until you move it yourself. Handles for editing are not shown in this view. It needs a path, so not for single `.pcd` or `.ply` files.
 
 ## 2D and 3D
-- **2D** looks straight down. Editing changes only x, y and heading, never height or tilt.
-- **3D** can be turned freely. Editing can change everything.
+- **2D** (Top) looks straight down. Editing changes only x, y and heading, never height or tilt.
+- **3D** (Perspective) can be turned freely. Editing can change everything.
 
 The first time you place a landmark or select part of the path, the view changes to 2D, where that is easier. Once you have
 chosen a view yourself, it stays as you set it.
 
 In 2D, **Height slice** hides what is in the way. Tick **Show only heights** and give a range measured from the path nearby:
 −3 to 1 m hides roofs and treetops.
+
+## Trajectory editor
+**View → Trajectory editor** (Ctrl+E) shows only the path, the control points and their lines, from above and over a grid. Every
+position of the path is a node that you can move. See [Editing single nodes](editing.md#edit-single-nodes).
+
+## Path shift
+**View → Path shift** (Ctrl+D) shows how a correction moved the path. It opens by itself after **Adjust map**, the last step,
+**Georeference** and correcting the path to a reference, and plays the movement once. Untick **Open this after each correction** if you
+do not want that.
+
+![A coloured line at each keyframe, longest and red at the two corners that moved most](../images/path-shift.png)
+
+- **At every keyframe stands a coloured line:** blue moved least, then cyan, green and yellow, and red moved most. The scale beside the map
+  gives the figures. The grey path is where it was, the white one where it is now. The map turns grey meanwhile.
+- **The lines are drawn larger than true,** because a few centimetres cannot be seen on a whole site. The map says how many times. The scale,
+  the graph and all figures are true.
+
+| Control | For |
+|---|---|
+| **Compare with** | **Before Adjust**: only how the path was bent. **Before the last change**: also moving the whole map, georeferencing and path edits. **The map as opened** |
+| **Colour by** | All movement, only horizontal, or only height: then red went up, blue went down and grey stayed |
+| **Lines** | **Beside the path**: as long as it moved, to be seen from every side; heights point left for up and right for down. **The way it moved**: the direction itself. From above that shows no change of height |
+| **Enlarge** | Automatic, or 1 to 1000 times |
+| **Play**, slider | The path moving from before to now |
+| **Go to largest** | Zooms to the keyframe that moved most. Pointing at the graph marks a keyframe, and a click goes there |
+| **Save picture…** | The map as you see it, with the scale. The [survey report](report.md) has pictures of the movement by itself |
+
+**How to read it:** a good correction grows and fades smoothly along the path. A sudden jump, or one short red stretch at a single control
+point, can mean that this point is wrong or badly placed: compare it with its neighbours and the
+[check points](control-points.md#how-accurate-is-it). The movement is not the error of the map, but what Adjust did about it.
+
+After placing a map that had no survey coordinates, both starts are laid on each other, since the position it had before means nothing. You
+then see how it turned and bent. Maps that were adjusted and saved earlier can be shown too.
+
+## Measuring
+**Tools → Measure in 2D** (Ctrl+M) shows the map from above and measures between the places you click. Distances are horizontal:
+heights do not count.
+
+| Measure | For | How |
+|---|---|---|
+| **Distance** | Between two buildings, the width of a road, from a pole to a wall; comparing with a tape or a plan | Click two places |
+| **Path** | A route, a fence or a cable with bends | Click along it. Click the last place again, or press Enter, to end |
+| **Area** | A roof, a yard or a parking area, and the length around it | Click the corners. Click the first one again, or press Enter, to close |
+
+- **Metres or feet:** choose under **In**, also afterwards. It changes only what this tool shows, never the map. Feet are US survey feet;
+  over 100 m international feet differ by 0.2 mm. Large areas are also given in hectares or acres.
+- **Snap** is on at first, see [below](#snap). Turn it off to measure from exactly where you click.
+- **Zoom in before you click** when things stand close together. Drag still moves the view.
+- **Trees and roofs in the way?** Use the [height slice](#2d-and-3d): hidden points are not snapped to.
+- **Backspace** removes the last place, and **Esc** the unfinished measurement; Esc again closes the tool.
+- **Copy** puts the list with all coordinates on the clipboard, for a spreadsheet. Measurements are not saved with the map, and are
+  removed when the map changes, for example by Adjust.
+
+In survey coordinates you also see the azimuth from grid north, and how far east and north. Distances are then grid distances: in UTM they
+differ from those on the ground by up to 4 cm per 100 m, and more at greater heights.
+
+### Snap
+**Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. It works in the Top view while you measure or
+place landmarks: a marker shows what a click within 10 pixels would take.
+
+| Marker | Takes |
+|---|---|
+| Square, **Corner** | The corner of a building: where the lines through its two walls cross |
+| Circle, **Centre** | The centre of something round, up to 6 m across: a light pole, a trunk, a column, a tank. About half of it must be scanned |
+| Diamond, **Landmark** | A landmark you placed |
+| Cross, **Wall** | The nearest place on a wall, if none of the others is near |
+
+No marker: the click counts exactly where it is, as on open ground. [Landmarks](control-points.md#snap-to-corners-and-poles) snap only to
+corners and centres, and **Place landmark** always starts with Snap on.
+
+- It looks only at what stands 0.5 to 2.5 m above the ground there, so roofs, treetops and the road do not disturb it. Walls hidden
+  behind parked cars or hedges can be missed.
+- In an adjusted synthetic map with 14 surveyed corners and poles, 8 of 9 distances were within 1.5 cm of the surveyed ones, and one
+  within 4 cm, also with the whole site in view. The corners lay within 1 cm of the map's own walls: the rest is the map's error.
+  Real scans are noisier.
 
 ## Mouse
 
@@ -75,6 +148,7 @@ In 2D, **Height slice** hides what is in the way. Tick **Show only heights** and
 | Middle drag, or Shift + left drag | Move | Move |
 | Wheel | Zoom | Zoom |
 | Click the path | Shows the recording time there | The same |
+| Click a point in the Landmarks table | Zooms to it | The same |
 
 **Esc** cancels placing or selecting. **Ctrl+Z** undoes.
 
@@ -95,3 +169,27 @@ exported, but not edited: they do not say which scan each point came from.
 ## Undo
 **Undo** goes back up to 10 steps, fewer with very large maps, so that memory does not run out. **Reset** in the Landmarks panel
 goes back to the map as opened and keeps the landmarks.
+
+## Keys
+| Key | Does |
+|---|---|
+| Ctrl+I, Ctrl+O, Ctrl+S | Import a bag, open a map folder, save the map |
+| Ctrl+Shift+R | Record from an Ouster |
+| F5 | Run, or stop |
+| Ctrl+Z | Undo |
+| Ctrl+1 to Ctrl+4 | Top, side, perspective, first person |
+| Ctrl+E | Trajectory editor, and back |
+| Ctrl+D | Path shift, and back |
+| Ctrl+M | Measure in 2D, and back |
+| F3 | Snap to corners and centres, on or off |
+| Ctrl+0 | Show everything |
+| F11 | Full screen |
+| F1 | The step-by-step guide |
+| Ctrl+S | Save map |
+| Ctrl+Shift+S | Save map as… |
+| Ctrl+W | Close map |
+| Ctrl+Q | Exit |
+
+## Small screens
+The side panels scroll. To make room for the map, close a panel with the × in its corner; **View → Panels** brings it back. Drag the
+border between two panels to change their size.

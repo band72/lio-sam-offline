@@ -5,6 +5,14 @@ liblio_sam: the four LIO-SAM stages refactored into plain C++ classes with no RO
 So far: file handling (config, bags, maps) and all four SLAM stages, joined by `Mapper`,
 loop closure, and drift correction with landmarks (`adjust`). Next steps are in [../TODO.md](../TODO.md).
 
+## Movement during a scan
+
+A scan takes about 0.1 s, so a moving sensor sees each point from a slightly different place. Every point is moved to
+where it would have been seen at the start of the scan. The rotation comes from the gyroscope, as in LIO-SAM-V2. Unlike
+LIO-SAM-V2, travel is corrected too, with the mean velocity that `ImuPreintegration` predicts for the scan: at walking
+speed it is about 12 cm per scan. Until a velocity is known (the first two scans, and after losing track), only rotation
+is corrected.
+
 ## Loop closure
 
 When a new keyframe is near one at least `historyKeyframeSearchTimeDiff` seconds older, its scan is matched to the

@@ -34,7 +34,7 @@ struct RotationTrack {
 
 }  // namespace
 
-std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan) {
+std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan, const Eigen::Vector3f& velocity) {
   if (scan.points.empty() || imu_.empty()) return std::nullopt;
   const double start = toSeconds(scan.stampNs), end = start + scan.points.back().time;
   if (toSeconds(imu_.front().stampNs) > start || toSeconds(imu_.back().stampNs) < end) return std::nullopt;
@@ -89,6 +89,7 @@ std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan) {
       q.x = m(0, 0) * p.x + m(0, 1) * p.y + m(0, 2) * p.z + m(0, 3);
       q.y = m(1, 0) * p.x + m(1, 1) * p.y + m(1, 2) * p.z + m(1, 3);
       q.z = m(2, 0) * p.x + m(2, 1) * p.y + m(2, 2) * p.z + m(2, 3);
+      q.getVector3fMap() += velocity * p.time;
     }
   }
 

@@ -120,7 +120,11 @@ void dress(QTextDocument& doc, const QPalette& colors) {
 
 const std::vector<HelpGroup>& helpGroups() {
   static const std::vector<HelpGroup> groups{
-      {"Start here", {{kStepByStep, "Step-by-step guide"}, {"quick-start", "Quick start"}, {"install", "Install"}}},
+      {"Start here",
+       {{kStepByStep, "Step-by-step guide"},
+        {"example-project", "Example project"},
+        {"quick-start", "Quick start"},
+        {"install", "Install"}}},
       {"Making a map",
        {{"recordings", "Recordings"},
         {"sensors", "Sensors and IMU mounting"},
@@ -131,7 +135,7 @@ const std::vector<HelpGroup>& helpGroups() {
         {"trajectory", "Trajectory"},
         {"control-points", "Control points"},
         {"editing", "Editing the path"}}},
-      {"Results", {{"report", "Survey report"}, {"files", "Files and export"}}},
+      {"Results", {{"report", "Survey report"}, {"methodology", "Method and mathematics"}, {"files", "Files and export"}}},
       {"Reference", {{"troubleshooting", "Troubleshooting"}, {"command-line", "Command line"}, {"README", "All pages"}}},
   };
   return groups;
@@ -140,7 +144,7 @@ const std::vector<HelpGroup>& helpGroups() {
 HelpWindow::HelpWindow(QWidget* parent) : QWidget(parent, Qt::Window) {
   loadGuide();
   setWindowTitle("LIO-SAM Offline Help");
-  resize(1050, 760);
+  resize(1200, 760);  // wide enough for the longest equation
 
   auto* bar = new QToolBar;
   const auto button = [&](const char* name, const QString& text, QKeySequence::StandardKey key) {

@@ -2,7 +2,9 @@
 
 **[Step-by-step guide](step-by-step.md):** a whole survey job from the recording to the report, in 13 steps. In the viewer: **Help**, or F1.
 
-New here? Start with that, or read the first four pages in order.
+**[Example project](example-project.md):** six exercises on a made-up survey where the right answer is known.
+
+New here? Start with those, or read the first four pages in order.
 
 1. [Install](install.md): on Linux and on Windows, updating and removing
 2. [Quick start](quick-start.md): from a recording to a map
@@ -15,8 +17,9 @@ New here? Start with that, or read the first four pages in order.
 9. [Control points](control-points.md): import, place, adjust, recommendations
 10. [Georeferencing and LAS](georeference.md): GPS, coordinate systems, LAS files
 11. [Survey report](report.md): errors, check points, adjusting and running again
-12. [Files and export](files.md): formats, the map folder, coordinates
-13. [Command line](command-line.md): commands, and many recordings at once
-14. [Troubleshooting](troubleshooting.md): messages and bad maps
+12. [Method and mathematics](methodology.md): how Adjust works, guidelines for the trajectory, standards, limits, use as evidence
+13. [Files and export](files.md): formats, the map folder, coordinates
+14. [Command line](command-line.md): commands, and many recordings at once
+15. [Troubleshooting](troubleshooting.md): messages and bad maps
 
 For programmers: [Development](development.md)

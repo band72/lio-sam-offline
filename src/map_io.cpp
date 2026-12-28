@@ -199,6 +199,14 @@ Map open(const std::string& path, bool withCloud) {
       map.misclosure.corrected = {value(4), value(5), value(6)};
       map.misclosure.length = value(7);
     });
+  if (fs::exists(dir / "loops.csv"))
+    readLines((dir / "loops.csv").string(), [&](std::size_t n, const std::string& line) {
+      if (n == 1) return;
+      const auto cells = splitCells(line);
+      const LoopLink l{std::stoul(cells.at(0)), std::stoul(cells.at(1))};
+      if (std::max(l.now, l.before) >= map.trajectory.size()) throw std::runtime_error("this loop does not belong to this map");
+      map.loops.push_back(l);
+    });
   if (!map.sizes.empty() && fs::exists(dir / "unadjusted.pcd")) {
     auto before = readTrajectory(dir / "unadjusted.pcd", hasAttitude);
     if (hasAttitude && before.size() == map.trajectory.size()) map.unadjusted = std::move(before);
@@ -307,6 +315,11 @@ void saveMap(const Map& map, const std::string& dir) {
                          : m.how == Misclosure::NoMatch   ? "none"
                                                           : "short",
                          m.error.x(), m.error.y(), m.error.z(), m.corrected.x(), m.corrected.y(), m.corrected.z(), m.length));
+  if (!map.loops.empty()) {
+    std::string text = "keyframe,earlier_keyframe\n";
+    for (const auto& l : map.loops) text += std::to_string(l.now) + "," + std::to_string(l.before) + "\n";
+    writeFile(at("loops.csv"), text);
+  }
   if (!map.unadjusted.empty()) saveTrajectory(map.unadjusted, at("unadjusted.pcd"));
   if (!map.scans.empty()) {
     std::string text = "time_ns,after,x,y,z,roll,pitch,yaw\n";
@@ -345,6 +358,42 @@ void saveMap(const Map& map, const std::string& dir) {
   }
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
   exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
+}
+
+void replaceMap(const Map& map, const std::string& dir) {
+  // GlobalMap.pcd leaves first and arrives last, because a folder that has it is complete.
+  static const char* const kFiles[] = {"GlobalMap.pcd",  "transformations.pcd", "keyframes.csv",  "origin.csv",
+                                       "misclosure.csv", "loops.csv",           "unadjusted.pcd", "scans.csv",
+                                       "accuracy.csv",   "history.csv",         "landmarks.csv"};
+  const fs::path folder(dir), before = folder / "previous-version";
+  if (!fs::exists(folder / "GlobalMap.pcd")) return saveMap(map, dir);
+
+  // Written completely beside the old version first, so running out of space cannot harm that.
+  const fs::path fresh = folder / (".saving-" + std::to_string(platform::processId()));
+  std::vector<std::pair<fs::path, fs::path>> moved;
+  const auto move = [&](const fs::path& from, const fs::path& to) {
+    if (!fs::exists(from)) return;
+    fs::rename(from, to);
+    moved.push_back({from, to});
+  };
+  const fs::path older = fresh / "older";  // the version that previous-version holds now
+  try {
+    saveMap(map, fresh.string());
+    fs::create_directory(older);
+    fs::create_directories(before);
+    for (const char* f : kFiles) move(before / f, older / f);
+    for (const char* f : kFiles) move(folder / f, before / f);
+    for (auto f = std::rbegin(kFiles); f != std::rend(kFiles); ++f) move(fresh / *f, folder / *f);
+  } catch (const std::exception& e) {
+    std::error_code error;
+    for (auto m = moved.rbegin(); m != moved.rend() && !error; ++m) fs::rename(m->second, m->first, error);
+    if (error)
+      throw std::runtime_error(dir + ": could not be saved. Its files are in " + before.string() + " and " + fresh.string());
+    fs::remove_all(fresh, error);
+    throw std::runtime_error(dir + ": not saved, the map there is unchanged: " + e.what());
+  }
+  std::error_code error;
+  fs::remove_all(fresh, error);
 }
 
 void exportTrajectory(const Map& map, const std::string& path) {

@@ -36,7 +36,31 @@ only X, Y and Heading count.
 **Blend** is how much of the path on each side shares the change, so that there is no jump. The default is 10 m. Use more for
 larger moves; 0 moves only the selected part.
 
+**For heights along the path,** [drag the grips in the height graph](trajectory.md#correct-the-heights).
+
 To type the coordinates of one position instead, use the [Trajectory panel](trajectory.md#the-trajectory-panel).
+
+## Edit single nodes
+**View → Trajectory editor** (Ctrl+E) hides the map and shows the path from above, with a node for each of its positions:
+
+| In the picture | Is |
+|---|---|
+| Light blue dots on the orange line | The nodes and the path |
+| Pink dot | A control point as seen in the map |
+| Green or cyan dot | Its surveyed place: green for control, cyan for check only |
+| Yellow line | From the scanner to the control point as it saw it |
+| Red line | The difference: from the point in the map to its surveyed place |
+| Grid | Coordinates, in the units you chose. **Grid lines** turns it off |
+
+Before **Adjust map**, the surveyed places are fitted onto the map as a whole, which takes at least two placed control
+points. Where a map is good, the pink dots and red lines are hidden under the green ones; zoom in to see them.
+
+- **Drag a node** to move it. Drag beside the path to move the view; the wheel zooms. Zoom in where the nodes touch.
+- **Click a node** to choose it, or type its number. Then type its X, Y or Z and click **Move node**.
+- **Blend** is how much of the path on each side follows. With 0 only that node moves, which leaves a kink.
+- **Delete node** removes that position and the map points it recorded.
+
+The map points move along, and **Undo** goes back. **Close editor**, Ctrl+E or another view returns to the map.
 
 ## Smooth it
 **Smooth** takes the shaking out of the selected stretch, over the distance beside the button. Bends longer than that stay. Use it
@@ -50,6 +74,6 @@ moving people.
 ## Good practice
 - In 2D, turn on the height slice so that walls show as thin lines, and move until they line up.
 - Work in small steps. **Undo** goes back one step.
-- Then use **Save map folder…** with a new folder. The map you opened is never changed.
+- Then **Save map** (Ctrl+S). To leave the map you opened as it is, use **File → Save map as…** and name a new folder.
 
 Maps made by early versions cannot be edited: process the bag again.

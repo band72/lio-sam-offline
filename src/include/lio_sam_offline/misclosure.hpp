@@ -24,5 +24,8 @@ struct Misclosure {
 std::string ratioOf(double error, double length);  // such as "1:1700"
 // One or two sentences; empty if there is nothing to say.
 std::string describe(const Misclosure& misclosure, const LengthUnit& unit);
+// For a path that is closed, but still ends `apart` metres from its start, as the recording did not end there: says so.
+// Otherwise empty.
+std::string describeGap(const Misclosure& misclosure, double apart, const LengthUnit& unit);
 
 }  // namespace lio_sam_offline

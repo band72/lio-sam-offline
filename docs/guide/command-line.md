@@ -42,6 +42,8 @@ lio-sam-viewer [MAP]
 - `BAG` is a `.mcap`, `.db3` or `.bag` file, or a folder with one [recording](recordings.md), which may be split into parts.
 - `MODEL` is a name from `sensors`, such as `livox/mid360`.
 - `UNITS` is `metres`, `us-survey-feet` or `system`, for [what comes out](georeference.md#units). Kept in the map folder.
+- `--close-outline yes` with `export` draws a line from the end of the path [back to its start](trajectory.md#formats), in `.dxf`, `.kml`
+  and `.geojson`.
 - `MAP` is a map folder, or a `.pcd` or `.ply` file.
 
 **Stopping:** Ctrl+C ends `process` early and saves the map so far. A second Ctrl+C stops at once without saving.

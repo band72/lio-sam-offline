@@ -7,7 +7,7 @@ See how good the path is, compare it with another trajectory, correct it to a be
 ![The Trajectory panel below the map: the difference between the path and GPS, in east, north and height](../images/trajectory.png)
 
 ## The Trajectory panel
-It is below the map. **Trajectory** at the top hides and shows it.
+It is below the map. **View → Panels** hides and shows it.
 
 | Tab | Shows |
 |---|---|
@@ -20,6 +20,35 @@ In the graph: click to go to a position, drag to [select a stretch](editing.md#s
 **To type a coordinate,** double-click an easting, northing or height under **Positions**. The path nearby follows, over the
 **Blend** distance of Edit path (10 m, unless you change it while a stretch is selected). This suits one position that you know; for
 more, use [control points](control-points.md). A comma may separate decimals or thousands: the number closer to the old one is meant.
+
+## Correct the heights
+Choose **Height** above the graph. It shows the profile of the path:
+
+![The height graph: final adjusted path in blue with square grips, the path before Adjust dashed, and one grip being dragged](../images/height-grips.png)
+
+| In the graph | Is |
+|---|---|
+| Blue line | The path as it is now: **Final adjusted** after Adjust, **Final, edited** once you have changed it by hand |
+| Dashed grey line | The path **Before Adjust**, or **As opened** if you only edited it. It is not saved once you have edited the path after Adjust |
+| Green diamond | Where the path would have to be for that surveyed point to be at its surveyed height. Hollow: a check point. An arrow at the edge: outside the picture |
+| Squares | The grips |
+
+- **Drag a grip** up or down. The path follows smoothly up to the grips beside it, which stay. The label says how much you moved it, and how
+  far that is from the surveyed height. The map points follow when you let go. **Undo** goes back.
+- **Hold Shift** for ten times finer movement. Or zoom in with the wheel: the heights fill the graph again.
+- **Double-click a grip** to type its height.
+- Close to a full green diamond, the grip goes exactly there.
+- **Right-click** to add a grip, or to remove one. **Grips** above the graph hides them.
+
+There is a grip at both ends, at each surveyed point, and between them. Only heights change: not x, y, nor tilt.
+
+> **Adjust first.** It weighs all measurements together; grips are for what it leaves over. Setting the path to a single point
+> also takes over the error with which that point was surveyed and placed.
+
+- Where the path comes by the same place again, move both passes alike, or the floor there becomes double. The message warns if a loop comes apart.
+- Do not set the path to a check point: its error would no longer show how accurate the map is. The grips do not go there by themselves.
+- After an edit by hand the estimated accuracy is no longer known, and the [report](report.md) says that the path was edited. Write down where and why.
+- After Adjust, the [path shift](viewer.md#path-shift) opens in place of this panel. Close it to come back.
 
 ## Compare it with a reference
 A reference is any other trajectory of the same recording, best one that is clearly more accurate, such as post-processed
@@ -83,6 +112,9 @@ from true north); accuracies (`sd_east`, `sd_north`, `sd_up`); `quality`. The pr
 TUM files are taken to be in metres, whatever the coordinate system's unit is.
 
 **Export** asks which positions to write: keyframes, every scan, or a fixed number per second.
+
+**Close it** draws a line from the end of the path back to its start, for a closed outline in DXF, KML and GeoJSON. It changes only the
+drawing. The other formats hold measured positions, so there it is not offered.
 
 If the accuracy is known, SBET export also writes it, to a file with the same name ending in `.smrmsg`. If it is not known but such a
 file is already there, the export stops, as other programs would take the old accuracy for that of the new file.

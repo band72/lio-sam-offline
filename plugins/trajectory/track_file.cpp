@@ -673,9 +673,11 @@ void writeTum(const Track& t, const std::string& path) {
 }
 
 // The oldest version of DXF, which every CAD program reads: a 3D polyline.
-void writeDxf(const Track& t, const std::string& path, double unit) {
+void writeDxf(const Track& t, const std::string& path, double unit, bool closed) {
   writeFile(path, [&](std::ostream& out) {
-    out << "0\nSECTION\n2\nENTITIES\n0\nPOLYLINE\n8\nTRAJECTORY\n66\n1\n70\n8\n10\n0.0\n20\n0.0\n30\n0.0\n";
+    out << "0\nSECTION\n2\nENTITIES\n0\nPOLYLINE\n8\nTRAJECTORY\n66\n1\n70\n"
+        << (closed ? 9 : 8)  // 8: 3D, 1: closed
+        << "\n10\n0.0\n20\n0.0\n30\n0.0\n";
     for (const auto& p : t.points) {
       const Vector3d q = p.position / unit;
       out << format("0\nVERTEX\n8\nTRAJECTORY\n70\n32\n10\n%.4f\n20\n%.4f\n30\n%.4f\n", q.x(), q.y(), q.z());
@@ -684,8 +686,9 @@ void writeDxf(const Track& t, const std::string& path, double unit) {
   });
 }
 
-void writeKml(const Track& in, const std::string& path) {
-  const Track t = asPlaces(in);
+void writeKml(const Track& in, const std::string& path, bool closed) {
+  Track t = asPlaces(in);
+  if (closed) t.points.push_back(t.points.front());
   writeFile(path, [&](std::ostream& out) {
     // On the ground: Google Earth counts heights from sea level, and these are above the ellipsoid.
     out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document><name>Trajectory</name>\n"
@@ -697,7 +700,7 @@ void writeKml(const Track& in, const std::string& path) {
   });
 }
 
-void writeGeoJson(const Track& in, const std::string& path) {
+void writeGeoJson(const Track& in, const std::string& path, bool closed) {
   const Track t = asPlaces(in);
   writeFile(path, [&](std::ostream& out) {
     out << "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{\"name\":\"Trajectory\""
@@ -707,6 +710,7 @@ void writeGeoJson(const Track& in, const std::string& path) {
       const auto& p = t.points[i].position;
       out << (i ? ",\n" : "") << format("[%.9f,%.9f,%.3f]", p.y(), p.x(), p.z());
     }
+    if (const auto& p = t.points.front().position; closed) out << format(",\n[%.9f,%.9f,%.3f]", p.y(), p.x(), p.z());
     out << "]}}]}\n";
   });
 }
@@ -736,8 +740,14 @@ const std::vector<TrackFormat>& trackFormats() {
   return all;
 }
 
-std::vector<std::string> writeTrack(const Track& track, const std::string& path, Units units) {
+bool drawsLine(const std::string& path) {
+  const std::string ext = extensionOf(path);
+  return ext == ".dxf" || ext == ".kml" || ext == ".geojson";
+}
+
+std::vector<std::string> writeTrack(const Track& track, const std::string& path, Units units, bool closed) {
   if (track.points.empty()) throw std::runtime_error("there are no positions to export");
+  if (closed && !drawsLine(path)) throw std::runtime_error("only .dxf, .kml and .geojson files can have a closed outline");
   const double unit = unitOf(units, track.epsg).metres;
   const std::string ext = extensionOf(path);
   std::vector<std::string> written;
@@ -747,11 +757,11 @@ std::vector<std::string> writeTrack(const Track& track, const std::string& path,
   else if (ext == ".tum" || ext == ".dxf") {
     if (track.frame == Track::Places)
       throw std::runtime_error(ext + " files need eastings and northings; choose a coordinate system");
-    ext == ".tum" ? writeTum(track, path) : writeDxf(track, path, unit);
+    ext == ".tum" ? writeTum(track, path) : writeDxf(track, path, unit, closed);
   } else if (ext == ".kml")
-    writeKml(track, path);
+    writeKml(track, path, closed);
   else if (ext == ".geojson")
-    writeGeoJson(track, path);
+    writeGeoJson(track, path, closed);
   else
     throw std::runtime_error(path + ": choose a name that ends in .csv, .sbet, .tum, .dxf, .kml or .geojson");
   return {path};

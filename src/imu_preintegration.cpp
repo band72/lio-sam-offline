@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <deque>
+#include <utility>
 
 namespace lio_sam_offline {
 namespace {
@@ -132,6 +133,18 @@ struct ImuPreintegration::Impl {
     ++key;
   }
 
+  // The lidar at the first IMU sample at or after `stampNs`, and when that is.
+  std::optional<std::pair<gtsam::Pose3, std::int64_t>> lidarAt(std::int64_t stampNs) const {
+    if (!ready || imu.empty() || imu.back().stampNs < stampNs) return std::nullopt;
+    gtsam::PreintegratedImuMeasurements ahead = sinceCorrection;  // empty, with the current bias
+    auto last = lastNs;
+    for (const auto& sample : imu) {
+      integrate(ahead, sample, last);
+      if (sample.stampNs >= stampNs) break;
+    }
+    return std::pair(ahead.predict(state, bias).pose() * imuToLidar, *last);
+  }
+
   bool plausible() const { return state.v().norm() <= 100 && bias.accelerometer().norm() <= 1 && bias.gyroscope().norm() <= 1; }
 };
 
@@ -160,17 +173,19 @@ void ImuPreintegration::correct(std::int64_t stampNs, const Pose& lidarPose, boo
 }
 
 std::optional<Pose> ImuPreintegration::predict(std::int64_t stampNs) {
-  auto& s = *impl_;
-  if (!s.ready || s.imu.empty() || s.imu.back().stampNs < stampNs) return std::nullopt;
-  gtsam::PreintegratedImuMeasurements ahead = s.sinceCorrection;  // empty, with the current bias
-  auto last = s.lastNs;
-  for (const auto& sample : s.imu) {
-    Impl::integrate(ahead, sample, last);
-    if (sample.stampNs >= stampNs) break;
-  }
-  const gtsam::Pose3 lidar = ahead.predict(s.state, s.bias).pose() * s.imuToLidar;
+  const auto at = impl_->lidarAt(stampNs);
+  if (!at) return std::nullopt;
+  const gtsam::Pose3& lidar = at->first;
   const gtsam::Vector3 angles = lidar.rotation().rpy();
   return Pose{float(angles.x()), float(angles.y()), float(angles.z()), float(lidar.x()), float(lidar.y()), float(lidar.z())};
+}
+
+std::optional<Eigen::Vector3f> ImuPreintegration::velocity(std::int64_t fromNs, std::int64_t toNs) {
+  const auto from = impl_->lidarAt(fromNs), to = impl_->lidarAt(toNs);
+  if (!from || !to || to->second <= from->second) return std::nullopt;
+  // Over the time between the samples used, which are up to one sample later than asked for.
+  const gtsam::Point3 travelled = from->first.transformTo(to->first.translation());
+  return (travelled / (double(to->second - from->second) / 1e9)).cast<float>();
 }
 
 }  // namespace lio_sam_offline

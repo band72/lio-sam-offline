@@ -135,6 +135,31 @@ TEST(Adjustment, LeavesTheInputAloneAndRepeats) {
   EXPECT_EQ(loop.map.cloud->back().x, x);
   for (std::size_t i = 0; i < a.trajectory.size(); ++i) ASSERT_EQ(a.trajectory[i].position, b.trajectory[i].position);
 }
+TEST(Adjustment, TheGlobalTestSeesWhetherTheControlFits) {
+  Loop l;
+  EXPECT_FALSE(globalTest(l.map));
+  for (int k : {0, 60, 120, 200}) l.mark(k);
+  const auto good = globalTest(adjust(l.map).map);
+  ASSERT_TRUE(good);
+  EXPECT_EQ(good->redundancy, 4 * 3 - 4);  // three numbers of each point, less the shift and turn of the map
+  EXPECT_LT(good->sumOfSquares, good->high);
+  // The 95% limits of chi-square with 8 degrees of freedom, from the tables.
+  EXPECT_NEAR(good->low, 2.180, 0.001);
+  EXPECT_NEAR(good->high, 17.535, 0.001);
+  l.map.landmarks[1].vertical = false;
+  EXPECT_EQ(globalTest(adjust(l.map).map)->redundancy, 4 * 3 - 4 - 1);
+  l.map.landmarks[2].surveyed->x() += 20;  // mistyped
+  const Map bad = adjust(l.map).map;
+  EXPECT_GT(globalTest(bad)->sumOfSquares, globalTest(bad)->high);
+  // Not once anything has changed since.
+  Map changed = bad;
+  changed.landmarks[2].surveyed->x() -= 20;
+  EXPECT_FALSE(globalTest(changed));
+  changed = bad;
+  changed.unadjusted.clear();
+  EXPECT_FALSE(globalTest(changed));
+}
+
 TEST(Adjustment, SaysWhatIsMissing) {
   Loop loop;
   EXPECT_NE(refusal(loop.map).find("landmark"), std::string::npos);

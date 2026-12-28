@@ -12,6 +12,8 @@
 #include <gtsam/slam/BetweenFactor.h>
 #include <gtsam/slam/expressions.h>
 
+#include <boost/math/distributions/chi_squared.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -24,11 +26,7 @@ using Eigen::Vector3d;
 using gtsam::symbol_shorthand::L;  // landmark position
 using gtsam::symbol_shorthand::X;  // keyframe pose
 
-// How far each measurement is trusted (one standard deviation).
-constexpr double kStepMetres = 0.02, kStepRadians = 0.005;  // per square root of a metre travelled
-constexpr double kSightingMetres = 0.05;                    // about the spacing of map points
-constexpr double kSurveyMetres = 0.01;
-constexpr double kLevelRadians = 0.02;  // the first keyframe is levelled by gravity
+using namespace trust;
 constexpr double kSameSystem = 1000;    // metres between control points and GPS; more means different systems
 constexpr double kMinimumSpread = 1.0;  // metres between surveyed landmarks
 
@@ -262,7 +260,7 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
     start.insert(X(k), path[k]);
     if (k == 0) continue;
     const auto step = path[k - 1].between(path[k]);
-    const double length = std::sqrt(step.translation().norm() + gtsam::Rot3::Logmap(step.rotation()).norm() + 0.05);
+    const double length = std::sqrt(step.translation().norm() + gtsam::Rot3::Logmap(step.rotation()).norm() + kStepLeast);
     const gtsam::Vector6 sigmas =
         (gtsam::Vector6() << Vector3d::Constant(kStepRadians * length), Vector3d::Constant(kStepMetres * length)).finished();
     graph.emplace_shared<gtsam::BetweenFactor<gtsam::Pose3>>(X(k - 1), X(k), step, Diagonal::Sigmas(sigmas));
@@ -375,6 +373,52 @@ Solution solve(const Map& map, const Sighting* about = nullptr, const Known& kno
 }
 
 }  // namespace
+
+std::optional<GlobalTest> globalTest(const Map& map) {
+  if (map.unadjusted.empty() || map.unadjusted.size() != map.trajectory.size() || map.history.movedWhole) return std::nullopt;
+  Solution s;
+  try {
+    s = solve(map);
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+  constexpr double kSame = 0.002;  // metres
+  for (std::size_t k = 0; k < s.after.size(); ++k)
+    if ((s.after[k].translation() - map.trajectory[k].position).norm() > kSame) return std::nullopt;
+  // The steps along the path and the level say as much as there are positions to find. What is left: three numbers of each
+  // sighting and of each surveyed point, less those of the landmark itself and of the place of the map.
+  int redundancy = 0;
+  for (const auto& [l, target] : s.used) {
+    redundancy += 3 * (int(l->seen.size()) - 1);
+    if (target) redundancy += (correctsHorizontal(*l) ? 2 : 0) + (correctsHeight(*l) ? 1 : 0);
+  }
+  redundancy -= (s.placing ? 3 : 0) + (s.levelling ? 1 : 0);
+  if (redundancy < 1) return std::nullopt;
+  const boost::math::chi_squared expected(redundancy);
+  return GlobalTest{2 * s.misfit, redundancy, boost::math::quantile(expected, 0.025), boost::math::quantile(expected, 0.975)};
+}
+
+std::optional<Eigen::Isometry3d> surveyPlacement(const Map& map) {
+  Eigen::Isometry3d out = Eigen::Isometry3d::Identity();
+  if (map.origin) {
+    out.translation() = *map.origin;
+    return out;
+  }
+  std::vector<gtsam::Pose3> path;
+  for (const auto& p : map.trajectory) path.push_back(pose(p));
+  std::vector<const Landmark*> used;
+  std::vector<Vector3d> from, to, flat;
+  for (const auto& l : map.landmarks) {
+    if (l.seen.empty() || !(correctsHorizontal(l) || correctsHeight(l))) continue;
+    used.push_back(&l), from.push_back(middle(path, l)), to.push_back(*l.surveyed);
+    if (correctsHorizontal(l)) flat.push_back(*l.surveyed);
+  }
+  if (flat.size() < 2 || spread(flat) <= kMinimumSpread) return std::nullopt;
+  const auto fit = levelFit(from, to, used);
+  out.linear() = fit.rotation().matrix();
+  out.translation() = fit.translation();
+  return out;
+}
 
 Adjustment adjust(const Map& map) { return adjust(map, {}, Vector3d::Zero()); }
 

@@ -1,4 +1,9 @@
 #include "main_window.hpp"
+#include "measure_overlay.hpp"
+#include "measure_panel.hpp"
+#include "shift_overlay.hpp"
+#include "shift_panel.hpp"
+#include "snap_marker.hpp"
 #include "export_dialog.hpp"
 #include "georeference_dialog.hpp"
 
@@ -9,6 +14,8 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QDir>
+#include <QEventLoop>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
@@ -24,9 +31,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
-#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressBar>
+#include <QScreen>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -34,7 +42,6 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTimer>
-#include <QToolBar>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -42,6 +49,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -53,10 +61,14 @@
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/mapper.hpp"
 #include "path_panel.hpp"
+#include "control_lines.hpp"
 #include "record_dialog.hpp"
 #include "point_errors.hpp"
+#include "node_panel.hpp"
+#include "scroll_panel.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
+#include "profile.hpp"
 #include "track_file.hpp"
 #include "trajectory_panel.hpp"
 
@@ -99,8 +111,10 @@ struct MainWindow::Run {
 };
 
 MainWindow::MainWindow() {
-  setWindowTitle("LIO-SAM Offline Viewer");
-  resize(1200, 800);
+  setWindowTitle("LIO-SAM Offline Viewer " LIO_SAM_VERSION);
+  // As large as is useful, but never larger than the screen has room for, with some left for the title bar.
+  const QSize room = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableSize() : QSize(1200, 800);
+  resize(QSize(1600, 1000).boundedTo(room - QSize(40, 80)));
 
   view_ = new QVTKOpenGLNativeWidget(this);
   view_->setRenderWindow(scene_.window());
@@ -188,7 +202,7 @@ MainWindow::MainWindow() {
     return a;
   };
   import_ = action("import", "Import bag…", &MainWindow::chooseBag);
-  record_ = action("record", "Record…", &MainWindow::chooseRecording);
+  record_ = action("record", "Record from Ouster…", &MainWindow::chooseRecording);
   record_->setToolTip("Record from an Ouster lidar that is connected to this computer's network");
   run_ = action("run", "Run", &MainWindow::runOrStop);
   run_->setToolTip("Build the map from the imported bag");
@@ -197,11 +211,21 @@ MainWindow::MainWindow() {
   connect(poll_, &QTimer::timeout, this, &MainWindow::showProgress);
   openFolder_ = action("openFolder", "Map folder…", &MainWindow::chooseMapFolder);
   openFile_ = action("openFile", "PCD or PLY file…", &MainWindow::chooseMapFile);
-  save_ = action("saveMap", "Save map folder…", &MainWindow::chooseSave);
+  save_ = action("saveMap", "Save map", &MainWindow::save);
+  saveAs_ = action("saveMapAs", "Save map as…", &MainWindow::chooseSave);
+  saveAs_->setToolTip("Save to a new folder. From then on, Save map goes there.");
+  closeMap_ = action("closeMap", "Close map", nullptr);
+  connect(closeMap_, &QAction::triggered, this, [this] {
+    if (!busy_ && mayDiscard()) closeMap();
+  });
   export_ = action("export", "Map…", &MainWindow::chooseExport);
   exportTrajectory_ = action("exportTrajectory", "Trajectory…", &MainWindow::chooseTrajectoryExport);
   exportLandmarks_ = action("exportLandmarks", "Landmarks…", &MainWindow::chooseLandmarkExport);
   exportErrors_ = action("exportErrors", "Errors at surveyed points…", &MainWindow::choosePointErrorExport);
+  exportLines_ = action("exportLines", "Control and lead lines…", &MainWindow::chooseControlLineExport);
+  exportLines_->setToolTip(
+      "A DXF drawing for CAD: control points, the lines from the path to them, and how far off each is, before and after Adjust. "
+      "Also the links that loop closure made. Needs one of those, or a landmark placed in the map.");
   exportErrors_->setToolTip(
       "How far the scans are from each surveyed point, and where along the path. Needs a map in survey coordinates.");
 
@@ -227,32 +251,6 @@ MainWindow::MainWindow() {
     choseView_ = true;
     setFlat(a == view2d_);
   });
-
-  auto* bar = addToolBar("Main");
-  bar->setMovable(false);
-  bar->addAction(record_);
-  bar->addAction(import_);
-  bar->addAction(settings_);
-  bar->addAction(run_);
-  bar->addAction(georeference_);
-  const auto menu = [&](const QString& text, std::initializer_list<QAction*> actions) {
-    auto* button = new QToolButton;
-    button->setText(text);
-    button->setPopupMode(QToolButton::InstantPopup);
-    auto* list = new QMenu(button);
-    for (auto* a : actions) list->addAction(a);
-    button->setMenu(list);
-    bar->addWidget(button);
-  };
-  menu("Open map", {openFolder_, openFile_});
-  bar->addAction(save_);
-  menu("Export", {export_, exportTrajectory_, exportLandmarks_, exportErrors_, report_});
-  bar->addSeparator();
-  bar->addAction(undoAction_);
-  bar->addSeparator();
-  bar->addAction(view2d_);
-  bar->addAction(view3d_);
-  bar->addSeparator();
 
   auto* panel = new QWidget;
   auto* column = new QVBoxLayout(panel);
@@ -327,15 +325,15 @@ MainWindow::MainWindow() {
   for (auto* l : {mapInfo_, bagInfo_}) l->setWordWrap(true);
   column->addStretch();
   auto* dock = new QDockWidget("Display");
-  dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
-  dock->setWidget(panel);
+  dock->setFeatures(QDockWidget::DockWidgetClosable);  // View, Panels brings it back
   panel->setMinimumWidth(210);
+  dock->setWidget(new ScrollPanel(panel));
   addDockWidget(Qt::LeftDockWidgetArea, dock);
 
   landmarks_ = new LandmarkPanel;
   auto* right = new QDockWidget("Landmarks");
-  right->setFeatures(QDockWidget::NoDockWidgetFeatures);
-  right->setWidget(landmarks_);
+  right->setFeatures(QDockWidget::DockWidgetClosable);
+  right->setWidget(new ScrollPanel(landmarks_));
   addDockWidget(Qt::RightDockWidgetArea, right);
   resizeDocks({right}, {320}, Qt::Horizontal);
   connect(landmarks_, &LandmarkPanel::importRequested, this, &MainWindow::chooseLandmarkImport);
@@ -344,11 +342,19 @@ MainWindow::MainWindow() {
   // Queued, because it replaces the very box that was clicked.
   connect(landmarks_, &LandmarkPanel::correctionsChanged, this, &MainWindow::setCorrections, Qt::QueuedConnection);
   connect(landmarks_, &LandmarkPanel::removeRequested, this, &MainWindow::removeLandmark);
+  connect(landmarks_, &LandmarkPanel::landmarkChosen, this, &MainWindow::zoomToLandmark);
   connect(landmarks_, &LandmarkPanel::adjustRequested, this, &MainWindow::adjustMap);
   connect(landmarks_, &LandmarkPanel::moveWholeRequested, this, &MainWindow::moveWholeMap);
   connect(landmarks_, &LandmarkPanel::resetRequested, this, &MainWindow::resetMap);
   connect(landmarks_, &LandmarkPanel::placingToggled, this, [this](bool on) {
-    if (on) path_->stopSelecting(), useFlatOnce();
+    snapMarker_->show({});
+    if (on) {
+      setMeasuring(false), setEditor(false), path_->stopSelecting(), useFlatOnce();
+      setSnapping(true);
+      statusBar()->showMessage(scene_.isFlat() ? "Click a building corner, a pole or any other point. F3 turns snap off"
+                                               : "Click a point in the map. Snap (F3) finds corners and centres in the Top view");
+    }
+    redraw();
   });
   connect(landmarks_, &LandmarkPanel::placeRequested, this, [this](int keyframe) {
     if (std::size_t(keyframe) >= map_.trajectory.size()) return;
@@ -357,14 +363,16 @@ MainWindow::MainWindow() {
   });
 
   path_ = new PathPanel;
-  auto* below = new QDockWidget("Edit path");
-  below->setFeatures(QDockWidget::NoDockWidgetFeatures);
-  below->setWidget(path_);
+  auto* below = pathDock_ = new QDockWidget("Edit path");
+  below->setFeatures(QDockWidget::DockWidgetClosable);
+  below->setWidget(new ScrollPanel(path_));
   addDockWidget(Qt::RightDockWidgetArea, below);
   connect(path_, &PathPanel::selectingToggled, this, [this](bool on) {
     firstEnd_.reset();
     if (!on) return updateControls();
     landmarks_->stopPlacing();
+    setMeasuring(false);
+    setEditor(false);
     useFlatOnce();
     clearSelection();
     statusBar()->showMessage("Click the path at one end of the stretch");
@@ -385,7 +393,6 @@ MainWindow::MainWindow() {
   trajectoryDock_->toggleViewAction()->setObjectName("showTrajectory");
   trajectoryDock_->toggleViewAction()->setToolTip(
       "Graphs, coordinates and checks of the path, and a reference to compare it with");
-  bar->addAction(trajectoryDock_->toggleViewAction());
   connect(trajectory_, &TrajectoryPanel::importRequested, this, &MainWindow::chooseReference);
   connect(trajectory_, &TrajectoryPanel::gpsRequested, this, &MainWindow::useGpsAsReference);
   connect(trajectory_, &TrajectoryPanel::clearRequested, this, &MainWindow::clearReference);
@@ -396,6 +403,7 @@ MainWindow::MainWindow() {
     if (busy_ || std::size_t(position) >= map_.trajectory.size()) return;
     showTime(map_.trajectory[std::size_t(position)]);
     trajectory_->setMarker(std::size_t(position));
+    if (scene_.isEditor()) selectNode(std::size_t(position));
     scene_.setMarker(map_.trajectory[std::size_t(position)].position);
     if (scene_.view() == View::Fpv)
       scene_.setAlong(position), showRide();
@@ -405,8 +413,81 @@ MainWindow::MainWindow() {
   });
   connect(trajectory_, &TrajectoryPanel::stretchChosen, this,
           [this](int from, int to) { selectStretch(std::size_t(from), std::size_t(to)); });
+  connect(trajectory_, &TrajectoryPanel::profileDragged, this, &MainWindow::dragProfile);
   connect(trajectory_, &TrajectoryPanel::placeTyped, this,
           [this](int position, const Eigen::Vector3d& at) { placePosition(std::size_t(position), at, path_->fade()); });
+
+  nodes_ = new NodePanel;
+  nodeDock_ = new QDockWidget("Trajectory editor");
+  nodeDock_->setFeatures(QDockWidget::NoDockWidgetFeatures);
+  nodeDock_->setWidget(new ScrollPanel(nodes_));
+  addDockWidget(Qt::RightDockWidgetArea, nodeDock_);
+  nodeDock_->hide();
+  editorAction_ = action("trajectoryEditor", "Trajectory editor", nullptr);
+  editorAction_->setCheckable(true);
+  editorAction_->setToolTip("Only the path from above, with every node to move, the control points and a grid");
+  connect(editorAction_, &QAction::triggered, this, &MainWindow::setEditor);
+  connect(nodes_, &NodePanel::nodeChosen, this, [this](int node) {
+    selectNode(std::size_t(node));
+    if (std::size_t(node) < map_.trajectory.size()) scene_.lookAt(map_.trajectory[std::size_t(node)].position), redraw();
+  });
+  connect(nodes_, &NodePanel::moveRequested, this, [this](const Eigen::Vector3d& to) {
+    if (node_ < map_.trajectory.size())
+      moveNode(node_, to - map_.origin.value_or(Eigen::Vector3d::Zero()) - map_.trajectory[node_].position);
+  });
+  connect(nodes_, &NodePanel::deleteRequested, this, &MainWindow::deleteNode);
+  connect(nodes_, &NodePanel::gridToggled, this, [this](bool on) { scene_.setGrid(on), redraw(); });
+  connect(nodes_, &NodePanel::closeRequested, this, [this] { setEditor(false); });
+  scene_.onNode([this](std::size_t node, const Eigen::Vector2d& shift, bool done) { dragNode(node, shift, done); });
+
+  measure_ = new MeasurePanel;
+  measureDock_ = new QDockWidget("Measure in 2D");
+  measureDock_->setFeatures(QDockWidget::NoDockWidgetFeatures);
+  measureDock_->setWidget(new ScrollPanel(measure_));
+  addDockWidget(Qt::RightDockWidgetArea, measureDock_);
+  measureDock_->hide();
+  overlay_ = std::make_unique<MeasureOverlay>(scene_.renderer());
+  snapMarker_ = std::make_unique<SnapMarker>(scene_.renderer());
+  snapAction_ = action("snap", "Snap to corners and centres", nullptr);
+  snapAction_->setCheckable(true);
+  snapAction_->setChecked(true);
+  snapAction_->setToolTip(
+      "While measuring or placing landmarks: go to building corners and the centre of poles and other round things");
+  connect(snapAction_, &QAction::triggered, this, &MainWindow::setSnapping);
+  connect(measure_, &MeasurePanel::snapsToggled, this, &MainWindow::setSnapping);
+  measureAction_ = action("measure", "Measure in 2D", nullptr);
+  measureAction_->setCheckable(true);
+  measureAction_->setToolTip("Distances and areas seen from above, in metres or feet");
+  connect(measureAction_, &QAction::triggered, this, &MainWindow::setMeasuring);
+  connect(measure_, &MeasurePanel::changed, this, [this] {
+    drawMeasurements({});
+    redraw();
+  });
+  connect(measure_, &MeasurePanel::closeRequested, this, [this] { setMeasuring(false); });
+  shiftPanel_ = new ShiftPanel;
+  shiftDock_ = new QDockWidget("Path shift");
+  shiftDock_->setFeatures(QDockWidget::NoDockWidgetFeatures);
+  shiftDock_->setWidget(new ScrollPanel(shiftPanel_));
+  addDockWidget(Qt::BottomDockWidgetArea, shiftDock_);
+  shiftDock_->hide();
+  shiftOverlay_ = std::make_unique<ShiftOverlay>(scene_.renderer());
+  shiftAction_ = action("pathShift", "Path shift", nullptr);
+  shiftAction_->setCheckable(true);
+  shiftAction_->setToolTip("How far each keyframe moved when the path was adjusted or placed, as coloured lines");
+  connect(shiftAction_, &QAction::triggered, this, &MainWindow::setShift);
+  connect(shiftPanel_, &ShiftPanel::sinceChanged, this, &MainWindow::showShift);
+  connect(shiftPanel_, &ShiftPanel::changed, this, &MainWindow::drawShift);
+  connect(shiftPanel_, &ShiftPanel::hovered, this, &MainWindow::pointAt);
+  connect(shiftPanel_, &ShiftPanel::picked, this, [this](int keyframe) {
+    if (busy_ || std::size_t(keyframe) >= map_.trajectory.size()) return;
+    showTime(map_.trajectory[std::size_t(keyframe)]);
+    scene_.setMarker(map_.trajectory[std::size_t(keyframe)].position);
+    scene_.zoomTo(map_.trajectory[std::size_t(keyframe)].position);
+    redraw();
+  });
+  connect(shiftPanel_, &ShiftPanel::pictureRequested, this, &MainWindow::chooseShiftPicture);
+  connect(shiftPanel_, &ShiftPanel::closeRequested, this, [this] { setShift(false); });
+  scene_.onHover([this](int x, int y) { measureHover(x, y), placeHover(x, y); });
 
   scene_.onDrag([this](const PathChange& c, bool done) { dragging(c, done); });
   // Leave VTK's event handling before opening a dialog.
@@ -420,9 +501,19 @@ MainWindow::MainWindow() {
   progress_ = new QProgressBar;
   progress_->setMaximumWidth(200);
   statusBar()->addPermanentWidget(progress_);
+  saveButton_ = new QToolButton;  // always in sight, at the end of the menu bar
+  saveButton_->setObjectName("saveButton");
+  saveButton_->setText("Save map");
+  saveButton_->setAutoRaise(true);
+  saveButton_->setStyleSheet(
+      "QToolButton { padding: 3px 12px; margin: 1px 6px; border-radius: 4px; }"
+      "QToolButton:enabled { background: #1f6fb5; color: white; font-weight: bold; }"
+      "QToolButton:enabled:hover { background: #2a85d6; }");
+  connect(saveButton_, &QToolButton::clicked, save_, &QAction::trigger);
+  menuBar()->setCornerWidget(saveButton_, Qt::TopRightCorner);
   setBusy({});
-  buildMenus();
-  statusBar()->showMessage("Open a map or import a bag to begin. Help → Step-by-step guide (F1) shows how.");
+  makeMenu();  // which takes over what can be used now
+  statusBar()->showMessage("Open a map or import a bag in the File menu to begin. Help → Step-by-step guide (F1) shows how.");
 }
 
 MainWindow::~MainWindow() {
@@ -482,6 +573,7 @@ void MainWindow::openMapAt(const QString& path) {
       "Opening " + path + " …", [p = path.toStdString()] { return openMap(p); },
       [this, path](Map map) {
         setMap(std::move(map), QFileInfo(path).fileName(), false);
+        if (QFileInfo(path).isDir()) folder_ = path;
         statusBar()->showMessage("Opened " + path);
       });
 }
@@ -552,26 +644,43 @@ void MainWindow::setConfig(const Config& config) {
   emit finished();
 }
 
+namespace {
+
+// Of the map as the run made it: the misclosure is not measured again when the path is edited.
+std::string gapOf(const Map& map, const LengthUnit& unit) {
+  if (map.trajectory.empty()) return "";
+  return describeGap(map.misclosure, (map.trajectory.back().position - map.trajectory.front().position).norm(), unit);
+}
+
+}  // namespace
+
 void MainWindow::chooseSettings() {
-  SettingsDialog dialog(config_, imported_, this, map_.misclosure, unit());
+  SettingsDialog dialog(config_, imported_, this, map_.misclosure, unit(), QString::fromStdString(gapOf(original_, unit())));
   if (dialog.exec() == QDialog::Accepted) setConfig(dialog.config());
 }
 
 void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
+  if (map.trajectory.empty()) setEditor(false);
+  if (!map.cloud) setMeasuring(false);
+  if (shifting_) setShift(false);
   original_ = base_ = map_ = std::move(map);
+  node_ = 0;
   errors_.clear();
   doubt_.reset();
   undo_.clear();
   selection_.reset();
   adjusted_ = edited_ = choseView_ = false;
+  before_.reset();
   path_->stopSelecting();
   unsaved_ = unsaved;
+  folder_.clear();
   landmarks_->stopPlacing();
   title_ = title;
   play_->setChecked(false);
   scene_.setAlong(0);
   map_.trajectory.empty() ? time_->clear() : showTime(map_.trajectory.front());
   showMap(true);
+  measure_->setFeet(unit().metres != 1);
 }
 
 void MainWindow::runOrStop() {
@@ -583,6 +692,9 @@ void MainWindow::runOrStop() {
 
 void MainWindow::runMapping() {
   if (busy_ || !bag_) return;
+  if (shifting_) setShift(false);
+  setEditor(false);
+  setMeasuring(false);
   auto state = run_state_ = std::make_shared<Run>();
   poll_->start();
   const QString name = QFileInfo(bagPath_).completeBaseName();
@@ -604,11 +716,13 @@ void MainWindow::runMapping() {
         const Misclosure closure = map.misclosure;
         if (closure.measured() && !config_.misclosureDistribute)  // ready to be spread by the next run
           config_.misclosure = (closure.error * 1e4).array().round() / 1e4 + 0.0;
+        const QString gap = QString::fromStdString(gapOf(map, unit()));
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
         QString text = QString::fromStdString(describe(closure, unit()));
+        if (!gap.isEmpty()) text += " " + gap;
         if (closure.worthSpreading()) text += " Settings can spread it along the path.";
-        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%6%5%4 Use Save map folder to keep the map.")
+        statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%6%5%4 Use Save map to keep it.")
                                      .arg(stopped ? "Stopped" : "Finished")
                                      .arg(seconds, 0, 'f', 0)
                                      .arg(state->loops.load())
@@ -739,8 +853,10 @@ void MainWindow::nameSystem(int epsg) {
 
 void MainWindow::setUnits(Units units) {
   if (busy_) return units_->setUnits(map_.units);
+  if (map_.cloud && map_.units != units) unsaved_ = true;  // a map folder records them
   config_.units = map_.units = base_.units = original_.units = units;
   units_->setUnits(units);
+  measure_->setFeet(unit().metres != 1);
   if (!map_.cloud) return;
   showMap(false);
   updateControls();
@@ -770,6 +886,7 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
         doubt_.reset();
         unsaved_ = true;
         showMap(true);
+        afterCorrection(ShiftSince::LastChange);
         statusBar()->showMessage(
             QString("In %1: typically %2 %7 from GPS (95% within %3 %7), heights %4 %7. %5 of %6 positions used.")
                 .arg(QString::fromStdString(crsName(map_.epsg)))
@@ -782,16 +899,16 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
       });
 }
 
-void MainWindow::exportTrajectoryTo(const QString& path, const Sampling& sampling) {
+void MainWindow::exportTrajectoryTo(const QString& path, const Sampling& sampling, bool closed) {
   struct Written {
     std::size_t positions;
     std::vector<std::string> files, notes;
   };
   inBackground<Written>(
       "Exporting " + path + " …",
-      [map = map_, sampling, p = path.toStdString()] {
+      [map = map_, sampling, closed, p = path.toStdString()] {
         const Track t = trackOf(map, sampling);
-        return Written{t.points.size(), writeTrack(t, p, map.units), t.notes};
+        return Written{t.points.size(), writeTrack(t, p, map.units, closed), t.notes};
       },
       [this](Written w) {
         QStringList names;
@@ -895,10 +1012,67 @@ void MainWindow::showReference() {
   trajectory_->setSelection(selection_);
 }
 
+void MainWindow::showProfile() {
+  const auto& now = map_.trajectory;
+  if (!now.empty() && map_.unadjusted.size() == now.size()) before_ = PathBefore{map_.unadjusted, map_.origin};
+  TrajectoryPanel::Profile p;
+  p.control = controlHeights(map_);
+  p.name = before_ ? (map_.unadjusted.empty() ? "Final, edited" : "Final adjusted") : edited_ ? "Edited path" : "Path";
+  std::optional<PathShift> shift;
+  if (before_)
+    p.nameBefore = "Before Adjust", shift = pathShift(before_->path, before_->origin, now, map_.origin);
+  else if (edited_)
+    p.nameBefore = "As opened", shift = pathShift(original_.trajectory, original_.origin, now, map_.origin);
+  if (shift) {
+    if (shift->startsJoined) p.nameBefore += ", moved to the same start";
+    p.before.assign(now.size(), std::numeric_limits<double>::quiet_NaN());
+    for (std::size_t i = 0; i < shift->keyframe.size(); ++i) p.before[shift->keyframe[i]] = shift->before[i].z();
+  }
+  trajectory_->setProfile(std::move(p));
+}
+
+void MainWindow::dragProfile(const std::vector<double>& rise, const QString& setTo, bool done) {
+  if (busy_ || rise.size() != map_.trajectory.size()) return;
+  if (done) return raiseProfile(rise, setTo);
+  // The map points follow once the grip is let go.
+  auto path = map_.trajectory;
+  for (std::size_t k = 0; k < path.size(); ++k) path[k].position.z() += rise[k];
+  scene_.setLine(Layer::Path, path);
+  redraw();
+}
+
+void MainWindow::raiseProfile(const std::vector<double>& rise, const QString& setTo) {
+  if (busy_ || rise.size() != map_.trajectory.size() || map_.sizes.empty()) return;
+  double most = 0;
+  for (const double r : rise)
+    if (std::abs(r) > std::abs(most)) most = r;
+  if (most == 0) {
+    scene_.setLine(Layer::Path, map_.trajectory);
+    updateControls();
+    return redraw();
+  }
+  const LengthUnit u = unit();
+  QString done = QString("%1 the path by up to %2 %3")
+                     .arg(most > 0 ? "Raised" : "Lowered")
+                     .arg(std::abs(most) / u.metres, 0, 'f', 3)
+                     .arg(u.label);
+  if (!setTo.isEmpty()) done += ", to the surveyed height of " + setTo;
+  done += ". Undo goes back.";
+  if (const auto apart = loopApart(map_, rise))
+    done += QString(" Careful: positions %1 and %2 are at the same place, and are now %3 %4 further apart in height.")
+                .arg(apart->loop.before)
+                .arg(apart->loop.now)
+                .arg(apart->metres / u.metres, 0, 'f', 3)
+                .arg(u.label);
+  changePath(
+      "Changing the heights …", [map = map_, rise, name = setTo.toStdString()] { return raiseHeights(map, rise, name); }, done,
+      selection_);
+}
+
 void MainWindow::pointAt(int position) {
   if (run_state_) return;  // the scene shows the growing map, and the graph the one before
   if (position < 0 || std::size_t(position) >= map_.trajectory.size())
-    scene_.setMarker({});
+    scene_.isEditor() ? showNode() : scene_.setMarker({});
   else
     scene_.setMarker(map_.trajectory[std::size_t(position)].position);
   redraw();
@@ -917,6 +1091,7 @@ void MainWindow::correctPath(double sigma) {
         adjusted_ = false;
         edited_ = unsaved_ = true;
         showMap(true);
+        afterCorrection(ShiftSince::LastChange);
         statusBar()->showMessage(
             QString("Corrected: the path moved by up to %1 %2, with %3 positions of the reference%4. Undo goes back.")
                 .arg(c.largestMove / unit().metres, 0, 'f', 3)
@@ -933,6 +1108,22 @@ void MainWindow::exportLandmarksTo(const QString& path) {
       [this, path](bool) { statusBar()->showMessage("Exported " + path); });
 }
 
+void MainWindow::exportControlLinesTo(const QString& path) {
+  inBackground<ControlLines>(
+      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return writeControlLines(map, p); },
+      [this, path](ControlLines n) {
+        statusBar()->showMessage(QString("Exported %1: %2 lead lines, %3 differences, %4 loop closures.%5")
+                                     .arg(path)
+                                     .arg(n.leads)
+                                     .arg(n.differences)
+                                     .arg(n.loops)
+                                     .arg(n.preview ? " The differences are what Adjust map is going to correct."
+                                          : n.leads > 0 && n.differences == 0
+                                              ? " For differences, place at least two control points with surveyed coordinates."
+                                              : ""));
+      });
+}
+
 void MainWindow::exportPointErrorsTo(const QString& path) {
   inBackground<bool>(
       "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return writePointErrors(map, p), true; },
@@ -942,10 +1133,36 @@ void MainWindow::exportPointErrorsTo(const QString& path) {
 void MainWindow::saveMapTo(const QString& folder) {
   inBackground<bool>(
       "Saving " + folder + " …", [map = map_, p = folder.toStdString()] { return saveMap(map, p), true; },
-      [this, folder](bool) {
-        unsaved_ = false;
-        statusBar()->showMessage("Saved " + folder);
+      [this, folder](bool) { saved(folder, "Saved " + folder); });
+}
+
+void MainWindow::save() {
+  if (busy_ || !map_.cloud) return;
+  if (folder_.isEmpty()) return chooseSave();
+  inBackground<bool>(
+      "Saving " + folder_ + " …", [map = map_, p = folder_.toStdString()] { return replaceMap(map, p), true; },
+      [this, folder = folder_](bool) {
+        saved(folder, "Saved " + folder + ". The version before is in its subfolder previous-version.");
       });
+}
+
+void MainWindow::saved(const QString& folder, const QString& message) {
+  unsaved_ = false;
+  folder_ = folder;
+  title_ = QFileInfo(folder).fileName();
+  showInfo();
+  statusBar()->showMessage(message);
+}
+
+void MainWindow::closeMap() {
+  if (busy_ || !map_.cloud) return;
+  if (scene_.view() == View::Fpv) setView(View::Perspective);
+  Map none;
+  none.units = map_.units;
+  setMap(std::move(none), {}, false);
+  updateControls();
+  redraw();
+  statusBar()->showMessage("Closed the map. Open a map or import a bag in the File menu.");
 }
 
 void MainWindow::changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change) {
@@ -981,10 +1198,15 @@ void setPosition(Landmark& l, const std::optional<Eigen::Vector3d>& surveyed, bo
 
 void MainWindow::addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
                              bool hasHeight) {
+  placeLandmark([&] { return sightingOf(map_, point); }, name, surveyed, hasHeight);
+}
+
+void MainWindow::placeLandmark(const std::function<Sighting()>& where, const QString& name,
+                               const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight) {
   changeLandmarks([&](std::vector<Landmark>& all) {
     const std::string n = name.trimmed().toStdString();
     checkLandmarkName(n);
-    const Sighting seen = sightingOf(map_, point);
+    const Sighting seen = where();
     auto l = std::find_if(all.begin(), all.end(), [&](const Landmark& o) { return o.name == n; });
     if (l == all.end()) l = all.insert(l, {n, {}, {}});
     l->seen.push_back(seen);
@@ -1046,6 +1268,7 @@ void MainWindow::adjustMap() {
         errors_ = std::move(a.errors);
         adjusted_ = unsaved_ = true;
         showMap(true);
+        afterCorrection(ShiftSince::Adjust);
         statusBar()->showMessage(
             QString("Adjusted: the path moved by up to %1 %2").arg(a.largestMove / unit().metres, 0, 'f', 2).arg(unit().label));
       });
@@ -1073,6 +1296,7 @@ void MainWindow::moveWholeMap() {
         }
         unsaved_ = true;
         showMap(true);
+        afterCorrection(ShiftSince::LastChange);
         QString text = placed ? QString("The whole map was shifted by %1 %2, height %3 %2")
                                         .arg(metres(m.shift.head<2>().norm()), u.label, metres(m.shift.z())) +
                                     (m.turned ? QString(", and turned by %1°").arg(m.turn * 180 / M_PI, 0, 'f', 3) : QString())
@@ -1111,6 +1335,7 @@ void MainWindow::resetMap() {
   base_ = map_;
   errors_.clear();
   doubt_.reset();
+  before_.reset();
   adjusted_ = edited_ = false;
   selection_.reset();
   showMap(true);
@@ -1122,7 +1347,7 @@ void MainWindow::resetMap() {
 
 void MainWindow::remember() {
   constexpr std::size_t kMostSteps = 10, kMostBytes = std::size_t{2} << 30;
-  undo_.push_back({map_, base_, errors_, doubt_, adjusted_, edited_});
+  undo_.push_back({map_, base_, errors_, doubt_, adjusted_, edited_, before_});
   const auto bytes = [&] {
     std::set<const MapCloud*> clouds;
     for (const auto& s : undo_) clouds.insert({s.map.cloud.get(), s.base.cloud.get()});
@@ -1147,6 +1372,7 @@ void MainWindow::undo() {
   doubt_ = std::move(s.doubt);
   adjusted_ = s.adjusted;
   edited_ = s.edited;
+  before_ = std::move(s.before);
   unsaved_ = true;
   moved ? showMap(elsewhere) : showLandmarks();
   updateControls();
@@ -1166,6 +1392,9 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event) {
 }
 
 void MainWindow::setView(View view) {
+  if (scene_.isEditor() && view != View::Top) setEditor(false);
+  if (measuring_ && view != View::Top) setMeasuring(false);
+  if (view != View::Top) snapMarker_->show({});
   (view == View::Top ? view2d_ : view3d_)->setChecked(true);
   scene_.setView(view);
   viewButtons_[int(scene_.view())]->setChecked(true);  // FPV needs a path
@@ -1235,6 +1464,7 @@ void MainWindow::showSelection() {
     scene_.setHandles(middleOf(map_, *selection_));
   else
     scene_.setHandles({});
+  showNode();  // which marks its place
 }
 
 void MainWindow::dragging(const PathChange& change, bool done) {
@@ -1302,20 +1532,32 @@ void MainWindow::deleteSelected() {
 
 void MainWindow::keyPressEvent(QKeyEvent* event) {
   if (rideKey(event->key())) return;
+  if (measureKey(event->key())) return;
   if (event->key() != Qt::Key_Escape) return QMainWindow::keyPressEvent(event);
   landmarks_->stopPlacing();
   path_->stopSelecting();
 }
 
 void MainWindow::showMap(bool frame) {
-  scene_.setMap(map_.cloud, heightsAbovePath(map_));
+  map_.cloud ? scene_.setMap(map_.cloud, heightsAbovePath(map_)) : scene_.setMap(MapCloud::Ptr(new MapCloud));
+  if (measuredIn_ != map_.cloud) measure_->clear();  // the map has moved from under them
+  measuredIn_ = map_.cloud;
+  measure_->setOrigin(map_.origin ? std::optional<Eigen::Vector2d>(map_.origin->head<2>()) : std::nullopt);
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
   showLandmarks();
   showReference();
+  showProfile();
   showSelection();
   if (frame) scene_.frameAll();
+  showInfo();
+  showShift();
+}
+
+void MainWindow::showInfo() {
+  if (!map_.cloud) return mapInfo_->setText("None open");
   const QString title = title_ + (edited_ ? " (path edited)" : "") + (adjusted_ ? " (adjusted)" : "");
+  const std::string gap = edited_ || adjusted_ ? "" : gapOf(map_, unit());
   mapInfo_->setText(QLocale(QLocale::English).toString(qulonglong(map_.cloud->size())) + " points\n" +
                     QString::number(map_.trajectory.size()) + " path positions\n" + title +
                     (map_.epsg ? QString("\n%1%2 (EPSG:%3)")
@@ -1323,7 +1565,8 @@ void MainWindow::showMap(bool frame) {
                                      .arg(map_.epsg)
                                : "") +
                     "\nIn " + unit().name +
-                    (map_.misclosure.measured() ? "\n" + QString::fromStdString(describe(map_.misclosure, unit())) : ""));
+                    (map_.misclosure.measured() ? "\n" + QString::fromStdString(describe(map_.misclosure, unit())) : "") +
+                    (gap.empty() ? "" : "\n" + QString::fromStdString(gap)));
 }
 
 void MainWindow::showLandmarks() {
@@ -1331,7 +1574,10 @@ void MainWindow::showLandmarks() {
   for (const auto& l : map_.landmarks)
     for (const auto& s : l.seen) marks.emplace_back(l.name, positionOf(map_, s));
   scene_.setLandmarks(marks);
+  showTies(map_.trajectory);
+  showNode();
   landmarks_->show(map_, errors_);
+  if (trajectory_) showProfile();
   auto advice = coverageAdvice(map_);
   if (doubt_)
     advice.insert(advice.begin(),
@@ -1348,8 +1594,33 @@ void MainWindow::showLandmarks() {
   landmarks_->showAdvice(advice);
 }
 
+void MainWindow::zoomToLandmark(int landmark, bool next) {
+  if (landmark < 0 || std::size_t(landmark) >= map_.landmarks.size()) return;
+  const Landmark& l = map_.landmarks[std::size_t(landmark)];
+  const QString name = QString::fromStdString(l.name);
+  if (!l.seen.empty()) {
+    visit_ = next ? (visit_ + 1) % l.seen.size() : 0;
+    scene_.zoomTo(positionOf(map_, l.seen[visit_]));
+    statusBar()->showMessage(
+        l.seen.size() == 1
+            ? name
+            : QString("%1, place %2 of %3. Click it again for the next.").arg(name).arg(visit_ + 1).arg(l.seen.size()));
+  } else if (const auto placed = l.surveyed ? surveyPlacement(map_) : std::nullopt) {
+    Eigen::Vector3d at = placed->inverse() * *l.surveyed;
+    if (!l.hasHeight && !map_.trajectory.empty()) at.z() = map_.trajectory.front().position.z();
+    scene_.zoomTo(at);
+    statusBar()->showMessage(name + " is not placed yet. By its coordinates it should be about here.");
+  } else {
+    statusBar()->showMessage(name + " is not placed yet, so where it is in the map is not known: use Place landmark");
+    return;
+  }
+  showRide();
+  redraw();
+}
+
 void MainWindow::clicked(int x, int y) {
   if (busy_) return;
+  if (measuring_) return measureAt(x, y);
   if (path_->selecting()) {
     const auto at = scene_.pickPath(x, y);
     if (!at) {
@@ -1368,6 +1639,7 @@ void MainWindow::clicked(int x, int y) {
   }
   if (!landmarks_->placing()) {
     if (const auto at = scene_.pickPath(x, y)) {
+      if (scene_.isEditor()) return selectNode(*at);
       showTime(map_.trajectory[*at]);
       statusBar()->showMessage(QString("Path position %1").arg(*at));
       trajectory_->setMarker(at);
@@ -1377,14 +1649,16 @@ void MainWindow::clicked(int x, int y) {
     return;
   }
   // Mouse positions are in device pixels, as is the picture.
-  const auto point = scene_.pick(x, y);
-  if (!point) {
+  const auto object = objectAt(x, y);
+  const auto point = object ? std::nullopt : scene_.pick(x, y);
+  if (!object && !point) {
     statusBar()->showMessage("No map point there: click directly on a point, or zoom in");
     return;
   }
   const auto entry = askLandmark(this, map_.landmarks, nullptr, unit());
   if (!entry) return;
-  addLandmark(*point, entry->name, entry->surveyed, entry->hasHeight);
+  if (!object) return addLandmark(*point, entry->name, entry->surveyed, entry->hasHeight);
+  placeLandmark([&] { return object->seen; }, entry->name, entry->surveyed, entry->hasHeight);
 }
 
 void MainWindow::editLandmark(int landmark) {
@@ -1394,13 +1668,26 @@ void MainWindow::editLandmark(int landmark) {
 
 bool MainWindow::mayDiscard(bool landmarksStay) {
   if (!unsaved_ && !run_state_) return true;
-  return QMessageBox::question(this, run_state_ ? "Mapping is running" : "Unsaved changes",
-                               run_state_ ? "Stop mapping and discard the result?"
-                               : landmarksStay
-                                   ? "The map has not been saved to a map folder. Discard it? If this bag was recorded at the "
-                                     "same time, its landmarks are kept for the new map."
-                                   : "The map or its landmarks have not been saved to a map folder. Discard them?",
-                               QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard;
+  QMessageBox box(QMessageBox::Question, run_state_ ? "Mapping is running" : "Unsaved changes",
+                  run_state_ ? "Stop mapping and discard the result?"
+                  : landmarksStay
+                      ? "The map has not been saved. Save it first? If this bag was recorded at the same time, its landmarks "
+                        "are kept for the new map."
+                      : "The map or its landmarks have changes that are not saved. Save them?",
+                  QMessageBox::Discard | QMessageBox::Cancel, this);
+  box.setObjectName("unsavedBox");
+  if (!busy_) box.addButton(QMessageBox::Save);
+  box.setDefaultButton(busy_ ? QMessageBox::Cancel : QMessageBox::Save);
+  const int answer = box.exec();
+  if (answer != QMessageBox::Save) return answer == QMessageBox::Discard;
+  save();
+  if (busy_) {
+    QEventLoop wait;  // the window stays responsive, but busy
+    connect(this, &MainWindow::finished, &wait, &QEventLoop::quit);
+    connect(this, &MainWindow::failed, &wait, &QEventLoop::quit);
+    wait.exec();
+  }
+  return !unsaved_;
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) { event->setAccepted(mayDiscard()); }
@@ -1449,7 +1736,10 @@ bool MainWindow::rideKey(int key) {
 
 void MainWindow::redraw() {
   // QWidget::update() would only repaint the previous image.
-  if (view_->isVisible()) scene_.window()->Render();
+  if (!view_->isVisible()) return;
+  const bool twice = int(overlay_->addedText()) + int(snapMarker_->addedText()) + int(shiftOverlay_->addedText()) > 0;
+  scene_.window()->Render();
+  if (twice) scene_.window()->Render();
 }
 
 void MainWindow::showGps() {
@@ -1498,11 +1788,24 @@ void MainWindow::updateControls() {
   viewButtons_[int(View::Fpv)]->setEnabled(scene_.pathSize() > 1);
   viewButtons_[int(scene_.view())]->setChecked(true);
   showRide();
-  save_->setEnabled(!busy_ && map_.cloud);
+  save_->setEnabled(!busy_ && map_.cloud && unsaved_);
+  saveAs_->setEnabled(!busy_ && map_.cloud);
+  closeMap_->setEnabled(!busy_ && map_.cloud);
+  save_->setToolTip(!map_.cloud ? "Ready once a map is open or Run has made one"
+                    : !unsaved_ ? "Everything is saved"
+                    : folder_.isEmpty()
+                        ? "Save the map to a new folder"
+                        : "Save to " + folder_ + ". The version before is kept in its subfolder previous-version.");
+  saveButton_->setEnabled(save_->isEnabled());
+  saveButton_->setToolTip(save_->toolTip());
+  setWindowTitle((map_.cloud ? title_ + "[*] – " : QString()) + "LIO-SAM Offline Viewer " LIO_SAM_VERSION);
+  setWindowModified(map_.cloud && unsaved_);
   report_->setEnabled(!busy_ && map_.trajectory.size() >= 2);
   georeference_->setEnabled(!busy_ && !map_.trajectory.empty() && bag_ && !bag_->fixes.empty());
   exportTrajectory_->setEnabled(!busy_ && !map_.trajectory.empty());
   exportLandmarks_->setEnabled(!busy_ && !map_.landmarks.empty());
+  exportLines_->setEnabled(!busy_ && (!map_.loops.empty() || std::any_of(map_.landmarks.begin(), map_.landmarks.end(),
+                                                                         [](const Landmark& l) { return !l.seen.empty(); })));
   exportErrors_->setEnabled(
       !busy_ && map_.origin &&
       std::any_of(map_.landmarks.begin(), map_.landmarks.end(), [](const Landmark& l) { return l.surveyed && !l.seen.empty(); }));
@@ -1512,7 +1815,19 @@ void MainWindow::updateControls() {
                                                : "");
   trajectory_->setState(!busy_, recorded, bag_ && !bag_->fixes.empty(), reference_.has_value(),
                         comparison_ && reference_ && (reference_->frame != Track::Local || (map_.origin && map_.epsg == 0)));
-  for (int i = 0; i < kLayers; ++i) layers_[i]->setEnabled(scene_.pointCount(static_cast<Layer>(i)) > 0);
+  for (int i = 0; i < kLayers; ++i) {
+    const auto layer = static_cast<Layer>(i);
+    const bool shown = !scene_.isEditor() || layer == Layer::Path || layer == Layer::Landmarks;
+    layers_[i]->setEnabled(shown && scene_.pointCount(layer) > 0);
+  }
+  editorAction_->setEnabled(!busy_ && !map_.trajectory.empty());
+  editorAction_->setChecked(scene_.isEditor());
+  measureAction_->setEnabled(!busy_ && map_.cloud);
+  measureAction_->setChecked(measuring_);
+  shiftAction_->setEnabled(!busy_ && (shifting_ || shiftSince(ShiftSince::Adjust) || shiftSince(ShiftSince::LastChange) ||
+                                      shiftSince(ShiftSince::Opened)));
+  shiftAction_->setChecked(shifting_);
+  nodes_->setUsable(!busy_ && recorded);
 }
 
 void MainWindow::chooseMapFolder() {
@@ -1667,8 +1982,9 @@ void MainWindow::chooseTrajectoryExport() {
   connect(&dialog, &QFileDialog::filterSelected, &dialog,
           [&](const QString& filter) { dialog.setDefaultSuffix(suffix(filter)); });
   if (dialog.exec() != QDialog::Accepted) return;
-  PathExportDialog positions(map_, this);
-  if (positions.exec() == QDialog::Accepted) exportTrajectoryTo(dialog.selectedFiles().first(), positions.sampling());
+  const QString path = dialog.selectedFiles().first();
+  PathExportDialog positions(map_, path, this);
+  if (positions.exec() == QDialog::Accepted) exportTrajectoryTo(path, positions.sampling(), positions.closed());
 }
 
 void MainWindow::chooseReference() {
@@ -1701,6 +2017,13 @@ void MainWindow::chooseLandmarkExport() {
   if (!path.isEmpty()) exportLandmarksTo(path);
 }
 
+void MainWindow::chooseControlLineExport() {
+  QFileDialog dialog(this, "Export control and lead lines", "control-lines.dxf", "DXF drawing, for CAD (*.dxf)");
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setDefaultSuffix("dxf");
+  if (dialog.exec() == QDialog::Accepted) exportControlLinesTo(dialog.selectedFiles().first());
+}
+
 void MainWindow::choosePointErrorExport() {
   const auto path = askCsv(this, "Export errors at surveyed points", "point-errors.csv");
   if (!path.isEmpty()) exportPointErrorsTo(path);
@@ -1720,8 +2043,21 @@ void MainWindow::chooseLandmarkImport() {
 }
 
 void MainWindow::chooseSave() {
-  const auto path = QFileDialog::getExistingDirectory(this, "Save map: choose or create an empty folder");
-  if (!path.isEmpty()) saveMapTo(path);
+  // Beside the folder it is in, or the recording it was made from.
+  const QString beside = !folder_.isEmpty() ? folder_ : bagPath_;
+  const QDir parent = beside.isEmpty() ? QDir::home() : QFileInfo(beside).absoluteDir();
+  QString name = title_.section(" (", 0, 0);
+  if (folder_.isEmpty()) name = QFileInfo(name).completeBaseName() + "-map";
+  QString free = name;
+  for (int n = 2; parent.exists(free); ++n) free = name + "-" + QString::number(n);
+  QFileDialog dialog(this, "Save map: name a new folder for it", parent.path());
+  dialog.setObjectName("saveMapDialog");
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setOption(QFileDialog::DontConfirmOverwrite);  // nothing is: saveMap() refuses a folder with files
+  dialog.setLabelText(QFileDialog::FileName, "Folder name:");
+  dialog.setNameFilter("Map folder (*)");
+  dialog.selectFile(free);
+  if (dialog.exec() == QDialog::Accepted) saveMapTo(dialog.selectedFiles().first());
 }
 
 }  // namespace lio_sam_offline

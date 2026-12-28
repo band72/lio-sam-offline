@@ -63,6 +63,11 @@ struct PathHistory {
   bool movedWhole = false;               // since the last change of its shape, it was moved onto control: see moveToControl()
 };
 
+// Two keyframes that loop closure matched to each other.
+struct LoopLink {
+  std::size_t now, before;
+};
+
 struct Map {
   MapCloud::Ptr cloud;                      // all keyframes' corners in order, then all their surfaces
   std::vector<TrajectoryPoint> trajectory;  // one per keyframe; empty when opened from a single file
@@ -81,7 +86,8 @@ struct Map {
   // since.
   std::vector<PathAccuracy> accuracy;
   PathHistory history;
-  Misclosure misclosure;  // of the run that made the map; stays as it was measured, whatever is done to the map
+  Misclosure misclosure;        // of the run that made the map; stays as it was measured, whatever is done to the map
+  std::vector<LoopLink> loops;  // of that run. Empty in older maps
 };
 
 // Survey coordinates minus this stay small enough for the map's 32-bit positions.
@@ -95,6 +101,10 @@ Map openPath(const std::string& folder);
 
 // Writes a map folder. `dir` must be new or empty: existing results are never overwritten.
 void saveMap(const Map& map, const std::string& dir);
+
+// Saves over the map in `dir`, whose files move to the subfolder previous-version, in place of those there. Other files stay.
+// If anything fails, the map in `dir` is as it was. A new or empty folder is used as by saveMap().
+void replaceMap(const Map& map, const std::string& dir);
 
 // Throws std::runtime_error unless `dir` could be used by saveMap(). Lets callers fail early.
 void checkOutputFolder(const std::string& dir);

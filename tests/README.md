@@ -7,6 +7,11 @@ Unit tests cover every part of the library. [baseline/](baseline/) holds LIO-SAM
 [CI](../.github/workflows/ci.yml) builds everything, runs the unit and viewer tests, and checks formatting on every pull
 request. To format your changes: `git ls-files '*.cpp' '*.hpp' | xargs clang-format-18 -i`.
 
+## Independent check of the adjustment
+`python3 tests/independent/check_adjustment.py MAP_FOLDER` solves **Adjust map** again without this program or GTSAM, and compares the
+path. It needs NumPy and a map whose last step was **Adjust map**. The mathematics: [methodology](../docs/guide/methodology.md).
+Run it after changing `src/adjustment.cpp`.
+
 ## Campus regression check
 CI does not have the campus bag (1.7 GB), so run this before merging anything that can affect the map:
 

@@ -1,6 +1,7 @@
 #include "lio_sam_offline/mapper.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 #include "../plugins/sensors/sensors.hpp"
@@ -58,7 +59,9 @@ void Mapper::processReady() {
 }
 
 void Mapper::process(const LidarScan& scan) {
-  const auto projected = projection_.project(scan);
+  // Until the speed is known, only rotation is corrected.
+  const auto velocity = preintegration_.velocity(scan.stampNs, scan.stampNs + std::llround(scan.points.back().time * 1e9));
+  const auto projected = projection_.project(scan, velocity.value_or(Eigen::Vector3f::Zero()));
   std::optional<MappingResult> result;
   if (projected) {
     MappingInput input;
@@ -121,6 +124,7 @@ Map toMap(const Mapper& mapper) {
   map.scans = mapper.scans();
   map.units = mapper.units();
   map.misclosure = mapper.misclosure();
+  for (const auto& l : mapper.loops()) map.loops.push_back({l.now, l.before});
   return map;
 }
 

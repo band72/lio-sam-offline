@@ -27,14 +27,34 @@ wrong, the map cannot be made to fit. They appear in the table, not yet placed i
 
 ## 3. Show where they are
 1. Click **Place landmark**.
-2. Click the point in the map. Zoom in first; in 2D, the height slice helps.
+2. Click the point in the map. Zoom in first; in 2D, the height slice helps. [Snap](#snap-to-corners-and-poles) finds building
+   corners and the centre of poles for you.
 3. Choose the name from the list, or type a new one with its coordinates.
 
 If the path passes the same object twice, place it on both visits under the same name. This also removes doubled walls, and works
 without surveyed coordinates.
 
+### Snap to corners and poles
+**Place landmark** turns [Snap](viewer.md#snap) on. In the Top view, a marker appears when the mouse is near a building corner (square)
+or the centre of a pole, trunk or column (circle), and a click places the landmark there:
+
+- **Its height is that of the ground at the foot**, where such points are usually surveyed. If yours was surveyed higher up, or the
+  ground there is hidden, untick **V** for it.
+- **Where the map shows the object twice,** once for each visit, the landmark goes to the one you point at. Zoom in until you can tell
+  them apart.
+- **No marker?** Then the landmark goes to the very point you click, as on a painted target or a plain wall. From above that is the
+  highest point there, such as the edge of a roof.
+- **A target close to a wall or pole:** zoom in, or press **F3** to turn Snap off.
+
+**To find a point again,** click it in the table, or go through the table with the arrow keys: the view zooms to it. If it is placed
+more than once, click it again for the next place. A point that is not placed yet is shown where its coordinates say, as soon as the
+map has survey coordinates or enough other points are placed. That makes the rest easier to place.
+
 ## 4. Adjust
+How Adjust works, and how far apart control should be: [Method and mathematics](methodology.md).
+
 Click **Adjust map**. The table shows each point's error. Change anything and click it again as often as you like. **Undo** goes back one step; **Reset** goes back to the map as opened.
+The [path shift](viewer.md#path-shift) then opens and shows with coloured lines how far each part of the path moved.
 
 You need at least two control points, or one landmark placed on two visits. **Use five or more, spread along the whole path**: two or three can leave a long path no
 better than before.
@@ -55,6 +75,25 @@ Each surveyed point has two boxes in the table, before its coordinates:
   parts.
 - At least two points need H, because heights do not say where the map is. If the map is placed already, by GPS or a reference
   trajectory, all points may have only V; then only the heights change.
+
+## Draw the control and lead lines
+**Export → Control and lead lines…** writes a DXF drawing for CAD, in the map's units. Before **Adjust map**, it shows what
+Adjust is going to correct; afterwards, both what it corrected and what is left. Differences need at least two placed control points.
+Its layers:
+
+| Layer | Shows |
+|---|---|
+| `CONTROL`, `CHECK` | The surveyed points and their names |
+| `LEAD_LINES` | From each place on the path where a point was picked to where the map shows that point. These are the ties that Adjust uses |
+| `DIFFERENCES` | From there on to the surveyed point, with dx, dy and dz: what is left to correct |
+| `TRAJECTORY` | The path through the keyframes |
+| `LOOP_CLOSURES` | Between places on the path that loop closure matched to each other |
+| `LANDMARKS` | Placed points without surveyed coordinates |
+| `TRAJECTORY_BEFORE`, `LEAD_LINES_BEFORE`, `DIFFERENCES_BEFORE` | The same before Adjust bent the path, with the map only shifted and turned into place: `DIFFERENCES_BEFORE` is what Adjust had to correct |
+
+The differences are surveyed minus mapped. In the [error table](report.md#trajectory-errors-at-surveyed-points) they have the opposite sign.
+Maps from older versions do not hold their loop closures: **Run** again to draw them. On the command line:
+`lio-sam-offline export MAP --out lines.dxf --control-lines yes`.
 
 ## 5. Last step: move the whole map to control
 When you have finished editing and correcting, click **Last step: move whole map to control**. It shifts and turns the finished map

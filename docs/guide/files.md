@@ -11,6 +11,7 @@ In the viewer, under **Export**:
 | **Trajectory…** | `.csv` | `time,x,y,z,roll,pitch,yaw`: seconds, the map's [units](georeference.md#units), and radians. Also `latitude,longitude` if the coordinate system is known, and the estimated accuracy if there is one |
 | | `.sbet`, `.dxf`, `.kml`, `.geojson`, `.tum` | The path for [other programs](trajectory.md#formats) |
 | **Landmarks…** | `.csv` | Position in the map, surveyed position and error of each landmark |
+| **Control and lead lines…** | `.dxf` | Control points, the [lines from the path to them](control-points.md#draw-the-control-and-lead-lines), and their differences before and after Adjust |
 | **Errors at surveyed points…** | `.csv` | How far the scans are from each [surveyed point](report.md#trajectory-errors-at-surveyed-points), for each pass, and where along the path |
 
 ### Only some elevations
@@ -29,7 +30,7 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 **Survey report…** is described [on its own page](report.md).
 
 ## The map folder
-**Save map folder…** and `process` both write this. The folder must be new or empty: existing files are never replaced.
+**Save map** and `process` both write this. `process` needs a new or empty folder.
 
 | File | Contains |
 |---|---|
@@ -40,11 +41,20 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 | `misclosure.csv` | The [misclosure](settings.md#spreading-the-misclosure) of the run, in metres, and how much was spread. Only for runs that read the whole recording |
 | `landmarks.csv` | Landmarks, if there are any |
 | `origin.csv` | Real coordinates of the map's zero point in metres and the EPSG code, after Adjust or Georeference; the chosen units |
+| `loops.csv` | Which keyframes loop closure matched to each other, if any |
 | `unadjusted.pcd` | The path before Adjust, so that it can start again |
 | `accuracy.csv` | Estimated accuracy of each keyframe in metres and radians, after Adjust or [Correct path](trajectory.md#correct-the-path-to-it). A height of 0 means unknown |
 | `history.csv` | Whether a reference corrected and placed the path, which landmarks have placed and bent it, and whether the whole map was moved onto them last, for the [report](report.md#asprs-statements) |
 
 Keep them together. Editing needs the first three.
+
+### Saving
+- **Save map** (Ctrl+S, or the button at the right end of the menu bar) becomes active when there is something to save. A new
+  map asks for a folder name the first time. After that it saves to the same folder, also when you opened the map from there.
+- The version before is kept in the subfolder `previous-version`, one version back. To return to it, open that folder. Your own
+  files in the folder, such as `map.las`, are not touched.
+- **Save map as…** (Ctrl+Shift+S) saves to a new folder and leaves the old one as it is. Use it before changes you may want to undo later.
+- **Close map** (Ctrl+W) and **Exit** (Ctrl+Q) offer to save first.
 
 ## Coordinates
 - **At first:** the map starts at 0, 0, 0 where the recording began, with z up.

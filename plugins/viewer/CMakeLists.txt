@@ -16,10 +16,13 @@ endif()
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
-add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.cpp help_window.cpp help_window.hpp guide.qrc
-            landmark_panel.cpp landmark_panel.hpp
+add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.cpp trajectory_editor.cpp node_panel.cpp node_panel.hpp
+            help_window.cpp help_window.hpp guide.qrc scroll_panel.hpp landmark_panel.cpp landmark_panel.hpp
             path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp
             ../imu-vision/imu_view.cpp ../imu-vision/imu_view.hpp ../imu-vision/mounting.cpp ../imu-vision/mounting.hpp
+            ../measure/measure_overlay.cpp ../measure/measure_overlay.hpp ../measure/measure_panel.cpp ../measure/measure_panel.hpp
+            ../measure/measure_window.cpp ../snap/snap_marker.cpp ../snap/snap_marker.hpp ../snap/snap_window.cpp
+            ../shift/shift_overlay.cpp ../shift/shift_overlay.hpp ../shift/shift_panel.cpp ../shift/shift_panel.hpp ../shift/shift_window.cpp
             ../recorder/ouster_sensor.cpp ../recorder/ouster_sensor.hpp ../recorder/record_dialog.cpp ../recorder/record_dialog.hpp
             ../params/presets.cpp ../params/presets.hpp
             ../georeference/georeference_dialog.cpp ../georeference/georeference_dialog.hpp
@@ -28,7 +31,19 @@ add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.c
             ../trajectory/trajectory_dialogs.cpp ../trajectory/trajectory_dialogs.hpp scene.cpp scene.hpp settings_dialog.cpp settings_dialog.hpp)
 target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ../imu-vision ../params)
 target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt::Widgets Qt::Concurrent Qt::Network ${VTK_LIBRARIES})
-set_source_files_properties(main_menu.cpp PROPERTIES COMPILE_DEFINITIONS LIO_SAM_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(lio_sam_viewer_ui PUBLIC LIO_SAM_VERSION="${PROJECT_VERSION}")
+# The source revision, for the About box: a survey record names it. Empty when not built from a git checkout.
+set(LIO_SAM_REVISION "" CACHE STRING "Source revision, for a build from a copy of the sources; otherwise git says it")
+if(NOT LIO_SAM_REVISION)
+  execute_process(COMMAND git -C ${PROJECT_SOURCE_DIR} describe --always --dirty --exclude=* --abbrev=9
+                  OUTPUT_VARIABLE LIO_SAM_REVISION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+endif()
+foreach(file HEAD index)
+  if(EXISTS ${PROJECT_SOURCE_DIR}/.git/${file})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/.git/${file})
+  endif()
+endforeach()
+set_source_files_properties(main_menu.cpp PROPERTIES COMPILE_DEFINITIONS LIO_SAM_REVISION="${LIO_SAM_REVISION}")
 target_compile_options(lio_sam_viewer_ui PRIVATE ${LIO_SAM_WARNINGS})
 
 add_executable(lio-sam-viewer main.cpp)
@@ -53,5 +68,10 @@ if(BUILD_TESTING)
   target_link_libraries(lio_sam_viewer_tests PRIVATE lio_sam_viewer_ui Qt::Test PkgConfig::LZ4 PkgConfig::ZSTD)
   vtk_module_autoinit(TARGETS lio_sam_viewer_tests MODULES ${VTK_LIBRARIES})
   add_test(NAME viewer COMMAND lio_sam_viewer_tests)
-  set_tests_properties(viewer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+  set(environment "QT_QPA_PLATFORM=offscreen")
+  if(WIN32)  # without a screen, Qt finds no fonts there and draws every letter as a wide box
+    file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" fonts)
+    list(APPEND environment "QT_QPA_FONTDIR=${fonts}")
+  endif()
+  set_tests_properties(viewer PROPERTIES ENVIRONMENT "${environment}" TIMEOUT 60)
 endif()
