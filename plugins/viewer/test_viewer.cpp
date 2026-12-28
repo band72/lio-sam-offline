@@ -1,6 +1,9 @@
 #include <vtkImageData.h>
+#include <vtkRenderer.h>
+#include <vtkRendererCollection.h>
 #include <vtkWindowToImageFilter.h>
 #include <QMenu>
+#include <QOpenGLWidget>
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QRegularExpression>
@@ -1068,9 +1071,12 @@ class ViewerTest : public QObject {
     editor->trigger();
     QVERIFY(s.isEditor() && editor->isChecked() && s.view() == View::Top);
     QVERIFY(!s.isVisible(Layer::Map) && !s.isVisible(Layer::Gps) && s.isVisible(Layer::Path) && s.isVisible(Layer::Landmarks));
-    s.window()->Render();
+    s.window()->SetSize(1000, 600);  // stays 0 where there is no OpenGL, as on the CI machine
+    // What comes before each picture. Without OpenGL there are none.
+    const auto prepare = [&] { s.window()->GetRenderers()->GetFirstRenderer()->InvokeEvent(vtkCommand::StartEvent); };
+    prepare();
     QVERIFY(s.hasGrid() && s.gridStep() > 0);
-    {  // Really drawn, also with the names of landmarks in view.
+    if (w.findChild<QOpenGLWidget*>()->isValid()) {  // Really drawn, also with the names of landmarks in view.
       vtkNew<vtkWindowToImageFilter> picture;
       picture->SetInput(s.window());
       picture->ReadFrontBufferOff();
@@ -1125,7 +1131,7 @@ class ViewerTest : public QObject {
     QCOMPARE(int(w.map().trajectory.size()), 100);
 
     w.findChild<QCheckBox*>("gridLines")->setChecked(false);
-    s.window()->Render();
+    prepare();
     QCOMPARE(s.gridStep(), 0.0);
     w.findChild<QToolButton*>("viewPerspective")->click();  // another view leaves the editor
     QVERIFY(!s.isEditor() && !editor->isChecked() && s.isVisible(Layer::Map) && !x->isVisible());
