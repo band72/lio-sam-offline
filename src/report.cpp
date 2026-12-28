@@ -5,6 +5,7 @@
 
 #include "coordinates.hpp"
 #include "point_errors.hpp"
+#include "shift.hpp"
 #include "text_file.hpp"
 
 namespace lio_sam_offline {
@@ -207,6 +208,19 @@ std::string misclosureTable(const Misclosure& c, const LengthUnit& unit) {
 }
 
 // The plan, north up.
+// Of a plan that is 720 wide. `y`: the bottom of the bar.
+std::string scaleBarAndNorth(double size, double scale, double y, const LengthUnit& unit) {
+  double bar = std::pow(10, std::floor(std::log10(size / 3)));
+  for (const double step : {5.0, 2.0})
+    if (bar * step <= size / 3) {
+      bar *= step;
+      break;
+    }
+  return format("<path class=bar d='M10 %.1fv8h%.1fv-8'/><text x=%.1f y=%.1f>%g %s</text>\n", y - 8, bar * scale,
+                16 + bar * scale, y, bar, unit.label) +
+         "<path class=bar d='M700 40v-30m-5 9l5-9l5 9'/><text x=695 y=54>N</text>\n";
+}
+
 std::string plan(const Map& map, const LengthUnit& unit) {
   constexpr double kWidth = 720, kMargin = 50, kLongestError = 45;
   std::vector<Vector2d> path;
@@ -266,16 +280,7 @@ std::string plan(const Map& map, const LengthUnit& unit) {
       out += format("<path class=control d='M%.1f %.1fl7 12h-14z'/>", p.x(), p.y() - 8);
     out += format("<text x=%.1f y=%.1f>", p.x() + 10, p.y() + 4) + safe(m.landmark->name) + "</text>\n";
   }
-  double bar = std::pow(10, std::floor(std::log10(size.maxCoeff() / 3)));
-  for (const double step : {5.0, 2.0})
-    if (bar * step <= size.maxCoeff() / 3) {
-      bar *= step;
-      break;
-    }
-  const double y = height - 14;
-  out += format("<path class=bar d='M10 %.1fv8h%.1fv-8'/><text x=%.1f y=%.1f>%g %s</text>\n", y - 8, bar * scale,
-                16 + bar * scale, y, bar, unit.label);
-  out += "<path class=bar d='M700 40v-30m-5 9l5-9l5 9'/><text x=695 y=54>N</text>\n</svg>\n";
+  out += scaleBarAndNorth(size.maxCoeff(), scale, height - 14, unit) + "</svg>\n";
   std::string caption = "<p class=note>Green dot: start. Red square: end. ";
   if (std::any_of(marks.begin(), marks.end(), [](const Mark& m) { return m.landmark->surveyed.has_value(); }))
     caption += "Triangle: control point. Circle: check point. ";
@@ -452,6 +457,114 @@ std::string graph(const std::vector<Line>& lines, const std::string& about, cons
          format("<text x=%.0f y=16 text-anchor=end>In %s, by %s along the path</text>\n</svg>\n", kRight, unit.label, unit.label);
 }
 
+std::string hex(const Vector3d& color) {  // each from 0 to 1
+  const auto part = [&](int i) { return int(std::lround(255 * color[i])); };
+  return format("#%02x%02x%02x", part(0), part(1), part(2));
+}
+
+// The path with a line beside it at each keyframe, coloured by how far that moved.
+std::string shiftPicture(const Map& map, const PathShift& shift, ShiftPart part, const LengthUnit& unit) {
+  constexpr double kWidth = 720, kMargin = 50, kTallest = 270;  // two fit on a printed page
+  constexpr std::size_t kMostLines = 800;                       // more could not be told apart
+  const auto summary = summarize(shift, part);
+  const double largest = std::max(std::abs(summary.largest), 1e-6);
+  const int enlarged = enlargementFor(shift);
+  Vector2d low = shift.after[0].head<2>(), high = low;
+  for (const auto& p : shift.after) low = low.cwiseMin(p.head<2>()), high = high.cwiseMax(p.head<2>());
+  const Vector2d size = (high - low).cwiseMax(1);
+  const double scale = std::min((kWidth - 2 * kMargin) / size.x(), kTallest / size.y());
+  const double height = size.y() * scale + 2 * kMargin + 30, left = (kWidth - size.x() * scale) / 2;
+  const auto at = [&](const Vector3d& p) {
+    return Vector2d(left + (p.x() - low.x()) * scale, kMargin + (high.y() - p.y()) * scale);
+  };
+  std::vector<std::size_t> shown;
+  const std::size_t every = (shift.after.size() - 1) / kMostLines + 1;
+  for (std::size_t i = 0; i < shift.after.size(); ++i)
+    if (i % every == 0 || i == summary.largestAt || i + 1 == shift.after.size()) shown.push_back(i);
+
+  const bool up = part == ShiftPart::Height;
+  std::string out = format("<svg viewBox='0 0 %.0f %.0f' role=img aria-label='%s of each part of the path'>\n", kWidth, height,
+                           up ? "Change of height" : "Movement");
+  const auto line = [&](const char* kind, double progress) {
+    std::string text = format("<polyline class=%s points='", kind);
+    for (const auto i : shown) {
+      const Vector2d p = at(drawnAt(shift, i, enlarged, progress));
+      text += format("%.1f,%.1f ", p.x(), p.y());
+    }
+    return text + "'/>\n";
+  };
+  out += line("was", 0);
+  for (const auto i : shown) {
+    const double moved = shift.moved(i, part);
+    const Vector2d p = at(shift.after[i]), q = at(shift.after[i] + enlarged * moved * besideAt(shift, i));
+    out += format("<line class=shift x1=%.1f y1=%.1f x2=%.1f y2=%.1f stroke='", p.x(), p.y(), q.x(), q.y()) +
+           hex(shiftColor(part, moved / largest)) + "'/>\n";
+  }
+  out += line("now", 1);
+  for (const auto& l : map.landmarks) {
+    if (!l.surveyed || l.seen.empty()) continue;
+    const Vector2d p = at(positionOf(map, l.seen[0]));
+    out += l.check ? format("<circle class=check cx=%.1f cy=%.1f r=5 />", p.x(), p.y())
+                   : format("<path class=control d='M%.1f %.1fl6 10h-12z'/>", p.x(), p.y() - 7);
+    out += format("<text x=%.1f y=%.1f>", p.x() + 9, p.y() + 4) + safe(l.name) + "</text>\n";
+  }
+  // The scale of the colours, at the bottom right.
+  constexpr double kLeft = 440, kLong = 240;
+  const double y = height - 34;
+  const std::string name = up ? "shift-height" : "shift-all";
+  out += "<defs><linearGradient id=" + name + ">";
+  for (int i = 0; i <= 8; ++i) {
+    out += format("<stop offset=%.3f stop-color='", i / 8.) + hex(shiftColor(part, up ? i / 4. - 1 : i / 8.)) + "'/>";
+  }
+  out += format("</linearGradient></defs><rect x=%.0f y=%.1f width=%.0f height=10 fill='url(#%s)'/>\n", kLeft, y, kLong,
+                name.c_str());
+  const std::vector<double> ends = up ? std::vector<double>{-largest, 0, largest} : std::vector<double>{0, largest / 2, largest};
+  for (std::size_t i = 0; i < 3; ++i)
+    out += format("<text x=%.0f y=%.1f text-anchor=middle>", kLeft + kLong * double(i) / 2, y + 24) +
+           (up ? difference(ends[i]) : number(ends[i])) + (i == 2 ? std::string(" ") + unit.label : "") + "</text>";
+  return out + "\n" + scaleBarAndNorth(size.maxCoeff(), scale, height - 14, unit) + "</svg>\n";
+}
+
+// How Adjust moved the path. Empty if the map does not say where it was.
+std::string shiftSection(const Map& map, const LengthUnit& unit) {
+  if (map.unadjusted.size() != map.trajectory.size()) return {};
+  const auto shift = pathShift(map.unadjusted, map.origin, map.trajectory, map.origin);
+  if (!shift) return {};
+  std::string out = "<h2>Path shift</h2>\n";
+  const auto all = summarize(*shift, ShiftPart::Total), flat = summarize(*shift, ShiftPart::Horizontal),
+             up = summarize(*shift, ShiftPart::Height);
+  if (all.largest * unit.metres < 5e-4) return out + "<p>Adjust left the path where it was.</p>\n";
+  const auto row = [&](const char* name, const ShiftSummary& s, bool sign) {
+    return std::vector<std::string>{name,
+                                    sign ? difference(s.largest) : number(s.largest),
+                                    std::to_string(shift->keyframe[s.largestAt]),
+                                    number(shift->along[s.largestAt], 1),
+                                    sign ? difference(s.mean) : number(s.mean),
+                                    number(s.rms)};
+  };
+  out += "<p>How far Adjust moved each part of the path, after the whole map had been put in its place.</p>\n" +
+         table({"In " + std::string(unit.name), "Largest", "At keyframe", "Along the path", "Mean", "RMS"},
+               {row("All movement", all, false), row("Horizontal", flat, false), row("Height", up, true)}) +
+         format("<p>Heading changed by up to %.3f°.</p>\n", std::abs(all.turned));
+  const int enlarged = enlargementFor(*shift);
+  const std::string larger = enlarged > 1 ? "drawn " + std::to_string(enlarged) + " times larger than true" : "true to scale";
+  out += "<h3>All movement</h3>\n<p class=note>The line at each keyframe is as long as it moved, " + larger +
+         ", and coloured by the scale. Black: path now. Grey: path before Adjust, " + larger + ".</p>\n" +
+         shiftPicture(map, *shift, ShiftPart::Total, unit);
+  out +=
+      "<h3>Change of height</h3>\n<p class=note>Red went up, blue went down. Along the way the scanner went, lines to the left are up "
+      "and lines to the right are down, " +
+      larger + ".</p>\n" + shiftPicture(map, *shift, ShiftPart::Height, unit);
+  std::vector<Line> lines{{"Horizontal", {}}, {"Height", {}}};
+  for (std::size_t i = 0; i < shift->after.size(); ++i) {
+    lines[0].points.emplace_back(shift->along[i], shift->moved(i, ShiftPart::Horizontal));
+    lines[1].points.emplace_back(shift->along[i], shift->moved(i, ShiftPart::Height));
+  }
+  return out + "<h3>Along the path</h3>\n" + graph(lines, "Movement along the path", unit) +
+         "<p class=note>This is what the correction did, not how accurate the map is: only independent check points show that. A sudden "
+         "jump, or one short stretch that moved far, can mean that a control point there is wrong.</p>\n";
+}
+
 // The path against a reference, with everything of `c` in metres.
 std::string comparisonSection(const Comparison& c, const std::string& reference, const std::string& system,
                               const std::vector<double>& travelled, const LengthUnit& unit) {
@@ -607,8 +720,9 @@ svg{width:100%;margin-top:4px;border:1px solid #ccd;break-inside:avoid}svg text{
 .path{fill:none;stroke:#2563a8;stroke-width:1.6}.start{fill:#1a8f3c}.end{fill:#c62828}.control{fill:#fff;stroke:#111;stroke-width:1.5}
 .graph text{stroke:none;fill:#444;font-size:11px}.grid{stroke:#dde;fill:none}.zero{stroke:#889;fill:none}blockquote{margin:8px 0;padding:2px 14px;border-left:4px solid #2563a8}
 .check{fill:#fff;stroke:#111;stroke-width:1.5}.other{fill:#777}.error{stroke:#c62828;stroke-width:1.5}.bar{fill:none;stroke:#111;stroke-width:1.5}
+.shift{stroke-width:2}.was{fill:none;stroke:#8a9099;stroke-width:1.4}.now{fill:none;stroke:#111;stroke-width:1.4}
 .sign td{height:44px;vertical-align:bottom;border-bottom:1px solid #333;width:33%}.sign{border-spacing:20px 0;border-collapse:separate}
-@page{margin:16mm}@media print{body{margin:0;max-width:none;font-size:11px}h2{break-after:avoid}}
+@page{margin:16mm}@media print{body{margin:0;max-width:none;font-size:11px}h2,h3,h3+.note{break-after:avoid}}
 )";
 
 }  // namespace
@@ -810,6 +924,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   if (map.origin && fitted) out += methodSection(inMetres);
 
   out += "<h2>Plan</h2>\n" + plan(map, unit);
+  out += shiftSection(map, unit);
 
   out += "<h2>Trajectory</h2>\n";
   const Vector3d a = low + origin, b = high + origin;

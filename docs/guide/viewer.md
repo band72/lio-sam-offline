@@ -89,7 +89,7 @@ do not want that.
 | **Enlarge** | Automatic, or 1 to 1000 times |
 | **Play**, slider | The path moving from before to now |
 | **Go to largest** | Zooms to the keyframe that moved most. Pointing at the graph marks a keyframe, and a click goes there |
-| **Save picture…** | The map as you see it, with the scale, for a report |
+| **Save picture…** | The map as you see it, with the scale. The [survey report](report.md) has pictures of the movement by itself |
 
 **How to read it:** a good correction grows and fades smoothly along the path. A sudden jump, or one short red stretch at a single control
 point, can mean that this point is wrong or badly placed: compare it with its neighbours and the
