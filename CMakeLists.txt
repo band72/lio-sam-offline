@@ -58,7 +58,7 @@ const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
 }
 ]])
 
-add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/big_stack.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/report.cpp
+add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/big_stack.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/platform.cpp src/rebuild.cpp src/report.cpp
   src/bag_reader.cpp src/bag_mcap.cpp src/bag_ros1.cpp src/bag_sqlite.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
@@ -99,7 +99,7 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
-  add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_config.cpp tests/test_measure.cpp tests/test_shift.cpp tests/test_snap.cpp tests/test_messages.cpp tests/test_path_edit.cpp tests/test_profile.cpp tests/test_bag_reader.cpp
+  add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_config.cpp tests/test_measure.cpp tests/test_shift.cpp tests/test_snap.cpp tests/test_messages.cpp tests/test_path_edit.cpp tests/test_profile.cpp tests/test_rebuild.cpp tests/test_bag_reader.cpp
     tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
     tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_point_errors.cpp tests/test_recorder.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_track.cpp tests/test_track_check.cpp
     tests/test_track_file.cpp tests/test_imu_preintegration.cpp)

@@ -113,6 +113,7 @@ void MainWindow::makeMenu() {
   auto* tools = menuBar()->addMenu("&Tools");
   run_->setShortcut(QKeySequence("F5"));
   tools->addAction(run_);
+  tools->addAction(rebuild_);
   tools->addAction(settings_);
   tools->addAction(undoAction_);
   tools->addSeparator();

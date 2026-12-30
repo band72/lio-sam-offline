@@ -67,6 +67,7 @@
 #include "node_panel.hpp"
 #include "scroll_panel.hpp"
 #include "sensors.hpp"
+#include "rebuild_dialog.hpp"
 #include "settings_dialog.hpp"
 #include "profile.hpp"
 #include "track_file.hpp"
@@ -77,7 +78,9 @@ namespace lio_sam_offline {
 // The mapping thread writes here and the window reads it on a timer. Neither needs the other to exist.
 struct MainWindow::Run {
   using Clock = std::chrono::steady_clock;
+  explicit Run(QString name = "Mapping") : what(std::move(name)) {}
   const Clock::time_point begin = Clock::now();
+  const QString what;  // for the messages
   std::atomic<bool> stop{false};
   std::atomic<std::size_t> read{0}, total{0}, loops{0};
   std::atomic<std::int64_t> stampNs{0};
@@ -206,6 +209,8 @@ MainWindow::MainWindow() {
   record_->setToolTip("Record from an Ouster lidar that is connected to this computer's network");
   run_ = action("run", "Run", &MainWindow::runOrStop);
   run_->setToolTip("Build the map from the imported bag");
+  rebuild_ = action("rebuild", "Rebuild from recording…", &MainWindow::chooseRebuild);
+  rebuild_->setToolTip("Put all points of the recording on the path as it is now, thinned as you choose, in a new project");
   poll_ = new QTimer(this);
   poll_->setInterval(100);
   connect(poll_, &QTimer::timeout, this, &MainWindow::showProgress);
@@ -732,6 +737,60 @@ void MainWindow::runMapping() {
       });
 }
 
+void MainWindow::rebuildTo(const QString& folder, const RebuildOptions& options) {
+  if (busy_ || !bag_ || map_.trajectory.empty()) return;
+  if (shifting_) setShift(false);
+  setEditor(false);
+  setMeasuring(false);
+  auto state = run_state_ = std::make_shared<Run>("Rebuilding");
+  poll_->start();
+  inBackground<Rebuilt>(
+      "Rebuilding from " + bagPath_ + " …",
+      [state, map = map_, bag = bagPath_.toStdString(), config = config_, options, to = folder.toStdString()] {
+        checkOutputFolder(to);  // before the long part
+        Rebuilt r = rebuildMap(map, bag, config, options, [&](const RebuildProgress& p) {
+          state->read = p.scansRead, state->total = p.scansTotal, state->stampNs = p.stampNs;
+          return !state->stop;
+        });
+        saveMap(r.map, to);
+        return r;
+      },
+      [this, state, folder](Rebuilt r) {
+        const std::size_t before = map_.cloud ? map_.cloud->size() : 0, now = r.map.cloud->size();
+        const int seconds = int(std::chrono::duration<double>(Run::Clock::now() - state->begin).count());
+        setMap(std::move(r.map), QFileInfo(folder).fileName(), false);
+        folder_ = folder;
+        const QLocale l(QLocale::English);
+        statusBar()->showMessage(
+            QString("Rebuilt from %1 scans in %2 s: %3 points, before %4. Saved %5%6")
+                .arg(l.toString(qulonglong(r.scans)))
+                .arg(seconds)
+                .arg(l.toString(qulonglong(now)), l.toString(qulonglong(before)), folder,
+                     r.missing ? QString(". %1 scans of the path were not in the recording, or without IMU data").arg(r.missing)
+                               : ""));
+      });
+}
+
+void MainWindow::chooseRebuild() {
+  if (busy_ || map_.trajectory.empty()) return;
+  if (!bag_) {
+    QMessageBox box(
+        QMessageBox::Information, "Rebuild from recording",
+        "First import the recording that this map was made from, with the settings of its scanner. The map stays open.",
+        QMessageBox::Cancel, this);
+    box.setObjectName("rebuildNeedsBag");
+    const auto* import = box.addButton("Import bag…", QMessageBox::AcceptRole);
+    box.exec();
+    if (box.clickedButton() == import) chooseBag();
+    return;
+  }
+  RebuildDialog dialog(map_, QFileInfo(bagPath_).fileName(), *bag_, this);
+  dialog.setObjectName("rebuildDialog");
+  if (dialog.exec() != QDialog::Accepted) return;
+  const QString folder = askNewFolder("Rebuild: name a new folder for the new project", "-rebuilt");
+  if (!folder.isEmpty() && mayDiscard()) rebuildTo(folder, dialog.options());
+}
+
 void MainWindow::stopMapping() {
   if (!run_state_) return;
   run_state_->stop = true;
@@ -746,8 +805,8 @@ void MainWindow::showProgress() {
   progress_->setValue(read);
   if (!run_state_->stop) {
     const double seconds = std::chrono::duration<double>(Run::Clock::now() - run_state_->begin).count();
-    QString text = QString("Mapping: %1 scans").arg(read);
-    if (total > 0) text = QString("Mapping: %1 of %2 scans").arg(read).arg(total);
+    QString text = QString("%2: %1 scans").arg(read).arg(run_state_->what);
+    if (total > 0) text = QString("%3: %1 of %2 scans").arg(read).arg(total).arg(run_state_->what);
     if (total > 0 && seconds > 5) text += QString(", about %1 min left").arg(std::ceil(seconds / read * (total - read) / 60));
     statusBar()->showMessage(text);
   }
@@ -1668,8 +1727,8 @@ void MainWindow::editLandmark(int landmark) {
 
 bool MainWindow::mayDiscard(bool landmarksStay) {
   if (!unsaved_ && !run_state_) return true;
-  QMessageBox box(QMessageBox::Question, run_state_ ? "Mapping is running" : "Unsaved changes",
-                  run_state_ ? "Stop mapping and discard the result?"
+  QMessageBox box(QMessageBox::Question, run_state_ ? run_state_->what + " is running" : "Unsaved changes",
+                  run_state_ ? QString("Stop it and discard the result?")
                   : landmarksStay
                       ? "The map has not been saved. Save it first? If this bag was recorded at the same time, its landmarks "
                         "are kept for the new map."
@@ -1764,6 +1823,7 @@ void MainWindow::updateControls() {
   run_->setEnabled(run_state_ || (!busy_ && bag_));
   run_->setText(run_state_ ? "Stop" : "Run");
   settings_->setEnabled(!busy_ && bag_);
+  rebuild_->setEnabled(!busy_ && !map_.trajectory.empty());
   units_->setEnabled(!busy_);
   units_->setUnits(map_.units);
   undoAction_->setEnabled(!busy_ && !undo_.empty());
@@ -2043,21 +2103,27 @@ void MainWindow::chooseLandmarkImport() {
 }
 
 void MainWindow::chooseSave() {
+  const QString folder = askNewFolder("Save map: name a new folder for it", "");
+  if (!folder.isEmpty()) saveMapTo(folder);
+}
+
+QString MainWindow::askNewFolder(const QString& title, const QString& ending) {
   // Beside the folder it is in, or the recording it was made from.
   const QString beside = !folder_.isEmpty() ? folder_ : bagPath_;
   const QDir parent = beside.isEmpty() ? QDir::home() : QFileInfo(beside).absoluteDir();
   QString name = title_.section(" (", 0, 0);
   if (folder_.isEmpty()) name = QFileInfo(name).completeBaseName() + "-map";
+  name += ending;
   QString free = name;
   for (int n = 2; parent.exists(free); ++n) free = name + "-" + QString::number(n);
-  QFileDialog dialog(this, "Save map: name a new folder for it", parent.path());
+  QFileDialog dialog(this, title, parent.path());
   dialog.setObjectName("saveMapDialog");
   dialog.setAcceptMode(QFileDialog::AcceptSave);
   dialog.setOption(QFileDialog::DontConfirmOverwrite);  // nothing is: saveMap() refuses a folder with files
   dialog.setLabelText(QFileDialog::FileName, "Folder name:");
   dialog.setNameFilter("Map folder (*)");
   dialog.selectFile(free);
-  if (dialog.exec() == QDialog::Accepted) saveMapTo(dialog.selectedFiles().first());
+  return dialog.exec() == QDialog::Accepted ? dialog.selectedFiles().first() : QString();
 }
 
 }  // namespace lio_sam_offline

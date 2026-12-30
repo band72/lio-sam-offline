@@ -60,6 +60,7 @@
 #include "measure_panel.hpp"
 #include "snap_marker.hpp"
 #include "imu_view.hpp"
+#include "rebuild_dialog.hpp"
 #include "record_dialog.hpp"
 #include "sensors.hpp"
 #include "settings_dialog.hpp"
@@ -1898,6 +1899,74 @@ class ViewerTest : public QObject {
     QCOMPARE(w.config().misclosure.x(), 0.2);  // the amount being used stays
   }
 
+  void rebuildsAlongTheEditedPath() {
+    MainWindow w;
+    importBox(w);
+    QVERIFY(!enabled(w, "rebuild"));
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QVERIFY(enabled(w, "rebuild"));
+    const std::size_t few = w.map().cloud->size(), last = w.map().trajectory.size() - 1;
+    w.setFlat(false);
+    w.selectStretch(0, last);
+    QCOMPARE(result(w, [&] { w.editPath({{0, 0, 2}, {0, 0, 0}}, 0); }), QString());
+    const auto path = w.map().trajectory;
+    const QString all = at("rebuilt-all"), thin = at("rebuilt-thin");
+    QSignalSpy progress(&w, &MainWindow::progressed);
+    QCOMPARE(result(w, [&] { w.rebuildTo(all, {0, true, 0}); }), QString());
+    const std::size_t many = w.map().cloud->size();
+    QVERIFY(many > 10 * few);
+    QVERIFY(progress.count() > 0);
+    QVERIFY(w.statusBar()->currentMessage().startsWith("Rebuilt from 120 scans"));
+    QCOMPARE(w.map().trajectory.size(), path.size());
+    QVERIFY(w.map().trajectory[last].position == path[last].position);
+    QVERIFY(!enabled(w, "save"));  // it already is
+    QCOMPARE(openMap(all.toStdString()).cloud->size(), many);
+    QCOMPARE(result(w, [&] { w.rebuildTo(thin, {0.2, true, 0}); }), QString());
+    QVERIFY(w.map().cloud->size() < many / 10);
+    // Never over something that is there; and stopping leaves the map as it was.
+    const auto cloud = w.map().cloud;
+    QVERIFY(!result(w, [&] { w.rebuildTo(all, {}); }).isEmpty());
+    const QString error = result(w, [&] {
+      w.rebuildTo(at("rebuilt-stopped"), {});
+      w.stopMapping();
+    });
+    QVERIFY2(error.contains("Stopped"), qPrintable(error));
+    QVERIFY(w.map().cloud == cloud);
+    QVERIFY(!QFile::exists(at("rebuilt-stopped/GlobalMap.pcd")));
+    QVERIFY(enabled(w, "run"));
+  }
+  void rebuildDialogSetsTheThinning() {
+    Map map = driveMap();
+    BagSummary bag;
+    bag.points = 50000000;
+    map.units = Units::Metres;
+    RebuildDialog d(map, "a.mcap", bag);
+    auto* usual = d.findChild<QComboBox*>("thinning");
+    auto* spacing = d.findChild<QDoubleSpinBox*>("spacing");
+    QCOMPARE(d.options().spacing, 0.05);
+    QVERIFY(d.options().everyScan);
+    usual->setCurrentIndex(0);
+    QCOMPARE(d.options().spacing, 0.0);
+    QVERIFY(!spacing->isEnabled());
+    QVERIFY(d.findChild<QLabel*>("rebuildAbout")->text().contains("8 GB"));
+    usual->setCurrentIndex(1);
+    QCOMPARE(d.options().spacing, 0.01);
+    spacing->setValue(0.035);
+    QCOMPARE(usual->currentIndex(), usual->count() - 1);
+    QCOMPARE(d.options().spacing, 0.035);
+    d.findChild<QRadioButton*>("keyframesOnly")->setChecked(true);
+    QVERIFY(!d.options().everyScan);
+    map.units = Units::UsSurveyFeet;
+    RebuildDialog feet(map, "a.mcap", bag);
+    QVERIFY(std::abs(feet.options().spacing - 0.2 * 1200 / 3937) < 1e-9);
+    for (auto* x : {&d, &feet}) {
+      checkRebuild(x->options());
+      x->show();
+      QCoreApplication::processEvents();
+      for (auto* label : x->findChildren<QLabel*>())  // none is cut off
+        QVERIFY2(label->height() >= label->heightForWidth(label->width()), qPrintable(label->text()));
+    }
+  }
   void importsAllPartsOfARecording() {
     MainWindow w;
     importBox(w);  // for its settings file

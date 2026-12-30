@@ -71,6 +71,34 @@ a path that really was bumpy. In Side, Perspective and FPV only: it changes heig
 **Delete stretch** removes that part of the path and its points. Use it for a bad start or end, or for standing still among
 moving people.
 
+## Rebuild from the recording
+A run keeps a thinned part of each scan. **Tools → Rebuild from recording…** reads the recording again and puts its points
+where the path is now, with all your corrections. Nothing is matched again: the path, landmarks and adjustment stay exactly as
+they are, and the points become denser.
+
+1. Open the corrected map, and import the recording it was made from, with the same settings (**File → Import bag…**).
+2. Choose **Tools → Rebuild from recording…** and how much to thin.
+3. Name a new folder. The result is saved there and opened. The map you had stays as it was saved. **Stop** ends it early and keeps nothing.
+
+| Thinning | Keeps |
+|---|---|
+| **None** | Every measured point. Can take many gigabytes of memory, and slows the viewer and other programs |
+| **One point every …** | In each cube with sides this long, the point that was measured from closest by. 0.05 m is usual; the finest is 0.005 m |
+
+**Scans:** every scan with a place on the path, or the keyframes only, which is quicker and gives fewer points. Scans that the run
+skipped have no place, and are left out.
+
+For example, a real 7-minute recording with a 16-line scanner gave 5.0 million points when mapped. Rebuilt, it had 11.5 million at 0.10 m, 27.1
+million at 0.05 m, and 75.9 million without thinning.
+
+- More points do not make the map more accurate: that is up to the path. What moved during the recording, such as cars and
+  people, shows more clearly too.
+- Points beyond the least and largest distance in [Settings](settings.md#lidar) are left out.
+- The result can be edited, adjusted and rebuilt again like any map.
+- Rebuild last, after correcting: editing a map with many points is slower.
+
+On the [command line](command-line.md): `lio-sam-offline rebuild MAP BAG --config PARAMS.yaml --out FOLDER --spacing 0.05`.
+
 ## Good practice
 - In 2D, turn on the height slice so that walls show as thin lines, and move until they line up.
 - Work in small steps. **Undo** goes back one step.
