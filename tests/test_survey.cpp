@@ -742,3 +742,23 @@ TEST(Report, SaysWhatRebuildingDoesNotCover) {
   d.map.rebuilt.reset();
   EXPECT_FALSE(has("not the rebuilt points"));
 }
+TEST(Rebuilt, JudgesTheShapeOfTheWholePath) {
+  Map m;  // 3 km, a position each metre
+  for (int k = 0; k < 3000; ++k) m.trajectory.push_back({double(k), Vector3d(k, 0, 0), {0, 0, 0}, k});
+  m.rebuilt = RebuildRecord{0.05, true, 3000, 0};
+  const auto before = m.trajectory;
+  // Moved as a whole, and rounded as saving rounds it.
+  const Eigen::AngleAxisd turn(1.0, Vector3d::UnitZ());
+  for (auto& p : m.trajectory) {
+    p.position = (turn * p.position + Vector3d(10, 20, 3)).cast<float>().cast<double>();
+    p.rollPitchYaw.z() = float(1.0);
+  }
+  noteBent(m, before);
+  EXPECT_FALSE(m.rebuilt->pathChanged);
+  // Bent by 5 cm, so gently that no step changes by 0.1 mm.
+  m.rebuilt->pathChanged = false;
+  m.trajectory = before;
+  for (std::size_t k = 0; k < m.trajectory.size(); ++k) m.trajectory[k].position.z() = 0.05 * std::sin(M_PI * double(k) / 2999);
+  noteBent(m, before);
+  EXPECT_TRUE(m.rebuilt->pathChanged);
+}
