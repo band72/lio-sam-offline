@@ -97,7 +97,10 @@ million at 0.05 m, and 75.9 million without thinning.
 - The result can be edited, adjusted and rebuilt again like any map. The [report](report.md) says how it was rebuilt; for a map rebuilt
   before the program recorded that, rebuild it once more.
 - The errors at control and check points do not change: each point stays where you placed it. To test the new points,
-  [place the check points again](methodology.md#rebuilding-the-points-from-the-recording) in the rebuilt map.
+  [remove the check points and place them again](methodology.md#rebuilding-the-points-from-the-recording) in the rebuilt map.
+  The report names those that were marked before.
+- After a rebuild, editing the path or Adjust moves the points with their keyframes, in blocks. Rebuild again afterwards; the
+  report says so until you do.
 - Rebuild last, after correcting: editing a map with many points is slower.
 
 On the [command line](command-line.md): `lio-sam-offline rebuild MAP BAG --config PARAMS.yaml --out FOLDER --spacing 0.05`.

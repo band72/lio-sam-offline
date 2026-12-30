@@ -726,3 +726,19 @@ TEST(Rebuilt, RemembersWhatWasMarkedBefore) {
   std::ofstream(f("m") + "/history.csv", std::ios::binary) << history;
   for (const auto& l : openMap(f("m")).landmarks) EXPECT_TRUE(l.seen[0].beforeRebuild);
 }
+TEST(Report, SaysWhatRebuildingDoesNotCover) {
+  Drive d;
+  d.mark(5, true), d.mark(60, true);
+  const auto has = [&](const char* what) { return surveyReport(d.map, {}).find(what) != std::string::npos; };
+  d.map.rebuilt = RebuildRecord{0.05, true, 200, 0};
+  EXPECT_FALSE(has("changed after the points were rebuilt"));
+  EXPECT_FALSE(has("not the rebuilt points"));
+  d.map.rebuilt->pathChanged = true;
+  d.map.landmarks[1].seen[0].beforeRebuild = true;
+  EXPECT_TRUE(has("changed after the points were rebuilt"));
+  EXPECT_TRUE(has("P60 was marked before the points were rebuilt"));
+  d.map.landmarks[0].seen[0].beforeRebuild = true;
+  EXPECT_TRUE(has("P5, P60 were marked before the points were rebuilt"));
+  d.map.rebuilt.reset();
+  EXPECT_FALSE(has("not the rebuilt points"));
+}
