@@ -48,12 +48,14 @@
 #include <QtConcurrent>
 #include <atomic>
 #include <chrono>
+#include <future>
 #include <cmath>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <set>
 
+#include "audit_window.hpp"
 #include "landmark_panel.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "coordinates.hpp"
@@ -517,6 +519,9 @@ MainWindow::MainWindow() {
   connect(saveButton_, &QToolButton::clicked, save_, &QAction::trigger);
   menuBar()->setCornerWidget(saveButton_, Qt::TopRightCorner);
   setBusy({});
+  reasons_ = new ReasonBar(this);
+  addToolBar(Qt::BottomToolBarArea, reasons_);
+  connect(reasons_, &ReasonBar::given, this, &MainWindow::giveReason);
   makeMenu();  // which takes over what can be used now
   statusBar()->showMessage("Open a map or import a bag in the File menu to begin. Help → Step-by-step guide (F1) shows how.");
 }
@@ -579,7 +584,11 @@ void MainWindow::openMapAt(const QString& path) {
       [this, path](Map map) {
         setMap(std::move(map), QFileInfo(path).fileName(), false);
         if (QFileInfo(path).isDir()) folder_ = path;
-        statusBar()->showMessage("Opened " + path);
+        const auto steps = trail_.steps();
+        statusBar()->showMessage(!steps.empty() && steps.back().step == "outside"
+                                     ? "Careful: " + QString::fromStdString(steps.back().details) + " See Tools → Audit trail."
+                                     : "Opened " + path);
+        trailChanged();
       });
 }
 
@@ -679,6 +688,12 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   path_->stopSelecting();
   unsaved_ = unsaved;
   folder_.clear();
+  trail_ = map_.audit;
+  if (map_.cloud && trail_.empty())
+    record(trail_, {"start", "This map had no audit trail. What was done to it before is not known", "", "", {}, {}});
+  for (auto* m : {&map_, &base_, &original_}) m->audit = {};  // trail_ is the one that counts
+  reasons_->ask({});
+  trailChanged();
   landmarks_->stopPlacing();
   title_ = title;
   play_->setChecked(false);
@@ -703,21 +718,35 @@ void MainWindow::runMapping() {
   auto state = run_state_ = std::make_shared<Run>();
   poll_->start();
   const QString name = QFileInfo(bagPath_).completeBaseName();
+  const std::string before = map_.landmarks.empty()
+                                 ? ""
+                                 : ". The landmarks come from the map that was open before, whose audit trail had " +
+                                       std::to_string(trail_.lines.size()) + " steps and the fingerprint " + trail_.fingerprint();
   inBackground<Map>(
       "Mapping " + bagPath_ + " …",
-      [state, bag = bagPath_.toStdString(), config = config_] {
+      [state, bag = bagPath_.toStdString(), config = config_, before, by = operatorName().toStdString()] {
+        auto files = std::async(std::launch::async, [&] { return fingerprint(bag); });  // meanwhile
         Mapper mapper(config);
         mapBag(bag, config, mapper, [&](const RunProgress& p) { return state->update(p); });
         state->loops = mapper.loops().size();
         state->forced = mapper.forcedClosure();
-        return toMap(mapper);
+        Map map = toMap(mapper);
+        const std::string details = "Mapped the recording: " + std::to_string(mapper.mapped()) + " scans, " +
+                                    std::to_string(map.trajectory.size()) + " positions, " +
+                                    std::to_string(mapper.loops().size()) + " loops closed" +
+                                    (state->stop ? ", stopped early" : "") + before + ". Settings: " + settingsLine(config);
+        record(map.audit, {"run", details, "", by, files.get(), {}});
+        return map;
       },
       [this, state, name](Map map) {
         const bool stopped = state->stop;
+        const Map bare = map;
         map.landmarks = carryLandmarks(map_, map);  // from the last run, to try other settings with the same points
         const bool carried = !map.landmarks.empty();
         if (std::any_of(map.landmarks.begin(), map.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); }))
           map.epsg = map_.epsg;  // of the surveyed coordinates
+        if (carried)
+          record(map.audit, {"landmarks", describeLandmarkChange(bare, map), "", operatorName().toStdString(), {}, {}});
         const Misclosure closure = map.misclosure;
         if (closure.measured() && !config_.misclosureDistribute)  // ready to be spread by the next run
           config_.misclosure = (closure.error * 1e4).array().round() / 1e4 + 0.0;
@@ -746,13 +775,16 @@ void MainWindow::rebuildTo(const QString& folder, const RebuildOptions& options)
   poll_->start();
   inBackground<Rebuilt>(
       "Rebuilding from " + bagPath_ + " …",
-      [state, map = map_, bag = bagPath_.toStdString(), config = config_, options, to = folder.toStdString()] {
-        checkOutputFolder(to);  // before the long part
+      [state, map = withTrail(), bag = bagPath_.toStdString(), config = config_, options, to = folder.toStdString(),
+       by = operatorName().toStdString()] {
+        checkOutputFolder(to);                                                          // before the long part
+        auto files = std::async(std::launch::async, [&] { return fingerprint(bag); });  // meanwhile
         Rebuilt r = rebuildMap(map, bag, config, options, [&](const RebuildProgress& p) {
           state->read = p.scansRead, state->total = p.scansTotal, state->stampNs = p.stampNs;
           return !state->stop;
         });
-        saveMap(r.map, to);
+        record(r.map.audit, {"rebuild", describe(r) + ". Settings: " + settingsLine(config), "", by, files.get(), {}});
+        r.map.audit = saveMap(r.map, to);
         return r;
       },
       [this, state, folder](Rebuilt r) {
@@ -881,7 +913,7 @@ void MainWindow::exportReportTo(const QString& path, const ReportDetails& detail
   }
   inBackground<bool>(
       "Writing " + path + " …",
-      [map = map_, d, fixes, antenna = antenna_, p = path.toStdString()]() mutable {
+      [map = withTrail(), d, fixes, antenna = antenna_, p = path.toStdString()]() mutable {
         try {
           if (!fixes.empty()) d.gps = compareWithGps(map, fixes, antenna);
         } catch (const std::exception&) {
@@ -904,6 +936,7 @@ void MainWindow::nameSystem(int epsg) {
   }
   map_.epsg = epsg;
   unsaved_ = true;
+  note("system", "The coordinates of the control points are in EPSG:" + QString::number(epsg) + ". Nothing moved", {}, false);
   showMap(false);
   updateControls();
   redraw();
@@ -912,8 +945,12 @@ void MainWindow::nameSystem(int epsg) {
 
 void MainWindow::setUnits(Units units) {
   if (busy_) return units_->setUnits(map_.units);
-  if (map_.cloud && map_.units != units) unsaved_ = true;  // a map folder records them
+  const bool changed = map_.cloud && map_.units != units;
   config_.units = map_.units = base_.units = original_.units = units;
+  if (changed) {  // a map folder records them
+    unsaved_ = true;
+    note("units", QString("Shown and exported in: ") + textOf(units) + ". Nothing moved", {}, false);
+  }
   units_->setUnits(units);
   measure_->setFeet(unit().metres != 1);
   if (!map_.cloud) return;
@@ -934,9 +971,16 @@ std::optional<Place> MainWindow::place() const {
 
 void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
   if (busy_ || !bag_ || !map_.cloud) return;
-  inBackground<Georeferenced>(
-      "Georeferencing …", [map = map_, fixes = bag_->fixes, epsg, antenna] { return georeference(map, fixes, epsg, antenna); },
-      [this, antenna](Georeferenced r) {
+  using Result = std::pair<Georeferenced, std::vector<AuditFile>>;
+  inBackground<Result>(
+      "Georeferencing …",
+      [map = map_, fixes = bag_->fixes, epsg, antenna, bag = bagPath_.toStdString()] {
+        auto files = std::async(std::launch::async, [&] { return fingerprint(bag); });
+        Georeferenced g = georeference(map, fixes, epsg, antenna);
+        return Result{std::move(g), files.get()};
+      },
+      [this, antenna](Result result) {
+        Georeferenced& r = result.first;
         remember();
         antenna_ = antenna;
         if (reference_ && referenceName_ == gpsName()) referenceSettings_.lever = antenna;  // it is the same antenna
@@ -944,6 +988,13 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
         errors_.clear();
         doubt_.reset();
         unsaved_ = true;
+        note("gps",
+             QString("Turned and shifted onto the GPS of the recording, in EPSG:%1, antenna at %2, %3, %4 m")
+                 .arg(map_.epsg)
+                 .arg(antenna.x(), 0, 'f', 3)
+                 .arg(antenna.y(), 0, 'f', 3)
+                 .arg(antenna.z(), 0, 'f', 3),
+             std::move(result.second));
         showMap(true);
         afterCorrection(ShiftSince::LastChange);
         statusBar()->showMessage(
@@ -978,8 +1029,9 @@ void MainWindow::exportTrajectoryTo(const QString& path, const Sampling& samplin
       });
 }
 
-void MainWindow::setReference(Track track, const QString& name, const ReferenceSettings& settings) {
+void MainWindow::setReference(Track track, const QString& name, const ReferenceSettings& settings, const QString& path) {
   reference_ = std::move(track);
+  referencePath_ = path;
   referenceName_ = name;
   referenceSettings_ = settings;
   placed_.reset();
@@ -1009,7 +1061,7 @@ void MainWindow::importReferenceFrom(const QString& path, const ReferenceSetting
         return Result{std::move(t), s};
       },
       [this, path, found = settings.findOffset](Result r) {
-        setReference(std::move(r.first), QFileInfo(path).fileName(), r.second);
+        setReference(std::move(r.first), QFileInfo(path).fileName(), r.second, path);
         statusBar()->showMessage("Imported " + path +
                                  (found ? QString(". Time offset found: %1 s").arg(r.second.timeOffset, 0, 'f', 3) : ""));
       });
@@ -1024,7 +1076,7 @@ void MainWindow::useGpsAsReference() {
     referenceFor(map_, t);
     ReferenceSettings s;
     s.lever = antenna_;
-    setReference(std::move(t), gpsName(), s);
+    setReference(std::move(t), gpsName(), s, {});
   } catch (const std::exception& e) {
     statusBar()->showMessage(e.what());
     emit failed(e.what());
@@ -1125,7 +1177,9 @@ void MainWindow::raiseProfile(const std::vector<double>& rise, const QString& se
                 .arg(u.label);
   changePath(
       "Changing the heights …", [map = map_, rise, name = setTo.toStdString()] { return raiseHeights(map, rise, name); }, done,
-      selection_);
+      selection_, "heights",
+      setTo.isEmpty() ? "With a grip in the height graph"
+                      : "With a grip in the height graph, set to the surveyed height of " + setTo);
 }
 
 void MainWindow::pointAt(int position) {
@@ -1139,16 +1193,25 @@ void MainWindow::pointAt(int position) {
 
 void MainWindow::correctPath(double sigma) {
   if (busy_ || !reference_ || map_.sizes.empty()) return;
-  inBackground<Corrected>(
+  using Result = std::pair<Corrected, std::vector<AuditFile>>;
+  inBackground<Result>(
       "Correcting the path …",
-      [map = map_, t = *reference_, o = CorrectOptions{referenceSettings_.lever, 0, sigma, 0}] { return correct(map, t, o); },
-      [this](Corrected c) {
+      [map = map_, t = *reference_, o = CorrectOptions{referenceSettings_.lever, 0, sigma, 0},
+       file = (referencePath_.isEmpty() ? bagPath_ : referencePath_).toStdString()] {
+        auto files = std::async(std::launch::async, [&] { return fingerprint(file); });
+        Corrected c = correct(map, t, o);
+        return Result{std::move(c), files.get()};
+      },
+      [this](Result result) {
+        Corrected& c = result.first;
+        const std::string details = describe(c);
         remember();
         base_ = map_ = std::move(c.map);
         errors_.clear();
         doubt_.reset();
         adjusted_ = false;
         edited_ = unsaved_ = true;
+        note("reference", QString::fromStdString(details), std::move(result.second));
         showMap(true);
         afterCorrection(ShiftSince::LastChange);
         statusBar()->showMessage(
@@ -1190,17 +1253,21 @@ void MainWindow::exportPointErrorsTo(const QString& path) {
 }
 
 void MainWindow::saveMapTo(const QString& folder) {
-  inBackground<bool>(
-      "Saving " + folder + " …", [map = map_, p = folder.toStdString()] { return saveMap(map, p), true; },
-      [this, folder](bool) { saved(folder, "Saved " + folder); });
+  inBackground<AuditTrail>(
+      "Saving " + folder + " …", [map = withTrail(), p = folder.toStdString()] { return saveMap(map, p); },
+      [this, folder](AuditTrail trail) {
+        trail_ = std::move(trail);
+        saved(folder, "Saved " + folder);
+      });
 }
 
 void MainWindow::save() {
   if (busy_ || !map_.cloud) return;
   if (folder_.isEmpty()) return chooseSave();
-  inBackground<bool>(
-      "Saving " + folder_ + " …", [map = map_, p = folder_.toStdString()] { return replaceMap(map, p), true; },
-      [this, folder = folder_](bool) {
+  inBackground<AuditTrail>(
+      "Saving " + folder_ + " …", [map = withTrail(), p = folder_.toStdString()] { return replaceMap(map, p); },
+      [this, folder = folder_](AuditTrail trail) {
+        trail_ = std::move(trail);
         saved(folder, "Saved " + folder + ". The version before is in its subfolder previous-version.");
       });
 }
@@ -1210,7 +1277,11 @@ void MainWindow::saved(const QString& folder, const QString& message) {
   folder_ = folder;
   title_ = QFileInfo(folder).fileName();
   showInfo();
-  statusBar()->showMessage(message);
+  const std::size_t open = withoutReason(trail_).size();
+  statusBar()->showMessage(message + (open == 0 ? ""
+                                                : QString(". Without a reason yet: %1 edited by hand, see Tools → Audit trail.")
+                                                      .arg(open == 1 ? "1 step" : QString("%1 steps").arg(open))));
+  trailChanged();
 }
 
 void MainWindow::closeMap() {
@@ -1224,15 +1295,17 @@ void MainWindow::closeMap() {
   statusBar()->showMessage("Closed the map. Open a map or import a bag in the File menu.");
 }
 
-void MainWindow::changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change) {
+void MainWindow::changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change, const QString& file) {
   if (busy_) return;
   try {
     if (map_.sizes.empty())
       throw std::runtime_error("process the bag again to use landmarks: this map does not record its scans");
     auto landmarks = map_.landmarks;
     change(landmarks);
+    auto files = file.isEmpty() ? std::vector<AuditFile>{} : fingerprint(file.toStdString());
     remember();
     map_.landmarks = std::move(landmarks);
+    note("landmarks", QString::fromStdString(describeLandmarkChange(undo_.back().map, map_)), std::move(files), false);
   } catch (const std::exception& e) {
     statusBar()->showMessage(e.what());
     emit failed(e.what());
@@ -1297,15 +1370,18 @@ void MainWindow::removeLandmark(int landmark) {
 
 void MainWindow::importLandmarksFrom(const QString& path, int epsg, Units units) {
   int system = map_.epsg;
-  changeLandmarks([&](std::vector<Landmark>& all) {
-    Map with;  // without the points
-    with.landmarks = all, with.origin = map_.origin, with.epsg = map_.epsg;
-    importControl(with, path.toStdString(), epsg, units);
-    all = std::move(with.landmarks);
-    system = with.epsg;
-  });
+  changeLandmarks(
+      [&](std::vector<Landmark>& all) {
+        Map with;  // without the points
+        with.landmarks = all, with.origin = map_.origin, with.epsg = map_.epsg;
+        importControl(with, path.toStdString(), epsg, units);
+        all = std::move(with.landmarks);
+        system = with.epsg;
+      },
+      path);
   if (system == map_.epsg) return;
   map_.epsg = system;
+  note("system", "The coordinates of the control file are in EPSG:" + QString::number(system), {}, false);
   showMap(false);
   updateControls();
   redraw();
@@ -1320,12 +1396,18 @@ void MainWindow::adjustMap() {
       [this](Result r) {
         remember();
         Adjustment& a = r.first;
+        QString details = QString::fromStdString(describe(a));
+        if (r.second)
+          details += QString(" Doubtful: %1, %2 m from where the others put it")
+                         .arg(QString::fromStdString(r.second->name))
+                         .arg(r.second->distance, 0, 'f', 4);
         doubt_ = std::move(r.second);
         const int named = map_.epsg;  // if only the user could say it
         map_ = std::move(a.map);
         if (map_.epsg == 0 && map_.origin) map_.epsg = named;
         errors_ = std::move(a.errors);
         adjusted_ = unsaved_ = true;
+        note("adjust", details);
         showMap(true);
         afterCorrection(ShiftSince::Adjust);
         statusBar()->showMessage(
@@ -1337,6 +1419,7 @@ void MainWindow::moveWholeMap() {
   inBackground<WholeMove>(
       "Moving the whole map …", [map = map_] { return moveToControl(map); },
       [this](WholeMove m) {
+        const QString details = QString::fromStdString(describe(m));
         remember();
         const LengthUnit u = unit();
         const auto metres = [&](double v, int digits = 3) { return QString::number(v / u.metres, 'f', digits); };
@@ -1354,6 +1437,7 @@ void MainWindow::moveWholeMap() {
           if (p.before) errors_.push_back({p.name, length(*p.before), length(p.after)});
         }
         unsaved_ = true;
+        note("move-whole", details);
         showMap(true);
         afterCorrection(ShiftSince::LastChange);
         QString text = placed ? QString("The whole map was shifted by %1 %2, height %3 %2")
@@ -1397,6 +1481,7 @@ void MainWindow::resetMap() {
   before_.reset();
   adjusted_ = edited_ = false;
   selection_.reset();
+  note("reset", "Back to the map as it was opened, with the landmarks as they are now");
   showMap(true);
   updateControls();
   redraw();
@@ -1406,7 +1491,7 @@ void MainWindow::resetMap() {
 
 void MainWindow::remember() {
   constexpr std::size_t kMostSteps = 10, kMostBytes = std::size_t{2} << 30;
-  undo_.push_back({map_, base_, errors_, doubt_, adjusted_, edited_, before_});
+  undo_.push_back({map_, base_, errors_, doubt_, adjusted_, edited_, before_, trail_.lines.size()});
   const auto bytes = [&] {
     std::set<const MapCloud*> clouds;
     for (const auto& s : undo_) clouds.insert({s.map.cloud.get(), s.base.cloud.get()});
@@ -1424,6 +1509,7 @@ void MainWindow::undo() {
   const bool elsewhere = s.map.origin != map_.origin, moved = s.map.cloud != map_.cloud || s.map.epsg != map_.epsg;
   if (s.map.trajectory.size() != map_.trajectory.size()) selection_.reset();
   const Units units = map_.units;
+  Map gone = std::move(map_);
   map_ = std::move(s.map);
   base_ = std::move(s.base);
   map_.units = base_.units = units;
@@ -1433,6 +1519,9 @@ void MainWindow::undo() {
   edited_ = s.edited;
   before_ = std::move(s.before);
   unsaved_ = true;
+  record(trail_, {"undo", "", "", operatorName().toStdString(), {}, {s.steps + 1}}, &gone, &map_);
+  trailChanged();
+  reasons_->ask(reasons_->isHidden() ? std::vector<std::size_t>{} : withoutReason(trail_));
   moved ? showMap(elsewhere) : showLandmarks();
   updateControls();
   redraw();
@@ -1537,9 +1626,9 @@ void MainWindow::dragging(const PathChange& change, bool done) {
   redraw();
 }
 
-void MainWindow::changePath(const QString& what, std::function<Map()> work, const QString& done,
-                            std::optional<Stretch> selected) {
-  inBackground<Map>(what, std::move(work), [this, done, selected](Map map) {
+void MainWindow::changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected,
+                            const QString& step, const QString& details) {
+  inBackground<Map>(what, std::move(work), [this, done, selected, step, details](Map map) {
     remember();
     base_ = map_ = std::move(map);
     errors_.clear();
@@ -1547,11 +1636,91 @@ void MainWindow::changePath(const QString& what, std::function<Map()> work, cons
     adjusted_ = false;
     edited_ = unsaved_ = true;
     selection_ = selected;
+    note(step, details);
+    reasons_->ask(withoutReason(trail_));
     path_->showChange({});
     showMap(false);
     statusBar()->showMessage(done);
   });
 }
+
+void MainWindow::note(const QString& step, const QString& details, std::vector<AuditFile> files, bool path) {
+  record(trail_, {step.toStdString(), details.toStdString(), "", operatorName().toStdString(), std::move(files), {}},
+         path ? &undo_.back().map : nullptr, path ? &map_ : nullptr);
+  unsaved_ = true;
+  trailChanged();
+}
+
+void MainWindow::trailChanged() {
+  if (audit_ && audit_->isVisible()) audit_->show(trail_, !unsaved_ && !folder_.isEmpty());
+}
+
+Map MainWindow::withTrail() const {
+  Map out = map_;
+  out.audit = trail_;
+  return out;
+}
+
+void MainWindow::giveReason(const QString& reason, const std::vector<std::size_t>& steps) {
+  if (busy_ || !map_.cloud || steps.empty()) return;
+  record(trail_, {"reason", "", reason.toStdString(), operatorName().toStdString(), {}, steps});
+  unsaved_ = true;
+  reasons_->ask({});
+  trailChanged();
+  updateControls();
+  statusBar()->showMessage("The reason is in the audit trail. Save the map to keep it.");
+}
+
+void MainWindow::showTrail() {
+  if (!audit_) {
+    audit_ = new AuditWindow(this);
+    connect(audit_, &AuditWindow::reasonGiven, this, &MainWindow::giveReason);
+    connect(audit_, &AuditWindow::checkAsked, this, &MainWindow::checkSavedFiles);
+    connect(audit_, &AuditWindow::exportAsked, this, &MainWindow::chooseTrailExport);
+  }
+  audit_->QDialog::show();
+  audit_->raise();
+  trailChanged();
+}
+
+void MainWindow::checkSavedFiles() {
+  if (busy_ || folder_.isEmpty()) return;
+  inBackground<std::vector<std::string>>(
+      "Checking " + folder_ + " …", [trail = trail_, p = folder_.toStdString()] { return checkFiles(trail, p); },
+      [this](std::vector<std::string> problems) {
+        if (audit_) audit_->setFileCheck(problems);
+        statusBar()->showMessage(problems.empty() ? "The files of the map are those that were saved"
+                                                  : "Careful: " + QString::fromStdString(problems[0]));
+      });
+}
+
+void MainWindow::exportTrailTo(const QString& path) {
+  inBackground<bool>(
+      "Writing " + path + " …",
+      [trail = trail_, name = title_.toStdString(), p = path.toStdString(), folder = unsaved_ ? "" : folder_.toStdString()] {
+        auto problems = checkTrail(trail);
+        if (!folder.empty())
+          for (auto& x : checkFiles(trail, folder)) problems.push_back(std::move(x));
+        return exportTrail(trail, name, problems, !folder.empty(), p), true;
+      },
+      [this, path](bool) { statusBar()->showMessage("Wrote " + path); });
+}
+
+void MainWindow::chooseTrailExport() {
+  QFileDialog dialog(audit_, "Export audit trail", "audit-trail.html",
+                     "Web page, to read and print (*.html);;The trail itself (*.csv)");
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setDefaultSuffix("html");
+  connect(&dialog, &QFileDialog::filterSelected, &dialog,
+          [&](const QString& f) { dialog.setDefaultSuffix(f.contains("csv") ? "csv" : "html"); });
+  if (dialog.exec() == QDialog::Accepted) exportTrailTo(dialog.selectedFiles().first());
+}
+
+namespace {
+QString threeOf(const Eigen::Vector3d& v, int digits) {
+  return QString("%1, %2, %3").arg(v.x(), 0, 'f', digits).arg(v.y(), 0, 'f', digits).arg(v.z(), 0, 'f', digits);
+}
+}  // namespace
 
 void MainWindow::editPath(const PathChange& change, double fade) {
   if (busy_ || !selection_) return;
@@ -1564,14 +1733,22 @@ void MainWindow::editPath(const PathChange& change, double fade) {
   }
   changePath(
       "Moving the stretch …", [map = map_, s = *selection_, c, fade] { return moveStretch(map, s, c, fade); },
-      "Moved. Undo goes back.", selection_);
+      "Moved. Undo goes back.", selection_, "edit",
+      QString(
+          "Positions %1 to %2 shifted by %3 m and turned by %4 degrees, along the axes of the map, fading out over %5 m of path "
+          "on each side")
+          .arg(selection_->first())
+          .arg(selection_->last())
+          .arg(threeOf(c.shift, 4), threeOf(c.turn * 180 / M_PI, 5))
+          .arg(fade, 0, 'f', 2));
 }
 
 void MainWindow::smoothSelected(double metres) {
   if (busy_ || !selection_ || scene_.isFlat()) return;
   changePath(
       "Smoothing the stretch …", [map = map_, s = *selection_, metres] { return smoothStretch(map, s, metres); },
-      "Smoothed. Undo goes back.", selection_);
+      "Smoothed. Undo goes back.", selection_, "smooth",
+      QString("Positions %1 to %2, over %3 m of path").arg(selection_->first()).arg(selection_->last()).arg(metres, 0, 'f', 2));
 }
 
 void MainWindow::placePosition(std::size_t position, const Eigen::Vector3d& place, double fade) {
@@ -1580,13 +1757,18 @@ void MainWindow::placePosition(std::size_t position, const Eigen::Vector3d& plac
   changePath(
       "Moving the position …",
       [map = map_, position, shift, fade] { return moveStretch(map, {position, position}, {shift, {0, 0, 0}}, fade); },
-      QString("Moved position %1. Undo goes back.").arg(position), selection_);
+      QString("Moved position %1. Undo goes back.").arg(position), selection_, "edit",
+      QString("Position %1 put at %2 by typing its coordinates, a shift of %3 m, fading out over %4 m of path on each side")
+          .arg(position)
+          .arg(threeOf(place, 4), threeOf(shift, 4))
+          .arg(fade, 0, 'f', 2));
 }
 
 void MainWindow::deleteSelected() {
   if (busy_ || !selection_) return;
-  changePath("Deleting the stretch …", [map = map_, s = *selection_] { return deleteStretch(map, s); },
-             "Deleted. Undo brings it back.", {});
+  changePath(
+      "Deleting the stretch …", [map = map_, s = *selection_] { return deleteStretch(map, s); }, "Deleted. Undo brings it back.",
+      {}, "delete", QString("Positions %1 to %2, with their points").arg(selection_->first()).arg(selection_->last()));
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* event) {

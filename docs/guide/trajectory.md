@@ -47,7 +47,7 @@ There is a grip at both ends, at each surveyed point, and between them. Only hei
 
 - Where the path comes by the same place again, move both passes alike, or the floor there becomes double. The message warns if a loop comes apart.
 - Do not set the path to a check point: its error would no longer show how accurate the map is. The grips do not go there by themselves.
-- After an edit by hand the estimated accuracy is no longer known, and the [report](report.md) says that the path was edited. Write down where and why.
+- After an edit by hand the estimated accuracy is no longer known, and the [report](report.md) says that the path was edited. A line below the map asks why: that goes into the [audit trail](audit.md), with where and by how much.
 - After Adjust, the [path shift](viewer.md#path-shift) opens in place of this panel. Close it to come back.
 
 ## Compare it with a reference

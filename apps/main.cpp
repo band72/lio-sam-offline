@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <optional>
 #include <set>
@@ -13,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "lio_sam_offline/audit.hpp"
 #include "lio_sam_offline/bag_summary.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "coordinates.hpp"
@@ -55,12 +57,15 @@ constexpr const char* kUsage =
     "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METRES] [REFERENCE OPTIONS]\n"
     "       lio-sam-offline convert TRAJECTORY --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--epsg CODE] [--units UNITS]\n"
     "                              [--clock CLOCK] [--accuracy-file FILE]\n"
+    "       lio-sam-offline audit MAP [--out TRAIL.html|.csv] [--recording BAG] [--expect FINGERPRINT]\n"
+    "                              checks what was done to the map; ends with 3 if something is wrong\n"
     "       lio-sam-offline systems TEXT                       list coordinate systems, by name, place or code\n"
     "       lio-sam-offline sensors                            list the models\n"
     "       lio-sam-offline settings MODEL --out PARAMS.yaml   write a model's settings to a file, to change them\n"
     "REFERENCE: a trajectory file (SBET, RTKLIB .pos, NMEA, CSV, TUM), another map, or a recording with GPS\n"
     "REFERENCE OPTIONS: [--antenna X,Y,Z] [--time-offset SECONDS|auto] [--clock unix|gps|gps-week|utc-week] [--epsg CODE]\n"
     "                   [--units UNITS] [--accuracy-file FILE] [--gps-topic TOPIC]\n"
+    "Commands that change a map also take [--by NAME] and [--reason TEXT], for its audit trail.\n"
     "UNITS: metres, us-survey-feet, or system (those of the coordinate system)\n";
 
 volatile std::sig_atomic_t interrupted = 0;
@@ -84,7 +89,18 @@ int info(const std::string& bag, const Config& config) {
   return 0;
 }
 
-int process(const std::string& bag, const Config& config, const std::string& out) {
+using Options = std::map<std::string, std::string>;
+
+std::string get(const Options& options, const char* name) {
+  const auto it = options.find(name);
+  return it == options.end() ? "" : it->second;
+}
+
+AuditNote noteOf(const Options& options, const std::string& step, const std::string& details, std::vector<AuditFile> files = {}) {
+  return {step, details, get(options, "--reason"), get(options, "--by"), std::move(files), {}};
+}
+
+int process(const std::string& bag, const Config& config, const std::string& out, const Options& options) {
   checkOutputFolder(out);  // before the long part
   std::signal(SIGINT, [](int) {
     interrupted = 1;
@@ -96,6 +112,7 @@ int process(const std::string& bag, const Config& config, const std::string& out
   const bool terminal = lio_sam_offline::platform::stderrIsTerminal();
   double nextReport = 0;
 
+  auto files = std::async(std::launch::async, [&] { return fingerprint(bag); });  // meanwhile
   Mapper mapper(config);
   mapBag(bag, config, mapper, [&](const RunProgress& p) {
     if (elapsed() >= nextReport) {
@@ -108,7 +125,14 @@ int process(const std::string& bag, const Config& config, const std::string& out
   if (terminal) std::fprintf(stderr, "\n");
   if (interrupted) std::fprintf(stderr, "interrupted: saving the map so far\n");
 
-  saveMapFolder(out, mapper);
+  Map map = toMap(mapper);
+  record(map.audit,
+         noteOf(options, "run",
+                "Mapped the recording on the command line: " + std::to_string(mapper.mapped()) + " scans, " +
+                    std::to_string(mapper.keyframes().size()) + " positions, " + std::to_string(mapper.loops().size()) +
+                    " loops closed" + (interrupted ? ", stopped early" : "") + ". Settings: " + settingsLine(config),
+                files.get()));
+  saveMap(map, out);
   std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n",
               mapper.mapped(), mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
   if (const auto text = describe(mapper.misclosure(), unitOf(config.units, 0)); !text.empty()) std::printf("%s\n", text.c_str());
@@ -122,13 +146,6 @@ int process(const std::string& bag, const Config& config, const std::string& out
                 e.error.x(), e.error.y(), e.error.z());
   if (const auto text = describe(mapper.forcedClosure()); !text.empty()) std::printf("%s\n", text.c_str());
   return interrupted ? 130 : 0;
-}
-
-using Options = std::map<std::string, std::string>;
-
-std::string get(const Options& options, const char* name) {
-  const auto it = options.find(name);
-  return it == options.end() ? "" : it->second;
 }
 
 int epsgOf(const Options& options) {
@@ -174,7 +191,15 @@ int placeWithGps(const std::string& map, const std::string& bag, const Options& 
   checkOutputFolder(out);
   Map from = openMap(map);
   applyUnits(options, from);
-  const auto result = georeference(from, readFixes(bag, options), epsgOf(options), antennaOf(options));
+  auto result = georeference(from, readFixes(bag, options), epsgOf(options), antennaOf(options));
+  const Eigen::Vector3d antenna = antennaOf(options);
+  result.map.audit = from.audit;
+  record(result.map.audit,
+         noteOf(options, "gps",
+                "Turned and shifted onto the GPS of the recording, in EPSG:" + std::to_string(result.map.epsg) +
+                    format(", antenna at %.3f, %.3f, %.3f m", antenna.x(), antenna.y(), antenna.z()),
+                fingerprint(bag)),
+         &from, &result.map);
   saveMap(result.map, out);
   std::printf("coordinate system: %s (EPSG:%d)\n", crsName(result.map.epsg).c_str(), result.map.epsg);
   const LengthUnit unit = unitOf(result.map.units, result.map.epsg);
@@ -189,9 +214,11 @@ Map openWithControl(const std::string& path, const Options& options) {
   const std::string control = get(options, "--control");
   Map map = openMap(path);
   applyUnits(options, map);
-  if (!control.empty())
+  if (!control.empty()) {
+    const Map before = map;
     importControl(map, control, epsgOf(options), map.units);
-  else if (options.count("--epsg"))
+    record(map.audit, noteOf(options, "landmarks", describeLandmarkChange(before, map), fingerprint(control)));
+  } else if (options.count("--epsg"))
     throw std::runtime_error("--epsg says which system the --control points are in; without them, use export or georeference");
   return map;
 }
@@ -199,7 +226,10 @@ Map openWithControl(const std::string& path, const Options& options) {
 int moveWhole(const std::string& path, const Options& options) {
   const std::string out = get(options, "--out");
   checkOutputFolder(out);
-  const WholeMove m = moveToControl(openWithControl(path, options));
+  const Map before = openWithControl(path, options);
+  WholeMove m = moveToControl(before);
+  m.map.audit = before.audit;
+  record(m.map.audit, noteOf(options, "move-whole", describe(m)), &before, &m.map);
   saveMap(m.map, out);
   const LengthUnit u = unitOf(m.map.units, m.map.epsg);
   if (m.map.epsg != 0) std::printf("coordinate system: %s (EPSG:%d)\n", crsName(m.map.epsg).c_str(), m.map.epsg);
@@ -233,7 +263,9 @@ int adjustMap(const std::string& path, const Options& options) {
   const std::string out = get(options, "--out");
   checkOutputFolder(out);
   const Map map = openWithControl(path, options);
-  const Adjustment result = adjust(map);
+  Adjustment result = adjust(map);
+  result.map.audit = map.audit;
+  record(result.map.audit, noteOf(options, "adjust", describe(result)), &map, &result.map);
   saveMap(result.map, out);
   const LengthUnit u = unitOf(result.map.units, result.map.epsg);
   for (const auto& e : result.errors) {
@@ -284,7 +316,8 @@ int rebuild(const std::string& path, const std::string& bag, const Config& confi
   const auto elapsed = [&] { return std::chrono::duration<double>(Clock::now() - begin).count(); };
   const bool terminal = lio_sam_offline::platform::stderrIsTerminal();
   double nextReport = 0;
-  const Rebuilt r = rebuildMap(map, bag, config, o, [&](const RebuildProgress& p) {
+  auto files = std::async(std::launch::async, [&] { return fingerprint(bag); });  // meanwhile
+  Rebuilt r = rebuildMap(map, bag, config, o, [&](const RebuildProgress& p) {
     if (elapsed() >= nextReport) {
       nextReport = elapsed() + (terminal ? 0.5 : 10);
       std::fprintf(stderr, "%s%zu/%zu scans, %zu points, %.0f s%s", terminal ? "\r" : "", p.scansRead, p.scansTotal, p.points,
@@ -293,6 +326,8 @@ int rebuild(const std::string& path, const std::string& bag, const Config& confi
     return true;
   });
   if (terminal) std::fprintf(stderr, "\n");
+  r.map.audit = map.audit;
+  record(r.map.audit, noteOf(options, "rebuild", describe(r) + ". Settings: " + settingsLine(config), files.get()));
   saveMap(r.map, out);
   std::printf("scans used: %zu\n", r.scans);
   if (r.missing > 0) std::printf("scans of the path that are not in the recording, or without IMU data: %zu\n", r.missing);
@@ -411,7 +446,9 @@ int correctWith(const std::string& path, const std::string& other, const Options
   const Track track = readReference(other, options);
   const double sigma = numberOf(options, "--accuracy", 0);
   if (options.count("--accuracy") && !(sigma > 0)) throw std::runtime_error("--accuracy: must be more than 0");
-  const Corrected c = correct(map, track, {antennaOf(options), offsetOf(map, track, options), sigma, epsgOf(options)});
+  Corrected c = correct(map, track, {antennaOf(options), offsetOf(map, track, options), sigma, epsgOf(options)});
+  c.map.audit = map.audit;
+  record(c.map.audit, noteOf(options, "reference", describe(c), fingerprint(other)), &map, &c.map);
   saveMap(c.map, out);
   const LengthUnit u = unitOf(c.map.units, c.map.epsg);
   if (c.placed) std::printf("coordinate system: %s (EPSG:%d)\n", crsName(c.map.epsg).c_str(), c.map.epsg);
@@ -512,6 +549,45 @@ int exportTo(const std::string& path, const Options& options) {
   return 0;
 }
 
+// 0 if nothing is wrong with the trail, 3 if something is.
+int audit(const std::string& path, const Options& options) {
+  const AuditTrail trail = readTrail(path);
+  if (trail.empty()) throw std::runtime_error(path + ": this map has no audit trail");
+  auto problems = checkTrail(trail);
+  for (auto& p : checkFiles(trail, path)) problems.push_back(std::move(p));
+  const auto steps = trail.steps();
+  if (const std::string bag = get(options, "--recording"); !bag.empty())
+    for (const auto& f : fingerprint(bag)) {
+      const auto step = std::find_if(steps.begin(), steps.end(), [&](const AuditStep& s) {
+        return std::any_of(s.files.begin(), s.files.end(), [&](const AuditFile& x) { return x.sha256 == f.sha256; });
+      });
+      if (step == steps.end())
+        problems.push_back(f.name + " is not a file that the trail names.");
+      else
+        std::printf("%s: the same as in step %zu\n", f.name.c_str(), step->number);
+    }
+  if (const std::string expected = get(options, "--expect"); !expected.empty()) {
+    const std::size_t at = stepWith(trail, expected);
+    if (at == 0)
+      problems.push_back("The expected fingerprint is not in this trail: it is another one, or was written anew or cut off.");
+    else
+      std::printf("the expected fingerprint is that of step %zu\n", at);
+  }
+  for (const auto& s : steps)
+    std::printf("%4zu  %s  %s%s\n", s.number, s.time.c_str(), titleOf(s).c_str(),
+                s.reason.empty() ? "" : (": " + s.reason).c_str());
+  for (const auto n : withoutReason(trail)) std::printf("note: no reason was given for step %zu, an edit by hand\n", n);
+  for (const auto& p : problems) std::printf("PROBLEM: %s\n", p.c_str());
+  std::printf("%s\nfingerprint: %s\n",
+              problems.empty() ? "the trail is whole, and the map's files are those saved last"
+                               : "something is wrong with this trail or map",
+              trail.fingerprint().c_str());
+  if (options.count("--out"))
+    exportTrail(trail, std::filesystem::path(path + "/").parent_path().filename().string(), problems, true,
+                get(options, "--out"));
+  return problems.empty() ? 0 : 3;
+}
+
 int listSystems(std::string text) {
   const auto lower = [](std::string s) {
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
@@ -550,15 +626,20 @@ int run(const std::vector<std::string>& args) {
     return std::all_of(options.begin(), options.end(), [&](const auto& o) { return names.count(o.first) == 1; });
   };
   const auto only = [&](const std::set<std::string>& names) { return known(names) && has("--out"); };
+  if (args[0] == "audit") return known({"--out", "--recording", "--expect"}) ? audit(args[1], options) : -1;
   if (args[0] == "compare") return known({"--out", "--fit"}, true) ? compareWith(args[1], args[2], options) : -1;
   if (args[0] == "correct")
-    return known({"--out", "--accuracy"}, true) && has("--out") ? correctWith(args[1], args[2], options) : -1;
+    return known({"--out", "--accuracy", "--by", "--reason"}, true) && has("--out") ? correctWith(args[1], args[2], options) : -1;
   if (args[0] == "convert")
     return only({"--out", "--epsg", "--units", "--clock", "--accuracy-file"}) ? convert(args[1], options) : -1;
   if (args[0] == "georeference")
-    return only({"--out", "--epsg", "--antenna", "--gps-topic", "--units"}) ? placeWithGps(args[1], args[2], options) : -1;
-  if (args[0] == "adjust") return only({"--out", "--control", "--epsg", "--units"}) ? adjustMap(args[1], options) : -1;
-  if (args[0] == "move-to-control") return only({"--out", "--control", "--epsg", "--units"}) ? moveWhole(args[1], options) : -1;
+    return only({"--out", "--epsg", "--antenna", "--gps-topic", "--units", "--by", "--reason"})
+               ? placeWithGps(args[1], args[2], options)
+               : -1;
+  if (args[0] == "adjust")
+    return only({"--out", "--control", "--epsg", "--units", "--by", "--reason"}) ? adjustMap(args[1], options) : -1;
+  if (args[0] == "move-to-control")
+    return only({"--out", "--control", "--epsg", "--units", "--by", "--reason"}) ? moveWhole(args[1], options) : -1;
   if (args[0] == "report")
     return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes", "--units",
                  "--survey-accuracy", "--point-errors", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file"})
@@ -576,10 +657,12 @@ int run(const std::vector<std::string>& args) {
     return config;
   };
   if (args[0] == "rebuild")
-    return only({"--out", "--sensor", "--config", "--spacing", "--scans"}) ? rebuild(args[1], args[2], settings(), options) : -1;
+    return only({"--out", "--sensor", "--config", "--spacing", "--scans", "--by", "--reason"})
+               ? rebuild(args[1], args[2], settings(), options)
+               : -1;
   if (args[0] == "info" && options.size() == 1) return info(args[1], settings());
-  if (args[0] == "process" && options.size() == (has("--units") ? 3u : 2u) && has("--out"))
-    return process(args[1], settings(), options["--out"]);
+  if (args[0] == "process" && only({"--out", "--sensor", "--config", "--units", "--by", "--reason"}))
+    return process(args[1], settings(), options["--out"], options);
   return -1;
 }
 

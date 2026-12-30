@@ -130,7 +130,10 @@ Influence influenceOf(const Map& map, const Landmark& l) {
   const auto& h = map.history;
   const bool last = l.used || in(h.lastAdjust);
   if (in(h.landmarks) || (last && map.unadjusted.empty())) return Influence::ForGood;
-  return last ? Influence::LastAdjust : in(h.placedBy) || in(h.levelledBy) ? Influence::Placed : Influence::None;
+  return last                                 ? Influence::LastAdjust
+         : in(h.placedBy) || in(h.levelledBy) ? Influence::Placed
+         : in(h.editedAt)                     ? Influence::Edited
+                                              : Influence::None;
 }
 
 bool heldByWholeMove(const Map& map, const Landmark& l) {

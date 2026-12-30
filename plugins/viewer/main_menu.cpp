@@ -129,6 +129,10 @@ void MainWindow::makeMenu() {
   press(tools, named("useGps"), "Compare with the bag's GPS");
   press(tools, named("correctPath"), "Correct path to the reference…");
   press(tools, named("clearReference"), "Remove reference");
+  tools->addSeparator();
+  auto* trail = tools->addAction("Audit trail…", this, &MainWindow::showTrail);
+  trail->setObjectName("auditTrail");
+  connect(tools, &QMenu::aboutToShow, trail, [this, trail] { trail->setEnabled(map_.cloud != nullptr); });
 
   auto* help = menuBar()->addMenu("&Help");
   const auto topic = [this](QMenu* to, const QString& text, const QString& place) {
@@ -151,6 +155,7 @@ void MainWindow::makeMenu() {
   topic(help, "How the path &shifted", "viewer#path-shift");
   topic(help, "&Rebuilding from the recording", "editing#rebuild-from-the-recording");
   topic(help, "Correcting &heights with grips", "trajectory#correct-the-heights");
+  topic(help, "&Audit trail", "audit");
   topic(help, "&Guidelines for the trajectory", "methodology#11-guidelines-for-the-trajectory");
   topic(help, "How Adjust works: method and &mathematics", "methodology");
   topic(help, "When something goes &wrong", "troubleshooting");

@@ -99,13 +99,20 @@ void MainWindow::moveNode(std::size_t node, const Eigen::Vector3d& shift) {
       "Moving the node …",
       [map = map_, node, shift, fade = nodes_->fade()] { return moveStretch(map, {node, node}, {shift, {0, 0, 0}}, fade); },
       QString("Moved node %1 by %2 %3. Undo goes back.").arg(node).arg(shift.norm() / unit().metres, 0, 'f', 3).arg(unit().label),
-      {});
+      {}, "edit",
+      QString("Node %1 shifted by %2, %3, %4 m, fading out over %5 m of path on each side")
+          .arg(node)
+          .arg(shift.x(), 0, 'f', 4)
+          .arg(shift.y(), 0, 'f', 4)
+          .arg(shift.z(), 0, 'f', 4)
+          .arg(nodes_->fade(), 0, 'f', 2));
 }
 
 void MainWindow::deleteNode() {
   if (busy_ || !scene_.isEditor() || map_.sizes.empty()) return;
-  changePath("Deleting the node …", [map = map_, node = node_] { return deleteStretch(map, {node, node}); },
-             QString("Deleted node %1. Undo goes back.").arg(node_), {});
+  changePath(
+      "Deleting the node …", [map = map_, node = node_] { return deleteStretch(map, {node, node}); },
+      QString("Deleted node %1. Undo goes back.").arg(node_), {}, "delete", QString("Node %1, with its points").arg(node_));
 }
 
 }  // namespace lio_sam_offline

@@ -18,6 +18,7 @@ lio-sam-offline export MAP --out PATH [--positions keyframes|scans|PER_SECOND] [
 lio-sam-offline compare MAP REFERENCE [--out DIFFERENCES.csv] [--fit yes] [REFERENCE OPTIONS]
 lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METRES] [REFERENCE OPTIONS]
 lio-sam-offline convert TRAJECTORY --out PATH [--epsg CODE] [--units UNITS] [--clock CLOCK] [--accuracy-file FILE]
+lio-sam-offline audit MAP [--out TRAIL.html|.csv] [--recording BAG] [--expect FINGERPRINT]
 lio-sam-offline systems TEXT
 lio-sam-offline sensors
 lio-sam-offline settings MODEL --out PARAMS.yaml
@@ -37,6 +38,7 @@ lio-sam-viewer [MAP]
 | `compare` | Measures the path against a [reference](trajectory.md#compare-it-with-a-reference) |
 | `correct` | Bends the path to a [reference](trajectory.md#correct-the-path-to-it) |
 | `convert` | Changes a trajectory file into another format |
+| `audit` | Lists what was done to a map and checks its [audit trail](audit.md), its files, and the recording it was made from |
 | `systems` | Lists coordinate systems by name, place or code, such as `systems texas` |
 | `sensors` | Lists the models |
 | `settings` | Writes a model's settings to a file, for you to change |
@@ -44,13 +46,14 @@ lio-sam-viewer [MAP]
 - `BAG` is a `.mcap`, `.db3` or `.bag` file, or a folder with one [recording](recordings.md), which may be split into parts.
 - `MODEL` is a name from `sensors`, such as `livox/mid360`.
 - `UNITS` is `metres`, `us-survey-feet` or `system`, for [what comes out](georeference.md#units). Kept in the map folder.
+- Commands that change a map also take `--by NAME` and `--reason TEXT`, for the [audit trail](audit.md).
 - `--close-outline yes` with `export` draws a line from the end of the path [back to its start](trajectory.md#formats), in `.dxf`, `.kml`
   and `.geojson`.
 - `MAP` is a map folder, or a `.pcd` or `.ply` file.
 
 **Stopping:** Ctrl+C ends `process` early and saves the map so far. A second Ctrl+C stops at once without saving.
 
-**Exit codes:** 0 success, 1 error, 2 wrong usage, 130 stopped with Ctrl+C.
+**Exit codes:** 0 success, 1 error, 2 wrong usage, 3 `audit` found something wrong, 130 stopped with Ctrl+C.
 
 **Repeatable:** the same bag and settings give the same map every time, on any number of cores.
 

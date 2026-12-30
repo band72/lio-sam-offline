@@ -37,4 +37,6 @@ struct Rebuilt {
 Rebuilt rebuildMap(const Map& map, const std::string& bag, const Config& config, const RebuildOptions& options = {},
                    const std::function<bool(const RebuildProgress&)>& onProgress = {});
 
+std::string describe(const Rebuilt& result);  // for the audit trail
+
 }  // namespace lio_sam_offline

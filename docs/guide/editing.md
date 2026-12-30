@@ -105,6 +105,8 @@ On the [command line](command-line.md): `lio-sam-offline rebuild MAP BAG --confi
 ## Good practice
 - In 2D, turn on the height slice so that walls show as thin lines, and move until they line up.
 - Work in small steps. **Undo** goes back one step.
+- Answer the question below the map: why. It goes into the [audit trail](audit.md), which the program keeps by itself.
+- Surveyed check points that were already placed where you edit are no longer called independent in the report.
 - Then **Save map** (Ctrl+S). To leave the map you opened as it is, use **File → Save map as…** and name a new folder.
 
 Maps made by early versions cannot be edited: process the bag again.

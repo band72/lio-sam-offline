@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 
 namespace lio_sam_offline {
@@ -77,6 +78,19 @@ std::vector<float> heightsAbovePath(const Map& map) {
   return out;
 }
 
+namespace {
+void rememberEdit(Map& out, const Map& before, const std::function<bool(std::size_t)>& changed) {
+  out.history.edited = true;
+  auto& at = out.history.editedAt;
+  for (const auto& l : before.landmarks) {
+    if (!l.surveyed || std::none_of(l.seen.begin(), l.seen.end(), [&](const Sighting& s) { return changed(s.keyframe); }))
+      continue;
+    at.erase(std::remove_if(at.begin(), at.end(), [&](const ShapingPoint& p) { return p.name == l.name; }), at.end());
+    at.push_back({l.name, l.surveyed, l.hasHeight});
+  }
+}
+}  // namespace
+
 Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   check(map, {0, 0});
   Map out = map;
@@ -88,6 +102,10 @@ Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   for (std::size_t k = 0; k < out.trajectory.size(); ++k)
     moves.push_back(out.trajectory[k].transform() * map.trajectory[k].transform().inverse());
   movePoints(out, moves);
+  rememberEdit(out, map, [&](std::size_t k) {
+    return (out.trajectory[k].position - map.trajectory[k].position).norm() > 1e-4 ||
+           (out.trajectory[k].rollPitchYaw - map.trajectory[k].rollPitchYaw).norm() > 1e-5;
+  });
   return out;
 }
 
@@ -174,6 +192,7 @@ Map deleteStretch(const Map& map, const Stretch& s) {
     for (auto& x : l.seen)
       if (x.keyframe > first) x.keyframe -= count;
   }
+  rememberEdit(out, map, gone);
   return out;
 }
 

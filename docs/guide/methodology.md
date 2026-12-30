@@ -251,11 +251,12 @@ What this does to the evidence:
   a later Adjust starts from the edited path.
 - **A grip that is dropped on a control point,** close enough to lock onto it, takes over its surveyed height. The program records that, and
   reports the point as not independent from then on, also if it is made a check point later.
-- **Check points are not locked onto,** but nothing can stop an operator from moving the path until a check point fits. It is then no
-  longer independent, and **the program cannot know**. Do not look at check points while editing; if you did, say so and survey new ones.
+- **Check points are not locked onto,** but nothing can stop an operator from moving the path until a check point fits. So the report no
+  longer calls a check point independent if it was already placed where the path was edited. Survey a new one for a real check.
 - **The map can come apart** where the path passes the same place twice and only one pass is moved. The program warns; compare both passes.
-- **The report says that the path was edited, but not where, by how much or why,** and only if it had been adjusted to landmarks and not
-  corrected to a reference trajectory. In all other cases you must say it yourself. Write down the time or place, the amount in height, and the reason for every edit.
+- **The report says that the path was edited by hand.** Where, by how much, when, by whom, and the errors at surveyed points before and
+  after are in the [audit trail](audit.md). The reason is there only if the operator gives it. This covers edits since the trail was introduced;
+  for older maps, say it yourself.
 
 Use grips only for a cause that you can name and that more control cannot remove. Added vertical control is the better remedy: it is
 weighted, tested and repeatable.
@@ -397,7 +398,7 @@ the program works, not of a standards body.
 4. Look for doubled walls and jumps in the path. Correct the cause and map again, rather than editing by hand.
 5. Place the points, note the errors before adjusting, and run **Adjust map**.
 6. Look at the global test, doubtful points, long stretches without control, and the check points.
-7. If you edit the path by hand, also with height grips, write down where, by how much and why. Afterwards earlier control points are no longer
+7. If you edit the path by hand, also with height grips, give the reason for the [audit trail](audit.md). Afterwards earlier control points are no longer
    independent.
 8. Rebuild the points from the recording last, and note the spacing. Then place the check points again in the rebuilt map.
 
@@ -445,10 +446,11 @@ hash. Both need notice to the other side. Rule 1006 covers summaries of large da
 - the recording, the control file and the final map folder, each with its SHA-256
 - the program's version and source revision, from **Help → About**, and the settings
 - each version of the map that led to the final one, with the date and what was done
+- the [audit trail](audit.md), which is in the map folder, and its fingerprint also outside it, as in the signed report
 - field notes, calibration records, and the survey and datum of the control
 - the survey report, with the output of the independent check
 
-**Expect these questions:** Who chose the check points, and when? Were any left out? Why are the weights fixed? What was edited by hand? How do
+**Expect these questions:** Who chose the check points, and when? Were any left out? Why are the weights fixed? What was edited by hand, and why? How do
 you know the control was right? Has this program been tested on real sites? Answer them in the report, before they are asked.
 
 ## 13. Text for the survey report

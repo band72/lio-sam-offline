@@ -96,9 +96,9 @@ TEST(Profile, APointThatThePathWasSetToIsNoIndependentCheck) {
   m.landmarks = {seenAt(m, "A", 40, 0.03), seenAt(m, "B", 70, 0)};
   const auto rise = riseOf(m.trajectory, {0, 40, 100}, 40, 0.03);
   const Map free = raiseHeights(m, rise), held = raiseHeights(raiseHeights(m, rise, "A"), rise, "A");
-  EXPECT_EQ(int(influenceOf(free, free.landmarks[0])), int(Influence::None));
+  EXPECT_EQ(int(influenceOf(free, free.landmarks[0])), int(Influence::Edited));  // moved there, but not onto it
   EXPECT_EQ(int(influenceOf(held, held.landmarks[0])), int(Influence::ForGood));
-  EXPECT_EQ(int(influenceOf(held, held.landmarks[1])), int(Influence::None));
+  EXPECT_EQ(int(influenceOf(held, held.landmarks[1])), int(Influence::Edited));
   EXPECT_EQ(held.history.landmarks.size(), 1u);
 }
 TEST(Profile, StartsWithGripsAtTheEndsAndTheControl) {

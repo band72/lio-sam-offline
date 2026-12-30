@@ -113,4 +113,8 @@ struct Advice {
 };
 std::vector<Advice> coverageAdvice(const Map& map);
 
+// For the audit trail, in metres.
+std::string describe(const Adjustment& result);
+std::string describe(const WholeMove& result);
+
 }  // namespace lio_sam_offline

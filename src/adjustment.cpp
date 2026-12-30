@@ -1,6 +1,7 @@
 #include "lio_sam_offline/adjustment.hpp"
 
 #include "big_stack.hpp"
+#include "text_file.hpp"
 #include "lio_sam_offline/path_edit.hpp"
 
 #include <gtsam/geometry/Pose3.h>
@@ -610,6 +611,34 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
   const auto worst = std::min_element(misses.begin(), misses.end(), [](const Miss& a, const Miss& b) { return a.left < b.left; });
   if (worst->distance < kNoticeable || worst->surprise < kUnlikely) return std::nullopt;
   return Doubt{placed[std::size_t(worst - misses.begin())]->name, worst->distance, worst->expected};
+}
+
+std::string describe(const Adjustment& a) {
+  std::string out = "Adjusted by least squares from the path before the last Adjust. The path moved by at most " +
+                    format("%.4f m from there", a.largestMove) +
+                    ". Errors in metres, before with the map only placed, and after:";
+  for (const auto& e : a.errors) {
+    const auto l =
+        std::find_if(a.map.landmarks.begin(), a.map.landmarks.end(), [&](const Landmark& x) { return x.name == e.name; });
+    out += " " + e.name + " (" +
+           (l == a.map.landmarks.end() ? ""
+            : l->surveyed              ? useOf(*l)
+                                       : "tie") +
+           format(") %.4f, %.4f;", e.before, e.after);
+  }
+  return out;
+}
+
+std::string describe(const WholeMove& m) {
+  std::string out = "The whole map was put onto its control points without bending it";
+  if (std::any_of(m.points.begin(), m.points.end(), [](const auto& p) { return p.before.has_value(); }))
+    out += format(": shifted by %+.4f, %+.4f, height %+.4f m, turned by %+.5f degrees", m.shift.x(), m.shift.y(), m.shift.z(),
+                  m.turn * 180 / M_PI);
+  out += ". Left, map minus survey in metres:";
+  for (const auto& p : m.points)
+    out += " " + p.name + (p.horizontal || p.height ? "" : " (check)") +
+           format(" %+.4f, %+.4f, %+.4f;", p.after.x(), p.after.y(), p.after.z());
+  return out;
 }
 
 }  // namespace lio_sam_offline
