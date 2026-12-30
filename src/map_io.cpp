@@ -434,8 +434,10 @@ AuditTrail replaceMap(const Map& map, const std::string& dir) {
   const fs::path older = fresh / "older";  // the version that previous-version holds now
   AuditTrail trail;
   try {
-    trail =
-        saveAs(map, fresh.string(), "Saved over " + nameOf(dir) + ". The version before is in its subfolder previous-version");
+    Map withOthers = map;  // the command line may have exported from the folder meanwhile
+    recordForeignSteps(withOthers.audit, dir);
+    trail = saveAs(withOthers, fresh.string(),
+                   "Saved over " + nameOf(dir) + ". The version before is in its subfolder previous-version");
     fs::create_directory(older);
     fs::create_directories(before);
     for (const auto& f : files) move(before / f, older / f);

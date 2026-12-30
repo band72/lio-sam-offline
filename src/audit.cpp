@@ -87,21 +87,6 @@ class Sha256 {
   std::uint64_t length_ = 0;
 };
 
-AuditFile fingerprintFile(const fs::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) throw std::runtime_error(path.string() + ": could not be read");
-  AuditFile out{path.filename().string(), 0, ""};
-  Sha256 hash;
-  std::vector<char> part(1 << 20);
-  while (in.read(part.data(), std::streamsize(part.size())), in.gcount() > 0) {
-    hash.add(part.data(), std::size_t(in.gcount()));
-    out.bytes += std::uint64_t(in.gcount());
-  }
-  if (in.bad()) throw std::runtime_error(path.string() + ": could not be read");
-  out.sha256 = hash.finish();
-  return out;
-}
-
 const char* const kHeading =
     "number,time_utc,step,details,reason,about,by,program,from_position,to_position,from_time_s,to_time_s,largest_horizontal_m,"
     "largest_height_m,points,files,previous_sha256,sha256";
@@ -279,6 +264,21 @@ std::string sha256(const std::string& text) {
   return hash.finish();
 }
 
+AuditFile fingerprintFile(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) throw std::runtime_error(path + ": could not be read");
+  AuditFile out{fs::path(path).filename().string(), 0, ""};
+  Sha256 hash;
+  std::vector<char> part(1 << 20);
+  while (in.read(part.data(), std::streamsize(part.size())), in.gcount() > 0) {
+    hash.add(part.data(), std::size_t(in.gcount()));
+    out.bytes += std::uint64_t(in.gcount());
+  }
+  if (in.bad()) throw std::runtime_error(path + ": could not be read");
+  out.sha256 = hash.finish();
+  return out;
+}
+
 std::vector<AuditFile> fingerprint(const std::string& path) {
   std::vector<fs::path> files;
   if (!fs::is_directory(path)) {
@@ -292,7 +292,7 @@ std::vector<AuditFile> fingerprint(const std::string& path) {
     if (e.is_regular_file()) files.push_back(e.path());
   std::sort(files.begin(), files.end());
   std::vector<AuditFile> out;
-  for (const auto& f : files) out.push_back(fingerprintFile(f));
+  for (const auto& f : files) out.push_back(fingerprintFile(f.string()));
   return out;
 }
 
@@ -317,6 +317,8 @@ std::string titleOf(const AuditStep& s) {
                                                             {"units", "Units changed"},
                                                             {"reason", "Reason given"},
                                                             {"outside", "Changed outside the program"},
+                                                            {"export", "Exported"},
+                                                            {"seal", "Signature file made"},
                                                             {"save", "Saved"}};
   const auto it = titles.find(s.step);
   return it == titles.end() ? s.step : it->second;
@@ -412,7 +414,7 @@ std::vector<std::string> checkFiles(const AuditTrail& trail, const std::string& 
     const fs::path at = fs::path(folder) / f.name;
     if (!fs::exists(at))
       out.push_back(f.name + " was removed" + when);
-    else if (fs::file_size(at) != f.bytes || fingerprintFile(at).sha256 != f.sha256)
+    else if (fs::file_size(at) != f.bytes || fingerprintFile(at.string()).sha256 != f.sha256)
       out.push_back(f.name + " was changed" + when);
   }
   for (const auto& name : mapFiles())
@@ -442,6 +444,37 @@ void writeTrail(const AuditTrail& trail, const std::string& path) {
   std::string text = std::string(kHeading) + "\n";
   for (const auto& l : trail.lines) text += l + "\n";
   writeFile(path, text);
+}
+
+std::string addToFolder(const AuditTrail& trail, const std::string& folder) {
+  try {
+    const AuditTrail there = readTrail(folder);
+    if (there.empty()) return "the map in its folder has no audit trail yet";
+    if (there.lines.size() > trail.lines.size() || !std::equal(there.lines.begin(), there.lines.end(), trail.lines.begin()))
+      return "the audit trail in the map's folder has other steps by now";
+    writeTrail(trail, (fs::path(folder) / kAuditFile).string());
+    return "";
+  } catch (const std::exception& e) {
+    return e.what();
+  }
+}
+
+void recordForeignSteps(AuditTrail& trail, const std::string& folder) {
+  const AuditTrail there = readTrail(folder);
+  std::size_t same = 0;
+  while (same < std::min(there.lines.size(), trail.lines.size()) && there.lines[same] == trail.lines[same]) ++same;
+  if (same == there.lines.size()) return;
+  AuditNote note;
+  note.step = "outside";
+  note.details = "The audit trail in the folder had steps that this one does not have:";
+  for (const auto& s : there.steps()) {
+    if (s.number <= same) continue;
+    note.details +=
+        " " + std::to_string(s.number) + " " + titleOf(s) + " (" + s.time + (s.details.empty() ? "" : ", " + s.details) + ").";
+    if (s.step == "export" || s.step == "seal") note.files.insert(note.files.end(), s.files.begin(), s.files.end());
+  }
+  note.details += " Its fingerprint was " + there.fingerprint();
+  record(trail, note);
 }
 
 std::string auditReport(const AuditTrail& trail, const std::string& map, const std::vector<std::string>& problems,
@@ -534,7 +567,19 @@ std::string auditReport(const AuditTrail& trail, const std::string& map, const s
 
   rows.clear();
   for (const auto& s : steps)
-    if (s.step != "save")
+    if (s.step == "export" || s.step == "seal")
+      for (const auto& f : s.files)
+        rows.push_back({std::to_string(s.number), when(s) + "<br>" + safe(titleOf(s)), safe(f.name), std::to_string(f.bytes),
+                        "<code>" + safe(f.sha256) + "</code>"});
+  if (!rows.empty())
+    out +=
+        "<h2>Files exported and sealed</h2>\n<p>As they were when they were written or sealed. A file is still that one if its "
+        "SHA-256 is the same.</p>\n" +
+        table({"Step", "When", "File", "Bytes", "SHA-256"}, rows);
+
+  rows.clear();
+  for (const auto& s : steps)
+    if (s.step != "save" && s.step != "export" && s.step != "seal")
       for (const auto& f : s.files)
         rows.push_back({std::to_string(s.number), safe(titleOf(s)), safe(f.name), std::to_string(f.bytes),
                         "<code>" + safe(f.sha256) + "</code>"});

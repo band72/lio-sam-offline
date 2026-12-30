@@ -23,6 +23,7 @@
 #include "lio_sam_offline/mapper.hpp"
 #include "lio_sam_offline/rebuild.hpp"
 #include "lio_sam_offline/report.hpp"
+#include "lio_sam_offline/seal.hpp"
 #include "../src/platform.hpp"
 #include "control_lines.hpp"
 #include "../src/text_file.hpp"
@@ -57,15 +58,18 @@ constexpr const char* kUsage =
     "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METRES] [REFERENCE OPTIONS]\n"
     "       lio-sam-offline convert TRAJECTORY --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--epsg CODE] [--units UNITS]\n"
     "                              [--clock CLOCK] [--accuracy-file FILE]\n"
-    "       lio-sam-offline audit MAP [--out TRAIL.html|.csv] [--recording BAG] [--expect FINGERPRINT]\n"
+    "       lio-sam-offline audit MAP [--out TRAIL.html|.csv] [--recording BAG] [--file FILE] [--expect FINGERPRINT]\n"
     "                              checks what was done to the map; ends with 3 if something is wrong\n"
+    "       lio-sam-offline seal MAP FILE... --out SIGNATURE.txt --surveyor NAME --psm NUMBER --description TEXT\n"
+    "                              [--business TEXT]   a signature file for the FILEs, and a page to print, sign and seal\n"
+    "       lio-sam-offline check-seal SIGNATURE.txt [--expect SHA256]   ends with 3 if a file is not as it was sealed\n"
     "       lio-sam-offline systems TEXT                       list coordinate systems, by name, place or code\n"
     "       lio-sam-offline sensors                            list the models\n"
     "       lio-sam-offline settings MODEL --out PARAMS.yaml   write a model's settings to a file, to change them\n"
     "REFERENCE: a trajectory file (SBET, RTKLIB .pos, NMEA, CSV, TUM), another map, or a recording with GPS\n"
     "REFERENCE OPTIONS: [--antenna X,Y,Z] [--time-offset SECONDS|auto] [--clock unix|gps|gps-week|utc-week] [--epsg CODE]\n"
     "                   [--units UNITS] [--accuracy-file FILE] [--gps-topic TOPIC]\n"
-    "Commands that change a map also take [--by NAME] and [--reason TEXT], for its audit trail.\n"
+    "Commands that change a map, export or seal also take [--by NAME] and [--reason TEXT], for its audit trail.\n"
     "UNITS: metres, us-survey-feet, or system (those of the coordinate system)\n";
 
 volatile std::sig_atomic_t interrupted = 0;
@@ -98,6 +102,18 @@ std::string get(const Options& options, const char* name) {
 
 AuditNote noteOf(const Options& options, const std::string& step, const std::string& details, std::vector<AuditFile> files = {}) {
   return {step, details, get(options, "--reason"), get(options, "--by"), std::move(files), {}};
+}
+
+// Adds a step to the trail in the folder of the map, which itself did not change.
+void keepExport(const std::string& path, AuditTrail trail, const Options& options, const std::string& step,
+                const std::string& details, std::vector<AuditFile> files) {
+  std::string problem = "it is not a map folder";
+  if (std::filesystem::is_directory(path)) {
+    if (trail.empty()) trail = readTrail(path);
+    record(trail, noteOf(options, step, details, std::move(files)));
+    problem = addToFolder(trail, path);
+  }
+  if (!problem.empty()) std::fprintf(stderr, "note: not in the audit trail of %s: %s\n", path.c_str(), problem.c_str());
 }
 
 int process(const std::string& bag, const Config& config, const std::string& out, const Options& options) {
@@ -405,7 +421,10 @@ int report(const std::string& path, const Options& options) {
     throw std::runtime_error(
         "--point-errors: this map has no surveyed points, or is not in survey coordinates; place some and adjust it");
   writeReport(map, d, get(options, "--out"));
-  if (!errors.empty()) writePointErrors(map, errors);
+  std::vector<AuditFile> files = {fingerprintFile(get(options, "--out"))};
+  if (!errors.empty()) writePointErrors(map, errors), files.push_back(fingerprintFile(errors));
+  keepExport(path, map.audit, options, "export",
+             errors.empty() ? "Survey report" : "Survey report, and errors at surveyed points", files);
   return 0;
 }
 
@@ -532,16 +551,25 @@ int exportTo(const std::string& path, const Options& options) {
     std::printf("%zu lead lines, %zu differences, %zu loop closures: %s\n", n.leads, n.differences, n.loops, out.c_str());
     if (n.preview) std::printf("the differences are what adjust would correct; the map has not been adjusted yet\n");
     if (n.leads > 0 && n.differences == 0) std::printf("for differences, place at least two surveyed control points\n");
+    keepExport(path, map.audit, options, "export", "Control and lead lines, " + describeFrame(map), {fingerprintFile(out)});
     return 0;
   }
   if (track) {
     const Track t = trackOf(map, samplingOf(options));
     print(t.notes);
-    for (const auto& f : writeTrack(t, out, map.units, closed)) std::printf("%zu positions: %s\n", t.points.size(), f.c_str());
+    std::vector<AuditFile> files;
+    for (const auto& f : writeTrack(t, out, map.units, closed)) {
+      std::printf("%zu positions: %s\n", t.points.size(), f.c_str());
+      files.push_back(fingerprintFile(f));
+    }
+    keepExport(path, map.audit, options, "export",
+               "Path: " + std::to_string(t.points.size()) + " positions, " + describeFrame(map), files);
     return 0;
   }
   const Map clipped = clip(map, filter);
   exportMap(clipped, out);
+  keepExport(path, map.audit, options, "export", "Points of the map: " + describePoints(map, clipped, filter),
+             {fingerprintFile(out)});
   std::printf("units: %s\n", unitOf(map.units, map.epsg).name);
   if (const auto shift = shiftOf(map); shift && out.compare(std::max<std::size_t>(out.size(), 4) - 4, 4, ".las") != 0)
     std::printf("for full coordinates, add %.3f, %.3f, %.3f\n", shift->x(), shift->y(), shift->z());
@@ -556,16 +584,18 @@ int audit(const std::string& path, const Options& options) {
   auto problems = checkTrail(trail);
   for (auto& p : checkFiles(trail, path)) problems.push_back(std::move(p));
   const auto steps = trail.steps();
-  if (const std::string bag = get(options, "--recording"); !bag.empty())
-    for (const auto& f : fingerprint(bag)) {
-      const auto step = std::find_if(steps.begin(), steps.end(), [&](const AuditStep& s) {
-        return std::any_of(s.files.begin(), s.files.end(), [&](const AuditFile& x) { return x.sha256 == f.sha256; });
-      });
-      if (step == steps.end())
-        problems.push_back(f.name + " is not a file that the trail names.");
-      else
-        std::printf("%s: the same as in step %zu\n", f.name.c_str(), step->number);
-    }
+  std::vector<AuditFile> asked;
+  if (const std::string bag = get(options, "--recording"); !bag.empty()) asked = fingerprint(bag);
+  if (const std::string file = get(options, "--file"); !file.empty()) asked.push_back(fingerprintFile(file));
+  for (const auto& f : asked) {
+    const auto step = std::find_if(steps.begin(), steps.end(), [&](const AuditStep& s) {
+      return std::any_of(s.files.begin(), s.files.end(), [&](const AuditFile& x) { return x.sha256 == f.sha256; });
+    });
+    if (step == steps.end())
+      problems.push_back(f.name + " is not a file that the trail names.");
+    else
+      std::printf("%s: the same as in step %zu, %s\n", f.name.c_str(), step->number, titleOf(*step).c_str());
+  }
   if (const std::string expected = get(options, "--expect"); !expected.empty()) {
     const std::size_t at = stepWith(trail, expected);
     if (at == 0)
@@ -573,9 +603,13 @@ int audit(const std::string& path, const Options& options) {
     else
       std::printf("the expected fingerprint is that of step %zu\n", at);
   }
-  for (const auto& s : steps)
-    std::printf("%4zu  %s  %s%s\n", s.number, s.time.c_str(), titleOf(s).c_str(),
-                s.reason.empty() ? "" : (": " + s.reason).c_str());
+  for (const auto& s : steps) {
+    std::string more;
+    if (s.step == "export" || s.step == "seal")
+      for (const auto& f : s.files) more += (more.empty() ? " " : ", ") + f.name;
+    if (!s.reason.empty()) more += ": " + s.reason;
+    std::printf("%4zu  %s  %s%s\n", s.number, s.time.c_str(), titleOf(s).c_str(), more.c_str());
+  }
   for (const auto n : withoutReason(trail)) std::printf("note: no reason was given for step %zu, an edit by hand\n", n);
   for (const auto& p : problems) std::printf("PROBLEM: %s\n", p.c_str());
   std::printf("%s\nfingerprint: %s\n",
@@ -586,6 +620,37 @@ int audit(const std::string& path, const Options& options) {
     exportTrail(trail, std::filesystem::path(path + "/").parent_path().filename().string(), problems, true,
                 get(options, "--out"));
   return problems.empty() ? 0 : 3;
+}
+
+int seal(const std::string& path, const std::vector<std::string>& files, const Options& options) {
+  if (!std::filesystem::is_directory(path)) throw std::runtime_error(path + ": is not a map folder");
+  const std::string out = get(options, "--out");
+  if (std::filesystem::exists(out)) throw std::runtime_error(out + ": exists already, and may be signed; choose another name");
+  const AuditTrail trail = readTrail(path);
+  const Sealed s =
+      sealFiles({get(options, "--surveyor"), get(options, "--psm"), get(options, "--description"), get(options, "--business")},
+                files, out, std::filesystem::path(path + "/").parent_path().filename().string(), trail);
+  for (const auto& n : notAsExported(trail, s.files)) std::fprintf(stderr, "careful: %s\n", n.c_str());
+  std::vector<AuditFile> named = {s.signature};
+  named.insert(named.end(), s.files.begin(), s.files.end());
+  keepExport(path, trail, options, "seal",
+             "Signature file " + s.signature.name +
+                 ", first below, and the files that it lists. Sealed only once its page is signed by hand",
+             named);
+  std::printf("%zu files: %s\nSHA-256 of it: %s\nnot sealed yet: print, sign, date and seal %s\n", s.files.size(), out.c_str(),
+              s.signature.sha256.c_str(), s.page.c_str());
+  return 0;
+}
+
+int checkSealed(const std::string& path, const Options& options) {
+  const SealCheck c = checkSeal(path, get(options, "--expect"));
+  std::printf("%s, PSM number %s\n%s\n", c.name.c_str(), c.psm.c_str(), c.description.c_str());
+  for (const auto& f : c.files) std::printf("  %s\n", f.c_str());
+  for (const auto& p : c.problems) std::printf("PROBLEM: %s\n", p.c_str());
+  std::printf("%s\nSHA-256 of the signature file: %s\n",
+              c.problems.empty() ? "every listed file is as it was" : "something is wrong with these files", c.sha256.c_str());
+  if (!options.count("--expect")) std::printf("the files are sealed only if the signed page has the same SHA-256\n");
+  return c.problems.empty() ? 0 : 3;
 }
 
 int listSystems(std::string text) {
@@ -613,9 +678,12 @@ int run(const std::vector<std::string>& args) {
   }
   if (args.size() < 2) return -1;
   if (args[0] == "systems" && args.size() == 2) return listSystems(args[1]);
-  const std::size_t first = args[0] == "georeference" || args[0] == "rebuild" || args[0] == "compare" || args[0] == "correct"
-                                ? 3
-                                : 2;  // of the options
+  const std::size_t first =
+      args[0] == "seal"
+          ? std::size_t(std::find_if(args.begin() + 2, args.end(), [](const auto& a) { return a.rfind("--", 0) == 0; }) -
+                        args.begin())
+      : args[0] == "georeference" || args[0] == "rebuild" || args[0] == "compare" || args[0] == "correct" ? 3
+                                                                                                          : 2;  // of the options
   if (args.size() < first || (args.size() - first) % 2 != 0) return -1;
   for (std::size_t i = first; i < args.size(); i += 2)
     if (!options.emplace(args[i], args[i + 1]).second) return -1;
@@ -626,7 +694,12 @@ int run(const std::vector<std::string>& args) {
     return std::all_of(options.begin(), options.end(), [&](const auto& o) { return names.count(o.first) == 1; });
   };
   const auto only = [&](const std::set<std::string>& names) { return known(names) && has("--out"); };
-  if (args[0] == "audit") return known({"--out", "--recording", "--expect"}) ? audit(args[1], options) : -1;
+  if (args[0] == "audit") return known({"--out", "--recording", "--file", "--expect"}) ? audit(args[1], options) : -1;
+  if (args[0] == "seal")
+    return first > 2 && only({"--out", "--surveyor", "--psm", "--description", "--business", "--by", "--reason"})
+               ? seal(args[1], {args.begin() + 2, args.begin() + std::ptrdiff_t(first)}, options)
+               : -1;
+  if (args[0] == "check-seal") return known({"--expect"}) ? checkSealed(args[1], options) : -1;
   if (args[0] == "compare") return known({"--out", "--fit"}, true) ? compareWith(args[1], args[2], options) : -1;
   if (args[0] == "correct")
     return known({"--out", "--accuracy", "--by", "--reason"}, true) && has("--out") ? correctWith(args[1], args[2], options) : -1;
@@ -642,11 +715,13 @@ int run(const std::vector<std::string>& args) {
     return only({"--out", "--control", "--epsg", "--units", "--by", "--reason"}) ? moveWhole(args[1], options) : -1;
   if (args[0] == "report")
     return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes", "--units",
-                 "--survey-accuracy", "--point-errors", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file"})
+                 "--survey-accuracy", "--point-errors", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file",
+                 "--by", "--reason"})
                ? report(args[1], options)
                : -1;
   if (args[0] == "export")
-    return only({"--out", "--epsg", "--only-z", "--without-z", "--units", "--positions", "--close-outline", "--control-lines"})
+    return only({"--out", "--epsg", "--only-z", "--without-z", "--units", "--positions", "--close-outline", "--control-lines",
+                 "--by", "--reason"})
                ? exportTo(args[1], options)
                : -1;
   if (has("--config") == has("--sensor")) return -1;

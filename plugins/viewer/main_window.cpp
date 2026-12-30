@@ -68,6 +68,7 @@
 #include "point_errors.hpp"
 #include "node_panel.hpp"
 #include "scroll_panel.hpp"
+#include "seal_dialog.hpp"
 #include "sensors.hpp"
 #include "rebuild_dialog.hpp"
 #include "settings_dialog.hpp"
@@ -237,6 +238,10 @@ MainWindow::MainWindow() {
       "How far the scans are from each surveyed point, and where along the path. Needs a map in survey coordinates.");
 
   report_ = action("report", "Survey report…", &MainWindow::chooseReport);
+  sealAction_ = action("sealFiles", "Seal files…", &MainWindow::chooseSeal);
+  sealAction_->setToolTip("Make a signature file for the files to deliver, and the page to print, sign and seal");
+  checkSealAction_ = action("checkSeal", "Check sealed files…", &MainWindow::chooseSealCheck);
+  checkSealAction_->setToolTip("Whether files are still those that a signature file lists");
   georeference_ = action("georeference", "Georeference…", &MainWindow::chooseGeoreference);
   georeference_->setToolTip("Put the map in its place on Earth with the imported bag's GPS");
 
@@ -688,6 +693,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   path_->stopSelecting();
   unsaved_ = unsaved;
   folder_.clear();
+  exports_.clear();
   trail_ = map_.audit;
   if (map_.cloud && trail_.empty())
     record(trail_, {"start", "This map had no audit trail. What was done to it before is not known", "", "", {}, {}});
@@ -870,14 +876,20 @@ void MainWindow::showProgress() {
 
 void MainWindow::exportMapTo(const QString& path, const ElevationFilter& filter) {
   if (!map_.cloud) return;
-  inBackground<std::size_t>(
+  struct Written {
+    std::size_t points;
+    std::string details;
+    AuditFile file;
+  };
+  inBackground<Written>(
       "Exporting " + path + " …",
       [map = map_, filter, p = path.toStdString()] {
         const Map clipped = clip(map, filter);
         exportMap(clipped, p);
-        return clipped.cloud->size();
+        return Written{clipped.cloud->size(), "Points of the map: " + describePoints(map, clipped, filter), fingerprintFile(p)};
       },
-      [this, path](std::size_t points) {
+      [this, path](const Written& w) {
+        const QString left = exported(QString::fromStdString(w.details), {path.toStdString()}, {w.file});
         const QLocale l;
         QString shift;
         if (const auto by = shiftOf(map_); by && !path.endsWith(".las", Qt::CaseInsensitive))
@@ -885,8 +897,8 @@ void MainWindow::exportMapTo(const QString& path, const ElevationFilter& filter)
                       .arg(by->x(), 0, 'f', 3)
                       .arg(by->y(), 0, 'f', 3)
                       .arg(by->z(), 0, 'f', 3);
-        statusBar()->showMessage("Exported " + path + ": " + l.toString(qulonglong(points)) + " of " +
-                                 l.toString(qulonglong(map_.cloud->size())) + " points, in " + unit().name + shift);
+        statusBar()->showMessage("Exported " + path + ": " + l.toString(qulonglong(w.points)) + " of " +
+                                 l.toString(qulonglong(map_.cloud->size())) + " points, in " + unit().name + shift + left);
       });
 }
 
@@ -911,7 +923,7 @@ void MainWindow::exportReportTo(const QString& path, const ReportDetails& detail
     if (reference_) d.referenceSystem = convertedFrom(*reference_, map_);
     if (bag_ && referenceName_ == gpsName()) fixes.clear();  // compared already
   }
-  inBackground<bool>(
+  inBackground<AuditFile>(
       "Writing " + path + " …",
       [map = withTrail(), d, fixes, antenna = antenna_, p = path.toStdString()]() mutable {
         try {
@@ -920,9 +932,12 @@ void MainWindow::exportReportTo(const QString& path, const ReportDetails& detail
           // The imported bag is not this map's, or has no usable GPS.
           d.recording.clear(), d.sensor.clear();
         }
-        return writeReport(map, d, p), true;
+        writeReport(map, d, p);
+        return fingerprintFile(p);
       },
-      [this, path](bool) { statusBar()->showMessage("Wrote " + path); });
+      [this, path](const AuditFile& file) {
+        statusBar()->showMessage("Wrote " + path + exported("Survey report", {path.toStdString()}, {file}));
+      });
 }
 
 void MainWindow::nameSystem(int epsg) {
@@ -1013,19 +1028,24 @@ void MainWindow::exportTrajectoryTo(const QString& path, const Sampling& samplin
   struct Written {
     std::size_t positions;
     std::vector<std::string> files, notes;
+    std::vector<AuditFile> hashes;
   };
   inBackground<Written>(
       "Exporting " + path + " …",
       [map = map_, sampling, closed, p = path.toStdString()] {
         const Track t = trackOf(map, sampling);
-        return Written{t.points.size(), writeTrack(t, p, map.units, closed), t.notes};
+        Written w{t.points.size(), writeTrack(t, p, map.units, closed), t.notes, {}};
+        for (const auto& f : w.files) w.hashes.push_back(fingerprintFile(f));
+        return w;
       },
       [this](Written w) {
         QStringList names;
         for (const auto& f : w.files) names << QString::fromStdString(f);
         QString text = "Exported " + names.join(" and ") + ": " + QLocale().toString(qulonglong(w.positions)) + " positions";
         for (const auto& n : w.notes) text += ". " + QString::fromStdString(n);
-        statusBar()->showMessage(text);
+        statusBar()->showMessage(
+            text + exported(QString("Path: %1 positions, ").arg(w.positions) + QString::fromStdString(describeFrame(map_)),
+                            w.files, w.hashes));
       });
 }
 
@@ -1224,16 +1244,31 @@ void MainWindow::correctPath(double sigma) {
 }
 
 void MainWindow::exportLandmarksTo(const QString& path) {
-  inBackground<bool>(
+  inBackground<AuditFile>(
       "Exporting " + path + " …",
-      [map = map_, p = path.toStdString()] { return writeLandmarks(map, p, unitOf(map.units, map.epsg).metres), true; },
-      [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+      [map = map_, p = path.toStdString()] {
+        writeLandmarks(map, p, unitOf(map.units, map.epsg).metres);
+        return fingerprintFile(p);
+      },
+      [this, path](const AuditFile& file) {
+        statusBar()->showMessage(
+            "Exported " + path +
+            exported("Landmarks, " + QString::fromStdString(describeFrame(map_)), {path.toStdString()}, {file}));
+      });
 }
 
 void MainWindow::exportControlLinesTo(const QString& path) {
-  inBackground<ControlLines>(
-      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return writeControlLines(map, p); },
-      [this, path](ControlLines n) {
+  using Written = std::pair<ControlLines, AuditFile>;
+  inBackground<Written>(
+      "Exporting " + path + " …",
+      [map = map_, p = path.toStdString()] {
+        const ControlLines n = writeControlLines(map, p);
+        return Written{n, fingerprintFile(p)};
+      },
+      [this, path](const Written& w) {
+        const ControlLines& n = w.first;
+        const QString left =
+            exported("Control and lead lines, " + QString::fromStdString(describeFrame(map_)), {path.toStdString()}, {w.second});
         statusBar()->showMessage(QString("Exported %1: %2 lead lines, %3 differences, %4 loop closures.%5")
                                      .arg(path)
                                      .arg(n.leads)
@@ -1242,14 +1277,21 @@ void MainWindow::exportControlLinesTo(const QString& path) {
                                      .arg(n.preview ? " The differences are what Adjust map is going to correct."
                                           : n.leads > 0 && n.differences == 0
                                               ? " For differences, place at least two control points with surveyed coordinates."
-                                              : ""));
+                                              : "") +
+                                 left);
       });
 }
 
 void MainWindow::exportPointErrorsTo(const QString& path) {
-  inBackground<bool>(
-      "Exporting " + path + " …", [map = map_, p = path.toStdString()] { return writePointErrors(map, p), true; },
-      [this, path](bool) { statusBar()->showMessage("Exported " + path); });
+  inBackground<AuditFile>(
+      "Exporting " + path + " …",
+      [map = map_, p = path.toStdString()] {
+        writePointErrors(map, p);
+        return fingerprintFile(p);
+      },
+      [this, path](const AuditFile& file) {
+        statusBar()->showMessage("Exported " + path + exported("Errors at surveyed points", {path.toStdString()}, {file}));
+      });
 }
 
 void MainWindow::saveMapTo(const QString& folder) {
@@ -1651,6 +1693,107 @@ void MainWindow::note(const QString& step, const QString& details, std::vector<A
   trailChanged();
 }
 
+QString MainWindow::exported(const QString& details, const std::vector<std::string>& paths, std::vector<AuditFile> files,
+                             const QString& step) {
+  if (step == "export")
+    for (const auto& p : paths) {
+      const QString path = QFileInfo(QString::fromStdString(p)).absoluteFilePath();
+      if (!exports_.contains(path)) exports_ << path;
+    }
+  if (!map_.cloud) return {};
+  record(trail_, {step.toStdString(), details.toStdString(), "", operatorName().toStdString(), std::move(files), {}});
+  // Nothing in the map changed. If that is saved, only its trail has to be, and that can be done at once.
+  std::string problem;
+  if (!unsaved_ && !folder_.isEmpty()) problem = addToFolder(trail_, folder_.toStdString());
+  if (!problem.empty()) unsaved_ = true;
+  trailChanged();
+  if (!unsaved_) return {};
+  return ". Save the map to keep this in its audit trail" + (problem.empty() ? "" : ": " + QString::fromStdString(problem));
+}
+
+void MainWindow::sealTo(const QString& path, const Signer& signer, const QStringList& files) {
+  struct Made {
+    Sealed sealed;
+    std::vector<std::string> notes;
+  };
+  std::vector<std::string> list;
+  for (const auto& f : files) list.push_back(f.toStdString());
+  inBackground<Made>(
+      "Writing " + path + " …",
+      [signer, list, p = path.toStdString(), map = map_.cloud ? title_.toStdString() : "",
+       trail = map_.cloud ? trail_ : AuditTrail{}] {
+        Made m{sealFiles(signer, list, p, map, trail), {}};
+        m.notes = notAsExported(trail, m.sealed.files);
+        return m;
+      },
+      [this, path](const Made& m) {
+        std::vector<AuditFile> named = {m.sealed.signature};
+        named.insert(named.end(), m.sealed.files.begin(), m.sealed.files.end());
+        const QString left =
+            exported("Signature file " + QString::fromStdString(m.sealed.signature.name) +
+                         ", first below, and the files that it lists. Sealed only once its page is signed by hand",
+                     {}, named, "seal");
+        QString text =
+            "Wrote " + path + ". Now print, sign, date and seal " + QFileInfo(QString::fromStdString(m.sealed.page)).fileName();
+        for (const auto& n : m.notes) text += ". Careful: " + QString::fromStdString(n).chopped(1);
+        statusBar()->showMessage(text + left);
+      });
+}
+
+void MainWindow::chooseSeal() {
+  if (busy_) return;
+  SealDialog dialog(exports_, QString::fromStdString(details_.surveyor), this);
+  if (dialog.exec() != QDialog::Accepted) return;
+  QFileDialog file(this, "Save signature file: beside the files, if you can", "signature-file.txt", "Signature file (*.txt)");
+  file.setAcceptMode(QFileDialog::AcceptSave);
+  file.setDefaultSuffix("txt");
+  file.setDirectory(QFileInfo(dialog.files().first()).absolutePath());
+  file.selectFile("signature-file.txt");
+  if (file.exec() != QDialog::Accepted) return;
+  const QString path = file.selectedFiles().first();
+  // Shows the page to print once it is written.
+  auto* once = new QObject(this);
+  connect(this, &MainWindow::finished, once, [once, path] {
+    once->deleteLater();
+    const QFileInfo f(path);
+    QDesktopServices::openUrl(QUrl::fromLocalFile(f.absolutePath() + "/" + f.completeBaseName() + "-to-sign.html"));
+  });
+  connect(this, &MainWindow::failed, once, &QObject::deleteLater);
+  sealTo(path, dialog.signer(), dialog.files());
+}
+
+void MainWindow::checkSealAt(const QString& path) {
+  inBackground<SealCheck>(
+      "Checking " + path + " …", [p = path.toStdString()] { return checkSeal(p); },
+      [this, path](const SealCheck& c) {
+        const bool good = c.problems.empty();
+        const QString text = good ? QString("Every listed file is as it was: %1").arg(c.files.size())
+                                  : "Careful: " + QString::fromStdString(c.problems[0]);
+        statusBar()->showMessage(text);
+        const auto shown = [](const std::string& s) { return QString::fromStdString(s).toHtmlEscaped(); };
+        QString more = "<p>" + shown(c.name) + ", PSM number " + shown(c.psm) + "<br>" + shown(c.description) + "</p>";
+        for (const auto& p : c.problems) more += "<p><b>" + shown(p) + "</b></p>";
+        more +=
+            "<p>The files are sealed only if this SHA-256 of the signature file is also the one on the signed page:</p><p><code>";
+        for (std::size_t i = 0; i < c.sha256.size(); i += 8) more += shown(c.sha256.substr(i, 8)) + " ";
+        auto* box = new QMessageBox(good ? QMessageBox::Information : QMessageBox::Warning, "Check sealed files",
+                                    good ? text : "Not every listed file is as it was", QMessageBox::Ok, this);
+        box->setObjectName("sealResult");
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setTextFormat(Qt::RichText);
+        box->setInformativeText(more + "</code></p>");
+        box->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        box->open();
+      });
+}
+
+void MainWindow::chooseSealCheck() {
+  if (busy_) return;
+  const auto path = QFileDialog::getOpenFileName(this, "Choose the signature file, with the files that it lists beside it", {},
+                                                 "Signature files (*.txt)");
+  if (!path.isEmpty()) checkSealAt(path);
+}
+
 void MainWindow::trailChanged() {
   if (audit_ && audit_->isVisible()) audit_->show(trail_, !unsaved_ && !folder_.isEmpty());
 }
@@ -2002,6 +2145,7 @@ void MainWindow::setBusy(const QString& what) {
 void MainWindow::updateControls() {
   for (auto* a : {import_, record_, openFolder_, openFile_}) a->setEnabled(!busy_);
   export_->setEnabled(!busy_ && map_.cloud);
+  sealAction_->setEnabled(!busy_), checkSealAction_->setEnabled(!busy_);
   run_->setEnabled(run_state_ || (!busy_ && bag_));
   run_->setText(run_state_ ? "Stop" : "Run");
   settings_->setEnabled(!busy_ && bag_);

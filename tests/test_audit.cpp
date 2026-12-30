@@ -260,3 +260,37 @@ TEST_F(Audit, TheSurveyReportSaysThatThePathWasEdited) {
   later.landmarks.push_back(point("CHK3", 10, true));
   EXPECT_EQ(influenceOf(later, later.landmarks.back()), Influence::None);
 }
+
+TEST_F(Audit, KeepsExportsWithoutSavingTheMapAgain) {
+  AuditTrail t = saveMap(map, at("a"));
+  std::ofstream(at("map.las")) << "points";
+  record(t, {"export", "Map", "", "", {fingerprintFile(at("map.las"))}, {}});
+  EXPECT_EQ(addToFolder(t, at("a")), "");
+  Map m = openMap(at("a"));
+  EXPECT_EQ(m.audit.lines, t.lines);  // and nothing looks changed from outside
+  EXPECT_TRUE(checkFiles(m.audit, at("a")).empty());
+  const std::string html = auditReport(m.audit, "", {}, true);
+  EXPECT_TRUE(has(html, "Files exported and sealed") && has(html, sha256("points")));
+
+  // Steps of others are never written over, and are not lost when the map is saved.
+  AuditTrail other = t;
+  record(other, {"export", "Path", "", "", {{"path.csv", 1, sha256("path")}}, {}});
+  ASSERT_EQ(addToFolder(other, at("a")), "");
+  record(m.audit, {"adjust", "", "", "", {}, {}});
+  EXPECT_TRUE(has(addToFolder(m.audit, at("a")), "other steps"));
+  EXPECT_EQ(readTrail(at("a")).lines, other.lines);
+  const AuditTrail saved = replaceMap(m, at("a"));
+  const auto steps = saved.steps();
+  const auto& told = steps[steps.size() - 2];
+  EXPECT_EQ(told.step, "outside");
+  EXPECT_TRUE(has(told.details, "Exported") && has(told.details, "Path") && has(told.details, other.fingerprint()))
+      << told.details;
+  ASSERT_EQ(told.files.size(), 1u);
+  EXPECT_EQ(told.files[0].sha256, sha256("path"));
+  EXPECT_TRUE(checkTrail(saved).empty());
+  EXPECT_EQ(replaceMap(openMap(at("a")), at("a")).lines.size(), saved.lines.size() + 1);  // told once
+
+  fs::remove(at("a/audit-trail.csv"));  // a map from before there were trails is left as it is
+  EXPECT_TRUE(has(addToFolder(t, at("a")), "no audit trail"));
+  EXPECT_FALSE(fs::exists(at("a/audit-trail.csv")));
+}

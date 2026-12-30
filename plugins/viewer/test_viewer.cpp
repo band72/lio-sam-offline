@@ -54,6 +54,7 @@
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
 #include "audit_window.hpp"
+#include "seal_dialog.hpp"
 #include "coordinates.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/imu.hpp"
@@ -824,6 +825,109 @@ class ViewerTest : public QObject {
     QCOMPARE(result(again, [&] { again.openMapAt(folder); }), QString());
     QVERIFY(again.statusBar()->currentMessage().startsWith("Careful: history.csv was changed"));
     QCOMPARE(QString::fromStdString(again.trail().steps().back().step), QString("outside"));
+  }
+
+  void exportsAreInTheTrail() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    const QString folder = at("exported");
+    QCOMPARE(result(w, [&] { w.exportMapTo(at("early.las")); }), QString());
+    QVERIFY(w.statusBar()->currentMessage().contains("Save the map to keep this in its audit trail"));
+    QCOMPARE(result(w, [&] { w.adjustMap(); }), QString());
+    QCOMPARE(result(w, [&] { w.saveMapTo(folder); }), QString());
+    const auto onDisk = [&] { return readTrail(folder.toStdString()); };
+    // Each kind, kept at once although the map is not saved again.
+    const std::vector<std::pair<QString, std::function<void(QString)>>> kinds = {
+        {"late.las", [&](QString p) { w.exportMapTo(p); }},
+        {"late.csv", [&](QString p) { w.exportTrajectoryTo(p); }},
+        {"points.csv", [&](QString p) { w.exportLandmarksTo(p); }},
+        {"late.dxf", [&](QString p) { w.exportControlLinesTo(p); }},
+        {"errors-late.csv", [&](QString p) { w.exportPointErrorsTo(p); }},
+        {"late.html", [&](QString p) { w.exportReportTo(p, {}); }}};
+    std::size_t steps = w.trail().lines.size();
+    for (const auto& [name, write] : kinds) {
+      QCOMPARE(result(w, [&, write = write, name = name] { write(at(name.toUtf8())); }), QString());
+      QVERIFY(!w.statusBar()->currentMessage().contains("Save the map"));
+      QCOMPARE(w.trail().lines.size(), ++steps);
+      QCOMPARE(onDisk().lines, w.trail().lines);
+      const auto last = w.trail().steps().back();
+      QCOMPARE(QString::fromStdString(last.step + " " + last.files.at(0).name), "export " + name);
+      QCOMPARE(last.files[0].sha256, fingerprintFile(at(name.toUtf8()).toStdString()).sha256);
+    }
+    QVERIFY(!enabled(w, "saveMap"));
+    QCOMPARE(w.exports().size(), 1 + int(kinds.size()));
+    QVERIFY(checkTrail(w.trail()).empty() && checkFiles(w.trail(), folder.toStdString()).empty());
+    // An edit before an export can still be undone, and the trail names the right step.
+    w.selectStretch(1, 2);
+    QCOMPARE(result(w, [&] { w.editPath({{0.5, 0, 0}, {0, 0, 0}}, 0); }), QString());
+    const std::size_t edit = w.trail().lines.size();
+    QCOMPARE(result(w, [&] { w.exportMapTo(at("edited.las")); }), QString());
+    QCOMPARE(onDisk().lines.size(), steps);  // the folder has not got that edit
+    w.undo();
+    QCOMPARE(w.trail().steps().back().about, std::vector<std::size_t>{edit});
+    // What cannot be kept there makes the map one to save.
+    QCOMPARE(result(w, [&] { w.save(); }), QString());
+    QVERIFY(QFile::remove(folder + "/audit-trail.csv"));
+    QCOMPARE(result(w, [&] { w.exportMapTo(at("again.las")); }), QString());
+    QVERIFY(w.statusBar()->currentMessage().contains("has no audit trail yet") && enabled(w, "saveMap"));
+  }
+
+  void sealsFilesAndChecksThem() {
+    MainWindow w;
+    QVERIFY(menuLine(w, {"Tools", "Seal files…"})->isEnabled());  // files from elsewhere can be sealed too
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    const QString folder = at("sealed-map");
+    QCOMPARE(result(w, [&] { w.saveMapTo(folder); }), QString());
+    QCOMPARE(result(w, [&] { w.exportMapTo(at("sealed.las")); }), QString());
+    {
+      SealDialog d(w.exports(), "Jane Doe");
+      auto* make = d.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+      auto* missing = d.findChild<QLabel*>("sealMissing");
+      d.findChild<QLineEdit*>("sealName")->setText("Jane Doe");
+      d.findChild<QLineEdit*>("sealPsm")->clear();
+      QCOMPARE(d.files(), w.exports());
+      QVERIFY(!make->isEnabled());
+      QCOMPARE(missing->text(), QString("Still needed: the PSM number, a description"));
+      d.findChild<QLineEdit*>("sealPsm")->setText(" LS1 ");
+      d.findChild<QLineEdit*>("sealDescription")->setText("Survey");
+      QVERIFY(make->isEnabled() && missing->text().isEmpty());
+      d.addFiles(d.files());  // not twice
+      QCOMPARE(d.files().size(), 1);
+      d.findChild<QListWidget*>("sealFiles")->selectAll();
+      d.findChild<QPushButton*>("sealRemove")->click();
+      QVERIFY(d.files().isEmpty() && !make->isEnabled());
+      d.addFiles(w.exports());
+      make->click();
+      QCOMPARE(d.result(), int(QDialog::Accepted));
+      QCOMPARE(QString::fromStdString(d.signer().psm), QString("LS1"));
+      QCOMPARE(SealDialog({}, "").findChild<QLineEdit*>("sealPsm")->text(), QString("LS1"));  // kept
+      const std::string before = w.trail().fingerprint();
+      QCOMPARE(result(w, [&] { w.sealTo(at("signature.txt"), d.signer(), d.files()); }), QString());
+      QFile file(at("signature.txt"));
+      QVERIFY(file.open(QFile::ReadOnly) && file.readAll().contains(before.c_str()));
+    }
+    QVERIFY(QFile::exists(at("signature-to-sign.html")));
+    QVERIFY(w.statusBar()->currentMessage().contains("print, sign, date and seal signature-to-sign.html"));
+    QVERIFY(!w.statusBar()->currentMessage().contains("Careful"));
+    QCOMPARE(QString::fromStdString(w.trail().steps().back().step), QString("seal"));
+    QCOMPARE(readTrail(folder.toStdString()).lines, w.trail().lines);
+    w.show();
+    w.showTrail();
+    const auto* steps = w.findChild<QTableWidget*>("auditSteps");
+    QVERIFY(steps->item(steps->rowCount() - 1, 3)->text().startsWith("signature.txt, sealed.las. "));
+    QCOMPARE(result(w, [&] { w.checkSealAt(at("signature.txt")); }), QString());
+    auto* box = w.findChild<QMessageBox*>("sealResult");
+    QVERIFY(box && box->text().startsWith("Every listed file is as it was") && box->informativeText().contains("Jane Doe"));
+    delete box;
+    std::ofstream(at("sealed.las").toStdString(), std::ios::app) << "x";
+    QCOMPARE(result(w, [&] { w.checkSealAt(at("signature.txt")); }), QString());
+    box = w.findChild<QMessageBox*>("sealResult");
+    QVERIFY(box && box->informativeText().contains("sealed.las is not the file that was sealed"));
+    delete box;
+    QCOMPARE(result(w, [&] { w.sealTo(at("second.txt"), {"Jane", "1", "Survey", ""}, {at("sealed.las")}); }), QString());
+    QVERIFY(w.statusBar()->currentMessage().contains("Careful: sealed.las is not as it was exported last"));
+    QVERIFY(!result(w, [&] { w.sealTo(at("third.txt"), {"Jane", "1", "Survey", ""}, {at("nothing.las")}); }).isEmpty());
   }
 
   void adjustExplainsWhatIsMissing() {

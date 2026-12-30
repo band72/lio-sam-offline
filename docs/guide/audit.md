@@ -26,6 +26,8 @@ own, for when a court, a state board or a client asks how the result came about.
 | Path moved, smoothed or deleted by hand, [heights](trajectory.md#correct-the-heights) changed | Which positions, when they were recorded, how far, and the reason |
 | Undone, reset | Which step. The step itself stays in the trail |
 | Saved | The SHA-256 of every file of the map |
+| Exported | The name, size and SHA-256 of each file written: points, path, landmarks, control lines, errors, survey report. Also units, coordinate system and how many points |
+| Signature file made | Its SHA-256 and that of each file it lists: see [Sealing files](#sealing-files) |
 | Changed outside the program | Files that were not as last saved when the map was opened, or a trail that was not whole |
 
 For each step that moves the path, the trail has the errors of the surveyed points that moved with it, before and after. So it shows if a **check
@@ -33,8 +35,10 @@ point** came to fit better because of an edit by hand.
 
 Lengths are always in metres. Times are UTC, by the clock of the computer.
 
-**Not recorded:** exports and reports, work that was closed without saving, and what was done before the map had a trail. For an older map the trail
-begins with a step that says so.
+**Exports** of a saved map go into the trail in its folder at once. If the map has changes that are not saved, save it to keep them.
+
+**Not recorded:** exports of the trail itself, work that was closed without saving, and what was done before the map had a trail. For an older map the
+trail begins with a step that says so, and exports are kept only once you save it.
 
 ## Keep the fingerprint elsewhere
 Each line of the trail includes a hash of itself and of the line before. If someone changes, removes or adds a line in the middle, it shows.
@@ -60,8 +64,33 @@ Later, compare it: `lio-sam-offline audit MAP --expect FINGERPRINT` says which s
 This checks the chain, the files of the map, whether the recording is the one that was mapped, and the fingerprint. The program ends with 3 if something
 is wrong.
 
+**Is this the file we handed over?** `lio-sam-offline audit MAP --file FILE.las` says in which step it was exported, or that it is another one.
+
 **Without this program:** `tests/independent/check_audit.py MAP` is a short Python script that does the same for the chain and the files. The hash
 at the end of a line is the SHA-256 of all bytes before the last comma. The cell before it is the hash of the line before.
+
+## Sealing files
+Florida allows a surveyor and mapper to sign and seal electronic files of any kind with a **signature file** (Rule 5J-17.062(4), Florida
+Administrative Code). It lists the files with their SHA-256. A printed page has the SHA-256 of the signature file, and is signed, dated and sealed by
+hand.
+
+> Have your board or a lawyer confirm that this suits your work. Other states have other rules.
+
+1. Export what you deliver, and the survey report. Put all of it in one folder.
+2. **Tools → Seal files…** lists what was exported from the open map. Add other files, or remove some.
+3. Enter the surveyor and mapper's name, PSM number and a brief description. The name, number and business are kept for the next time.
+4. **Make signature file…** writes `signature-file.txt`, and opens `signature-file-to-sign.html`.
+5. **Print that page, and sign, date and seal it by hand.** Until then nothing is sealed. A scanned picture of a signature does not count.
+6. Deliver the files, the signature file and the signed page.
+
+- **Do not change or rename a sealed file.** If you do, make a new signature file and sign its page.
+- The signature file also has the fingerprint of the audit trail. So the signed page shows later that the trail up to then was not written anew.
+- Do not list `audit-trail.csv` in the map folder: it changes with the next step. To seal the trail, export it first.
+- If a file is no longer as it was exported, the program says so.
+
+**To check,** put the files beside the signature file and choose **Tools → Check sealed files…** Then compare the SHA-256 it shows with the signed page.
+On the command line: `lio-sam-offline check-seal signature-file.txt --expect "SHA-256 on the page"`. Without this program:
+`sha256sum signature-file.txt`, then `sha256sum -c signature-file.txt`.
 
 ## Limits
 - The program cannot check who sat at the computer, whether a reason is true, or whether the clock was right.

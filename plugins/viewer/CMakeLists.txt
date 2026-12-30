@@ -19,7 +19,7 @@ set(CMAKE_AUTORCC ON)
 add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.cpp trajectory_editor.cpp node_panel.cpp node_panel.hpp
             help_window.cpp help_window.hpp guide.qrc scroll_panel.hpp landmark_panel.cpp landmark_panel.hpp
             path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp
-            ../audit/audit_window.cpp ../audit/audit_window.hpp
+            ../audit/audit_window.cpp ../audit/audit_window.hpp ../audit/seal_dialog.cpp ../audit/seal_dialog.hpp
             ../rebuild/rebuild_dialog.cpp ../rebuild/rebuild_dialog.hpp
             ../imu-vision/imu_view.cpp ../imu-vision/imu_view.hpp ../imu-vision/mounting.cpp ../imu-vision/mounting.hpp
             ../measure/measure_overlay.cpp ../measure/measure_overlay.hpp ../measure/measure_panel.cpp ../measure/measure_panel.hpp
