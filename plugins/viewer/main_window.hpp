@@ -32,12 +32,14 @@ class QSlider;
 
 namespace lio_sam_offline {
 
+class AuditWindow;
 class HelpWindow;
 class NodePanel;
 class LandmarkPanel;
 class MeasureOverlay;
 class MeasurePanel;
 class PathPanel;
+class ReasonBar;
 class ShiftOverlay;
 class ShiftPanel;
 enum class ShiftSince;
@@ -137,6 +139,13 @@ class MainWindow : public QMainWindow {
 
   const Map& map() const { return map_; }
 
+  // What was done to the map. Not part of what undo() takes back.
+  const AuditTrail& trail() const { return trail_; }
+  void giveReason(const QString& reason, const std::vector<std::size_t>& steps);
+  void showTrail();
+  void checkSavedFiles();
+  void exportTrailTo(const QString& path);  // .html or .csv
+
   Scene& scene() { return scene_; }
 
  signals:
@@ -162,9 +171,16 @@ class MainWindow : public QMainWindow {
     std::optional<Doubt> doubt;
     bool adjusted, edited;
     std::optional<PathBefore> before;
+    std::size_t steps;  // in the audit trail, before the one that this can undo
   };
   void remember();
-  void changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected);
+  // Adds to the audit trail, after remember() and the change, or with nothing to compare if `path` is false.
+  void note(const QString& step, const QString& details, std::vector<AuditFile> files = {}, bool path = true);
+  void trailChanged();
+  Map withTrail() const;  // the map as it is to be saved
+  void chooseTrailExport();
+  void changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected,
+                  const QString& step, const QString& details);
   void showSelection();
   void showNode();
   void showTies(const std::vector<TrajectoryPoint>& path);
@@ -210,7 +226,7 @@ class MainWindow : public QMainWindow {
   void chooseTrajectoryExport();
   void chooseReference();
   void chooseCorrection();
-  void setReference(Track track, const QString& name, const ReferenceSettings& settings);
+  void setReference(Track track, const QString& name, const ReferenceSettings& settings, const QString& path);
   void showProfile();  // the heights of the path, those before, and those of the control points
   void dragProfile(const std::vector<double>& rise, const QString& setTo, bool done);
   void showReference();  // and what it says about the path
@@ -230,7 +246,7 @@ class MainWindow : public QMainWindow {
   void showLandmarks();
   void setMap(Map map, const QString& title, bool unsaved);
   void showProgress();
-  void changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change);
+  void changeLandmarks(const std::function<void(std::vector<Landmark>&)>& change, const QString& file = {});
   // Runs `work` on another thread, then `done` with its result on this one.
   template <class T>
   void inBackground(const QString& what, std::function<T()> work, std::function<void(T)> done);
@@ -268,6 +284,9 @@ class MainWindow : public QMainWindow {
   bool editorHid_ = false;               // the panel for stretches
   std::size_t visit_ = 0;                // the sighting last zoomed to
   HelpWindow* help_ = nullptr;           // once opened
+  AuditTrail trail_;
+  AuditWindow* audit_ = nullptr;  // once opened
+  ReasonBar* reasons_;
   QCheckBox* slice_;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;
   QCheckBox* layers_[kLayers];
@@ -301,9 +320,9 @@ class MainWindow : public QMainWindow {
   Eigen::Vector3d antenna_ = Eigen::Vector3d::Zero();
   // The reference, with Unix times and its time offset in them.
   std::optional<Track> reference_;
-  QString gpsName() const;  // of the bag, as a reference
-  QString referenceName_;
-  ReferenceSettings referenceSettings_;  // as last chosen
+  QString gpsName() const;                 // of the bag, as a reference
+  QString referenceName_, referencePath_;  // the file; empty for the GPS of the bag
+  ReferenceSettings referenceSettings_;    // as last chosen
   // The reference in the map's coordinates. Kept while those stay the same: it can have a million positions.
   std::optional<Reference> placed_;
   std::optional<Eigen::Vector3d> placedOrigin_;

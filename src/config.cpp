@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 
 #include "text_file.hpp"
@@ -192,8 +193,7 @@ void checkConfig(const Config& c) {
 #undef NOT_NEGATIVE
 }
 
-void saveConfig(const Config& c, const std::string& path) {
-  checkConfig(c);
+std::string configText(const Config& c) {
   YAML::Emitter out;
   out.SetFloatPrecision(9);
   out.SetDoublePrecision(17);
@@ -227,7 +227,23 @@ void saveConfig(const Config& c, const std::string& path) {
 #undef WRITE
   // clang-format on
   out << YAML::EndMap << YAML::EndMap << YAML::EndMap;
-  writeFile(path, std::string(out.c_str()) + "\n");
+  return std::string(out.c_str()) + "\n";
+}
+
+void saveConfig(const Config& c, const std::string& path) {
+  checkConfig(c);
+  writeFile(path, configText(c));
+}
+
+std::string settingsLine(const Config& c) {
+  std::istringstream all(configText(c));
+  std::string out;
+  for (std::string line; std::getline(all, line);) {
+    const auto from = line.find_first_not_of(' ');
+    if (from == std::string::npos || line.back() == ':') continue;  // the headings
+    out += (out.empty() ? "" : "; ") + line.substr(from);
+  }
+  return out;
 }
 
 }  // namespace lio_sam_offline

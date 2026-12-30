@@ -17,9 +17,10 @@ New here? Start with those, or read the first four pages in order.
 9. [Control points](control-points.md): import, place, adjust, recommendations
 10. [Georeferencing and LAS](georeference.md): GPS, coordinate systems, LAS files
 11. [Survey report](report.md): errors, check points, adjusting and running again
-12. [Method and mathematics](methodology.md): how Adjust works, guidelines for the trajectory, standards, limits, use as evidence
-13. [Files and export](files.md): formats, the map folder, coordinates
-14. [Command line](command-line.md): commands, and many recordings at once
-15. [Troubleshooting](troubleshooting.md): messages and bad maps
+12. [Audit trail](audit.md): who changed what in a map, when and why
+13. [Method and mathematics](methodology.md): how Adjust works, guidelines for the trajectory, standards, limits, use as evidence
+14. [Files and export](files.md): formats, the map folder, coordinates
+15. [Command line](command-line.md): commands, and many recordings at once
+16. [Troubleshooting](troubleshooting.md): messages and bad maps
 
 For programmers: [Development](development.md)

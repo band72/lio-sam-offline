@@ -12,6 +12,9 @@ request. To format your changes: `git ls-files '*.cpp' '*.hpp' | xargs clang-for
 path. It needs NumPy and a map whose last step was **Adjust map**. The mathematics: [methodology](../docs/guide/methodology.md).
 Run it after changing `src/adjustment.cpp`.
 
+## Independent check of the audit trail
+`python3 tests/independent/check_audit.py MAP_FOLDER` checks the chain of hashes and the files of the map. It needs only Python.
+
 ## Campus regression check
 CI does not have the campus bag (1.7 GB), so run this before merging anything that can affect the map:
 

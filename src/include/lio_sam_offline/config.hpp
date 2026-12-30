@@ -64,5 +64,6 @@ void checkConfig(const Config& config);
 
 // Writes every setting this program uses, in the form loadConfig() reads. Replaces `path` only once complete.
 void saveConfig(const Config& config, const std::string& path);
+std::string settingsLine(const Config& config);  // the same on one line, for the audit trail
 
 }  // namespace lio_sam_offline

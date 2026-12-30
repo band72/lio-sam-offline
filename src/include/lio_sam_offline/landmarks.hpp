@@ -49,6 +49,7 @@ enum class Influence {
   None,
   Placed,      // the map was shifted and turned onto it
   LastAdjust,  // adjusting again without it undoes this
+  Edited,      // the path was edited by hand where it was placed, perhaps to make it fit
   ForGood      // the path has been edited or corrected since, so Adjust starts from what it had bent
 };
 Influence influenceOf(const Map& map, const Landmark& landmark);

@@ -358,4 +358,10 @@ std::vector<Finding> checkPath(const Map& map) {
   return out;
 }
 
+std::string describe(const Corrected& c) {
+  return "The path was bent towards the reference: " + std::to_string(c.used) + " of its positions used, " +
+         std::to_string(c.rejected) + " that contradicted the rest left out" +
+         format(". Its accuracy was taken as %.4f m, and the path moved by at most %.4f m", c.sigma, c.largestMove);
+}
+
 }  // namespace lio_sam_offline

@@ -11,6 +11,7 @@
 #include "lio_sam_offline/image_projection.hpp"
 #include "lio_sam_offline/imu.hpp"
 #include "platform.hpp"
+#include "text_file.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -237,6 +238,17 @@ Rebuilt rebuildMap(const Map& map, const std::string& bag, const Config& config,
   out.map = map;
   kept.into(out.map);
   out.map.rebuilt = RebuildRecord{options.spacing, options.everyScan, out.scans, out.missing};
+  return out;
+}
+
+std::string describe(const Rebuilt& r) {
+  std::string out = "All points were read again from the recording and put along the path: " + std::to_string(r.scans) +
+                    " scans, " + std::to_string(r.missing) + " that could not be read, " +
+                    std::to_string(r.map.cloud ? r.map.cloud->size() : 0) + " of " + std::to_string(r.measured) + " points kept";
+  if (const auto& how = r.map.rebuilt) {
+    if (!how->everyScan) out += ", keyframes only";
+    out += how->spacing > 0 ? format(", one in each cube with sides of %g m", how->spacing) : std::string(", not thinned");
+  }
   return out;
 }
 

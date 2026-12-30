@@ -85,12 +85,15 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
       ([guide](docs/guide/editing.md#rebuild-from-the-recording))
 
 ### Findings for the next iteration (2026-12-30)
-Found while writing the paper's sections on rebuilding and on editing by hand. Not started.
+Found while writing the paper's sections on rebuilding and on editing by hand.
 
-- [ ] **The report can miss edits by hand.** It says "edited" only if the map was adjusted to landmarks and not corrected to a reference.
-      Record every edit in `history.csv`, as rebuilding does now, and always report it
-- [ ] Record where, by how much and when the path was edited, and list that in the report. Now the surveyor has to write it down
-- [ ] A check point is still called independent after the path was edited by hand near it. Warn about that in the report
+- [x] **Audit trail**, a record of its own beside the survey report, for a trial or state requirements ([guide](docs/guide/audit.md)): every
+      step with date, version, who, where, how far and why; hashes of recording, control and map files; a chain of hashes; its own export
+      and check. The report has only its fingerprint
+- [x] The report says in every case that the path was edited by hand, and does not call a check point independent if it was there
+- [ ] Find out what the states concerned and Rules 902(13) and 902(14) ask of such a record, with a lawyer, and adapt the export
+- [ ] Record exports too: which LAS file was handed over, with its hash
+- [ ] A trusted time stamp or digital signature for the fingerprint, so that it need not be kept elsewhere by hand
 - [ ] Rebuilding leaves the errors at check points as they were, because each sighting stays tied to its keyframe. Offer to place the check
       points again in the rebuilt map, or have the report say that they do not test the rebuilt points
 - [ ] The path can be corrected after rebuilding, and the report does not say so. Record it, and suggest rebuilding again

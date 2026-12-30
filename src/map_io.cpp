@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <future>
 #include <stdexcept>
 
 #include "text_file.hpp"
@@ -147,6 +148,16 @@ void readAccuracy(const fs::path& path, Map& map) {
 Map open(const std::string& path, bool withCloud) {
   const QuietPcl quiet;
   Map map;
+  // At the same time, because hashing a large map takes a while too.
+  std::future<std::vector<std::string>> outside;
+  if (withCloud && fs::exists(fs::path(path) / kAuditFile)) {
+    map.audit = readTrail(path);
+    outside = std::async(std::launch::async, [trail = map.audit, path] {
+      auto problems = checkTrail(trail);
+      for (auto& p : checkFiles(trail, path)) problems.push_back(std::move(p));
+      return problems;
+    });
+  }
   const fs::path dir = path, poses = dir / "transformations.pcd";
   const bool folder = fs::is_directory(dir);
   if (withCloud)
@@ -184,6 +195,8 @@ Map open(const std::string& path, bool withCloud) {
       if (!cell(2).empty() && !cell(3).empty())
         p.surveyed = {std::stod(cell(2)), std::stod(cell(3)), p.hasHeight ? std::stod(cell(4)) : 0};
       if (cells[0] == "corrected") h.corrected = true;
+      if (cells[0] == "edited") h.edited = true;
+      if (cells[0] == "edited_at") h.editedAt.push_back(p);
       if (cells[0] == "placed") h.placed = true;
       if (cells[0] == "moved_whole") h.movedWhole = true;
       if (cells[0] == "placed_by") h.placedBy.push_back(p);
@@ -232,6 +245,12 @@ Map open(const std::string& path, bool withCloud) {
       if (h.placedBy.size() < 2) h.placedBy.clear();
     }
   }
+  if (outside.valid())
+    if (const auto problems = outside.get(); !problems.empty()) {
+      std::string all;
+      for (const auto& x : problems) all += (all.empty() ? "" : " ") + x;
+      record(map.audit, {"outside", all, "", "", {}, {}});
+    }
   return map;
 }
 
@@ -289,7 +308,16 @@ Eigen::Vector3d rollPitchYawOf(const Eigen::Matrix3d& r) {
   return {std::atan2(r(2, 1), r(2, 2)), std::asin(std::clamp(-r(2, 0), -1.0, 1.0)), std::atan2(r(1, 0), r(0, 0))};
 }
 
-void saveMap(const Map& map, const std::string& dir) {
+const std::vector<std::string>& mapFiles() {
+  static const std::vector<std::string> all = {"GlobalMap.pcd",  "transformations.pcd", "keyframes.csv",  "origin.csv",
+                                               "misclosure.csv", "loops.csv",           "unadjusted.pcd", "scans.csv",
+                                               "accuracy.csv",   "history.csv",         "landmarks.csv"};
+  return all;
+}
+
+namespace {
+
+AuditTrail saveAs(const Map& map, const std::string& dir, const std::string& what) {
   if (!map.cloud || map.cloud->empty()) throw std::runtime_error("the map has no points, so there is nothing to save");
   checkOutputFolder(dir);
   fs::create_directories(dir);
@@ -348,6 +376,7 @@ void saveMap(const Map& map, const std::string& dir) {
     const std::size_t nothing = text.size();
     if (h.corrected) text += "corrected,,,,\n";
     if (h.placed) text += "placed,,,,\n";
+    if (h.edited) text += "edited,,,,\n";
     if (h.movedWhole) text += "moved_whole,,,,\n";
     if (const auto& r = map.rebuilt)
       text += format("rebuilt,%s,%.9g,%zu,%zu\n", r->everyScan ? "all" : "keyframes", r->spacing, r->scans, r->missing);
@@ -361,17 +390,36 @@ void saveMap(const Map& map, const std::string& dir) {
     add("levelled_by", h.levelledBy);
     add("shaped_by", h.landmarks);
     add("adjusted_to", h.lastAdjust);
+    add("edited_at", h.editedAt);
     if (text.size() > nothing || !map.landmarks.empty()) writeFile(at("history.csv"), text);
   }
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
-  exportCloud(*map.cloud, at("GlobalMap.pcd"));  // last: a folder that has it is complete
+  exportCloud(*map.cloud, at("GlobalMap.partial.pcd"));
+  AuditNote note{"save", what, "", "", {}, {}};
+  for (const auto& name : mapFiles()) {
+    const bool points = name == "GlobalMap.pcd";
+    const std::string file = at(points ? "GlobalMap.partial.pcd" : name.c_str());
+    if (!fs::exists(file)) continue;
+    note.files.push_back(fingerprint(file).at(0));
+    note.files.back().name = name;
+  }
+  AuditTrail trail = map.audit;
+  record(trail, note);
+  writeTrail(trail, at(kAuditFile));
+  fs::rename(at("GlobalMap.partial.pcd"), at("GlobalMap.pcd"));  // last: a folder that has it is complete
+  return trail;
 }
 
-void replaceMap(const Map& map, const std::string& dir) {
+std::string nameOf(const std::string& dir) { return (fs::absolute(dir) / "").parent_path().filename().string(); }
+
+}  // namespace
+
+AuditTrail saveMap(const Map& map, const std::string& dir) { return saveAs(map, dir, "Saved as " + nameOf(dir)); }
+
+AuditTrail replaceMap(const Map& map, const std::string& dir) {
   // GlobalMap.pcd leaves first and arrives last, because a folder that has it is complete.
-  static const char* const kFiles[] = {"GlobalMap.pcd",  "transformations.pcd", "keyframes.csv",  "origin.csv",
-                                       "misclosure.csv", "loops.csv",           "unadjusted.pcd", "scans.csv",
-                                       "accuracy.csv",   "history.csv",         "landmarks.csv"};
+  std::vector<std::string> files = mapFiles();
+  files.push_back(kAuditFile);
   const fs::path folder(dir), before = folder / "previous-version";
   if (!fs::exists(folder / "GlobalMap.pcd")) return saveMap(map, dir);
 
@@ -384,13 +432,15 @@ void replaceMap(const Map& map, const std::string& dir) {
     moved.push_back({from, to});
   };
   const fs::path older = fresh / "older";  // the version that previous-version holds now
+  AuditTrail trail;
   try {
-    saveMap(map, fresh.string());
+    trail =
+        saveAs(map, fresh.string(), "Saved over " + nameOf(dir) + ". The version before is in its subfolder previous-version");
     fs::create_directory(older);
     fs::create_directories(before);
-    for (const char* f : kFiles) move(before / f, older / f);
-    for (const char* f : kFiles) move(folder / f, before / f);
-    for (auto f = std::rbegin(kFiles); f != std::rend(kFiles); ++f) move(fresh / *f, folder / *f);
+    for (const auto& f : files) move(before / f, older / f);
+    for (const auto& f : files) move(folder / f, before / f);
+    for (auto f = files.rbegin(); f != files.rend(); ++f) move(fresh / *f, folder / *f);
   } catch (const std::exception& e) {
     std::error_code error;
     for (auto m = moved.rbegin(); m != moved.rend() && !error; ++m) fs::rename(m->second, m->first, error);
@@ -401,6 +451,7 @@ void replaceMap(const Map& map, const std::string& dir) {
   }
   std::error_code error;
   fs::remove_all(fresh, error);
+  return trail;
 }
 
 void exportTrajectory(const Map& map, const std::string& path) {

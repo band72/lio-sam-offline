@@ -19,6 +19,7 @@ set(CMAKE_AUTORCC ON)
 add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.cpp trajectory_editor.cpp node_panel.cpp node_panel.hpp
             help_window.cpp help_window.hpp guide.qrc scroll_panel.hpp landmark_panel.cpp landmark_panel.hpp
             path_panel.cpp path_panel.hpp export_dialog.cpp export_dialog.hpp
+            ../audit/audit_window.cpp ../audit/audit_window.hpp
             ../rebuild/rebuild_dialog.cpp ../rebuild/rebuild_dialog.hpp
             ../imu-vision/imu_view.cpp ../imu-vision/imu_view.hpp ../imu-vision/mounting.cpp ../imu-vision/mounting.hpp
             ../measure/measure_overlay.cpp ../measure/measure_overlay.hpp ../measure/measure_panel.cpp ../measure/measure_panel.hpp
@@ -30,20 +31,9 @@ add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.c
             ../georeference/system_picker.cpp ../georeference/system_picker.hpp
             ../trajectory/track_graph.cpp ../trajectory/track_graph.hpp ../trajectory/trajectory_panel.cpp ../trajectory/trajectory_panel.hpp
             ../trajectory/trajectory_dialogs.cpp ../trajectory/trajectory_dialogs.hpp scene.cpp scene.hpp settings_dialog.cpp settings_dialog.hpp)
-target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ../imu-vision ../params ../rebuild)
+target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ../imu-vision ../params ../rebuild ../audit)
 target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt::Widgets Qt::Concurrent Qt::Network ${VTK_LIBRARIES})
 target_compile_definitions(lio_sam_viewer_ui PUBLIC LIO_SAM_VERSION="${PROJECT_VERSION}")
-# The source revision, for the About box: a survey record names it. Empty when not built from a git checkout.
-set(LIO_SAM_REVISION "" CACHE STRING "Source revision, for a build from a copy of the sources; otherwise git says it")
-if(NOT LIO_SAM_REVISION)
-  execute_process(COMMAND git -C ${PROJECT_SOURCE_DIR} describe --always --dirty --exclude=* --abbrev=9
-                  OUTPUT_VARIABLE LIO_SAM_REVISION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-endif()
-foreach(file HEAD index)
-  if(EXISTS ${PROJECT_SOURCE_DIR}/.git/${file})
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/.git/${file})
-  endif()
-endforeach()
 set_source_files_properties(main_menu.cpp PROPERTIES COMPILE_DEFINITIONS LIO_SAM_REVISION="${LIO_SAM_REVISION}")
 target_compile_options(lio_sam_viewer_ui PRIVATE ${LIO_SAM_WARNINGS})
 

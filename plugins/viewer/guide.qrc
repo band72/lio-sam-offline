@@ -13,6 +13,7 @@
     <file alias="trajectory.md">../../docs/guide/trajectory.md</file>
     <file alias="control-points.md">../../docs/guide/control-points.md</file>
     <file alias="georeference.md">../../docs/guide/georeference.md</file>
+    <file alias="audit.md">../../docs/guide/audit.md</file>
     <file alias="report.md">../../docs/guide/report.md</file>
     <file alias="methodology.md">../../docs/guide/methodology.md</file>
     <file alias="files.md">../../docs/guide/files.md</file>

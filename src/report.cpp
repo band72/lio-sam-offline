@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "coordinates.hpp"
+#include "html.hpp"
+#include "lio_sam_offline/audit.hpp"
 #include "point_errors.hpp"
 #include "shift.hpp"
 #include "text_file.hpp"
@@ -14,18 +16,6 @@ namespace {
 using Eigen::Vector2d;
 using Eigen::Vector3d;
 
-std::string safe(const std::string& text) {
-  std::string out;
-  for (const char c : text) switch (c) {
-      case '&': out += "&amp;"; break;
-      case '<': out += "&lt;"; break;
-      case '>': out += "&gt;"; break;
-      case '"': out += "&quot;"; break;
-      case '\n': out += "<br>"; break;
-      default: out += c;
-    }
-  return out;
-}
 std::string number(double v, int digits = 3) { return format("%.*f", digits, v); }
 
 std::string difference(double v) {
@@ -47,13 +37,6 @@ std::string table(const std::vector<std::string>& head, const Rows& rows) {
   }
   return out + "</tbody></table>\n";
 }
-std::string facts(const std::vector<std::pair<std::string, std::string>>& items) {
-  std::string out = "<table class=facts>\n";
-  for (const auto& [name, value] : items)
-    if (!value.empty()) out += "<tr><th>" + name + "</th><td>" + value + "</td></tr>\n";
-  return out + "</table>\n";
-}
-
 std::int64_t nanoseconds(const TrajectoryPoint& p) { return p.timeNs != 0 ? p.timeNs : std::llround(p.time * 1e9); }
 
 std::string timeText(const TrajectoryPoint& p) {
@@ -122,7 +105,8 @@ Map inUnits(const Map& map, double metres) {
     if (l.surveyed) *l.surveyed /= metres;
     for (auto& s : l.seen) s.local /= metres;
   }
-  for (auto* points : {&out.history.placedBy, &out.history.levelledBy, &out.history.landmarks, &out.history.lastAdjust})
+  for (auto* points :
+       {&out.history.placedBy, &out.history.levelledBy, &out.history.landmarks, &out.history.lastAdjust, &out.history.editedAt})
     for (auto& p : *points)
       if (p.surveyed) *p.surveyed /= metres;
   out.misclosure.error /= metres, out.misclosure.corrected /= metres, out.misclosure.length /= metres;
@@ -343,6 +327,15 @@ Horizontal95 horizontal95(const Accuracy& a) {
   const double low = std::min(a.x, a.y), high = std::max(a.x, a.y);
   if (low >= 0.6 * high) return {2.4477 * 0.5 * (a.x + a.y), false};
   return {1.96 * a.horizontal, true};
+}
+
+// Whoever holds this report can tell whether a trail that is shown later is the same up to here.
+std::string trailText(const AuditTrail& trail) {
+  if (trail.empty()) return "";
+  const auto steps = trail.steps();
+  return std::to_string(steps.size()) + (steps.size() == 1 ? " step" : " steps") + ", kept with the map" +
+         (steps.back().step == "save" ? "" : ", not all of them saved yet") +
+         ". Fingerprint of the last: " + safe(trail.fingerprint());
 }
 
 std::string rebuiltText(const RebuildRecord& r, const LengthUnit& unit) {
@@ -718,22 +711,6 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
          "The errors include how exactly each point was picked in the map, and the errors of the survey.</p>\n";
 }
 
-const char* const kStyle = R"(
-body{font:14px/1.45 system-ui,'Noto Sans',sans-serif;color:#1b1f23;max-width:800px;margin:24px auto;padding:0 16px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;border-bottom:1px solid #aab;padding-bottom:3px}
-table{border-collapse:collapse;width:100%;margin:8px 0;font-variant-numeric:tabular-nums}
-th,td{border-bottom:1px solid #dde;padding:3px 6px;text-align:right;overflow-wrap:anywhere}
-thead th{overflow-wrap:normal}th:first-child,td:first-child,.facts td{text-align:left}thead{display:table-header-group}tr{break-inside:avoid}
-.facts th{width:32%;font-weight:600}.note{color:#555;font-size:12.5px}.warn{border-left:4px solid #c77700;padding:4px 10px;margin:8px 0}
-svg{width:100%;margin-top:4px;border:1px solid #ccd;break-inside:avoid}svg text{font-size:12px;paint-order:stroke;stroke:#fff;stroke-width:3px}
-.path{fill:none;stroke:#2563a8;stroke-width:1.6}.start{fill:#1a8f3c}.end{fill:#c62828}.control{fill:#fff;stroke:#111;stroke-width:1.5}
-.graph text{stroke:none;fill:#444;font-size:11px}.grid{stroke:#dde;fill:none}.zero{stroke:#889;fill:none}blockquote{margin:8px 0;padding:2px 14px;border-left:4px solid #2563a8}
-.check{fill:#fff;stroke:#111;stroke-width:1.5}.other{fill:#777}.error{stroke:#c62828;stroke-width:1.5}.bar{fill:none;stroke:#111;stroke-width:1.5}
-.shift{stroke-width:2}.was{fill:none;stroke:#8a9099;stroke-width:1.4}.now{fill:none;stroke:#111;stroke-width:1.4}
-.sign td{height:44px;vertical-align:bottom;border-bottom:1px solid #333;width:33%}.sign{border-spacing:20px 0;border-collapse:separate}
-@page{margin:16mm}@media print{body{margin:0;max-width:none;font-size:11px}h2,h3,h3+.note{break-after:avoid}}
-)";
-
 }  // namespace
 
 Accuracy accuracy(const Map& map, bool checkPoints) {
@@ -831,13 +808,17 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                                             : ""},
                 {"Method", std::string("Lidar and IMU mapping (LIO-SAM)") +
                                (history.corrected ? ", then corrected to a reference trajectory" : "") +
+                               (history.edited && !map.unadjusted.empty() ? ", then edited by hand" : "") +
                                (!map.unadjusted.empty()        ? ", then adjusted to landmarks"
                                 : !history.corrected && fitted ? ", then adjusted to landmarks and edited"
+                                : history.edited               ? ", then edited"
                                                                : "") +
+                               (history.edited && map.unadjusted.empty() ? " by hand" : "") +
                                (whole ? ", then moved as a whole onto control points" : "")},
+                {"Audit trail", trailText(map.audit)},
                 {"Notes", safe(details.notes)}});
 
-  std::string notUsed, forGood, lastUsed, placers;
+  std::string notUsed, forGood, lastUsed, placers, edited;
   std::size_t left = 0;  // control points that Adjust can use
   for (const auto& l : all) {
     if (!l.surveyed || l.seen.empty()) continue;
@@ -851,10 +832,11 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
       case Influence::ForGood: add(forGood); break;
       case Influence::LastAdjust: add(lastUsed); break;
       case Influence::Placed: add(placers); break;
+      case Influence::Edited: add(edited); break;
       case Influence::None: break;
     }
   }
-  const bool independent = forGood.empty() && lastUsed.empty() && placers.empty();
+  const bool independent = forGood.empty() && lastUsed.empty() && placers.empty() && edited.empty();
   out += "<h2>Accuracy</h2>\n" + accuracyTable(map.origin ? control : Accuracy{}, map.origin ? check : Accuracy{},
                                                notUsed.empty() && !whole, independent, unit);
   const auto warn = [&](const std::string& text) { out += "<p class=warn>" + text + "</p>\n"; };
@@ -867,6 +849,9 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   if (!lastUsed.empty()) warn("Not independent: Adjust used " + lastUsed + " before it became a check point. " + again);
   if (!placers.empty())
     warn("Not independent: the map was shifted and turned onto " + placers + " before it became a check point. " + redo);
+  if (!edited.empty())
+    warn("Not known to be independent: the path was edited by hand where " + edited +
+         " was already placed, and a path can be moved until a check point fits. Survey another point and place it now.");
   if (!notUsed.empty()) warn("Surveyed and placed, but the map has not been adjusted to: " + notUsed + ".");
   if (!map.origin)
     warn(

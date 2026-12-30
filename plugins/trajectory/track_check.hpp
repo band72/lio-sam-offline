@@ -72,6 +72,7 @@ struct Corrected {
 // Bends the path to a more accurate trajectory, such as post-processed GNSS/INS, and tells how accurate each keyframe is
 // then. Surveyed landmarks count as well. Throws std::runtime_error, saying why, if the two do not fit together.
 Corrected correct(const Map& map, const Track& reference, const CorrectOptions& options = {});
+std::string describe(const Corrected& result);  // for the audit trail, in metres
 
 // Something about the path itself that deserves a look.
 struct Finding {

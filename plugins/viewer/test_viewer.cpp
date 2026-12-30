@@ -21,10 +21,13 @@
 #include <QSlider>
 #include <QSignalSpy>
 #include <QStatusBar>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
+#include <QToolBar>
 #include <QToolButton>
 #include <QMenu>
 #include <QMenuBar>
@@ -50,6 +53,7 @@
 #include "../../tests/made_up_ouster.hpp"
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
+#include "audit_window.hpp"
 #include "coordinates.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/imu.hpp"
@@ -221,6 +225,7 @@ class ViewerTest : public QObject {
 
  private slots:
   void initTestCase() {
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, at("settings"));  // not those of whoever runs this
     MapCloud c;
     for (int i = 0; i < 5; ++i) {
       pcl::PointXYZI p;
@@ -702,6 +707,8 @@ class ViewerTest : public QObject {
     QCOMPARE(h->place(), QString("viewer#mouse"));
     menuLine(w, {"Help", "Results", "Survey report"})->trigger();
     QCOMPARE(h->place(), QString("report"));
+    menuLine(w, {"Help", "Audit trail"})->trigger();
+    QCOMPARE(h->place(), QString("audit"));
     menuLine(w, {"Help", "Rebuilding from the recording"})->trigger();
     QCOMPARE(h->place(), QString("editing#rebuild-from-the-recording"));
     QVERIFY(h->atHeading());
@@ -713,6 +720,110 @@ class ViewerTest : public QObject {
     QVERIFY(about && about->text().contains("Version " LIO_SAM_VERSION));
     QVERIFY(w.windowTitle().endsWith("LIO-SAM Offline Viewer " LIO_SAM_VERSION));
     about->close();
+  }
+
+  void auditTrailRecordsEveryStepAndUndo() {
+    setOperatorName("Jane Doe");
+    MainWindow w;
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    const auto kinds = [&] {
+      QStringList out;
+      for (const auto& s : w.trail().steps()) out << QString::fromStdString(s.step);
+      return out.join(" ");
+    };
+    auto* bar = w.findChild<QToolBar*>("reasonBar");
+    QVERIFY(bar && bar->isHidden());
+    QCOMPARE(kinds().section(' ', 0, 0), QString("start"));
+    const auto opened = kinds();
+    QCOMPARE(result(w, [&] { w.addLandmark(0, "A", Eigen::Vector3d(0, 1, 0)); }), QString());
+    QVERIFY(bar->isHidden());
+    w.selectStretch(1, 2);
+    w.setFlat(false);
+    QCOMPARE(result(w, [&] { w.editPath({{0.5, 0, 0.25}, {0, 0, 0}}, 0); }), QString());
+    QCOMPARE(kinds(), opened + " landmarks edit");
+    const std::size_t edit = w.trail().lines.size();
+    const auto last = w.trail().steps().back();
+    QCOMPARE(QString::fromStdString(last.from + "-" + last.to), QString("1-2"));
+    QCOMPARE(QString::fromStdString(last.horizontal + " " + last.height), QString("0.5000 +0.2500"));
+    QVERIFY(QString::fromStdString(last.by).startsWith("Jane Doe ("));
+    QVERIFY(!bar->isHidden());  // it asks why
+    auto* why = w.findChild<QLineEdit*>("editReason");
+    why->setText("Double wall");
+    QTest::keyClick(why, Qt::Key_Return);
+    QVERIFY(bar->isHidden() && why->text().isEmpty());
+    QCOMPARE(kinds(), opened + " landmarks edit reason");
+    QCOMPARE(w.trail().steps().back().about, std::vector<std::size_t>{edit});
+    w.undo();
+    QCOMPARE(kinds(), opened + " landmarks edit reason undo");  // nothing is taken out of the trail
+    QCOMPARE(w.trail().steps().back().about, std::vector<std::size_t>{edit});
+    QCOMPARE(QString::fromStdString(w.trail().steps().back().height), QString("-0.2500"));
+    QCOMPARE(result(w, [&] { w.editPath({{1, 0, 0}, {0, 0, 0}}, 0); }), QString());
+    QVERIFY(!bar->isHidden());
+    w.findChild<QPushButton*>("laterReason")->click();
+    QVERIFY(bar->isHidden());
+    w.resetMap();
+    const auto before = w.trail().lines;
+    const QString folder = at("audited");
+    QCOMPARE(result(w, [&] { w.saveMapTo(folder); }), QString());
+    QVERIFY(w.statusBar()->currentMessage().contains("Without a reason yet: 1 step"));
+    QCOMPARE(w.trail().lines.size(), before.size() + 1);
+    QCOMPARE(readTrail(folder.toStdString()).lines, w.trail().lines);
+    QVERIFY(checkTrail(w.trail()).empty());
+    QVERIFY(!enabled(w, "saveMap"));
+    w.selectStretch(1, 2);
+    QCOMPARE(result(w, [&] { w.editPath({{1, 0, 0}, {0, 0, 0}}, 0); }), QString());
+    QCOMPARE(result(w, [&] { w.save(); }), QString());
+    const AuditTrail saved = readTrail(folder.toStdString());
+    QVERIFY(std::equal(before.begin(), before.end(), saved.lines.begin()));
+    QVERIFY(checkFiles(saved, folder.toStdString()).empty());
+    setOperatorName("");
+  }
+
+  void auditWindowShowsChecksAndExports() {
+    MainWindow w;
+    w.show();
+    QVERIFY(!menuLine(w, {"Tools", "Audit trail…"})->isEnabled());
+    const QString folder = at("audited-window");
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    w.selectStretch(1, 2);
+    QCOMPARE(result(w, [&] { w.editPath({{0.5, 0, 0}, {0, 0, 0}}, 0); }), QString());
+    QCOMPARE(result(w, [&] { w.saveMapTo(folder); }), QString());
+    menuLine(w, {"Tools", "Audit trail…"})->trigger();
+    auto* a = w.findChild<AuditWindow*>();
+    QVERIFY(a && a->isVisible());
+    auto* steps = a->findChild<QTableWidget*>("auditSteps");
+    QCOMPARE(steps->rowCount(), int(w.trail().lines.size()));
+    QCOMPARE(a->findChild<QLineEdit*>("auditFingerprint")->text(), QString::fromStdString(w.trail().fingerprint()));
+    QVERIFY(a->findChild<QLabel*>("auditState")->text().contains("One edit by hand without a reason"));
+    const int edit = int(w.trail().lines.size()) - 2;
+    QCOMPARE(steps->item(edit, 4)->text(), QString("None yet"));
+    auto* give = a->findChild<QPushButton*>("auditGive");
+    QVERIFY(!give->isEnabled());
+    steps->selectRow(edit);
+    QVERIFY(a->findChild<QPlainTextEdit*>("auditDetails")->toPlainText().startsWith("Positions 1 to 2 shifted by 0.5000"));
+    a->findChild<QLineEdit*>("auditReason")->setText("Drift in the corridor");
+    QVERIFY(give->isEnabled());
+    give->click();
+    QCOMPARE(steps->item(edit, 4)->text(), QString("Drift in the corridor"));
+    QVERIFY(enabled(w, "saveMap"));  // the trail is part of the map
+    QVERIFY(a->findChild<QLabel*>("auditState")->text().contains("not saved yet"));
+    QCOMPARE(result(w, [&] { w.save(); }), QString());
+    auto* files = a->findChild<QLabel*>("auditFiles");
+    QCOMPARE(result(w, [&] { a->findChild<QPushButton*>("auditCheck")->click(); }), QString());
+    QVERIFY(files->text().contains("are those that the program saved"));
+    std::ofstream((folder + "/history.csv").toStdString(), std::ios::app) << "placed,,,,\n";
+    QCOMPARE(result(w, [&] { w.checkSavedFiles(); }), QString());
+    QVERIFY(files->text().contains("history.csv was changed"));
+    QCOMPARE(result(w, [&] { w.exportTrailTo(at("trail.html")); }), QString());
+    QFile page(at("trail.html"));
+    QVERIFY(page.open(QFile::ReadOnly));
+    const QString html = QString::fromUtf8(page.readAll());
+    QVERIFY(html.contains("Drift in the corridor") && html.contains("history.csv was changed"));
+    MainWindow again;
+    QCOMPARE(result(again, [&] { again.openMapAt(folder); }), QString());
+    QVERIFY(again.statusBar()->currentMessage().startsWith("Careful: history.csv was changed"));
+    QCOMPARE(QString::fromStdString(again.trail().steps().back().step), QString("outside"));
   }
 
   void adjustExplainsWhatIsMissing() {
@@ -1929,7 +2040,7 @@ class ViewerTest : public QObject {
     QVERIFY(w.statusBar()->currentMessage().startsWith("Rebuilt from 120 scans"));
     QCOMPARE(w.map().trajectory.size(), path.size());
     QVERIFY(w.map().trajectory[last].position == path[last].position);
-    QVERIFY(!enabled(w, "save"));  // it already is
+    QVERIFY(!enabled(w, "saveMap"));  // it already is
     QCOMPARE(openMap(all.toStdString()).cloud->size(), many);
     QCOMPARE(result(w, [&] { w.rebuildTo(thin, {0.2, true, 0}); }), QString());
     QVERIFY(w.map().cloud->size() < many / 10);
