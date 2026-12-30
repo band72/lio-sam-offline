@@ -89,6 +89,26 @@ Map clip(const Map& map, const ElevationFilter& filter) {
   return out;
 }
 
+std::string describeFrame(const Map& map) {
+  return std::string(!map.origin     ? "not in survey coordinates"
+                     : map.epsg == 0 ? "in survey coordinates whose system is not named"
+                                     : "in EPSG:" + std::to_string(map.epsg)) +
+         ", in " + unitOf(map.units, map.epsg).name;
+}
+
+std::string describePoints(const Map& map, const Map& clipped, const ElevationFilter& filter) {
+  std::string out =
+      std::to_string(clipped.cloud->size()) + " of " + std::to_string(map.cloud->size()) + " points, " + describeFrame(map);
+  const auto say = [&](const char* what, const std::optional<ElevationRange>& r) {
+    if (!r) return;
+    char text[120];
+    std::snprintf(text, sizeof text, ", %s elevations from %.3f to %.3f", what, r->low, r->high);
+    out += text;
+  };
+  say("only", filter.only), say("without", filter.without);
+  return out;
+}
+
 void exportLas(const Map& map, const std::string& path) {
   if (!map.cloud || map.cloud->empty()) throw std::runtime_error("there are no points to export");
   const auto& cloud = *map.cloud;

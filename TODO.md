@@ -91,8 +91,14 @@ Found while writing the paper's sections on rebuilding and on editing by hand.
       step with date, version, who, where, how far and why; hashes of recording, control and map files; a chain of hashes; its own export
       and check. The report has only its fingerprint
 - [x] The report says in every case that the path was edited by hand, and does not call a check point independent if it was there
-- [ ] Find out what the states concerned and Rules 902(13) and 902(14) ask of such a record, with a lawyer, and adapt the export
-- [ ] Record exports too: which LAS file was handed over, with its hash
+- [x] Read what Florida, Georgia, North Carolina, Texas and Rules 902(13) and 902(14) ask of such a record. None names an audit trail. Closest: the
+      Florida DOT handbook, 40.2 (July 2024; read section 40 of the newer one of February 2025)
+- [ ] Have a lawyer or the board confirm that the signature file meets Rule 5J-17.062(4), F.A.C.
+- [ ] A draft of the certification under Rules 902(13) and 902(14), for a lawyer to finish
+- [ ] Job details: equipment, dates, who did the fieldwork and the processing. The survey report has no license number or business yet, which Rule
+      5J-17.051(3)(c), F.A.C., asks for on survey maps and reports
+- [x] Record exports too: which LAS file was handed over, with its hash
+- [x] Signature file and page to sign, as in Rule 5J-17.062(4), F.A.C. ([guide](docs/guide/audit.md#sealing-files))
 - [ ] A trusted time stamp or digital signature for the fingerprint, so that it need not be kept elsewhere by hand
 - [ ] Rebuilding leaves the errors at check points as they were, because each sighting stays tied to its keyframe. Offer to place the check
       points again in the rebuilt map, or have the report say that they do not test the rebuilt points

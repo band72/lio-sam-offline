@@ -10,6 +10,7 @@
 #include "lio_sam_offline/bag_summary.hpp"
 #include "lio_sam_offline/rebuild.hpp"
 #include "lio_sam_offline/report.hpp"
+#include "lio_sam_offline/seal.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "control_lines.hpp"
 #include "scene.hpp"
@@ -145,6 +146,10 @@ class MainWindow : public QMainWindow {
   void showTrail();
   void checkSavedFiles();
   void exportTrailTo(const QString& path);  // .html or .csv
+  // Writes a signature file for these files and the page to sign, see sealFiles(). Needs no map.
+  void sealTo(const QString& path, const Signer& signer, const QStringList& files);
+  void checkSealAt(const QString& path);            // and says in a box what it found
+  QStringList exports() const { return exports_; }  // files written from this map since it was opened, that are still there
 
   Scene& scene() { return scene_; }
 
@@ -176,6 +181,11 @@ class MainWindow : public QMainWindow {
   void remember();
   // Adds to the audit trail, after remember() and the change, or with nothing to compare if `path` is false.
   void note(const QString& step, const QString& details, std::vector<AuditFile> files = {}, bool path = true);
+  // Adds what was written to the audit trail, also to that in the folder of a saved map. Returns what is left to do, for people.
+  QString exported(const QString& details, const std::vector<std::string>& paths, std::vector<AuditFile> files,
+                   const QString& step = "export");
+  void chooseSeal();
+  void chooseSealCheck();
   void trailChanged();
   Map withTrail() const;  // the map as it is to be saved
   void chooseTrailExport();
@@ -266,7 +276,7 @@ class MainWindow : public QMainWindow {
   TrajectoryPanel* trajectory_;
   QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
   NodePanel* nodes_;
-  QAction *editorAction_, *measureAction_, *snapAction_, *shiftAction_;
+  QAction *editorAction_, *sealAction_, *checkSealAction_, *measureAction_, *snapAction_, *shiftAction_;
   MeasurePanel* measure_;
   QDockWidget* measureDock_;
   ShiftPanel* shiftPanel_;
@@ -285,6 +295,7 @@ class MainWindow : public QMainWindow {
   std::size_t visit_ = 0;                // the sighting last zoomed to
   HelpWindow* help_ = nullptr;           // once opened
   AuditTrail trail_;
+  QStringList exports_;
   AuditWindow* audit_ = nullptr;  // once opened
   ReasonBar* reasons_;
   QCheckBox* slice_;

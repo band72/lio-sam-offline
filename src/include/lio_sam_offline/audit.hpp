@@ -21,6 +21,7 @@ struct AuditFile {
   std::uint64_t bytes = 0;
   std::string sha256;
 };
+AuditFile fingerprintFile(const std::string& path);  // of just this one. Throws as below
 // Of a file, of all files of the recording that it is part of, or of each file in a folder. Throws std::runtime_error if one
 // cannot be read.
 std::vector<AuditFile> fingerprint(const std::string& path);
@@ -76,6 +77,11 @@ std::size_t stepWith(const AuditTrail& trail, const std::string& fingerprint);
 constexpr const char* kAuditFile = "audit-trail.csv";
 AuditTrail readTrail(const std::string& folder);  // empty if there is none
 void writeTrail(const AuditTrail& trail, const std::string& path);
+// Writes the trail over the one in the folder of a saved map, for steps that did not change the map. Returns why not, if the
+// folder has no trail, or one with steps that `trail` does not have, or cannot be written; empty if it did.
+std::string addToFolder(const AuditTrail& trail, const std::string& folder);
+// Adds a step that names those that were added to the trail in `folder` since `trail` was read, if any.
+void recordForeignSteps(AuditTrail& trail, const std::string& folder);
 
 // A web page that needs no other files, made to be printed: what was checked, edits by hand, files, and every step.
 std::string auditReport(const AuditTrail& trail, const std::string& map, const std::vector<std::string>& problems,

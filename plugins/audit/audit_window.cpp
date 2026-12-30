@@ -193,6 +193,11 @@ void AuditWindow::show(const AuditTrail& trail, bool saved) {
       for (const auto n : s.about) about << QString::number(n);
       details = "Step " + about.join(", ") + (details.isEmpty() ? "" : ". " + details);
     }
+    if (s.step == "export" || s.step == "seal") {
+      QStringList names;
+      for (const auto& f : s.files) names << QString::fromStdString(f.name);
+      details = names.join(", ") + ". " + details;
+    }
     if (!s.horizontal.empty())
       details += QString(". Positions %1 to %2 moved by at most %3 m horizontally, %4 m in height")
                      .arg(QString::fromStdString(s.from), QString::fromStdString(s.to), QString::fromStdString(s.horizontal),

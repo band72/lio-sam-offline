@@ -447,6 +447,7 @@ hash. Both need notice to the other side. Rule 1006 covers summaries of large da
 - the program's version and source revision, from **Help → About**, and the settings
 - each version of the map that led to the final one, with the date and what was done
 - the [audit trail](audit.md), which is in the map folder, and its fingerprint also outside it, as in the signed report
+- each file that was delivered. Their hashes are in the audit trail, and in the [signature file](audit.md#sealing-files) if you made one
 - field notes, calibration records, and the survey and datum of the control
 - the survey report, with the output of the independent check
 
