@@ -242,7 +242,7 @@ std::vector<Landmark> carryLandmarks(const Map& from, const Map& to) {
       at.linear() = Eigen::Quaterniond(before.linear()).slerp(part, Eigen::Quaterniond(after.linear())).toRotationMatrix();
       at.translation() = before.translation() + part * (after.translation() - before.translation());
       const std::size_t k = part < 0.5 ? a : b;
-      seen.push_back({k, path[k].transform().inverse() * at * s.local});
+      seen.push_back({k, path[k].transform().inverse() * at * s.local, to.rebuilt.has_value()});
       any = true;
     }
     l.seen = std::move(seen);

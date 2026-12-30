@@ -30,6 +30,9 @@ std::vector<TrajectoryPoint> movedPath(const Map& map, const Stretch& stretch, c
 
 // The map with its points moved along to this path of as many keyframes. A later Adjust starts from it.
 Map withPath(const Map& map, std::vector<TrajectoryPoint> path);
+// Notes in a rebuilt map that its path no longer has the shape of `before`, which has a pose for each keyframe.
+// Moving the whole path does not change its shape.
+void noteBent(Map& map, const std::vector<TrajectoryPoint>& before);
 
 // Both return a new map and leave the input alone. They throw std::runtime_error if the map does not
 // record its scans or the stretch is not on the path.

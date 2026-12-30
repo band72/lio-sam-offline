@@ -91,6 +91,19 @@ void rememberEdit(Map& out, const Map& before, const std::function<bool(std::siz
 }
 }  // namespace
 
+void noteBent(Map& map, const std::vector<TrajectoryPoint>& before) {
+  if (!map.rebuilt) return;
+  for (std::size_t k = 1; k < map.trajectory.size(); ++k) {
+    const Eigen::Isometry3d was = before[k - 1].transform().inverse() * before[k].transform(),
+                            is = map.trajectory[k - 1].transform().inverse() * map.trajectory[k].transform();
+    if ((is.translation() - was.translation()).norm() > 1e-4 ||
+        Eigen::AngleAxisd(was.linear().transpose() * is.linear()).angle() > 1e-5) {
+      map.rebuilt->pathChanged = true;
+      return;
+    }
+  }
+}
+
 Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   check(map, {0, 0});
   Map out = map;
@@ -102,6 +115,7 @@ Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   for (std::size_t k = 0; k < out.trajectory.size(); ++k)
     moves.push_back(out.trajectory[k].transform() * map.trajectory[k].transform().inverse());
   movePoints(out, moves);
+  noteBent(out, map.trajectory);
   rememberEdit(out, map, [&](std::size_t k) {
     return (out.trajectory[k].position - map.trajectory[k].position).norm() > 1e-4 ||
            (out.trajectory[k].rollPitchYaw - map.trajectory[k].rollPitchYaw).norm() > 1e-5;

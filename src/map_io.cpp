@@ -180,14 +180,24 @@ Map open(const std::string& path, bool withCloud) {
       if (n == 2 && cells.size() > 4) map.units = unitsFrom(cells[4]);
     });
   const bool remembered = fs::exists(dir / "history.csv");
+  std::vector<std::pair<std::string, std::size_t>> marked;  // sightings from before the rebuild: landmark, keyframe
+  bool allMarked = false;                                   // by a version that did not note which
   if (remembered)
     readLines((dir / "history.csv").string(), [&](std::size_t n, const std::string& line) {
       const auto cells = splitCells(line);
       if (n == 1) return;
       const auto cell = [&](std::size_t i) { return i < cells.size() ? cells[i] : std::string(); };
-      if (cells[0] == "rebuilt") {  // its cells are: which scans, spacing, scans used, scans missing
+      if (cells[0] == "before_rebuild") {
+        marked.emplace_back(cells.at(1), std::stoul(cells.at(2)));
+        return;
+      }
+      if (cells[0] == "rebuilt") {  // its cells are: which scans, spacing, scans used, scans missing, path changed since
         map.rebuilt =
             RebuildRecord{std::stod(cells.at(2)), cells.at(1) != "keyframes", std::stoul(cells.at(3)), std::stoul(cells.at(4))};
+        if (cells.size() > 5)
+          map.rebuilt->pathChanged = cells[5] == "1";
+        else
+          allMarked = true;
         return;
       }
       auto& h = map.history;
@@ -235,6 +245,10 @@ Map open(const std::string& path, bool withCloud) {
       for (const auto& s : l.seen)
         if (s.keyframe >= map.trajectory.size())
           throw std::runtime_error((dir / "landmarks.csv").string() + ": '" + l.name + "' does not belong to this map");
+    for (auto& l : map.landmarks)
+      for (auto& s : l.seen)
+        s.beforeRebuild =
+            allMarked || std::find(marked.begin(), marked.end(), std::make_pair(l.name, s.keyframe)) != marked.end();
     if (!remembered) {  // from before this was recorded
       auto& h = map.history;
       for (const auto& l : map.landmarks)
@@ -379,7 +393,8 @@ AuditTrail saveAs(const Map& map, const std::string& dir, const std::string& wha
     if (h.edited) text += "edited,,,,\n";
     if (h.movedWhole) text += "moved_whole,,,,\n";
     if (const auto& r = map.rebuilt)
-      text += format("rebuilt,%s,%.9g,%zu,%zu\n", r->everyScan ? "all" : "keyframes", r->spacing, r->scans, r->missing);
+      text += format("rebuilt,%s,%.9g,%zu,%zu,%d\n", r->everyScan ? "all" : "keyframes", r->spacing, r->scans, r->missing,
+                     int(r->pathChanged));
     const auto add = [&](const char* what, const std::vector<ShapingPoint>& points) {
       for (const auto& p : points)
         text += std::string(what) + "," + p.name +
@@ -391,6 +406,9 @@ AuditTrail saveAs(const Map& map, const std::string& dir, const std::string& wha
     add("shaped_by", h.landmarks);
     add("adjusted_to", h.lastAdjust);
     add("edited_at", h.editedAt);
+    for (const auto& l : map.landmarks)
+      for (const auto& s : l.seen)
+        if (s.beforeRebuild) text += "before_rebuild," + l.name + "," + std::to_string(s.keyframe) + "\n";
     if (text.size() > nothing || !map.landmarks.empty()) writeFile(at("history.csv"), text);
   }
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));

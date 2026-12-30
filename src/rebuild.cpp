@@ -237,6 +237,8 @@ Rebuilt rebuildMap(const Map& map, const std::string& bag, const Config& config,
   out.missing = wanted - std::min(wanted, out.scans);
   out.map = map;
   kept.into(out.map);
+  for (auto& l : out.map.landmarks)
+    for (auto& s : l.seen) s.beforeRebuild = true;
   out.map.rebuilt = RebuildRecord{options.spacing, options.everyScan, out.scans, out.missing};
   return out;
 }

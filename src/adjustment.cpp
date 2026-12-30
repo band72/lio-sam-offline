@@ -474,6 +474,7 @@ Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const
     moves.push_back(p.transform() * map.trajectory[k].transform().inverse());
   }
   movePoints(out.map, moves);
+  noteBent(out.map, map.trajectory);
   if (!known.empty()) out.map.unadjusted.clear();
   return out;
 }

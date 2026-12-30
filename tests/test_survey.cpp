@@ -10,6 +10,8 @@
 #include "coordinates.hpp"
 #include "../src/platform.hpp"
 #include "georeference.hpp"
+#include "lio_sam_offline/adjustment.hpp"
+#include "lio_sam_offline/path_edit.hpp"
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "map_maker.hpp"
@@ -691,4 +693,36 @@ TEST(Report, HeightsAloneFromControlOnAMapPlacedByGps) {
   for (auto& l : both.landmarks) setCorrections(l, true, true);
   const auto h = adjust(both).map.history;
   EXPECT_TRUE(h.levelledBy.empty() && h.placedBy.size() == 4);
+}
+TEST(Rebuilt, RemembersThatThePathWasBent) {
+  Drive d;
+  d.map.rebuilt = RebuildRecord{0.05, true, 200, 0};
+  EXPECT_FALSE(moveStretch(d.map, {0, 199}, {{0, 0, 1}, {0, 0, 0}}, 0).rebuilt->pathChanged);  // moved whole
+  EXPECT_FALSE(deleteStretch(d.map, {10, 20}).rebuilt->pathChanged);
+  const Map bent = moveStretch(d.map, {50, 60}, {{0, 0, 1}, {0, 0, 0}}, 0);
+  EXPECT_TRUE(bent.rebuilt->pathChanged);
+  for (int k : {5, 60, 150, 195}) d.mark(k);
+  *d.map.landmarks[1].surveyed += Vector3d(0.3, 0.2, 0.4);
+  EXPECT_TRUE(adjust(d.map).map.rebuilt->pathChanged);
+  const Folder f;
+  saveMap(bent, f("bent"));
+  EXPECT_TRUE(openMap(f("bent")).rebuilt->pathChanged);
+}
+TEST(Rebuilt, RemembersWhatWasMarkedBefore) {
+  Drive d;
+  d.mark(5, true), d.mark(60, true);
+  d.map.landmarks[0].seen[0].beforeRebuild = true;
+  d.map.rebuilt = RebuildRecord{0.05, true, 200, 0};
+  const Folder f;
+  saveMap(d.map, f("m"));
+  const Map m = openMap(f("m"));
+  EXPECT_TRUE(m.landmarks[0].seen[0].beforeRebuild);
+  EXPECT_FALSE(m.landmarks[1].seen[0].beforeRebuild);
+  EXPECT_TRUE(carryLandmarks(d.map, m)[1].seen[0].beforeRebuild);
+  // As an earlier version wrote it: the record without its last cell.
+  std::string history = contents(f("m") + "/history.csv");
+  const auto row = history.find("rebuilt,"), end = history.find('\n', row);
+  history.replace(row, end - row, "rebuilt,all,0.05,200,0");
+  std::ofstream(f("m") + "/history.csv", std::ios::binary) << history;
+  for (const auto& l : openMap(f("m")).landmarks) EXPECT_TRUE(l.seen[0].beforeRebuild);
 }
