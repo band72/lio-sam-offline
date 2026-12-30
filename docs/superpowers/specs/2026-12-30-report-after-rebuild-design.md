@@ -21,7 +21,8 @@ The survey report must not let a reader think more was tested, or is more exact,
 - Changing any computed figure, or refusing to make a report.
 
 ## What counts as a change of the path
-Editing by hand (move, rotate, smooth, heights, delete), Adjust, and correction to a reference trajectory. Moving the
+Editing by hand (move, rotate, smooth, heights), Adjust, and correction to a reference trajectory, when it changes the
+shape of the path. Deleting a stretch does not: what remains stays where it was. Moving the
 whole map (move to control, georeferencing, change of units) does not: points and path move together.
 
 ## Approaches
