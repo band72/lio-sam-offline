@@ -640,6 +640,10 @@ class ViewerTest : public QObject {
     QVERIFY(shown.contains("Bowditch") && !shown.contains("<sub>"));
     h.open("methodology#11-guidelines-for-the-trajectory");
     QVERIFY(h.atHeading());
+    for (const char* part : {"rebuilding-the-points-from-the-recording", "correcting-heights-by-hand"}) {
+      h.open(QString("methodology#") + part);
+      QVERIFY2(h.atHeading(), part);
+    }
   }
 
   void helpGoesBackAndSearches() {
@@ -698,6 +702,12 @@ class ViewerTest : public QObject {
     QCOMPARE(h->place(), QString("viewer#mouse"));
     menuLine(w, {"Help", "Results", "Survey report"})->trigger();
     QCOMPARE(h->place(), QString("report"));
+    menuLine(w, {"Help", "Rebuilding from the recording"})->trigger();
+    QCOMPARE(h->place(), QString("editing#rebuild-from-the-recording"));
+    QVERIFY(h->atHeading());
+    menuLine(w, {"Help", "Correcting heights with grips"})->trigger();
+    QCOMPARE(h->place(), QString("trajectory#correct-the-heights"));
+    QVERIFY(h->atHeading());
     menuLine(w, {"Help", "About"})->trigger();
     auto* about = w.findChild<QMessageBox*>("aboutBox");
     QVERIFY(about && about->text().contains("Version " LIO_SAM_VERSION));

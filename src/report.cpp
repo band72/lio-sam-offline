@@ -345,6 +345,15 @@ Horizontal95 horizontal95(const Accuracy& a) {
   return {1.96 * a.horizontal, true};
 }
 
+std::string rebuiltText(const RebuildRecord& r, const LengthUnit& unit) {
+  std::string out = "The recording, read again and placed along the path: " + std::to_string(r.scans) + " scans" +
+                    (r.everyScan ? "" : ", keyframes only");
+  if (r.missing > 0) out += "; " + std::to_string(r.missing) + " more could not be read";
+  if (r.spacing <= 0) return out + ". Not thinned";
+  return out + ". Thinned to one measured point in each cube with sides of " + number(r.spacing / unit.metres) + " " +
+         unit.label + (unit.metres == 1 ? "" : format(" (%g m)", r.spacing)) + ", the one measured from closest by";
+}
+
 // How Adjust works and with which numbers, for this map. The whole of it is in docs/guide/methodology.md.
 std::string methodSection(const Map& map) {
   const auto& history = map.history;
@@ -935,6 +944,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                 {"Mean speed", duration > 0 ? format("%.2f", length / duration) + m + "/s" : ""},
                 {"Positions (keyframes)", std::to_string(path.size())},
                 {"Map points", map.cloud ? std::to_string(map.cloud->size()) : ""},
+                {"Points from", map.rebuilt ? rebuiltText(*map.rebuilt, unit) : ""},
                 {"Extent, easting", number(a.x()) + " to " + number(b.x())},
                 {"Extent, northing", number(a.y()) + " to " + number(b.y())},
                 {"Extent, height", number(a.z()) + " to " + number(b.z())},

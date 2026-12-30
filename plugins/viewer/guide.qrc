@@ -49,6 +49,9 @@
     <file alias="methodology/stepsigma.png">../../docs/images/methodology/stepsigma.png</file>
     <file alias="methodology/survey.png">../../docs/images/methodology/survey.png</file>
     <file alias="methodology/unknowns.png">../../docs/images/methodology/unknowns.png</file>
+    <file alias="methodology/between.png">../../docs/images/methodology/between.png</file>
+    <file alias="methodology/rebuild.png">../../docs/images/methodology/rebuild.png</file>
+    <file alias="methodology/grip.png">../../docs/images/methodology/grip.png</file>
     <file alias="methodology/update.png">../../docs/images/methodology/update.png</file>
   </qresource>
 </RCC>
