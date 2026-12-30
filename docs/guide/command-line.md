@@ -5,6 +5,7 @@
 ```text
 lio-sam-offline info BAG (--sensor MODEL | --config PARAMS.yaml)
 lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--units UNITS]
+lio-sam-offline rebuild MAP BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--spacing METRES] [--scans all|keyframes]
 lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC] [--units UNITS]
 lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
 lio-sam-offline move-to-control MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
@@ -27,6 +28,7 @@ lio-sam-viewer [MAP]
 |---|---|
 | `info` | Counts scans, IMU samples and GPS fixes. Quick way to check a recording and its settings |
 | `process` | Builds a map into a new or empty folder. Shows progress |
+| `rebuild` | Puts all points of a recording on the path of its map, as corrected: [Rebuild](editing.md#rebuild-from-the-recording). `--spacing` thins them, 0.05 m unless you say otherwise; 0 keeps every point |
 | `georeference` | Puts a map in real coordinates with [GPS](georeference.md) |
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
 | `move-to-control` | The [last step](control-points.md#5-last-step-move-the-whole-map-to-control): shifts and turns the whole map onto the landmarks, without bending it, and lists what is left at each. Options as for `adjust` |

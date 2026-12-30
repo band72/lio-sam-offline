@@ -14,6 +14,7 @@
 | [plugins/trajectory/](../../plugins/trajectory/) | Trajectory files, comparing and correcting |
 | [plugins/shift/](../../plugins/shift/) | How a correction moved the path, as coloured lines |
 | [plugins/measure/](../../plugins/measure/) | Measuring distances and areas from above |
+| [plugins/rebuild/](../../plugins/rebuild/) | Asks how to thin the points when rebuilding a map from its recording |
 | [plugins/snap/](../../plugins/snap/) | Finding building corners and the centre of round things near a click |
 | [plugins/recorder/](../../plugins/recorder/) | Records an Ouster to a bag without ROS. A Python program of its own |
 | [plugins/params/](../../plugins/params/) | Presets for tuning the mapping |

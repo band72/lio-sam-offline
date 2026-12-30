@@ -34,7 +34,11 @@ class ImageProjection {
   // `velocity` is the sensor's own, in metres per second along its axes at the start of the scan.
   std::optional<ProjectedScan> project(const LidarScan& scan, const Eigen::Vector3f& velocity = Eigen::Vector3f::Zero());
 
+  // All points of the scan within range, moved in the same way but neither sorted nor left out. Same conditions as project().
+  std::optional<MapCloud> straighten(const LidarScan& scan, const Eigen::Vector3f& velocity);
+
  private:
+  bool prepare(const LidarScan& scan);  // false if the IMU samples do not span the scan. Discards older ones
   Config config_;
   std::deque<ImuSample> imu_;
 };

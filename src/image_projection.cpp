@@ -32,13 +32,65 @@ struct RotationTrack {
   }
 };
 
+// Moves points to where the sensor would have seen them at the start of the scan. Points in order of time.
+class Straightener {
+ public:
+  Straightener(RotationTrack rotation, double start, const Eigen::Vector3f& velocity)
+      : rotation_(std::move(rotation)), start_(start), velocity_(velocity) {}
+  Eigen::Vector3f operator()(const LidarPoint& p) {
+    const Eigen::Affine3f now = rotation_.at(start_ + p.time);
+    if (!toStart_) toStart_ = now.inverse();
+    const Eigen::Affine3f m = *toStart_ * now;
+    return Eigen::Vector3f(m(0, 0) * p.x + m(0, 1) * p.y + m(0, 2) * p.z + m(0, 3),
+                           m(1, 0) * p.x + m(1, 1) * p.y + m(1, 2) * p.z + m(1, 3),
+                           m(2, 0) * p.x + m(2, 1) * p.y + m(2, 2) * p.z + m(2, 3)) +
+           velocity_ * p.time;
+  }
+
+ private:
+  RotationTrack rotation_;
+  double start_;
+  Eigen::Vector3f velocity_;
+  std::optional<Eigen::Affine3f> toStart_;
+};
+
 }  // namespace
 
-std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan, const Eigen::Vector3f& velocity) {
-  if (scan.points.empty() || imu_.empty()) return std::nullopt;
+bool ImageProjection::prepare(const LidarScan& scan) {
+  if (scan.points.empty() || imu_.empty()) return false;
   const double start = toSeconds(scan.stampNs), end = start + scan.points.back().time;
-  if (toSeconds(imu_.front().stampNs) > start || toSeconds(imu_.back().stampNs) < end) return std::nullopt;
+  if (toSeconds(imu_.front().stampNs) > start || toSeconds(imu_.back().stampNs) < end) return false;
   while (!imu_.empty() && toSeconds(imu_.front().stampNs) < start - 0.01) imu_.pop_front();
+  return true;
+}
+
+std::optional<MapCloud> ImageProjection::straighten(const LidarScan& scan, const Eigen::Vector3f& velocity) {
+  if (!prepare(scan)) return std::nullopt;
+  const double start = toSeconds(scan.stampNs), end = start + scan.points.back().time;
+  RotationTrack rotation;
+  for (const auto& sample : imu_) {
+    const double t = toSeconds(sample.stampNs);
+    if (t > end + 0.01) break;
+    rotation.add(t, sample.angularVelocity);
+  }
+  if (rotation.time.size() < 2) return std::nullopt;
+  Straightener straight(std::move(rotation), start, velocity);
+  MapCloud out;
+  out.reserve(scan.points.size());
+  for (const auto& p : scan.points) {
+    const float distance = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+    if (!(distance >= config_.lidarMinRange && distance <= config_.lidarMaxRange)) continue;
+    pcl::PointXYZI q;
+    q.getVector3fMap() = straight(p);
+    q.intensity = p.intensity;
+    out.push_back(q);
+  }
+  return out;
+}
+
+std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan, const Eigen::Vector3f& velocity) {
+  if (!prepare(scan)) return std::nullopt;
+  const double start = toSeconds(scan.stampNs), end = start + scan.points.back().time;
 
   ProjectedScan out;
   out.stampNs = scan.stampNs;
@@ -61,7 +113,7 @@ std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan, con
   image.resize(range.size());
   std::vector<int> filled(rings, 0);  // Livox: points so far on each line
   const bool spinning = config_.sensor != SensorType::Livox;
-  std::optional<Eigen::Affine3f> toStart;
+  Straightener straight(std::move(rotation), start, velocity);
   for (const auto& p : scan.points) {
     const float distance = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
     if (!(distance >= config_.lidarMinRange && distance <= config_.lidarMaxRange)) continue;
@@ -82,15 +134,7 @@ std::optional<ProjectedScan> ImageProjection::project(const LidarScan& scan, con
 
     auto& q = image[cell];
     q.x = p.x, q.y = p.y, q.z = p.z, q.intensity = p.intensity;
-    if (out.imuAvailable) {
-      const Eigen::Affine3f now = rotation.at(start + p.time);
-      if (!toStart) toStart = now.inverse();
-      const Eigen::Affine3f m = *toStart * now;
-      q.x = m(0, 0) * p.x + m(0, 1) * p.y + m(0, 2) * p.z + m(0, 3);
-      q.y = m(1, 0) * p.x + m(1, 1) * p.y + m(1, 2) * p.z + m(1, 3);
-      q.z = m(2, 0) * p.x + m(2, 1) * p.y + m(2, 2) * p.z + m(2, 3);
-      q.getVector3fMap() += velocity * p.time;
-    }
+    if (out.imuAvailable) q.getVector3fMap() = straight(p);
   }
 
   for (int ring = 0; ring < rings; ++ring) {

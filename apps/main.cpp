@@ -19,6 +19,7 @@
 #include "georeference.hpp"
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/mapper.hpp"
+#include "lio_sam_offline/rebuild.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "../src/platform.hpp"
 #include "control_lines.hpp"
@@ -35,6 +36,8 @@ namespace {
 constexpr const char* kUsage =
     "usage: lio-sam-offline info BAG (--sensor MODEL | --config PARAMS.yaml)\n"
     "       lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--units UNITS]\n"
+    "       lio-sam-offline rebuild MAP BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--spacing METRES]\n"
+    "                              [--scans all|keyframes]   all points of BAG on the path of MAP; spacing 0 keeps every one\n"
     "       lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--units UNITS]\n"
     "       lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]\n"
@@ -265,6 +268,37 @@ double numberOf(const Options& options, const char* name, double otherwise) {
   if (std::sscanf(text.c_str(), "%lf%c", &value, &extra) != 1 || !std::isfinite(value))
     throw std::runtime_error(std::string(name) + ": '" + text + "' is not a number");
   return value;
+}
+
+int rebuild(const std::string& path, const std::string& bag, const Config& config, const Options& options) {
+  const std::string out = get(options, "--out"), scans = get(options, "--scans");
+  RebuildOptions o;
+  o.spacing = numberOf(options, "--spacing", o.spacing);
+  if (!scans.empty() && scans != "all" && scans != "keyframes") throw std::runtime_error("--scans: expected all or keyframes");
+  o.everyScan = scans != "keyframes";
+  checkRebuild(o);
+  checkOutputFolder(out);
+  const Map map = openMap(path);
+  using Clock = std::chrono::steady_clock;
+  const auto begin = Clock::now();
+  const auto elapsed = [&] { return std::chrono::duration<double>(Clock::now() - begin).count(); };
+  const bool terminal = lio_sam_offline::platform::stderrIsTerminal();
+  double nextReport = 0;
+  const Rebuilt r = rebuildMap(map, bag, config, o, [&](const RebuildProgress& p) {
+    if (elapsed() >= nextReport) {
+      nextReport = elapsed() + (terminal ? 0.5 : 10);
+      std::fprintf(stderr, "%s%zu/%zu scans, %zu points, %.0f s%s", terminal ? "\r" : "", p.scansRead, p.scansTotal, p.points,
+                   elapsed(), terminal ? " " : "\n");
+    }
+    return true;
+  });
+  if (terminal) std::fprintf(stderr, "\n");
+  saveMap(r.map, out);
+  std::printf("scans used: %zu\n", r.scans);
+  if (r.missing > 0) std::printf("scans of the path that are not in the recording, or without IMU data: %zu\n", r.missing);
+  std::printf("points: %zu of %zu measured; the map before had %zu\ntime: %.1f s\nmap: %s\n", r.map.cloud->size(), r.measured,
+              map.cloud->size(), elapsed(), out.c_str());
+  return 0;
 }
 
 TrackFileOptions fileOptions(const Options& options) {
@@ -503,7 +537,9 @@ int run(const std::vector<std::string>& args) {
   }
   if (args.size() < 2) return -1;
   if (args[0] == "systems" && args.size() == 2) return listSystems(args[1]);
-  const std::size_t first = args[0] == "georeference" || args[0] == "compare" || args[0] == "correct" ? 3 : 2;  // of the options
+  const std::size_t first = args[0] == "georeference" || args[0] == "rebuild" || args[0] == "compare" || args[0] == "correct"
+                                ? 3
+                                : 2;  // of the options
   if (args.size() < first || (args.size() - first) % 2 != 0) return -1;
   for (std::size_t i = first; i < args.size(); i += 2)
     if (!options.emplace(args[i], args[i + 1]).second) return -1;
@@ -535,10 +571,12 @@ int run(const std::vector<std::string>& args) {
   if (has("--config") == has("--sensor")) return -1;
   const auto settings = [&] {
     Config config = has("--config") ? load(options["--config"]) : presetConfig(options["--sensor"]);
-    if (!has("--config")) findTopics(args[1], config);
+    if (!has("--config")) findTopics(args[args[0] == "rebuild" ? 2 : 1], config);
     if (has("--units")) config.units = unitsFrom(options["--units"]);
     return config;
   };
+  if (args[0] == "rebuild")
+    return only({"--out", "--sensor", "--config", "--spacing", "--scans"}) ? rebuild(args[1], args[2], settings(), options) : -1;
   if (args[0] == "info" && options.size() == 1) return info(args[1], settings());
   if (args[0] == "process" && options.size() == (has("--units") ? 3u : 2u) && has("--out"))
     return process(args[1], settings(), options["--out"]);

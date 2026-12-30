@@ -148,6 +148,8 @@ again after this step unless you want to bend the path again. More:
 accuracy. More: [Survey report](report.md).
 
 ## Step 13: Save and export
+For a denser map, first [rebuild it from the recording](editing.md#rebuild-from-the-recording) along the corrected path.
+
 1. **File → Save map as…**, to a new folder such as `job-final`.
 2. **Export → Map…** for the points: LAS for survey software, PLY or PCD for others. You can leave out elevations.
 3. **Export → Trajectory…** for the path: CSV, SBET, DXF, KML, GeoJSON or TUM.
