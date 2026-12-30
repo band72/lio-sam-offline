@@ -87,10 +87,19 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 ### Findings for the next iteration (2026-12-30)
 Found while writing the paper's sections on rebuilding and on editing by hand. Not started.
 
-- [ ] **The report can miss edits by hand.** It says "edited" only if the map was adjusted to landmarks and not corrected to a reference.
-      Record every edit in `history.csv`, as rebuilding does now, and always report it
-- [ ] Record where, by how much and when the path was edited, and list that in the report. Now the surveyor has to write it down
-- [ ] A check point is still called independent after the path was edited by hand near it. Warn about that in the report
+- [ ] **Audit trail**, a record of its own beside the survey report, for a trial or state requirements (decided 2026-12-30):
+  - [ ] Kept in the map folder and carried from map to map. One entry for each step that changes the map: run, landmarks placed or changed,
+        Adjust, edits by hand, height grips, correction to a reference, move to control, rebuild. Undone steps too
+  - [ ] Each entry: date and time, program version and revision, who, what, where on the path, by how much, and the reason, which the
+        viewer asks for after an edit by hand
+  - [ ] SHA-256 of the recording, control file and saved map. Each entry includes the hash of the one before, so that a later change shows.
+        That alone does not stop someone from writing the whole trail again: the last hash must also be kept elsewhere
+  - [ ] List check points near an edit by hand, and whether they were placed or known before it
+  - [ ] Export as PDF or HTML and as CSV, separately from the report, and a command that checks the hashes
+  - [ ] Find out what the states concerned and Rules 902(13) and 902(14) ask of such a record, before choosing the format
+- [ ] In the report only what keeps it true: one line that the path was edited by hand, in every case, and no claim that a check point is
+      independent if the path was edited near it. At present it says "edited" only if the map was adjusted to landmarks and not
+      corrected to a reference. Details are in the audit trail
 - [ ] Rebuilding leaves the errors at check points as they were, because each sighting stays tied to its keyframe. Offer to place the check
       points again in the rebuilt map, or have the report say that they do not test the rebuilt points
 - [ ] The path can be corrected after rebuilding, and the report does not say so. Record it, and suggest rebuilding again
