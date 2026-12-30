@@ -1,11 +1,8 @@
 #include "lio_sam_offline/rebuild.hpp"
 
-#include <unistd.h>
-
 #include <algorithm>
 #include <cmath>
 #include <deque>
-#include <fstream>
 #include <limits>
 #include <stdexcept>
 
@@ -13,6 +10,7 @@
 #include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/image_projection.hpp"
 #include "lio_sam_offline/imu.hpp"
+#include "platform.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -149,11 +147,8 @@ class Thinned {
 // While it works and to show the result, a point takes about this much.
 constexpr double kBytesPerPoint = 160;
 std::size_t pointsThatFit() {
-  double free = double(sysconf(_SC_AVPHYS_PAGES)) * double(sysconf(_SC_PAGESIZE));
-  std::ifstream info("/proc/meminfo");  // also counts what the system would give back
-  for (std::string word; info >> word;)
-    if (double kB; word == "MemAvailable:" && info >> kB) free = kB * 1024;
-  return std::size_t(std::clamp(0.8 * free / kBytesPerPoint, 1e6, 2e9));
+  const double free = platform::availableMemory();
+  return free > 0 ? std::size_t(std::clamp(0.8 * free / kBytesPerPoint, 1e6, 2e9)) : std::size_t(100000000);
 }
 
 }  // namespace

@@ -35,6 +35,7 @@ void MainWindow::setEditor(bool on) {
     } else {
       scene_.setEditor(false);
       scene_.setMarker({});
+      if (statusBar()->currentMessage().startsWith("Trajectory editor:")) statusBar()->clearMessage();
       if (editorHid_) pathDock_->show();
       if (scene_.view() == View::Top) setView(viewBefore_);
     }

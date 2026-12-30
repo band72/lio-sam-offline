@@ -32,6 +32,9 @@ inline bool stderrIsTerminal() {
 #endif
 }
 
+// Bytes that programs can still use without the computer running out. 0 if it does not say.
+double availableMemory();
+
 // Splits `seconds` into a date and time in UTC.
 inline std::tm* utcTime(const std::time_t* seconds, std::tm* out) {
 #ifdef _WIN32

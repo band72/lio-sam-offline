@@ -27,6 +27,7 @@ void MainWindow::setMeasuring(bool on) {
       statusBar()->showMessage("Measure: click two places in the map. Distances are horizontal.");
     } else {
       measure_->finish();
+      if (statusBar()->currentMessage().startsWith("Measure:")) statusBar()->clearMessage();
       if (measureHid_) pathDock_->show();
     }
     measuring_ = on;

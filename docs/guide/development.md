@@ -16,7 +16,7 @@
 | [plugins/measure/](../../plugins/measure/) | Measuring distances and areas from above |
 | [plugins/rebuild/](../../plugins/rebuild/) | Asks how to thin the points when rebuilding a map from its recording |
 | [plugins/snap/](../../plugins/snap/) | Finding building corners and the centre of round things near a click |
-| [plugins/recorder/](../../plugins/recorder/) | Records an Ouster to a bag without ROS. A Python program of its own |
+| [plugins/recorder/](../../plugins/recorder/) | Records an Ouster without ROS: in the viewer, and as a Python program of its own |
 | [plugins/params/](../../plugins/params/) | Presets for tuning the mapping |
 | [tests/](../../tests/) | Unit tests and the campus regression check |
 | [docs/superpowers/](../superpowers/) | Design documents and plans |

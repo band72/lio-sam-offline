@@ -108,6 +108,7 @@ TEST(ControlLines, LeadFromThePathToTheControl) {
   same(off[2], {-2.7, 10, 11}, {-3, 10, 11});  // level: the height was not surveyed
   std::ifstream in(f.path);
   const std::string all((std::istreambuf_iterator<char>(in)), {});
+  in.close();  // Windows does not replace a file that is open
   EXPECT_TRUE(has(all, "\ndx -0.100 dy -0.200 dz -0.050\n") && has(all, "\ndx -0.300 dy +0.000\n"));
   EXPECT_TRUE(has(all, "\nCHECK\n") && has(all, "\nLANDMARKS\n") && has(all, "\nnot placed\n") && !has(all, "_BEFORE"));
 

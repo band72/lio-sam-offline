@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <mcap/writer.hpp>
 
@@ -188,6 +189,49 @@ TEST_F(Formats, Ros1DamageIsAnError) {
   }
   std::ofstream(at("old.bag")) << "#ROSBAG V1.1\n and more";
   EXPECT_NE(errorOf(at("old.bag")).find("migrate"), std::string::npos);
+}
+TEST_F(Formats, McapCutOffWhileRecording) {
+  {
+    mcap::McapWriterOptions options("ros2");
+    options.chunkSize = 2000;  // a few seconds
+    mcap::McapWriter w;
+    ASSERT_TRUE(w.open(at("a.mcap"), options).ok());
+    std::map<std::string, mcap::ChannelId> ids;
+    for (const auto& r : stretch(1, 40, false)) {
+      if (!ids.count(r.topic)) {
+        mcap::Schema type(r.type, "ros2msg", "");
+        w.addSchema(type);
+        mcap::Channel c(r.topic, "cdr", type.id);
+        w.addChannel(c);
+        ids[r.topic] = c.id;
+      }
+      mcap::Message m;
+      m.channelId = ids[r.topic];
+      m.logTime = m.publishTime = std::uint64_t(r.time);
+      m.data = r.data.data();
+      m.dataSize = r.data.size();
+      ASSERT_TRUE(w.write(m).ok());
+    }
+    w.close();
+  }
+  expect(at("a.mcap"), 1, 40);
+  std::ifstream in(at("a.mcap"), std::ios::binary);
+  const std::string whole{std::istreambuf_iterator<char>(in), {}};
+  std::size_t most = 0;
+  for (std::size_t n = whole.size() / 4; n < whole.size(); n += 61) {
+    std::ofstream(at("b.mcap"), std::ios::binary) << whole.substr(0, n);
+    std::vector<std::int64_t> t;
+    ASSERT_NO_THROW(t = seconds(at("b.mcap"))) << n;
+    EXPECT_TRUE(std::is_sorted(t.begin(), t.end())) << n;
+    EXPECT_GE(t.size(), most) << n;
+    most = t.size();
+  }
+  EXPECT_EQ(most, 80u);
+  // Damage is not taken for the end.
+  std::string spoiled = whole.substr(0, whole.size() * 3 / 4);
+  for (std::size_t i = 300; i < 304; ++i) spoiled[i] = char(~spoiled[i]);  // in the first chunk
+  std::ofstream(at("b.mcap"), std::ios::binary) << spoiled;
+  EXPECT_NE(errorOf(at("b.mcap")), "no error");
 }
 TEST_F(Formats, Ros1Livox) {
   CdrWriter w(true);

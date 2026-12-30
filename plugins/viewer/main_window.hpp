@@ -55,6 +55,7 @@ class MainWindow : public QMainWindow {
   void importBagAt(const QString& bag, const QString& config);
   // With the settings kept for a sensor model, such as "livox/mid360", and the recording's own topics.
   void importBagFrom(const QString& bag, const QString& model);
+  void importRecording(const QString& file, const QString& model, int columns);  // that was made here
   void runMapping();  // maps the imported bag; the result is shown but not saved
   // Reads the imported bag again and puts all its points on the path as it is now, into a new map in `folder`, which is then
   // open. See rebuildMap().
@@ -189,6 +190,7 @@ class MainWindow : public QMainWindow {
   void afterCorrection(ShiftSince since);
   void chooseShiftPicture();
   void showTime(const TrajectoryPoint& at);
+  void chooseRecording();  // records an Ouster, then imports that
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
   void makeMenu();  // in main_menu.cpp
   void showAbout();
@@ -239,8 +241,9 @@ class MainWindow : public QMainWindow {
 
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
-  QAction *import_, *run_, *rebuild_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_, *exportErrors_,
-      *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_, *settings_, *view2d_, *view3d_;
+  QAction *import_, *record_, *run_, *rebuild_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_,
+      *exportErrors_, *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_, *settings_, *view2d_,
+      *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
