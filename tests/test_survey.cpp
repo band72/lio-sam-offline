@@ -643,6 +643,26 @@ TEST(Report, ShowsHowThePathShifted) {
   m.unadjusted = m.trajectory;
   EXPECT_EQ(count(section(surveyReport(m, {})), "<line"), 0u);
 }
+TEST(Report, SaysHowThePointsWereRebuilt) {
+  Drive d;
+  const auto points = [&] {
+    const std::string html = surveyReport(d.map, {});
+    const auto from = html.find("<th>Points from</th><td>");
+    return from == std::string::npos ? std::string() : html.substr(from + 24, html.find("</td>", from) - from - 24);
+  };
+  d.map.units = Units::Metres;
+  EXPECT_EQ(points(), "");  // from the run, or rebuilt by a version that did not record it
+  d.map.rebuilt = RebuildRecord{0.05, true, 3536, 0};
+  EXPECT_EQ(points(),
+            "The recording, read again and placed along the path: 3536 scans. Thinned to one measured point in each cube with "
+            "sides of 0.050 m, the one measured from closest by");
+  d.map.units = Units::UsSurveyFeet;
+  EXPECT_NE(points().find("sides of 0.164 US ft (0.05 m)"), std::string::npos) << points();
+  d.map.rebuilt = RebuildRecord{0, false, 400, 3};
+  EXPECT_EQ(
+      points(),
+      "The recording, read again and placed along the path: 400 scans, keyframes only; 3 more could not be read. Not thinned");
+}
 TEST(Report, DoesNotClaimAccuracyItCannotKnow) {
   Drive d;
   EXPECT_NE(surveyReport(d.map, {}).find("accuracy cannot be stated"), std::string::npos);

@@ -135,6 +135,26 @@ TEST_F(Rebuild, TheResultCanBeEditedAndSaved) {
   // And rebuilt again. Saving rounds the path in its last digits, which can put a point into the next cube.
   EXPECT_NEAR(double(rebuildMap(again, bag(), config_, {0.1, true, 0}).map.cloud->size()), double(r.cloud->size()), 40);
 }
+TEST_F(Rebuild, TheMapRemembersHowItWasRebuilt) {
+  const auto before = (folder_ / "not-rebuilt").string(), to = (folder_ / "remembered").string();
+  saveMap(*map_, before);
+  EXPECT_FALSE(openMap(before).rebuilt);
+  Map r = rebuildMap(*map_, bag(), config_, {0.125, true, 0}).map;
+  r = moveStretch(r, {0, 2}, {{0, 0, 1}, {0, 0, 0}}, 0);  // editing it does not make it forget
+  ASSERT_TRUE(r.landmarks.empty());
+  saveMap(r, to);
+  r = openMap(to);
+  ASSERT_TRUE(r.rebuilt);
+  EXPECT_EQ(r.rebuilt->spacing, 0.125);
+  EXPECT_TRUE(r.rebuilt->everyScan);
+  EXPECT_EQ(r.rebuilt->scans, 40u);
+  EXPECT_EQ(r.rebuilt->missing, 0u);
+  r = rebuildMap(r, bag(), config_, {0, false, 0}).map;  // the last time counts
+  ASSERT_TRUE(r.rebuilt);
+  EXPECT_EQ(r.rebuilt->spacing, 0);
+  EXPECT_FALSE(r.rebuilt->everyScan);
+  EXPECT_EQ(r.rebuilt->scans, map_->trajectory.size());
+}
 TEST_F(Rebuild, KeyframesOnlyAndMapsWithoutScans) {
   const auto few = rebuildMap(*map_, bag(), config_, {0, false, 0});
   EXPECT_EQ(few.scans, map_->trajectory.size());

@@ -24,3 +24,6 @@ robust | \rho_{\mathrm{GM}}(x)=\frac12\,\frac{c^2x^2}{c^2+x^2},\qquad w(x)=\frac
 rmse | \begin{gathered}\mathrm{RMSE}_E=\sqrt{\frac1n\sum_{i=1}^{n}\Delta E_i^2},\\[4pt]\mathrm{RMSE}_H=\sqrt{\mathrm{RMSE}_E^2+\mathrm{RMSE}_N^2},\qquad \mathrm{RMSE}_V=\sqrt{\frac1{n_V}\sum\Delta H_i^2}\end{gathered}
 asprs | \begin{gathered}\mathrm{RMSE}_{H}=\sqrt{\mathrm{RMSE}_{H1}^2+\mathrm{RMSE}_{H2}^2},\qquad \mathrm{RMSE}_{V}=\sqrt{\mathrm{RMSE}_{V1}^2+\mathrm{RMSE}_{V2}^2},\\[4pt]\mathrm{RMSE}_{3D}=\sqrt{\mathrm{RMSE}_{H}^2+\mathrm{RMSE}_{V}^2}\end{gathered}
 nssda | \begin{gathered}\mathrm{Accuracy}_r=\begin{cases}1.7308\,\mathrm{RMSE}_r & \mathrm{RMSE}_E=\mathrm{RMSE}_N\\[2pt] 2.4477\cdot\tfrac12(\mathrm{RMSE}_E+\mathrm{RMSE}_N) & 0.6\le \mathrm{RMSE}_{\min}/\mathrm{RMSE}_{\max}\le 1\end{cases}\\[4pt]\mathrm{Accuracy}_z=1.9600\,\mathrm{RMSE}_V\end{gathered}
+between | \mathbf{T}_s=\mathbf{T}_k\,\mathbf{S}_s\,\mathbf{C}^{(u_s)},\qquad \mathbf{C}=\mathbf{S}_{k+1}^{-1}\,\mathbf{T}_k^{-1}\,\mathbf{T}_{k+1},\qquad u_s=\frac{t_s-t_k}{t_{k+1}-t_k}
+rebuild | \mathbf{x}=\mathbf{T}_s\,\big(\mathbf{R}_g(\tau)\,\mathbf{p}+\mathbf{v}\,\tau\big)
+grip | h'_k=h_k+\Delta\,(3x_k^2-2x_k^3),\qquad x_k=1-\frac{|d_k-d_g|}{|d_e-d_g|}

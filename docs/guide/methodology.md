@@ -13,6 +13,9 @@ landmarks, and how the result must be tested before anyone relies on it.
   weighted by its standard deviation.
 - **Control:** each point can correct the path horizontally, vertically or both. More control can be added at any time; the adjustment then
   starts again from the unadjusted path.
+- **Points and edits:** the points can be computed again from the recording along the corrected path
+  ([section 5](#rebuilding-the-points-from-the-recording)). Heights can also be corrected by hand; that is an edit and must be disclosed
+  ([section 6](#correcting-heights-by-hand)).
 - **Proof of accuracy:** only independent check points show it. Small errors at control points, or the program's own estimate of its
   accuracy, do not.
 - **Verification:** a separate program that shares no code with this one gave the same path within 0.015 mm for four sets of control,
@@ -24,7 +27,8 @@ landmarks, and how the result must be tested before anyone relies on it.
 > that depends on the control, the check points, the records, and the person who answers for them.
 
 **Applies to:** lio-sam-offline 0.2.0 with the *Method of adjustment* section in its survey report, and GTSAM 4.2. Every constant below is
-in `src/include/lio_sam_offline/adjustment.hpp` and `src/adjustment.cpp`. For another version, compare them first.
+in `src/include/lio_sam_offline/adjustment.hpp` and `src/adjustment.cpp`; rebuilding is in `src/rebuild.cpp`, and
+height grips are in `plugins/trajectory/profile.cpp`. For another version, compare them first.
 
 ## 1. Terms and data
 | Symbol | Meaning |
@@ -160,6 +164,38 @@ Take one direction and a stretch between two control points that misses by *w*. 
 Each step takes a share of the misclosure in proportion to its length. This is the **compass (Bowditch) rule** of traverse adjustment [5].
 The factor graph does the same in three dimensions, and also with rotations, many control points and repeated visits.
 
+### Rebuilding the points from the recording
+Mapping keeps a thinned part of each scan. **Tools → Rebuild from recording…** discards those points, reads the recording again, and
+computes the points from the path as it is at that moment. It estimates nothing: no scan is matched, and the path, landmarks, adjustment and
+their errors stay as they are.
+
+A keyframe *k* has its pose **T**<sub>k</sub> on the path. A scan *s* between two keyframes has a mapped pose **S**<sub>s</sub> relative to
+keyframe *k*, and **S**<sub>k+1</sub> is that of the next keyframe. The correction between them, **C**, is shared out by time:
+
+![Pose of a scan between two keyframes](../images/methodology/between.png)
+
+**C**<sup>(u)</sup> has the fraction *u* of the shift of **C**, and of its angle about the same axis. If no next keyframe
+follows, there is no **C**, and the scan keeps its mapped pose relative to keyframe *k*. Each point **p**, measured a time τ after
+the start of its scan, is then freed of the movement during the scan, and put into the map:
+
+![A point of the recording in the map](../images/methodology/rebuild.png)
+
+**R**<sub>g</sub>(τ) is the rotation since the start of the scan, from the gyroscope. **v** is the speed of the scanner along its own axes,
+from its movement to the next scan, taken as constant during the scan.
+
+**Thinning.** Space is divided into cubes with sides that you choose. Of all points in a cube, the one measured from closest by is kept, where it
+was measured: points are not averaged or moved. With no thinning, every point within the range of the settings is kept.
+
+- **It does not make the map more accurate.** The points follow the path, with all its errors. More points only show more detail.
+- **Thinning limits what can be picked.** Edges and small objects are known no better than the spacing of the points. Choose it well below
+  the smallest thing to be measured, and below the accuracy required.
+- **The errors at check points stay the same numbers**, because each sighting stays tied to its keyframe. They do not test the rebuilt
+  points. To do that, remove the sightings of the check points in the rebuilt map, place them again, and compare.
+- **Scans without a place on the path** are left out: those that mapping skipped, and those that could not be read again. The survey report
+  gives the number of scans used, how many could not be read, and the spacing.
+- **If the path is corrected after that,** the points move rigidly with their keyframes, as above. Rebuild again to spread the correction
+  over the scans between them.
+
 ## 6. Adding control or landmarks
 A new point adds its factors to the same sum. In the normal equations this adds a positive semidefinite term:
 
@@ -198,6 +234,31 @@ Geman-McClure function [9] takes the say from positions that contradict the othe
 
 Positions beyond 3 of these standard deviations are counted as rejected, and the program says how many. A path corrected this way starts
 later adjustments, and the report says so.
+
+### Correcting heights by hand
+The [grips in the height graph](trajectory.md#correct-the-heights) raise or lower the path where the operator decides. **This is an edit, not
+an adjustment:** no measurement is weighted, and nothing tests it. If a grip *g* is moved by Δ, each keyframe between it and the next grip
+*e* on either side moves by a share of that:
+
+![Share of a keyframe in the movement of a grip](../images/methodology/grip.png)
+
+*d* is the distance along the path before the change. The neighbouring grips stay, and the slope of the path does not jump at any grip. Only
+heights change: not easting, northing or attitude.
+
+What this does to the evidence:
+
+- **The estimated accuracy and the global test no longer apply,** so the program drops the estimate. The path before Adjust is dropped too:
+  a later Adjust starts from the edited path.
+- **A grip that is dropped on a control point,** close enough to lock onto it, takes over its surveyed height. The program records that, and
+  reports the point as not independent from then on, also if it is made a check point later.
+- **Check points are not locked onto,** but nothing can stop an operator from moving the path until a check point fits. It is then no
+  longer independent, and **the program cannot know**. Do not look at check points while editing; if you did, say so and survey new ones.
+- **The map can come apart** where the path passes the same place twice and only one pass is moved. The program warns; compare both passes.
+- **The report says that the path was edited, but not where, by how much or why,** and only if it had been adjusted to landmarks and not
+  corrected to a reference trajectory. In all other cases you must say it yourself. Write down the time or place, the amount in height, and the reason for every edit.
+
+Use grips only for a cause that you can name and that more control cannot remove. Added vertical control is the better remedy: it is
+weighted, tested and repeatable.
 
 ## 7. Statistical tests
 ### Estimated accuracy
@@ -305,7 +366,9 @@ Disclose those that matter for your project.
     the scanner really stopped on its starting point.
 11. **US survey feet** have been obsolete in the USA since the end of 2022 [12]. Use them only where the coordinate system requires it, and
     say which foot is used.
-12. **Not a boundary survey.** The method gives positions of what was scanned. It does not decide property lines and does not by itself meet
+12. **Editing by hand** is a decision of the operator, not a measurement. No test in this paper covers it.
+13. **Rebuilt and thinned points** are only as good as the path. The spacing limits what can be recognised and picked.
+14. **Not a boundary survey.** The method gives positions of what was scanned. It does not decide property lines and does not by itself meet
     ALTA/NSPS or state standards.
 
 ## 11. Guidelines for the trajectory
@@ -334,7 +397,9 @@ the program works, not of a standards body.
 4. Look for doubled walls and jumps in the path. Correct the cause and map again, rather than editing by hand.
 5. Place the points, note the errors before adjusting, and run **Adjust map**.
 6. Look at the global test, doubtful points, long stretches without control, and the check points.
-7. If you edit the path by hand, write down where and why. Afterwards earlier control points are no longer independent.
+7. If you edit the path by hand, also with height grips, write down where, by how much and why. Afterwards earlier control points are no longer
+   independent.
+8. Rebuild the points from the recording last, and note the spacing. Then place the check points again in the rebuilt map.
 
 ### When to accept the trajectory
 Set the target RMSE from the contract first. Accept only if **all** of these hold:
@@ -395,7 +460,9 @@ test. Add this statement under **Notes**, or in your own report. Fill in every b
 > was surveyed by [name, licence] on [date] with [method] to [accuracy], in [horizontal datum, epoch, projection, zone] and [vertical datum,
 > geoid model], in [unit]. [n] check points, chosen before the adjustment and not used in it, gave RMSE-H = [value] and RMSE-V = [value],
 > including the accuracy of their survey. The global test of the adjustment gave [sum] with redundancy [r]. The following were investigated:
-> [points, reasons, results]. The path [was not / was] edited by hand: [where and why]. The standard deviations of the adjustment are fixed in
+> [points, reasons, results]. The path [was not / was] edited by hand: [where, by how much and why]. The points of the map [are those of the
+> mapping run / were computed again from the recording along the final path, from [n] scans, thinned to one point per cube of [spacing] / not
+> thinned]. The standard deviations of the adjustment are fixed in
 > the program. No scale was applied. Method and limits: "Adjusting a lidar trajectory to survey control".
 >
 > This work was done by me or under my responsible charge. [Name, licence number, signature, date, seal]

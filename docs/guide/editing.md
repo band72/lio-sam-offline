@@ -94,7 +94,10 @@ million at 0.05 m, and 75.9 million without thinning.
 - More points do not make the map more accurate: that is up to the path. What moved during the recording, such as cars and
   people, shows more clearly too.
 - Points beyond the least and largest distance in [Settings](settings.md#lidar) are left out.
-- The result can be edited, adjusted and rebuilt again like any map.
+- The result can be edited, adjusted and rebuilt again like any map. The [report](report.md) says how it was rebuilt; for a map rebuilt
+  before the program recorded that, rebuild it once more.
+- The errors at control and check points do not change: each point stays where you placed it. To test the new points,
+  [place the check points again](methodology.md#rebuilding-the-points-from-the-recording) in the rebuilt map.
 - Rebuild last, after correcting: editing a map with many points is slower.
 
 On the [command line](command-line.md): `lio-sam-offline rebuild MAP BAG --config PARAMS.yaml --out FOLDER --spacing 0.05`.

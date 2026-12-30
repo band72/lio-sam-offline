@@ -80,6 +80,23 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Export only chosen elevations ([guide](docs/guide/files.md#only-some-elevations))
 - [x] Menu bar, and a Help window with the whole guide and a [step-by-step guide](docs/guide/step-by-step.md)
 - [x] First person view along the path ([guide](docs/guide/viewer.md#fpv-first-person-view))
+- [x] Correct heights with grips in the height graph ([guide](docs/guide/trajectory.md#correct-the-heights))
+- [x] Rebuild the points from the recording along the corrected path, with a choice of thinning; the report says how
+      ([guide](docs/guide/editing.md#rebuild-from-the-recording))
+
+### Findings for the next iteration (2026-12-30)
+Found while writing the paper's sections on rebuilding and on editing by hand. Not started.
+
+- [ ] **The report can miss edits by hand.** It says "edited" only if the map was adjusted to landmarks and not corrected to a reference.
+      Record every edit in `history.csv`, as rebuilding does now, and always report it
+- [ ] Record where, by how much and when the path was edited, and list that in the report. Now the surveyor has to write it down
+- [ ] A check point is still called independent after the path was edited by hand near it. Warn about that in the report
+- [ ] Rebuilding leaves the errors at check points as they were, because each sighting stays tied to its keyframe. Offer to place the check
+      points again in the rebuilt map, or have the report say that they do not test the rebuilt points
+- [ ] The path can be corrected after rebuilding, and the report does not say so. Record it, and suggest rebuilding again
+- [ ] Thinning keeps the point measured from closest by, which makes surfaces look thicker: on the campus recording 29 mm at 0.05 m, against
+      23 mm with every point. Try the point nearest to the middle of those in the cube
+- [ ] Maps rebuilt before this was recorded have no "Points from" line in their report. They must be rebuilt once more
 
 ## Sensors
 - [x] One folder per make with its reader and settings ([plugins/sensors/](plugins/sensors/))

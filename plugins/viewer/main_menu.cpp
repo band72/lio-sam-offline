@@ -149,6 +149,8 @@ void MainWindow::makeMenu() {
   topic(help, "&Mouse and keys", "viewer#mouse");
   topic(help, "Forcing the &closure", "settings#forcing-the-closure");
   topic(help, "How the path &shifted", "viewer#path-shift");
+  topic(help, "&Rebuilding from the recording", "editing#rebuild-from-the-recording");
+  topic(help, "Correcting &heights with grips", "trajectory#correct-the-heights");
   topic(help, "&Guidelines for the trajectory", "methodology#11-guidelines-for-the-trajectory");
   topic(help, "How Adjust works: method and &mathematics", "methodology");
   topic(help, "When something goes &wrong", "troubleshooting");

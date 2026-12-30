@@ -63,6 +63,14 @@ struct PathHistory {
   bool movedWhole = false;               // since the last change of its shape, it was moved onto control: see moveToControl()
 };
 
+// How rebuildMap() last made the points from the recording again.
+struct RebuildRecord {
+  double spacing = 0;       // metres: one point was kept in each cube with sides this long. 0: every point
+  bool everyScan = true;    // or the keyframes only
+  std::size_t scans = 0;    // whose points were used
+  std::size_t missing = 0;  // that have a place on the path, but could not be read
+};
+
 // Two keyframes that loop closure matched to each other.
 struct LoopLink {
   std::size_t now, before;
@@ -86,8 +94,9 @@ struct Map {
   // since.
   std::vector<PathAccuracy> accuracy;
   PathHistory history;
-  Misclosure misclosure;        // of the run that made the map; stays as it was measured, whatever is done to the map
-  std::vector<LoopLink> loops;  // of that run. Empty in older maps
+  std::optional<RebuildRecord> rebuilt;  // empty if not, or by a version that did not record it
+  Misclosure misclosure;                 // of the run that made the map; stays as it was measured, whatever is done to the map
+  std::vector<LoopLink> loops;           // of that run. Empty in older maps
 };
 
 // Survey coordinates minus this stay small enough for the map's 32-bit positions.

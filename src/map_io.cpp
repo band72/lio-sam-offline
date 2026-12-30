@@ -174,6 +174,11 @@ Map open(const std::string& path, bool withCloud) {
       const auto cells = splitCells(line);
       if (n == 1) return;
       const auto cell = [&](std::size_t i) { return i < cells.size() ? cells[i] : std::string(); };
+      if (cells[0] == "rebuilt") {  // its cells are: which scans, spacing, scans used, scans missing
+        map.rebuilt =
+            RebuildRecord{std::stod(cells.at(2)), cells.at(1) != "keyframes", std::stoul(cells.at(3)), std::stoul(cells.at(4))};
+        return;
+      }
       auto& h = map.history;
       ShapingPoint p{cell(1), {}, !cell(4).empty()};
       if (!cell(2).empty() && !cell(3).empty())
@@ -344,6 +349,8 @@ void saveMap(const Map& map, const std::string& dir) {
     if (h.corrected) text += "corrected,,,,\n";
     if (h.placed) text += "placed,,,,\n";
     if (h.movedWhole) text += "moved_whole,,,,\n";
+    if (const auto& r = map.rebuilt)
+      text += format("rebuilt,%s,%.9g,%zu,%zu\n", r->everyScan ? "all" : "keyframes", r->spacing, r->scans, r->missing);
     const auto add = [&](const char* what, const std::vector<ShapingPoint>& points) {
       for (const auto& p : points)
         text += std::string(what) + "," + p.name +
