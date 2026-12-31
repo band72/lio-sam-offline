@@ -14,7 +14,8 @@ New here? Start with those, or read the first four pages in order.
 6. [The viewer](viewer.md): 2D and 3D, mouse, recording time, undo
 7. [Editing the path](editing.md): move, turn, smooth or delete a part
 8. [Trajectory](trajectory.md): graphs, comparing with GNSS/INS, correcting, SBET and other formats
-9. [Control points](control-points.md): import, place, adjust, recommendations
+9. [Control points](control-points.md): import, place, adjust, recommendations. Then, as the very last step,
+   [Localize](localize.md) into the coordinates you need
 10. [Georeferencing and LAS](georeference.md): GPS, coordinate systems, LAS files
 11. [Survey report](report.md): errors, check points, adjusting and running again
 12. [Audit trail](audit.md): who changed what in a map, when and why

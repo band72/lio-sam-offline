@@ -23,7 +23,7 @@ add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.c
             ../rebuild/rebuild_dialog.cpp ../rebuild/rebuild_dialog.hpp
             ../imu-vision/imu_view.cpp ../imu-vision/imu_view.hpp ../imu-vision/mounting.cpp ../imu-vision/mounting.hpp
             ../measure/measure_overlay.cpp ../measure/measure_overlay.hpp ../measure/measure_panel.cpp ../measure/measure_panel.hpp
-            ../certifying-map/certifying_window.cpp ../las/las_window.cpp
+            ../certifying-map/certifying_window.cpp ../las/las_window.cpp ../localize/localize_window.cpp
             ../measure/measure_window.cpp ../snap/snap_marker.cpp ../snap/snap_marker.hpp ../snap/snap_window.cpp
             ../shift/shift_overlay.cpp ../shift/shift_overlay.hpp ../shift/shift_panel.cpp ../shift/shift_panel.hpp ../shift/shift_window.cpp
             ../recorder/ouster_sensor.cpp ../recorder/ouster_sensor.hpp ../recorder/record_dialog.cpp ../recorder/record_dialog.hpp

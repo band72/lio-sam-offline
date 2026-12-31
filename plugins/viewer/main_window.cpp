@@ -250,6 +250,9 @@ MainWindow::MainWindow() {
   georeference_ = action("georeference", "Georeference…", &MainWindow::chooseGeoreference);
   georeference_->setToolTip("Put the map in its place on Earth with the imported bag's GPS");
 
+  localize_ = action("localize", "Localize: the very last step…", &MainWindow::chooseLocalize);
+  localize_->setToolTip("Turn, shift and if asked scale the finished map onto its surveyed points");
+
   settings_ = action("settings", "Settings…", &MainWindow::chooseSettings);
   settings_->setToolTip("Change how the next Run builds the map");
   undoAction_ = action("undo", "Undo", &MainWindow::undo);
@@ -600,6 +603,9 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
 
 // For plugins/certifying-map, whose part of this window is in another file.
 template void MainWindow::inBackground<Summary>(const QString&, std::function<Summary()>, std::function<void(Summary)>);
+// For plugins/localize, likewise.
+using Localized = std::pair<LocalizePlan, Map>;
+template void MainWindow::inBackground<Localized>(const QString&, std::function<Localized()>, std::function<void(Localized)>);
 
 void MainWindow::openMapAt(const QString& path) {
   const QString ext = QFileInfo(path).suffix().toLower();
@@ -1976,7 +1982,7 @@ void MainWindow::showInfo() {
                                      .arg(map_.origin ? "" : "Control points in ", QString::fromStdString(crsName(map_.epsg)))
                                      .arg(map_.epsg)
                                : "") +
-                    "\nIn " + unit().name +
+                    "\nIn " + unit().name + (map_.history.localized ? "\nLocalized: the last step is done" : "") +
                     (map_.misclosure.measured() ? "\n" + QString::fromStdString(describe(map_.misclosure, unit())) : "") +
                     (gap.empty() ? "" : "\n" + QString::fromStdString(gap)));
 }
@@ -2187,6 +2193,9 @@ void MainWindow::updateControls() {
   units_->setEnabled(!busy_ && !viewOnly);
   units_->setUnits(map_.units);
   undoAction_->setEnabled(!busy_ && !undo_.empty());
+  localize_->setEnabled(
+      !busy_ && map_.cloud && !viewOnly &&
+      std::count_if(map_.landmarks.begin(), map_.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); }) >= 2);
   for (auto* w : std::initializer_list<QWidget*>{slice_, sliceFrom_, sliceTo_}) w->setEnabled(scene_.isFlat());
   const bool recorded = !map_.sizes.empty();
   QString stretch = "Select a stretch of the path to move, turn or delete it.";

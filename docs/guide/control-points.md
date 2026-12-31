@@ -115,6 +115,9 @@ shows what is left at each point, and so does the [report](report.md).
 
 **Undo** and **Reset** work as after Adjust. On the command line it is [`move-to-control`](command-line.md).
 
+To put the finished map into other coordinates, such as a site's own grid, or to scale it, use
+[Localize](localize.md) instead.
+
 ## Recommendations
 The list under the table says what would help most. Double-click a line to look at the place.
 

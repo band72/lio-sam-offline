@@ -200,6 +200,10 @@ Map open(const std::string& path, bool withCloud) {
           allMarked = true;
         return;
       }
+      if (cells[0] == "localized") {  // its cells are: turn in radians, scale, times
+        map.history.localized = LocalizeRecord{std::stoi(cells.at(3)), std::stod(cells.at(1)), std::stod(cells.at(2))};
+        return;
+      }
       auto& h = map.history;
       ShapingPoint p{cell(1), {}, !cell(4).empty()};
       if (!cell(2).empty() && !cell(3).empty())
@@ -392,6 +396,7 @@ AuditTrail saveAs(const Map& map, const std::string& dir, const std::string& wha
     if (h.placed) text += "placed,,,,\n";
     if (h.edited) text += "edited,,,,\n";
     if (h.movedWhole) text += "moved_whole,,,,\n";
+    if (const auto& l = h.localized) text += format("localized,%.12g,%.12g,%d,\n", l->turn, l->scale, l->times);
     if (const auto& r = map.rebuilt)
       text += format("rebuilt,%s,%.9g,%zu,%zu,%d\n", r->everyScan ? "all" : "keyframes", r->spacing, r->scans, r->missing,
                      int(r->pathChanged));

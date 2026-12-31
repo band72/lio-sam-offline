@@ -54,6 +54,13 @@ struct ShapingPoint {
   bool hasHeight = false;  // and it counted
 };
 
+// That the map was localized, see plugins/localize. It stays, whatever is done to the map afterwards.
+struct LocalizeRecord {
+  int times = 1;
+  double turn = 0;   // radians, of all of them together
+  double scale = 1;  // horizontal, of all of them together: points made from the recording again need it
+};
+
 // What has shaped or placed the path, which the path itself does not show.
 struct PathHistory {
   bool corrected = false;                // bent to a reference trajectory
@@ -65,6 +72,7 @@ struct PathHistory {
   bool edited = false;                   // by hand
   std::vector<ShapingPoint> editedAt;    // surveyed points that were placed where the path was edited, when it was
   bool movedWhole = false;               // since the last change of its shape, it was moved onto control: see moveToControl()
+  std::optional<LocalizeRecord> localized;
 };
 
 // How rebuildMap() last made the points from the recording again.
