@@ -112,6 +112,9 @@ The simulated scanner measures every distance 0.3% too long. That is why there i
 
 **Check:** the run maps 3536 scans into about 400 positions, and says that the loop is closed.
 
+Your map is less accurate than the ready-made `6-accurate-map-control-placed`. This recording was apparently simulated with each
+scan taken from one spot, while the program allows for the scanner moving during a scan, as a real one does.
+
 ## Exercise 8: A better scanner
 1. Open `6-accurate-map-control-placed`.
 2. **Tools → Adjust map**
