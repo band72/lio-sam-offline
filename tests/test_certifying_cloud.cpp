@@ -398,3 +398,54 @@ TEST(CertifyingCloudReview, SaysWhatWasNotLookedAt) {
   const auto r = run({{"a.las", las_file::las(field())}, {"check.csv", csv(grid())}, {".old/b.las", "x"}});
   EXPECT_NE(r.report.find(".old"), std::string::npos);
 }
+
+// Check points on one spot count once, by the worst of them, whichever is listed first.
+TEST(CertifyingCloudReview, ACrowdIsJudgedByTheWorstOfIt) {
+  for (const bool badFirst : {false, true}) {
+    auto points = grid();
+    Landmark bad = points[0];
+    bad.name = "BAD";
+    bad.surveyed = V(1005.5, 2005, ground(1005.5, 2005) - 0.35);
+    points.insert(badFirst ? points.begin() : points.end(), bad);
+    const auto v = judged(field(), points);
+    EXPECT_EQ(v.check.points, 25u) << badFirst;
+    EXPECT_EQ(v.verdict, Verdict::Misses) << badFirst;
+    EXPECT_NEAR(v.check.height, 0.35 / 5, 0.003) << badFirst;
+  }
+}
+
+// A point of the crowd that cannot be measured is the worst there is.
+TEST(CertifyingCloudReview, ACrowdWithAnUnmeasuredPointDoesNotPass) {
+  auto cloud = field();
+  cloud.erase(std::remove_if(cloud.begin(), cloud.end(), [](const P& p) { return std::hypot(p.x - 1005, p.y - 2005) < 4; }),
+              cloud.end());
+  auto points = grid();
+  for (auto& l : points)
+    if (l.name == "CK1") l.surveyed = V(1009.35, 2005, ground(1009.35, 2005));  // at the edge of a hole in the cloud
+  Landmark inside = points[0];
+  inside.name = "IN", inside.surveyed = V(1008.4, 2005, ground(1008.4, 2005));  // and 0.95 m into it
+  points.push_back(inside);
+  Folder f;
+  const auto m = measureCloud({f.write("a.las", las_file::las(cloud))}, points);
+  auto v = verify(m.map, m.points, {0.05, 0.05, 0, 0});
+  EXPECT_EQ(v.unmeasured, 1u);
+  EXPECT_EQ(v.verdict, Verdict::NotVerified);
+}
+
+// The position may be worst at one of them and the height at another: both count.
+TEST(CertifyingCloudReview, ACrowdKeepsTheWorstPositionAndTheWorstHeight) {
+  auto cloud = field();
+  const auto all = poles(cloud, 1, 0.3);
+  Landmark low = all[0];
+  low.name = "LOW";
+  low.surveyed = V(all[0].surveyed->x(), all[0].surveyed->y() + 0.7, ground(1004, 2004.7) - 0.35);
+  CloudOptions options;
+  options.corners = {all[0].name};
+  Folder f;
+  const auto m = measureCloud({f.write("a.las", las_file::las(cloud))}, {all[0], low}, options);
+  const auto v = verify(m.map, m.points, {0.05, 0.05, 0, 0});
+  ASSERT_EQ(v.points.size(), 1u);
+  ASSERT_TRUE(v.points[0].offset);
+  EXPECT_NEAR(v.points[0].offset->head<2>().norm(), 0.3, 0.02);
+  EXPECT_NEAR(v.points[0].offset->z(), 0.35, 0.02);
+}

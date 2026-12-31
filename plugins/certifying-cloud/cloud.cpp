@@ -192,29 +192,93 @@ std::string unitName(double metres) {
 
 void append(std::string& list, const std::string& name) { list += (list.empty() ? "" : ", ") + name; }
 
+// Check points that stand on one spot test it once: by the worst height and the worst position found among them, under the
+// name of the one that is off the most. A height that could not be measured is the worst there is.
+void judgeSpotsOnce(CloudMeasure& out, const std::function<bool(const Landmark&)>& outside) {
+  struct Spot {
+    std::vector<std::size_t> of;
+  };
+  std::vector<Spot> spots;
+  for (std::size_t i = 0; i < out.points.size(); ++i) {
+    const Landmark& l = out.points[i];
+    const auto same = std::find_if(spots.begin(), spots.end(), [&](const Spot& s) {
+      const Landmark& k = out.points[s.of.front()];
+      return k.check && l.check && outside(k) == outside(l) && (k.surveyed->head<2>() - l.surveyed->head<2>()).norm() < kOneSpot;
+    });
+    if (same == spots.end())
+      spots.push_back({{i}});
+    else
+      same->of.push_back(i);
+  }
+
+  const V origin = *out.map.origin;
+  // Map minus survey, where it was measured.
+  const auto off = [&](std::size_t i) { return V(out.map.landmarks[i].seen.at(0).local + origin - *out.points[i].surveyed); };
+  std::vector<Landmark> points, landmarks;
+  std::string together;
+  for (const Spot& spot : spots) {
+    if (spot.of.size() == 1) {
+      points.push_back(out.points[spot.of[0]]), landmarks.push_back(out.map.landmarks[spot.of[0]]);
+      continue;
+    }
+    std::optional<std::size_t> flat, up;  // the worst of each
+    bool unmeasured = false;
+    double worst = -1;
+    std::size_t named = spot.of.front();
+    std::string names;
+    for (const std::size_t i : spot.of) {
+      const Landmark& m = out.map.landmarks[i];
+      append(names, out.points[i].name);
+      double size = 0;
+      if (m.horizontal) {
+        size = off(i).head<2>().norm();
+        if (!flat || size > off(*flat).head<2>().norm()) flat = i;
+      }
+      if (out.points[i].hasHeight && !m.vertical) {
+        unmeasured = true, size = 1e300;
+      } else if (m.vertical) {
+        size = std::max(size, std::abs(off(i).z()));
+        if (!up || std::abs(off(i).z()) > std::abs(off(*up).z())) up = i;
+      }
+      if (size > worst) worst = size, named = i;
+    }
+    Landmark point = out.points[named], landmark = out.map.landmarks[named];
+    point.hasHeight = landmark.hasHeight = unmeasured || up.has_value() || point.hasHeight;
+    landmark.horizontal = flat.has_value();
+    landmark.vertical = !unmeasured && up.has_value();
+    landmark.seen.clear();
+    if (landmark.horizontal || landmark.vertical) {
+      V at = *point.surveyed;
+      if (flat) at.head<2>() += off(*flat).head<2>();
+      if (landmark.vertical) {
+        // The point that gives the name may itself have no height.
+        if (!out.points[named].hasHeight) point.surveyed->z() = out.points[*up].surveyed->z();
+        at.z() = point.surveyed->z() + off(*up).z();
+      }
+      landmark.surveyed = point.surveyed;
+      landmark.seen = {{0, at - origin}};
+    }
+    points.push_back(std::move(point)), landmarks.push_back(std::move(landmark));
+    together += (together.empty() ? "" : "; ") + names + " (as " + out.points[named].name + ")";
+  }
+  out.points = std::move(points);
+  out.map.landmarks = std::move(landmarks);
+  if (!together.empty())
+    out.notes.push_back(
+        "Check points surveyed within 1 m of another test the same spot and were counted once, by the worst of them: " +
+        together + ".");
+}
+
 }  // namespace
 
 CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vector<Landmark>& surveyed,
                           const CloudOptions& options) {
   CloudMeasure out;
-  // Check points that stand on one spot test it once.
-  std::string together;
   const auto outside = [&](const Landmark& l) {
     return !options.area.empty() && !insideOutline(options.area, l.surveyed->head<2>());
   };
-  for (const Landmark& l : surveyed) {
-    if (!l.surveyed) continue;
-    const auto same = std::find_if(out.points.begin(), out.points.end(), [&](const Landmark& k) {
-      return k.check && l.check && outside(k) == outside(l) && (k.surveyed->head<2>() - l.surveyed->head<2>()).norm() < kOneSpot;
-    });
-    if (same == out.points.end())
-      out.points.push_back(l);
-    else
-      append(together, l.name + " (with " + same->name + ")");
-  }
-  if (!together.empty())
-    out.notes.push_back("Check points surveyed within 1 m of another test the same spot and were counted once: " + together +
-                        ".");
+  for (const Landmark& l : surveyed)
+    if (l.surveyed) out.points.push_back(l);
   const auto& points = out.points;
 
   // Which surveyed points are within reach of a place: those of its square and of the eight around it.
@@ -360,6 +424,7 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
                            "State it in certifying-map.yaml, as height_unit: m, ft or us_survey_foot."},
                           true,
                           true});
+  judgeSpotsOnce(out, outside);
   return out;
 }
 
