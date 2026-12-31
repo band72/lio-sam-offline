@@ -25,6 +25,7 @@ The same click always gives the same place: the random numbers in the fit start 
 ## In 3D
 On screen, within 10 pixels of the mouse: a landmark; otherwise the corner or centre whose foot is there; otherwise the scanned point
 under the mouse. The corner or centre is looked for around that point with `snapLandmark()`, so it needs a map with scan records.
+**Place landmark** is less strict: a click anywhere up a corner or pole takes its foot.
 
 ## Landmarks
 - **Only corners and centres.** A place on a plain wall cannot be found again.

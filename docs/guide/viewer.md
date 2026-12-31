@@ -142,8 +142,9 @@ With Snap on, a marker shows what a click would take:
 imported from a file offers **Point**. In a map of several million points the marker follows the mouse with a slight delay.
 
 ### Snap
-**Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. It works in the Top view while you measure or
-place landmarks, and in every view with [Measure in 3D](#measuring-in-3d). In the Top view a marker shows
+**Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. It works in the Top view while you measure, in
+every view with [Measure in 3D](#measuring-in-3d), and in every view while you place landmarks: in 3D a click anywhere up a corner
+or pole goes to its foot. A marker shows
 what a click within 10 pixels would take.
 
 | Marker | Takes |

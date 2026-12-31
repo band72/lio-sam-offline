@@ -2011,6 +2011,51 @@ class ViewerTest : public QObject {
     QCOMPARE(hover(10, 5), std::string());
   }
 
+  // In 3D a click anywhere up a corner or a pole places the landmark at its foot, where it would be surveyed.
+  void landmarksSnapToTheFootIn3d() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    auto* place = w.findChild<QPushButton*>("placeLandmark");
+    place->click();
+    w.setView(View::Perspective);
+    QVERIFY(w.scene().view() == View::Perspective);
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    s.lookAt({17, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    const auto pixel = [&](const Eigen::Vector3d& at) { return Eigen::Vector2d(s.toPixels(at)); };
+    const auto hover = [&](const Eigen::Vector3d& at) {
+      mouse->SetEventInformation(int(pixel(at).x()), int(pixel(at).y()));
+      mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+      return w.snapShown();
+    };
+    const auto click = [&](const Eigen::Vector3d& at, const QString& name) {
+      QTimer::singleShot(50, &w, [name] {
+        auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!d) return;
+        d->findChild<QComboBox*>()->setCurrentText(name);
+        d->accept();
+      });
+      drag(mouse, pixel(at), pixel(at));
+      QTest::qWait(150);
+      return int(w.map().landmarks.size());
+    };
+    const auto placed = [&](int i) { return positionOf(w.map(), w.map().landmarks[std::size_t(i)].seen.at(0)); };
+    QCOMPARE(hover({10, 5, 2}), std::string("Corner"));
+    QCOMPARE(click({10, 5, 2}, "HC"), 1);
+    QVERIFY2((placed(0) - Eigen::Vector3d(10, 5, 0)).norm() < 0.02, qPrintable(QString::number(placed(0).z())));
+    QCOMPARE(hover({25, 5.1, 2}), std::string("Centre"));
+    QCOMPARE(click({25, 5.1, 2}, "LP"), 2);
+    QVERIFY((placed(1) - Eigen::Vector3d(25, 5.2, 0)).norm() < 0.02);
+    // Off: the very point that was clicked, up where it is.
+    w.findChild<QAction*>("snap")->trigger();
+    QCOMPARE(hover({10, 5, 2}), std::string());
+    QCOMPARE(click({10, 5, 2}, "up"), 3);
+    QVERIFY(placed(2).z() > 1);
+  }
+
   void snapMarkerSaysWhatItFound() {
     vtkNew<vtkRenderer> renderer;
     SnapMarker m(renderer);

@@ -364,8 +364,9 @@ MainWindow::MainWindow() {
     if (on) {
       setMeasuring(false), setEditor(false), path_->stopSelecting(), useFlatOnce();
       setSnapping(true);
-      statusBar()->showMessage(scene_.isFlat() ? "Click a building corner, a pole or any other point. F3 turns snap off"
-                                               : "Click a point in the map. Snap (F3) finds corners and centres in the Top view");
+      statusBar()->showMessage(
+          scene_.isFlat() ? "Click a building corner, a pole or any other point. F3 turns snap off"
+                          : "Click a corner or a pole anywhere up its height: the landmark goes to its foot. F3 turns snap off");
     }
     redraw();
   });
