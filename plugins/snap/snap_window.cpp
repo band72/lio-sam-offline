@@ -18,12 +18,14 @@ void MainWindow::setSnapping(bool on) {
   snapMarker_->show({});  // until the mouse moves again
   drawMeasurements({});
   redraw();
-  statusBar()->showMessage(landmarks_->placing()
-                               ? on ? "Snap is on: click near a building corner or the centre of something round"
+  statusBar()->showMessage(
+      scene_.isEditor() && !on ? "Snap is off: a node goes where you drop it"
+      : landmarks_->placing()  ? on ? "Snap is on: click near a building corner or the centre of something round"
                                     : "Snap is off: a landmark goes to the very point you click"
-                           : !on        ? "Snap is off: measuring takes exactly the place you click"
-                           : measuring_ ? "Snap is on: to building corners, the centre of round things, landmarks and walls"
-                                        : "Snap is on. It works while you measure or place landmarks, seen from above");
+      : !on                    ? "Snap is off: measuring takes exactly the place you click"
+      : scene_.isEditor()      ? "Snap is on: the node under the mouse is marked, and a dragged node lands on another"
+      : measuring_             ? "Snap is on: to building corners, the centre of round things, landmarks and walls"
+                               : "Snap is on. It works while you measure or place landmarks, seen from above");
 }
 
 double MainWindow::snapReach(int x, int y) const {

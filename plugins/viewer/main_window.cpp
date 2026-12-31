@@ -503,7 +503,7 @@ MainWindow::MainWindow() {
   });
   connect(shiftPanel_, &ShiftPanel::pictureRequested, this, &MainWindow::chooseShiftPicture);
   connect(shiftPanel_, &ShiftPanel::closeRequested, this, [this] { setShift(false); });
-  scene_.onHover([this](int x, int y) { measureHover(x, y), placeHover(x, y); });
+  scene_.onHover([this](int x, int y) { measureHover(x, y), placeHover(x, y), nodeHover(x, y); });
 
   scene_.onDrag([this](const PathChange& c, bool done) { dragging(c, done); });
   // Leave VTK's event handling before opening a dialog.

@@ -131,6 +131,13 @@ place landmarks: a marker shows what a click within 10 pixels would take.
 | Diamond, **Landmark** | A landmark you placed |
 | Cross, **Wall** | The nearest place on a wall, if none of the others is near |
 
+In the [trajectory editor](editing.md#edit-single-nodes) it snaps to the nodes of the path instead:
+
+- A square marked **Node 152** shows which node a click or drag within 9 pixels would take.
+- A dragged node that comes within 10 pixels of another lands exactly on it in X and Y, such as on a node from another pass
+  along the same street. Its height stays. Nodes within 2 m of it along the path, or within **Blend** if that is more, do not
+  count, so that it can be moved a little without sticking to its neighbours.
+
 No marker: the click counts exactly where it is, as on open ground. [Landmarks](control-points.md#snap-to-corners-and-poles) snap only to
 corners and centres, and **Place landmark** always starts with Snap on.
 

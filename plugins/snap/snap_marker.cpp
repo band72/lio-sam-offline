@@ -19,6 +19,7 @@ const char* nameOf(SnapKind kind) {
     case SnapKind::Mark: return "Landmark";
     case SnapKind::Corner: return "Corner";
     case SnapKind::Centre: return "Centre";
+    case SnapKind::Node: return "Node";
     default: return "Wall";
   }
 }
@@ -32,6 +33,7 @@ vtkSmartPointer<vtkPolyData> shapeOf(SnapKind kind) {
   };
   if (kind == SnapKind::Corner) line({{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {-1, -1}});
   if (kind == SnapKind::Mark) line({{0, -1.2}, {1.2, 0}, {0, 1.2}, {-1.2, 0}, {0, -1.2}});
+  if (kind == SnapKind::Node) line({{-1.3, -1.3}, {1.3, -1.3}, {1.3, 1.3}, {-1.3, 1.3}, {-1.3, -1.3}});  // round its dot
   if (kind == SnapKind::Wall) line({{-0.8, -0.8}, {0.8, 0.8}}), line({{-0.8, 0.8}, {0.8, -0.8}});
   if (kind == SnapKind::Centre) {
     constexpr int kSides = 32;
@@ -88,7 +90,7 @@ void SnapMarker::show(const std::optional<Snap>& snap) {
   }
   text_->SetVisibility(snap.has_value());
   if (!snap) return;
-  text_->SetInput(nameOf(snap->kind));
+  text_->SetInput(snap->name.empty() ? nameOf(snap->kind) : snap->name.c_str());
   place_->SetValue(snap->at.x(), snap->at.y(), 0);
   if (!std::exchange(shown_, true)) added_ = true;
 }

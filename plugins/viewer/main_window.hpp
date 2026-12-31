@@ -199,6 +199,10 @@ class MainWindow : public QMainWindow {
   double secondsOf(std::size_t scan) const;  // from the first node
   void showScans();                          // the editor's ticks; no scan is chosen after it
   void showTies(const std::vector<TrajectoryPoint>& path);
+  // Snapping in the trajectory editor: the marker on the node under the mouse, and the node that a dragged one lands on.
+  void nodeHover(int x, int y);
+  std::optional<std::size_t> nodeToLandOn(std::size_t dragged, const Eigen::Vector2d& at) const;
+  void markNode(std::optional<std::size_t> node);
   void dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done);
   void dragging(const PathChange& change, bool done);
   void showSlice();

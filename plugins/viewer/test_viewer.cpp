@@ -2028,6 +2028,55 @@ class ViewerTest : public QObject {
     QVERIFY(about->text().isEmpty());
   }
 
+  void snapsToNodesInTheTrajectoryEditor() {
+    // Out along x, and back 1 m beside it: node 81 is beside node 20, 61 m further along the path.
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 50; ++i) path.push_back({double(i), {double(i), 0, 0}, {0, 0, 0}});
+    for (int i = 0; i <= 50; ++i) path.push_back({51.0 + i, {50.0 - i, 1, 0.3}, {0, 0, M_PI}});
+    saveMap(makeMap(path, {{0, 1, 0}}, {{0, -1, 0}}), at("passes").toStdString());
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(at("passes")); }), QString());
+    Scene& s = w.scene();
+    auto* mouse = s.window()->GetInteractor();
+    w.findChild<QAction*>("trajectoryEditor")->trigger();
+    s.window()->SetSize(1000, 600);
+    const Eigen::Vector3d here = path[20].position;
+    for (int i = 0; i < 18; ++i) mouse->InvokeEvent(vtkCommand::MouseWheelForwardEvent);
+    s.lookAt(here);
+    const auto pixel = [&](std::size_t k) { return s.toPixels(w.map().trajectory[k].position); };
+    QVERIFY((pixel(81) - pixel(20)).norm() > 40);
+    const auto hover = [&](const Eigen::Vector2d& to) {
+      mouse->SetEventInformation(int(std::lround(to.x())), int(std::lround(to.y())));
+      mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+    };
+    // The mouse near a node: the marker names it.
+    w.setSnapping(true);
+    hover(pixel(20) + Eigen::Vector2d(5, 3));
+    QCOMPARE(w.snapShown(), std::string("Node 20"));
+    hover(pixel(20) + Eigen::Vector2d(0, -60));
+    QCOMPARE(w.snapShown(), std::string());
+    // Dragged close to a node of the other pass, it lands exactly on it, and keeps its height.
+    w.findChild<QDoubleSpinBox*>("nodeFade")->setValue(0);
+    const Eigen::Vector3d other = path[81].position;
+    QCOMPARE(result(w, [&] { drag(mouse, pixel(20), pixel(81) + Eigen::Vector2d(5, 4)); }), QString());
+    QVERIFY((w.map().trajectory[20].position - Eigen::Vector3d(other.x(), other.y(), here.z())).norm() < 1e-9);
+    QCOMPARE(w.snapShown(), std::string());
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    // Not onto its own neighbours.
+    const Eigen::Vector2d beside = pixel(21) + Eigen::Vector2d(4, 3);
+    QCOMPARE(result(w, [&] { drag(mouse, pixel(20), beside); }), QString());
+    QVERIFY((w.map().trajectory[20].position - w.map().trajectory[21].position).norm() > 1e-3);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    // With Snap off, no marker, and the node goes where it is dropped.
+    w.setSnapping(false);
+    hover(pixel(20));
+    QCOMPARE(w.snapShown(), std::string());
+    QCOMPARE(result(w, [&] { drag(mouse, pixel(20), pixel(81) + Eigen::Vector2d(5, 4)); }), QString());
+    QVERIFY((w.map().trajectory[20].position.head<2>() - other.head<2>()).norm() > 1e-3);
+  }
+
   void insertsANodeAtAScan() {
     // The drifted path, with the scans recorded along it: four to a metre, the last of them the next node's own.
     Map drifted = openMap(driftedFolder().toStdString());

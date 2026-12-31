@@ -59,6 +59,8 @@ points. Where a map is good, the pink dots and red lines are hidden under the gr
 
 - **Drag a node** to move it. Drag beside the path to move the view; the wheel zooms. Zoom in where the nodes touch.
 - **Click a node** to choose it, or type its number. The panel names the points it is tied to. Then type its X, Y or Z and click **Move node**.
+- With [Snap](viewer.md#snap) on (F3), the node under the mouse is marked with its number, and a node dragged onto another one,
+  such as from an earlier pass, takes exactly its X and Y.
 - **Blend** is how much of the path on each side follows. With 0 only that node moves, which leaves a kink.
 - **Insert node** adds a node where a scan was taken. The small ticks between the nodes are those scans: zoom in, click one,
   then click **Insert node**. Nothing moves when you insert it. It has no map points of its own, so dragging it moves the
