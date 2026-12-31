@@ -17,6 +17,9 @@
     <file alias="report.md">../../docs/guide/report.md</file>
     <file alias="methodology.md">../../docs/guide/methodology.md</file>
     <file alias="files.md">../../docs/guide/files.md</file>
+    <file alias="submittals.md">../../docs/guide/submittals.md</file>
+    <file alias="submittals-files.md">../../docs/guide/submittals-files.md</file>
+    <file alias="submittals-review.md">../../docs/guide/submittals-review.md</file>
     <file alias="command-line.md">../../docs/guide/command-line.md</file>
     <file alias="troubleshooting.md">../../docs/guide/troubleshooting.md</file>
   </qresource>
