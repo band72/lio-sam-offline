@@ -10,6 +10,7 @@
 #include "main_window.hpp"
 #include "node_panel.hpp"
 #include "path_panel.hpp"
+#include "snap_marker.hpp"
 #include "trajectory_panel.hpp"
 
 namespace lio_sam_offline {
@@ -39,6 +40,7 @@ void MainWindow::setEditor(bool on) {
     } else {
       scene_.setEditor(false);
       scene_.setMarker({});
+      markNode({});
       if (statusBar()->currentMessage().startsWith("Trajectory editor:")) statusBar()->clearMessage();
       if (editorHid_) pathDock_->show();
       if (scene_.view() == View::Top) setView(viewBefore_);
@@ -124,10 +126,51 @@ void MainWindow::showTies(const std::vector<TrajectoryPoint>& path) {
   scene_.setCoordinates(map_.origin.value_or(Eigen::Vector3d::Zero()), unit().metres);
 }
 
+void MainWindow::markNode(std::optional<std::size_t> node) {
+  if (!node && snapMarker_->label().empty()) return;
+  std::optional<Snap> mark;
+  if (node) mark = Snap{map_.trajectory[*node].position.head<2>(), SnapKind::Node, "Node " + std::to_string(*node)};
+  snapMarker_->show(mark);
+  redraw();
+}
+
+void MainWindow::nodeHover(int x, int y) {
+  if (!scene_.isEditor() || busy_) return;
+  std::optional<std::size_t> under;
+  double nearest = 9;  // pixels: what a click takes, see Scene
+  for (std::size_t k = 0; snapping() && k < map_.trajectory.size(); ++k)
+    if (const double d = (scene_.toPixels(map_.trajectory[k].position) - Eigen::Vector2d(x, y)).norm(); d < nearest)
+      nearest = d, under = k;
+  markNode(under);
+}
+
+std::optional<std::size_t> MainWindow::nodeToLandOn(std::size_t dragged, const Eigen::Vector2d& at) const {
+  constexpr double kReach = 10;   // pixels, as for the other snaps
+  constexpr double kOwnPath = 2;  // metres: nodes this near along the path are neighbours, never a place to land
+  const auto& path = map_.trajectory;
+  if (!snapping()) return std::nullopt;
+  const double pixels = (scene_.toPixels({1, 0, 0}) - scene_.toPixels({0, 0, 0})).norm();
+  if (!(pixels > 0)) return std::nullopt;
+  const double own = std::max(kOwnPath, nodes_->fade());  // those within Blend move along with it
+  std::vector<double> along(path.size(), 0);
+  for (std::size_t k = 1; k < path.size(); ++k) along[k] = along[k - 1] + (path[k].position - path[k - 1].position).norm();
+  std::optional<std::size_t> best;
+  double nearest = kReach / pixels;
+  for (std::size_t k = 0; k < path.size(); ++k) {
+    if (std::abs(along[k] - along[dragged]) <= own) continue;
+    if (const double d = (path[k].position.head<2>() - at).norm(); d < nearest) nearest = d, best = k;
+  }
+  return best;
+}
+
 void MainWindow::dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done) {
   if (busy_ || node >= map_.trajectory.size()) return;
   if (node != node_) selectNode(node);
-  const Eigen::Vector3d move(shift.x(), shift.y(), 0);
+  Eigen::Vector3d move(shift.x(), shift.y(), 0);
+  std::optional<std::size_t> onto;
+  if (!shift.isZero()) onto = nodeToLandOn(node, map_.trajectory[node].position.head<2>() + shift);
+  if (onto) move.head<2>() = (map_.trajectory[*onto].position - map_.trajectory[node].position).head<2>();
+  markNode(done ? std::nullopt : onto);
   if (done) return moveNode(node, move);
   if (map_.sizes.empty()) return;
   // The map points follow once the node is let go.

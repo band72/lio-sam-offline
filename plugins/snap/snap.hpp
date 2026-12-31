@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "lio_sam_offline/map_io.hpp"
@@ -10,11 +11,12 @@ namespace lio_sam_offline {
 // Finds what someone means by pointing at a map from above: the corner of a building or the middle of something round, rather
 // than whichever point happens to be nearest.
 
-enum class SnapKind { Mark, Corner, Centre, Wall };
+enum class SnapKind { Mark, Corner, Centre, Wall, Node };
 
 struct Snap {
   Eigen::Vector2d at;  // metres, in the map's own frame
   SnapKind kind;
+  std::string name{};  // shown in place of the kind's, if given
 };
 
 // The nearest within `reach` metres of `at`:
