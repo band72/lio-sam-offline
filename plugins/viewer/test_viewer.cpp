@@ -188,6 +188,27 @@ class ViewerTest : public QObject {
     return folder;
   }
   // Surveyed landmarks at the start, middle and end of the true, straight path.
+  // Around scan 17: a building's corner at (10, 5) and a pole at (25, 5.2), on ground at height 0.
+  QString cornerFolder() {
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 30; ++i) path.push_back({double(i), {double(i), 0, 1}, {0, 0, 0}});
+    Map map = makeMap(path, {}, {});
+    const auto add = [&](double x, double y, double z) {
+      pcl::PointXYZI p;
+      p.x = float(x), p.y = float(y), p.z = float(z);
+      map.cloud->push_back(p);
+    };
+    for (double x = 5; x < 30; x += 0.2)
+      for (double y = -3; y < 10; y += 0.2) add(x, y, 0);
+    for (double z = 0; z < 4; z += 0.2) {
+      for (double s = 0; s < 6; s += 0.04) add(10 - s, 5, z), add(10, 5 + s, z);
+      for (int i = 0; i < 24; ++i) add(25 + 0.1 * std::cos(i * M_PI / 12), 5.2 + 0.1 * std::sin(i * M_PI / 12), z);
+    }
+    map.sizes[17].surfaces = std::uint32_t(map.cloud->size());
+    const std::string folder = at("corner3d").toStdString();
+    saveMap(map, folder);
+    return QString::fromStdString(folder);
+  }
   void addThree(MainWindow& w) {
     for (int k : {0, 50, 100})
       QCOMPARE(result(w, [&] { w.addLandmark(k, "P" + QString::number(k), Eigen::Vector3d(k, 1, 0)); }), QString());
@@ -1798,25 +1819,59 @@ class ViewerTest : public QObject {
     QCOMPARE(w.statusBar()->currentMessage(), QString());
   }
 
-  void landmarksSnapToCornersAndCentres() {
-    std::vector<TrajectoryPoint> path;
-    for (int i = 0; i <= 30; ++i) path.push_back({double(i), {double(i), 0, 1}, {0, 0, 0}});
-    // Around scan 17: a building's corner at (10, 5) and a pole at (25, 5.2), on ground at height 0.
-    Map map = makeMap(path, {}, {});
-    const auto add = [&](double x, double y, double z) {
-      pcl::PointXYZI p;
-      p.x = float(x), p.y = float(y), p.z = float(z);
-      map.cloud->push_back(p);
+  void measuresIn3d() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(!enabled(w, "measure3d"));
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    w.setSnapping(false);
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    w.setView(View::Top);
+    auto* tool = w.findChild<QAction*>("measure3d");
+    auto* flat = w.findChild<QAction*>("measure");
+    auto* panel = w.findChild<MeasurePanel*>();
+    tool->trigger();
+    QVERIFY(w.isMeasuring3d() && tool->isChecked() && !flat->isChecked() && panel->isVisible());
+    QVERIFY(s.view() == View::Perspective);
+    auto* kind = w.findChild<QComboBox*>("measureKind");
+    QVERIFY(!(kind->model()->flags(kind->model()->index(2, 0)) & Qt::ItemIsEnabled));
+    s.lookAt({15, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    const auto click = [&](const Eigen::Vector2d& at) {
+      drag(mouse, at, at);
+      QTest::qWait(1);
     };
-    for (double x = 5; x < 30; x += 0.2)
-      for (double y = -3; y < 10; y += 0.2) add(x, y, 0);
-    for (double z = 0; z < 4; z += 0.2) {
-      for (double s = 0; s < 6; s += 0.04) add(10 - s, 5, z), add(10, 5 + s, z);
-      for (int i = 0; i < 24; ++i) add(25 + 0.1 * std::cos(i * M_PI / 12), 5.2 + 0.1 * std::sin(i * M_PI / 12), z);
-    }
-    map.sizes[17].surfaces = std::uint32_t(map.cloud->size());
-    const std::string folder = at("snapped").toStdString();
-    saveMap(map, folder);
+    click(s.toPixels({10, 5, 0}));
+    click(s.toPixels({10, 5, 3.8}));
+    QCOMPARE(int(panel->all().size()), 1);
+    const Measurement m = panel->all()[0];
+    QVERIFY(m.done && m.height.size() == 2);
+    QVERIFY2(std::abs(lengthOf(m) - 3.8) < 0.4, qPrintable(QString::number(lengthOf(m))));
+    QVERIFY(horizontalOf(m) < 0.3);
+    QVERIFY(std::abs(riseOf(m) - 3.8) < 0.4);
+    QVERIFY(w.findChild<QTableWidget*>("measureList")->item(0, 1)->text().contains("Height +"));
+    // Any view will do, and nothing is taken where there is nothing.
+    w.setView(View::Side);
+    QVERIFY(w.isMeasuring3d());
+    click({2, 2});
+    QVERIFY(!panel->measuring());
+    QCOMPARE(w.statusBar()->currentMessage(), QString("No map point there"));
+    // The other tool takes over, from above and without heights.
+    flat->trigger();
+    QVERIFY(w.isMeasuring() && !w.isMeasuring3d() && flat->isChecked() && !tool->isChecked() && s.view() == View::Top);
+    s.lookAt({17, 3, 0});
+    click(s.toPixels({10, 5, 0})), click(s.toPixels({25, 5, 0}));
+    QVERIFY(panel->all().back().done && panel->all().back().height.empty());
+    tool->trigger();
+    QVERIFY(w.isMeasuring3d() && s.view() == View::Perspective);
+    tool->trigger();
+    QVERIFY(!w.isMeasuring() && !tool->isChecked() && !panel->isVisible());
+  }
+
+  void landmarksSnapToCornersAndCentres() {
+    const std::string folder = cornerFolder().toStdString();
 
     MainWindow w;
     w.resize(1400, 900);
@@ -2171,7 +2226,7 @@ class ViewerTest : public QObject {
     for (const char* name : {"import", "openFolder", "openFile",         "saveMap",         "saveMapAs",   "closeMap",
                              "exit",   "export",     "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors",
                              "report", "run",        "settings",         "georeference",    "undo",        "measure",
-                             "snap",   "pathShift"})
+                             "snap",   "pathShift",  "measure3d"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");

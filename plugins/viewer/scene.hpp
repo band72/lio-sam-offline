@@ -71,7 +71,7 @@ class Scene {
   bool isBackdrop() const { return backdrop_; }
   void setPointSize(int pixels);
   // Number of the visible map point nearest the camera at this pixel (from the bottom left), if any.
-  std::optional<std::size_t> pick(int x, int y);
+  std::optional<std::size_t> pick(int x, int y) const;
   // Called with the pixel when the left button is pressed and released in one place, not dragged.
   void onClick(std::function<void(int, int)> callback) { onClick_ = std::move(callback); }
   // Called with the pixel when the mouse moves without a button.

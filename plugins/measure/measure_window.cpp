@@ -13,7 +13,7 @@
 
 namespace lio_sam_offline {
 
-void MainWindow::setMeasuring(bool on) {
+void MainWindow::setMeasuring(bool on, bool solid) {
   if (on && (busy_ || !map_.cloud)) on = false;
   if (on != measuring_) {
     if (on) {
@@ -21,17 +21,26 @@ void MainWindow::setMeasuring(bool on) {
       landmarks_->stopPlacing();
       path_->stopSelecting();
       clearSelection();  // whose handles would catch the clicks
-      setView(View::Top);
       measureHid_ = !pathDock_->isHidden();
       pathDock_->hide();
-      statusBar()->showMessage("Measure: click two places in the map. Distances are horizontal.");
     } else {
       measure_->finish();
-      if (statusBar()->currentMessage().startsWith("Measure:")) statusBar()->clearMessage();
+      if (statusBar()->currentMessage().startsWith("Measure")) statusBar()->clearMessage();
       if (measureHid_) pathDock_->show();
     }
     measuring_ = on;
     measureDock_->setVisible(on);
+  }
+  if (on) {
+    solid_ = solid;  // before the view changes, which would end the tool from above
+    measure_->setSolid(solid);
+    if (!solid)
+      setView(View::Top);
+    else if (scene_.isFlat())
+      setView(View::Perspective);
+    measureDock_->setWindowTitle(solid ? "Measure in 3D" : "Measure in 2D");
+    statusBar()->showMessage(solid ? "Measure in 3D: click two places in the map."
+                                   : "Measure: click two places in the map. Distances are horizontal.");
   }
   drawMeasurements({});
   updateControls();
@@ -59,13 +68,43 @@ std::optional<Snap> MainWindow::snapAt(int x, int y) const {
                 [this](std::size_t i) { return scene_.shows(i); });
 }
 
+std::optional<Snap> MainWindow::snap3At(int x, int y) const {
+  const Eigen::Vector2d mouse(x, y);
+  // The places of the unfinished measurement come first, so that a path can end where it is.
+  if (measure_->measuring()) {
+    const Measurement& own = measure_->all().back();
+    for (std::size_t i = 0; i < own.height.size(); ++i)
+      if ((scene_.toPixels({own.at[i].x(), own.at[i].y(), own.height[i]}) - mouse).norm() <= 5)
+        return Snap{own.at[i], SnapKind::Mark, {}, own.height[i]};
+  }
+  const auto point = scene_.pick(x, y);
+  if (!point) return std::nullopt;
+  const auto& p = (*map_.cloud)[*point];
+  return Snap{{p.x, p.y}, SnapKind::Point, {}, p.z};
+}
+
 void MainWindow::measureAt(int x, int y) {
+  if (solid_) {
+    const auto snap = snap3At(x, y);
+    if (snap)
+      measure_->add(snap->at, snap->height);
+    else
+      statusBar()->showMessage("No map point there");
+    return;
+  }
   const auto snap = snapAt(x, y);
   measure_->add(snap ? snap->at : scene_.fromAbove(x, y));
 }
 
 void MainWindow::measureHover(int x, int y) {
   if (!measuring_ || busy_ || (!snapping() && !measure_->measuring())) return;
+  if (solid_) {
+    const auto snap = snap3At(x, y);
+    if (measure_->measuring()) snap ? measure_->point(snap->at, snap->height) : measure_->point(std::nullopt);
+    snapMarker_->show(snapping() ? snap : std::nullopt);
+    redraw();
+    return;
+  }
   const auto snap = snapAt(x, y);
   const Eigen::Vector2d at = snap ? snap->at : scene_.fromAbove(x, y);
   if (measure_->measuring()) measure_->point(at);

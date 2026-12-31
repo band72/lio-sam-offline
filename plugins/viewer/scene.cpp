@@ -394,7 +394,7 @@ void Scene::setLandmarks(const std::vector<std::pair<std::string, Eigen::Vector3
   mapperOf(actor(Layer::Landmarks))->SetInputData(data);
 }
 
-std::optional<std::size_t> Scene::pick(int x, int y) {
+std::optional<std::size_t> Scene::pick(int x, int y) const {
   if (!cloud_ || !isVisible(Layer::Map)) return std::nullopt;
   constexpr double kReach = 6;  // pixels
   const int* size = window_->GetSize();

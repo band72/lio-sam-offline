@@ -20,6 +20,7 @@ const char* nameOf(SnapKind kind) {
     case SnapKind::Corner: return "Corner";
     case SnapKind::Centre: return "Centre";
     case SnapKind::Node: return "Node";
+    case SnapKind::Point: return "Point";
     default: return "Wall";
   }
 }
@@ -33,6 +34,7 @@ vtkSmartPointer<vtkPolyData> shapeOf(SnapKind kind) {
   };
   if (kind == SnapKind::Corner) line({{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {-1, -1}});
   if (kind == SnapKind::Mark) line({{0, -1.2}, {1.2, 0}, {0, 1.2}, {-1.2, 0}, {0, -1.2}});
+  if (kind == SnapKind::Point) line({{-0.8, 0}, {0.8, 0}}), line({{0, -0.8}, {0, 0.8}});
   if (kind == SnapKind::Node) line({{-1.3, -1.3}, {1.3, -1.3}, {1.3, 1.3}, {-1.3, 1.3}, {-1.3, -1.3}});  // round its dot
   if (kind == SnapKind::Wall) line({{-0.8, -0.8}, {0.8, 0.8}}), line({{-0.8, 0.8}, {0.8, -0.8}});
   if (kind == SnapKind::Centre) {
@@ -86,12 +88,12 @@ void SnapMarker::show(const std::optional<Snap>& snap) {
     a->SetVisibility(snap.has_value());
     if (!snap) continue;
     vtkPolyDataMapper2D::SafeDownCast(a->GetMapper())->SetInputData(shapeOf(snap->kind));
-    a->GetPositionCoordinate()->SetValue(snap->at.x(), snap->at.y(), 0);
+    a->GetPositionCoordinate()->SetValue(snap->at.x(), snap->at.y(), snap->height);
   }
   text_->SetVisibility(snap.has_value());
   if (!snap) return;
   text_->SetInput(snap->name.empty() ? nameOf(snap->kind) : snap->name.c_str());
-  place_->SetValue(snap->at.x(), snap->at.y(), 0);
+  place_->SetValue(snap->at.x(), snap->at.y(), snap->height);
   if (!std::exchange(shown_, true)) added_ = true;
 }
 

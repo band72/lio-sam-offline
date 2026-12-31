@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QStandardItemModel>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -94,7 +95,7 @@ void MeasurePanel::setSnaps(bool on) {
 LengthUnit MeasurePanel::unit() const { return unitOf(unit_->currentIndex() == 1 ? Units::UsSurveyFeet : Units::Metres, 0); }
 void MeasurePanel::setFeet(bool feet) { unit_->setCurrentIndex(feet ? 1 : 0); }
 
-void MeasurePanel::setOrigin(const std::optional<Eigen::Vector2d>& origin) {
+void MeasurePanel::setOrigin(const std::optional<Eigen::Vector3d>& origin) {
   origin_ = origin;
   refresh();
 }
@@ -102,19 +103,32 @@ void MeasurePanel::setOrigin(const std::optional<Eigen::Vector2d>& origin) {
 QString MeasurePanel::table() const {
   auto done = all_;
   if (measuring()) done.pop_back();
-  return QString::fromStdString(measurementTable(done, origin_.value_or(Eigen::Vector2d::Zero()), unit()));
+  const Eigen::Vector3d origin = origin_.value_or(Eigen::Vector3d::Zero());
+  return QString::fromStdString(measurementTable(done, origin.head<2>(), unit(), origin.z()));
 }
 
-void MeasurePanel::add(const Eigen::Vector2d& at) {
+void MeasurePanel::setSolid(bool on) {
+  finish();
+  solid_ = on;
+  auto* area = static_cast<QStandardItemModel*>(kind_->model())->item(int(MeasureKind::Area));
+  area->setEnabled(!on);
+  if (on && kind() == MeasureKind::Area) kind_->setCurrentIndex(int(MeasureKind::Distance));
+  refresh();
+}
+
+void MeasurePanel::add(const Eigen::Vector2d& at, std::optional<double> height) {
   if (!measuring()) all_.push_back({kind(), {}, false});
   auto& m = all_.back();
   cursor_.reset();
-  if (!m.at.empty() && (m.at.back() == at || (m.kind == MeasureKind::Area && m.at.size() > 2 && m.at.front() == at))) {
+  // In 3D, places above each other differ.
+  const bool again = !m.at.empty() && m.at.back() == at && (!height || m.height.back() == *height);
+  if (again || (m.kind == MeasureKind::Area && m.at.size() > 2 && m.at.front() == at)) {
     // The same place again ends a path, and the first one closes an area.
     if (m.kind != MeasureKind::Distance) finish();
     return;
   }
   m.at.push_back(at);
+  if (height) m.height.push_back(*height);
   if (m.kind == MeasureKind::Distance && m.at.size() == 2) m.done = true;
   refresh();
 }
@@ -129,7 +143,10 @@ void MeasurePanel::finish() {
 
 void MeasurePanel::removeLast() {
   if (all_.empty()) return;
-  if (measuring()) all_.back().at.pop_back();
+  if (measuring()) {
+    all_.back().at.pop_back();
+    if (!all_.back().height.empty()) all_.back().height.pop_back();
+  }
   if (!measuring() || all_.back().at.empty()) all_.pop_back();
   cursor_.reset();
   refresh();
@@ -141,8 +158,9 @@ void MeasurePanel::clear() {
   refresh();
 }
 
-void MeasurePanel::point(const std::optional<Eigen::Vector2d>& cursor) {
+void MeasurePanel::point(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height) {
   cursor_ = cursor;
+  cursorHeight_ = height;
   refresh();
 }
 
@@ -153,13 +171,19 @@ QString MeasurePanel::describe(const Measurement& m) const {
     if (crossesItself(m)) return "Outline crosses itself";
     return QString::fromStdString(areaText(areaOf(m), u)) + "\nAround it " + length(lengthOf(m));
   }
-  if (m.kind == MeasureKind::Path && m.at.size() > 2) return length(lengthOf(m)) + QString("\nin %1 legs").arg(m.at.size() - 1);
-  if (!origin_ || m.at.size() < 2) return length(lengthOf(m));
+  QString text = length(lengthOf(m));
+  const bool path = m.kind == MeasureKind::Path && m.at.size() > 2;
+  if (path) text += QString("\nin %1 legs").arg(m.at.size() - 1);
+  if (!m.height.empty() && m.at.size() > 1) {
+    const double rise = riseOf(m);
+    text += "\nHorizontal " + length(horizontalOf(m)) + "\nHeight " + (rise < 0 ? "" : "+") + length(rise);
+  }
+  if (path || !origin_ || m.at.size() < 2) return text;
   const Eigen::Vector2d way = (m.at.back() - m.at.front()) / u.metres;
-  return length(lengthOf(m)) + QString("\nAzimuth %1°\nE %2, N %3")
-                                   .arg(azimuth(m.at.front(), m.at.back()), 0, 'f', 2)
-                                   .arg(way.x(), 0, 'f', 2)
-                                   .arg(way.y(), 0, 'f', 2);
+  return text + QString("\nAzimuth %1°\nE %2, N %3")
+                    .arg(azimuth(m.at.front(), m.at.back()), 0, 'f', 2)
+                    .arg(way.x(), 0, 'f', 2)
+                    .arg(way.y(), 0, 'f', 2);
 }
 
 void MeasurePanel::refresh() {
@@ -167,16 +191,21 @@ void MeasurePanel::refresh() {
   const char* hints[] = {"Click two places in the map. Drag moves the view, the wheel zooms.",
                          "Click along the path. Click its last place again, or press Enter, to end it.",
                          "Click the corners. Click the first or last one again, or press Enter, to close it."};
-  hint_->setText(hints[int(kind())]);
+  hint_->setText(solid_ && kind() == MeasureKind::Distance ? "Click two places. Drag turns the view, the wheel zooms."
+                                                           : hints[int(kind())]);
   Measurement now = open ? all_.back() : Measurement{};
-  if (open && cursor_) now.at.push_back(*cursor_);
+  if (open && cursor_) {
+    now.at.push_back(*cursor_);
+    if (!now.height.empty()) now.height.push_back(cursorHeight_.value_or(now.height.back()));
+  }
   now_->setVisible(open && now.at.size() > 1);
   if (open) now_->setText("<b>" + describe(now).replace("\n", "<br>") + "</b>");
   const int done = int(all_.size()) - open;
   list_->setRowCount(done);
   for (int i = 0; i < done; ++i) {
     const char* names[] = {"Distance", "Path", "Area"};
-    list_->setItem(i, 0, new QTableWidgetItem(QString("%1  %2").arg(i + 1).arg(names[int(all_[i].kind)])));
+    const QString name = QString(names[int(all_[i].kind)]) + (all_[i].height.empty() ? "" : " 3D");
+    list_->setItem(i, 0, new QTableWidgetItem(QString("%1  %2").arg(i + 1).arg(name)));
     list_->setItem(i, 1, new QTableWidgetItem(describe(all_[i])));
     list_->resizeRowToContents(i);
   }
