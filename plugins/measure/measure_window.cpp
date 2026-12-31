@@ -71,24 +71,20 @@ std::optional<Snap> MainWindow::snapAt(int x, int y) const {
                 [this](std::size_t i) { return scene_.shows(i); });
 }
 
-std::optional<Snap> MainWindow::snap3At(int x, int y) const {
-  const Eigen::Vector2d mouse(x, y);
+std::optional<Snap> MainWindow::measure3At(int x, int y) const {
   // The places of the unfinished measurement come first, so that a path can end where it is.
   if (measure_->measuring()) {
     const Measurement& own = measure_->all().back();
     for (std::size_t i = 0; i < own.height.size(); ++i)
-      if ((scene_.toPixels({own.at[i].x(), own.at[i].y(), own.height[i]}) - mouse).norm() <= 5)
+      if ((scene_.toPixels({own.at[i].x(), own.at[i].y(), own.height[i]}) - Eigen::Vector2d(x, y)).norm() <= 5)
         return Snap{own.at[i], SnapKind::Mark, {}, own.height[i]};
   }
-  const auto point = scene_.pick(x, y);
-  if (!point) return std::nullopt;
-  const auto& p = (*map_.cloud)[*point];
-  return Snap{{p.x, p.y}, SnapKind::Point, {}, p.z};
+  return snap3At(x, y);
 }
 
 void MainWindow::measureAt(int x, int y) {
   if (solid_) {
-    const auto snap = snap3At(x, y);
+    const auto snap = measure3At(x, y);
     if (snap)
       measure_->add(snap->at, snap->height);
     else
@@ -102,7 +98,7 @@ void MainWindow::measureAt(int x, int y) {
 void MainWindow::measureHover(int x, int y) {
   if (!measuring_ || busy_ || (!snapping() && !measure_->measuring())) return;
   if (solid_) {
-    const auto snap = snap3At(x, y);
+    const auto snap = measure3At(x, y);
     if (measure_->measuring()) snap ? measure_->point(snap->at, snap->height) : measure_->point(std::nullopt);
     snap ? drawMeasurements(snap->at, snap->height) : drawMeasurements({});
     snapMarker_->show(snapping() ? snap : std::nullopt);

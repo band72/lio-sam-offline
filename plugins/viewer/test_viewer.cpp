@@ -1890,6 +1890,64 @@ class ViewerTest : public QObject {
     QVERIFY(!w.isMeasuring() && !tool->isChecked() && !panel->isVisible());
   }
 
+  void snapsIn3d() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(5, "A", Eigen::Vector3d(5, 0, 1)); }), QString());
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    auto* tool = w.findChild<QAction*>("measure3d");
+    tool->trigger();
+    QVERIFY(w.snapping());
+    s.lookAt({15, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    const auto hover = [&](const Eigen::Vector2d& at) {
+      mouse->SetEventInformation(int(at.x()) + 2, int(at.y()) - 2);
+      mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+      return w.snapShown();
+    };
+    const auto click = [&](const Eigen::Vector2d& at) {
+      drag(mouse, at, at);
+      QTest::qWait(1);
+    };
+    // At the foot of a corner or of something round; higher up, the point under the mouse.
+    QCOMPARE(hover(s.toPixels({10, 5, 0})), std::string("Corner"));
+    QCOMPARE(hover(s.toPixels({25, 5.2, 0})), std::string("Centre"));
+    QCOMPARE(hover(s.toPixels({10, 5, 3})), std::string("Point"));
+    const Eigen::Vector3d landmark = positionOf(w.map(), w.map().landmarks[0].seen[0]);
+    QCOMPARE(hover(s.toPixels(landmark)), std::string("Landmark"));
+    QCOMPARE(hover({2, 2}), std::string());
+    click(s.toPixels({10, 5, 0}));
+    QCOMPARE(hover(s.toPixels({10, 5, 0})), std::string("Landmark"));  // its own place, so that a path can end
+    click(s.toPixels({25, 5.2, 0}));
+    auto* panel = w.findChild<MeasurePanel*>();
+    const Measurement m = panel->all().back();
+    QVERIFY((m.at[0] - Eigen::Vector2d(10, 5)).norm() < 0.02 && std::abs(m.height[0]) < 0.02);
+    QVERIFY((m.at[1] - Eigen::Vector2d(25, 5.2)).norm() < 0.02 && std::abs(m.height[1]) < 0.02);
+    // Off: the scanned point, without a marker.
+    w.findChild<QAction*>("snap")->trigger();
+    QCOMPARE(hover(s.toPixels({10, 5, 0})), std::string());
+    click(s.toPixels({10, 5, 3})), click(s.toPixels({10, 5, 0}));
+    QVERIFY(std::abs(riseOf(panel->all().back())) > 2);
+    // A file that does not say which scan saw each point has no corners in 3D.
+    const std::string file = at("corner3d.pcd").toStdString();
+    exportCloud(*w.map().cloud, file);
+    MainWindow plain;
+    plain.resize(1400, 900);
+    plain.show();
+    QCOMPARE(result(plain, [&] { plain.openMapAt(QString::fromStdString(file)); }), QString());
+    Scene& p = plain.scene();
+    p.window()->SetSize(1000, 600);
+    plain.findChild<QAction*>("measure3d")->trigger();
+    p.lookAt({15, 4, 1});
+    const Eigen::Vector2d foot = p.toPixels({10, 5, 0});
+    p.window()->GetInteractor()->SetEventInformation(int(foot.x()), int(foot.y()));
+    p.window()->GetInteractor()->InvokeEvent(vtkCommand::MouseMoveEvent);
+    QCOMPARE(plain.snapShown(), std::string("Point"));
+  }
+
   void landmarksSnapToCornersAndCentres() {
     const std::string folder = cornerFolder().toStdString();
 

@@ -210,7 +210,8 @@ class MainWindow : public QMainWindow {
   void showSlice();
   void measureAt(int x, int y);
   std::optional<Snap> snapAt(int x, int y) const;
-  std::optional<Snap> snap3At(int x, int y) const;              // in 3D: with a height
+  std::optional<Snap> measure3At(int x, int y) const;           // what a click would take in 3D, with its height
+  std::optional<Snap> snap3At(int x, int y) const;              // the same from the map alone. In plugins/snap
   double snapReach(int x, int y) const;                         // metres
   std::optional<SnappedLandmark> objectAt(int x, int y) const;  // that a landmark placed here would go to
   void placeHover(int x, int y);

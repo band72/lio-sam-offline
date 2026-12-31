@@ -78,7 +78,7 @@ class Scene {
   void onHover(std::function<void(int, int)> callback) { onHover_ = std::move(callback); }
   Eigen::Vector2d fromAbove(int x, int y) const;                 // x and y of the map at this pixel, in the top view
   bool shows(std::size_t point) const { return within(point); }  // of the map: not hidden by the slice
-  vtkRenderer* renderer() { return renderer_; }                  // for plugins that draw something of their own
+  vtkRenderer* renderer() const { return renderer_; }            // for plugins that draw something of their own
   // Number of the path position nearest this pixel, if the path passes close to it.
   std::optional<std::size_t> pickPath(int x, int y);
 
