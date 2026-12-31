@@ -60,6 +60,7 @@ imagery**.
 1. [The list](docs/guide/submittals.md)
 2. [Making each file](docs/guide/submittals-files.md)
 3. [How a submittal is checked](docs/guide/submittals-review.md)
+4. [Checking a folder of submittals automatically](docs/guide/board-subs.md)
 
 ## What it does
 

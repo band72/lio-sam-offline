@@ -3,18 +3,19 @@
 What to hand in so that a Board can review a 3D map made with LIO-SAM Viewer. This is a **recommended** minimum, not any Board's
 rule: ask your Board what it requires. A 3D model on its own does not show that it is accurate.
 
-This is page 1 of 3:
+This is page 1 of 4:
 
 1. **The list** (this page)
 2. [Making each file](submittals-files.md)
 3. [How a submittal is checked](submittals-review.md)
+4. [Checking a folder of submittals automatically](board-subs.md)
 
 ## The minimum package
 
 | | Submittal | Format | From this program |
 |---|---|---|---|
 | 1 | Survey control points and check points | CSV | Yes. Add each point's survey accuracy, method and date yourself |
-| 2 | 3D edges and lines, for measuring | PLY with line segments; DXF as well if the Board allows | **No.** Draw them in other software |
+| 2 | 3D edges and lines, for measuring | PLY with line segments; DXF as well if the Board allows | PLY only, from **Tools → Board submittals…**: wall, corner and pole lines. Draw the rest in other software |
 | 3 | Imagery | Orthophoto with map coordinates, or photos with position, direction and time | **No.** It does not handle images |
 | 4 | Adjusted trajectory, as a file of its own | CSV | Yes |
 | 5 | Trajectory before adjustment | CSV | Yes, if you export it **before** you adjust |

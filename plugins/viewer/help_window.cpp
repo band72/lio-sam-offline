@@ -141,7 +141,7 @@ const std::vector<HelpGroup>& helpGroups() {
         {"methodology", "Method and mathematics"},
         {"files", "Files and export"}}},
       {"Board review",
-       {{"submittals", "What to submit"}, {"submittals-files", "Making each file"}, {"submittals-review", "How it is checked"}}},
+       {{"submittals", "What to submit"}, {"submittals-files", "Making each file"}, {"submittals-review", "How it is checked"}, {"board-subs", "Checking automatically"}}},
       {"Reference", {{"troubleshooting", "Troubleshooting"}, {"command-line", "Command line"}, {"README", "All pages"}}},
   };
   return groups;

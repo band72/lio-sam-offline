@@ -1,0 +1,87 @@
+# Checking submittals automatically
+
+Point the program at a folder of [submittals](submittals.md). For each it reports what is there, what accuracy the map meets,
+where it falls short and what to do about it.
+
+In the viewer: **Tools → Board submittals…**, then choose the folder of submittals and a new or empty folder for the results.
+On the command line:
+
+```
+lio-sam-offline board-subs FOLDER --out RESULTS
+```
+
+Nothing in the folder of submittals is changed.
+
+## The folder
+
+Give it either one submittal, or a folder with one folder for each. A submittal holds a map folder (itself, or a folder in it)
+and the files that are handed in with it. Of several maps the adjusted one is checked, and the report says which.
+
+Name the files so that they are found:
+
+| Item | File |
+|---|---|
+| Control and check points | A CSV with `name,x,y,z,use`; `use` is control or check |
+| 3D edges and lines | A `.ply` with line segments (`element edge`) |
+| Imagery | Pictures in a folder called `imagery` or `images` |
+| Adjusted trajectory | A CSV with `trajectory` and `adjusted` in its name |
+| Trajectory before adjustment | A CSV with `before` in its name |
+| Point cloud | `.las` or `.laz` |
+| Survey report | `.pdf` or `.html` with `report` in its name |
+| Audit trail | `audit-trail.csv`, in the map folder |
+| Datum and metadata statement | A file whose name starts with `datum` or `metadata` |
+| Certification | A file whose name starts with `certification` |
+
+Imagery, statements and certifications are only looked for, not judged. A submitted LAS or drawing is not opened.
+
+## Settings for a submittal
+
+A file called `board-subs.yaml` in the submittal is optional. All lines in it are optional too.
+
+```yaml
+project: Elm Street
+surveyor: J. Smith
+target_horizontal_cm: 5     # the ASPRS accuracy class asked for (RMSE)
+target_vertical_cm: 3
+survey_horizontal_cm: 1     # how accurately the check points were surveyed
+survey_vertical_cm: 1.5
+```
+
+## What is checked
+
+The accuracy is worked out again from the map, by
+**ASPRS Positional Accuracy Standards, Edition 2, Version 2 (2024)** and **NSSDA**:
+
+- Only check points that played no part in shaping or placing the path count.
+- The map is measured against the coordinates in the submitted CSV, and a difference from those in the map is reported.
+- A surveyed point that is not marked in the map is looked for as a building corner or pole within 0.5 m, and listed as found
+  automatically.
+
+| Result | Meaning |
+|---|---|
+| Meets the target | Each target given is met by the RMSE, with the survey's own error included |
+| Does not meet the target | One is not |
+| Measured; no target given | The accuracy is stated, and there was nothing to compare it with |
+| Not verified | No independent check points, no survey coordinates, or an error too far beyond the others to state a class |
+| Failed | The map could not be opened |
+
+ASPRS asks for 30 check points and NSSDA for 20. With fewer, the report says so.
+
+## What comes out
+
+In the results folder: `summary.html` and `summary.csv`, and a folder for each submittal with:
+
+| File | Holds |
+|---|---|
+| `board-report.html` | The result, the deficiencies with recommendations, and what was missing |
+| `edges-and-lines.ply` | 3D lines for measuring: wall feet and tops, corners, poles, in full coordinates |
+| `edge-points.ply` | The points that LIO-SAM took as edges |
+| `survey-report.html` | The [survey report](report.md) |
+| `trajectory-adjusted.csv`, `trajectory-before.csv` | The path, and as it was before adjustment |
+| `cloud.las` | The points |
+
+These are made from the map for the review. They are not counted as handed in.
+
+The lines come from what stands 0.5 to 2.5 m above the ground. They are only what the points support: a wall that was not
+scanned has no line, parked vehicles and the like may get some, and the top of a wall is where its scan ends, which need not be
+the roof. Look at them over the points before relying on them.

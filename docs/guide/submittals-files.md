@@ -1,11 +1,11 @@
 # Making each file
 
-Page 2 of 3 of [Submittals for Board review](submittals.md). Do these in this order, because the trajectory changes when you
+Page 2 of 4 of [Submittals for Board review](submittals.md). Do these in this order, because the trajectory changes when you
 adjust the map.
 
 ## Before you adjust
 
-1. **Trajectory before adjustment:** Export → Trajectory, as CSV. Name it so that it cannot be mistaken for the final one.
+1. **Trajectory before adjustment:** Export → Trajectory, as CSV. Name it `trajectory-before.csv`.
 2. Keep a copy of the map folder.
 
 ## Control and check points
@@ -18,7 +18,7 @@ Add what the program does not record: each point's survey accuracy, how and when
 
 ## Adjusted trajectory
 
-Export → Trajectory, as CSV. It is a file of its own, separate from the map, with these columns:
+Export → Trajectory, as CSV, named `trajectory-adjusted.csv`. It is a file of its own, separate from the map, with these columns:
 
 | Columns | Holds |
 |---|---|
@@ -33,9 +33,10 @@ See [Trajectory](trajectory.md).
 
 ## 3D edges and lines
 
-The program's PLY export holds **points only**, with no line segments. Draw edges and lines in other software, from the point
-cloud, and say which software. The DXF files that the program writes hold the path, the lines to control points and the loop
-links, not the edges of objects.
+[Checking the submittals](board-subs.md) makes `edges-and-lines.ply` from the map: the feet and tops of straight walls, the
+corners where they meet, and poles. Kerbs, roof lines and other edges are not among them: draw those in other software, from
+the point cloud, and say which software. The Export menu's PLY holds points only, and the DXF files hold the path, the lines to
+control points and the loop links.
 
 The program's measuring tools (Tools → Measure) are for checking distances. Their **Copy** button gives a table, not a drawing.
 
