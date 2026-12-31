@@ -47,8 +47,13 @@ const char* verdictOf(const Result& r);
 
 // As the summaries give it: a point cloud's check points are only said to be independent.
 std::string resultOf(const Result& r) {
-  return verdictOf(r) + std::string(!r.failed() && !r.criteria.area.empty() ? "; within the approved area only" : "") +
-         (r.fromCloud && !r.failed() ? "; independence declared, not verified" : "");
+  std::string area;
+  if (!r.failed() && !r.criteria.area.empty()) {
+    area = "; within the approved area only";
+    if (const LeftOut left = leftOut(r.verification.points); left.points > 0)
+      area += " (" + std::to_string(left.points) + " points outside not counted)";
+  }
+  return verdictOf(r) + area + (r.fromCloud && !r.failed() ? "; independence declared, not verified" : "");
 }
 
 const char* verdictOf(const Result& r) {
@@ -103,8 +108,12 @@ std::string boardReport(const Result& r) {
            (r.verification.verdict == Verdict::Meets ? "Certified only within the outline"
                                                      : "Only the area within the outline was judged") +
            "</b> (dotted in the plan): " + r.areaSize + ", about " + share +
-           "% of the ground the scan reached. Nothing is said of what lies outside it.</p>\n" +
-           planSvg(r.site, r.criteria.area, r.verification.points);
+           "% of the ground the scan reached. The scan reaches " + std::to_string(int(100 * r.areaScanned + 0.5)) +
+           "% of the outline. Nothing is said of what lies outside it.</p>\n";
+    if (const LeftOut left = leftOut(r.verification.points); left.points > 0)
+      out += "<p><b>" + std::to_string(left.points) +
+             " check points outside it were not counted; the largest error among them is " + cm(left.worst) + " cm.</b></p>\n";
+    out += planSvg(r.site, r.criteria.area, r.verification.points);
     if (!r.fromCloud) out += "<p>survey-report.html covers the whole map, not only the approved area.</p>\n";
   }
   if (r.failed()) out += "<p>It could not be checked: " + safe(r.error) + "</p>\n";

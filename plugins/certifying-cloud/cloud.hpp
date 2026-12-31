@@ -37,6 +37,7 @@ struct CloudMeasure {
   std::vector<std::pair<std::string, std::string>> why;  // point name, why it was not measured as expected
   double extentX = 0, extentY = 0;                       // metres that the bulk of the cloud covers
   std::vector<Eigen::Vector2d> spread;                   // x and y of points taken evenly from all the files
+  std::vector<Eigen::Vector2d> within;                   // and of points around the approved area, if there is one
 };
 
 // `surveyed`: full coordinates in metres, heights as `options.heightUnit` says. All files are searched together, at full

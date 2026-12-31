@@ -1964,6 +1964,7 @@ void MainWindow::showMap(bool frame) {
   if (measuredIn_ != map_.cloud) measure_->clear(), area_->clear();  // the map has moved from under them
   measuredIn_ = map_.cloud;
   measure_->setOrigin(map_.origin);
+  placeAreaTool();
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
   showLandmarks();

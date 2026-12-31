@@ -86,23 +86,119 @@ bool insideOutline(const Outline& outline, const Eigen::Vector2d& place) {
 
 double sizeOf(const Outline& outline) { return areaOf(asArea(outline)); }
 
-void judgeArea(Verification& result, const Outline& outline) {
-  std::size_t counted = 0;
+namespace {
+
+void block(Verification& result, std::string what, std::string where, std::string advice) {
+  if (result.verdict != Verdict::Misses) result.verdict = Verdict::NotVerified;
+  result.deficiencies.push_back({std::move(what), std::move(where), std::move(advice)});
+}
+
+double toSides(const Outline& outline, const Eigen::Vector2d& place) {
+  double least = 1e300;
+  for (std::size_t i = 0, k = outline.size() - 1; i < outline.size(); k = i++) {
+    const Eigen::Vector2d a = outline[i] - place, side = outline[k] - outline[i];
+    const double along = side.squaredNorm() > 0 ? std::clamp(-a.dot(side) / side.squaredNorm(), 0.0, 1.0) : 0;
+    least = std::min(least, (a + along * side).norm());
+  }
+  return least;
+}
+
+// Whether a place is within the outline stretched like a band around its corners.
+bool withinHull(Outline corners, const Eigen::Vector2d& place) {
+  std::sort(corners.begin(), corners.end(),
+            [](const auto& a, const auto& b) { return a.x() != b.x() ? a.x() < b.x() : a.y() < b.y(); });
+  Outline hull;
+  const auto turnsRight = [](const Eigen::Vector2d& a, const Eigen::Vector2d& b, const Eigen::Vector2d& c) {
+    return (b - a).x() * (c - a).y() - (b - a).y() * (c - a).x() <= 0;
+  };
+  for (int pass = 0; pass < 2; ++pass) {
+    const std::size_t start = hull.size();
+    for (const auto& c : corners) {
+      while (hull.size() >= start + 2 && turnsRight(hull[hull.size() - 2], hull.back(), c)) hull.pop_back();
+      hull.push_back(c);
+    }
+    hull.pop_back();
+    std::reverse(corners.begin(), corners.end());
+  }
+  return hull.size() >= 3 && insideOutline(hull, place);
+}
+
+constexpr double kCarved = 3;  // metres from a side: a point this near, yet outside, within the outline's span
+
+}  // namespace
+
+void judgeArea(Verification& result, const Criteria& criteria) {
+  const Outline& outline = criteria.area;
+  std::size_t counted = 0, flats = 0, heights = 0;
   Eigen::Vector2d low = Eigen::Vector2d::Constant(1e300), high = -low, from = low, to = high;
   for (const auto& c : outline) from = from.cwiseMin(c), to = to.cwiseMax(c);
-  for (const auto& p : result.points)
-    if (p.counted && p.check) ++counted, low = low.cwiseMin(p.at), high = high.cwiseMax(p.at);
-  const auto block = [&](std::string what, std::string advice) {
-    if (result.verdict != Verdict::Misses) result.verdict = Verdict::NotVerified;
-    result.deficiencies.push_back({std::move(what), "", std::move(advice)});
-  };
+  std::string carved;
+  for (const auto& p : result.points) {
+    if (!p.check) continue;
+    if (p.counted) {
+      ++counted, flats += p.hasFlat, heights += p.hasHeight;
+      low = low.cwiseMin(p.at), high = high.cwiseMax(p.at);
+    }
+    if (!p.outside || !p.offset) continue;
+    // Far beyond a target: twice the RMSE, which few points of a good map exceed.
+    const bool bad = (criteria.targetH > 0 && p.hasFlat && p.offset->head<2>().norm() > 2 * criteria.targetH) ||
+                     (criteria.targetV > 0 && p.hasHeight && std::abs(p.offset->z()) > 2 * criteria.targetV);
+    if (bad && toSides(outline, p.at) < kCarved && withinHull(outline, p.at)) carved += (carved.empty() ? "" : ", ") + p.name;
+  }
   if (counted < kInside)
-    block("Only " + std::to_string(counted) + " check points inside the approved area; a pass needs at least 20.",
+    block(result, "Only " + std::to_string(counted) + " check points inside the approved area; a pass needs at least 20.", "",
           "Survey more check points inside the outline, or widen it to where they are.");
+  else if (criteria.targetV > 0 && heights < kInside)
+    block(result, "Only " + std::to_string(heights) + " check points with a height inside the approved area; a pass needs 20.",
+          "", "Survey the heights of more check points inside the outline.");
+  else if (criteria.targetH > 0 && !result.heightOnly && flats < kInside)
+    block(result,
+          "Only " + std::to_string(flats) + " check points measured in x and y inside the approved area; a pass needs 20.", "",
+          "Survey more check points on corners and poles inside the outline.");
   const Eigen::Vector2d covered = high - low, whole = to - from;
-  if (counted > 0 && covered.x() < whole.x() / 3 && covered.y() < whole.y() / 3)
-    block("The check points are all in one part of the approved area, so they say nothing of the rest of it.",
+  if (counted > 0 && (covered.x() < whole.x() / 3 || covered.y() < whole.y() / 3))
+    block(result, "The check points are all in one part of the approved area, so they say nothing of the rest of it.", "",
           "Spread the check points over the whole area within the outline, or draw it around where they are.");
+  if (!carved.empty())
+    block(result, "The outline is cut around check points that miss the target.", carved,
+          "Draw the outline around the area of interest, not around the errors, or correct the map there.");
+}
+
+double scannedShare(const std::vector<Eigen::Vector2d>& points, const Outline& outline) {
+  Eigen::Vector2d low = outline.front(), high = low;
+  for (const auto& c : outline) low = low.cwiseMin(c), high = high.cwiseMax(c);
+  const double square = std::max(2.0, (high - low).maxCoeff() / 100);
+  std::set<std::pair<long, long>> filled;
+  for (const auto& p : points)
+    if ((p.array() >= low.array()).all() && (p.array() <= high.array()).all())
+      filled.insert({long((p.x() - low.x()) / square), long((p.y() - low.y()) / square)});
+  std::size_t squares = 0, reached = 0;
+  for (long i = 0; i <= long((high.x() - low.x()) / square); ++i)
+    for (long k = 0; k <= long((high.y() - low.y()) / square); ++k) {
+      if (!insideOutline(outline, low + square * Eigen::Vector2d(double(i) + 0.5, double(k) + 0.5))) continue;
+      ++squares, reached += filled.count({i, k});
+    }
+  return squares > 0 ? double(reached) / double(squares) : 1;  // thinner than a square: the other rules decide
+}
+
+void judgeScanned(Verification& result, double share) {
+  if (share >= 2.0 / 3) return;
+  block(result,
+        "Of the approved area, the scan reaches " + std::to_string(int(std::lround(100 * share))) + "%; a pass needs two thirds.",
+        "", "Draw the outline around what was scanned, or scan the rest.");
+}
+
+LeftOut leftOut(const std::vector<PointResult>& points) {
+  LeftOut out;
+  for (const auto& p : points) {
+    if (!p.check || !p.outside) continue;
+    ++out.points;
+    if (p.offset) {
+      const double flat = p.hasFlat ? p.offset->head<2>().norm() : 0, up = p.hasHeight ? std::abs(p.offset->z()) : 0;
+      out.worst = std::max({out.worst, flat, up});
+    }
+  }
+  return out;
 }
 
 std::vector<Eigen::Vector2d> siteOf(const std::vector<Eigen::Vector2d>& points) {

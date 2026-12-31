@@ -2570,8 +2570,19 @@ class ViewerTest : public QObject {
     tool.open(at("approved-area.csv"));
     QCOMPARE(int(tool.corners().size()), 4);
     QVERIFY((tool.corners()[2] - Eigen::Vector2d(40, 20)).norm() < 0.01);
-    // Measuring and drawing do not both take the clicks.
+    // It is saved in the map's unit of the moment, also when that changes with the tool on.
     w.setDrawingArea(true);
+    w.setUnits(Units::UsSurveyFeet);
+    tool.clear();
+    for (const auto& c : {Eigen::Vector2d(0, 0), Eigen::Vector2d(100, 0), Eigen::Vector2d(100, 100)}) tool.add(c);
+    tool.save(at("feet-area.csv"));
+    QFile feet(at("feet-area.csv"));
+    QVERIFY(feet.open(QIODevice::ReadOnly));
+    const QByteArray written = feet.readAll();
+    // The second corner is 100 m east of the first: 328.083 US survey feet.
+    const auto lines = written.split('\n');
+    const double east = lines[2].split(',')[0].toDouble() - lines[1].split(',')[0].toDouble();
+    QVERIFY2(std::abs(east - 328.083) < 0.002, written.constData());
     w.setMeasuring(true);
     QVERIFY(!w.isDrawingArea());
   }

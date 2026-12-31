@@ -23,8 +23,18 @@ std::string outlineFault(const Outline& outline);
 bool insideOutline(const Outline& outline, const Eigen::Vector2d& place);  // on a side counts as inside
 double sizeOf(const Outline& outline);                                     // square metres
 
-// The rules for a part of a site, applied to what verify() made of the check points inside it.
-void judgeArea(Verification& result, const Outline& outline);
+// The rules for a part of a site, applied to what verify() made of the check points.
+void judgeArea(Verification& result, const Criteria& criteria);
+// How much of the outline the scan reaches, 0 to 1. `points`: of the scan, all over the outline's surroundings.
+double scannedShare(const std::vector<Eigen::Vector2d>& points, const Outline& outline);
+// A pass needs the scan to reach two thirds of the outline; `share` as scannedShare().
+void judgeScanned(Verification& result, double share);
+// The check points left out, and the largest error among them in metres.
+struct LeftOut {
+  std::size_t points = 0;
+  double worst = 0;
+};
+LeftOut leftOut(const std::vector<PointResult>& points);
 
 // The places the site covers: the middle of each square that any of `points` is in. The squares are at least 1 m.
 std::vector<Eigen::Vector2d> siteOf(const std::vector<Eigen::Vector2d>& points);

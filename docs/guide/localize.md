@@ -57,9 +57,14 @@ It warns when:
 
 ## Good to know
 - **It is done once.** A localized map says so, and localizing it again takes `--again yes`, or the tick in the dialog.
-- **Another system.** If a control point moves more than 100 m, the targets are taken to be in another coordinate system: the
-  map loses the name (EPSG code) of the old one unless you give the new one. On the command line, surveyed points that are not in
-  the control file then lose their old coordinates in the new map.
+- **Another system.** If a control point moves more than 100 m, or `--epsg` names another system, the map loses the name (EPSG
+  code) of the old one unless you give the new one. On the command line, surveyed points that are not in the control file then
+  lose their old coordinates in the new map. If the targets are in the map's own system, say so with `--epsg`: then nothing is
+  dropped, however far the map moves.
+- **Its points never check the map.** Whatever shaped the map before, and what localized it, is remembered in old and new
+  coordinates. [Certifying map](certifying-map.md) leaves them out, under any name.
+- **It refuses** points that are left more than 1 m apart (RMS), and a file with northing before easting. More than 5 cm is
+  warned about, and so is a scale that would fit better when you did not ask for one.
 - **A scale** makes distances in the map differ from those measured. It applies to positions and points, not heights.
   [Rebuild](editing.md#rebuild-from-the-recording) keeps it.
 - Reading the recording again with **Run** makes a new map, which is not localized.

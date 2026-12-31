@@ -235,6 +235,7 @@ class MainWindow : public QMainWindow {
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
   void makeAreaTool();  // once, with the other tools
   bool areaKey(int key);
+  void placeAreaTool();  // the outline's tool to where the map is and what it counts in
   void chooseAreaFile(bool save);
   void useFlatOnce();
   std::optional<PathShift> shiftSince(ShiftSince since) const;  // nothing if there is nothing to compare with

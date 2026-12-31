@@ -48,3 +48,6 @@ by `k`, which the map records in `history.csv`.
 The targets are taken to be in other coordinates than the map when a control point moves more than 100 m, or `--epsg` names
 another system. Then the map keeps that other code, or none, and surveyed points that have no target lose their surveyed
 coordinates in the new map, rather than carry coordinates of the old system into the new one.
+
+`history.localizedFrom` holds every point that had shaped or placed the map, and the control that localized it, in the
+coordinates of before and after. Nothing clears it. Certifying map and the point errors never take one of them as a check point.

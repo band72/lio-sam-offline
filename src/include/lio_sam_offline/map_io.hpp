@@ -73,6 +73,9 @@ struct PathHistory {
   std::vector<ShapingPoint> editedAt;    // surveyed points that were placed where the path was edited, when it was
   bool movedWhole = false;               // since the last change of its shape, it was moved onto control: see moveToControl()
   std::optional<LocalizeRecord> localized;
+  // What had shaped or placed the path when it was localized, and what localized it, in the coordinates of before and after.
+  // Nothing clears it: none of these points can ever check the map.
+  std::vector<ShapingPoint> localizedFrom;
 };
 
 // How rebuildMap() last made the points from the recording again.

@@ -95,7 +95,12 @@ x,y
 ```
 
 - Only check points inside count. Those outside are listed with their errors.
-- A pass needs at least 20 check points inside, not all within a third of the outline's width and length.
+- A pass needs at least 20 check points inside, with heights (and x and y) for the targets set. They must reach across at least a
+  third of the outline's width and of its length.
+- A pass needs the scan to reach two thirds of the outline.
+- Points left out are counted at the top of the report, with the largest error among them.
+- A pass is refused if the outline is **cut around** bad points: a check point outside, within 3 m of a side and within the
+  outline's overall span, whose error is over twice a target.
 - The report says **Certified only within the outline**, gives its size and share of the ground the scan reached, and draws a plan with the outline
   dotted. The summary says **within the approved area only**.
 - A file that cannot be used (fewer than 3 corners, sides that cross, not numbers) stops a pass.

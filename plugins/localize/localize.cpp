@@ -20,6 +20,9 @@ constexpr double kApart = 1;            // metres: points nearer than this are o
 constexpr double kDistanceOff = 0.005;  // metres between the two distances that are worth a warning
 constexpr double kOddScale = 1000e-6;   // from 1
 constexpr double kOtherFrame = 100;     // metres that a control point moves: then the targets are in other coordinates
+constexpr double kMoved = 1;            // metres that one moves that are worth a word about points without a target
+constexpr double kPoorFit = 0.05;       // metres of RMS that are worth a warning
+constexpr double kNoFit = 1;            // metres of RMS: nothing is written
 
 // How many places there are, points within kApart of one another counting once.
 std::size_t places(const std::vector<Vector2d>& points) {
@@ -105,6 +108,23 @@ LocalizeSolution solveLocalization(const std::vector<LocalizePoint>& points, boo
     }
   out.rmsHorizontal = std::sqrt(flatSquares / double(flat.size()));
   if (!up.empty()) out.rmsHeight = std::sqrt(upSquares / double(up.size()));
+  if (out.rmsHorizontal > kNoFit || out.rmsHeight > kNoFit)
+    throw std::runtime_error("the points do not fit: left over, RMS, are " + lengthText(out.rmsHorizontal, unit) +
+                             " horizontally and " + lengthText(out.rmsHeight, unit) +
+                             " in height. Check the units, the coordinate system, the names and the columns of the points");
+  if (out.rmsHorizontal > kPoorFit)
+    out.notes.push_back("the control points fit poorly: " + lengthText(out.rmsHorizontal, unit) + " horizontally, RMS");
+  if (out.rmsHeight > kPoorFit)
+    out.notes.push_back("the control points fit poorly: " + lengthText(out.rmsHeight, unit) + " in height, RMS");
+  for (const auto& r : out.residuals)
+    if (r.check && (std::hypot(r.east, r.north) > 2 * kPoorFit || std::abs(r.up) > 2 * kPoorFit))
+      out.notes.push_back("check point " + r.name + " is off by " + lengthText(std::hypot(r.east, r.north), unit) +
+                          " horizontally and " + lengthText(std::abs(r.up), unit) + " in height");
+  if (!scale && flat.size() > 2 && std::abs(fit / squares - 1) > kOddScale)
+    out.notes.push_back(
+        format("a scale of %+.0f ppm would fit the points better than none: check the units and the coordinate "
+               "system, or ask for the scale",
+               (fit / squares - 1) * 1e6));
 
   if (flat.size() == fewest)
     out.notes.push_back(std::to_string(fewest) +
@@ -179,7 +199,10 @@ LocalizePlan planLocalization(const Map& map, const std::vector<Landmark>& targe
     notes.push_back("the points are close together for a map this large: " + lengthText(trust::kSightingMetres, unit) +
                     " at one of them means " + lengthText(farEnd, unit) + " at the far end");
 
-  plan.newFrame = map.origin && (moved > kOtherFrame || (options.epsg != 0 && map.epsg != 0 && options.epsg != map.epsg));
+  // Named as the map's own system, the targets are in it, however far they are.
+  const bool same = options.epsg != 0 && options.epsg == map.epsg;
+  plan.newFrame =
+      map.origin && !same && (moved > kOtherFrame || (options.epsg != 0 && map.epsg != 0 && options.epsg != map.epsg));
   plan.epsg = options.epsg ? options.epsg : plan.newFrame ? 0 : map.epsg;
   plan.units = map.units;
   // Without its system, a map in US survey feet would change to metres on screen.
@@ -194,6 +217,24 @@ LocalizePlan planLocalization(const Map& map, const std::vector<Landmark>& targe
     for (const auto& l : plan.landmarks)
       if (l.surveyed && std::find(plan.targets.begin(), plan.targets.end(), l.name) == plan.targets.end())
         plan.dropped.push_back(l.name);
+  if (map.origin && !plan.newFrame && moved > kMoved) {
+    std::string names;
+    for (const auto& l : plan.landmarks)
+      if (l.surveyed && std::find(plan.targets.begin(), plan.targets.end(), l.name) == plan.targets.end())
+        names += (names.empty() ? "" : ", ") + l.name;
+    if (!names.empty())
+      notes.push_back("the map moves by " + lengthText(moved, unit) +
+                      ", and the surveyed coordinates of points without a target were not changed: " + names);
+  }
+  // A system is for one part of the Earth.
+  if (plan.epsg != 0)
+    for (const auto& system : coordinateSystems()) {
+      if (system.epsg != plan.epsg) continue;
+      const auto at = fromGrid({Vector3d(s.to.x(), s.to.y(), 0)}, plan.epsg).front();
+      if (!system.covers(at.x(), at.y()))
+        notes.push_back("the targets lie outside the area that EPSG:" + std::to_string(plan.epsg) +
+                        " is for: are easting and northing the right way round?");
+    }
   if (!plan.dropped.empty()) {
     std::string names;
     for (const auto& n : plan.dropped) names += (names.empty() ? "" : ", ") + n;
@@ -256,12 +297,33 @@ Map applyLocalization(const Map& map, const LocalizePlan& plan) {
       if (l.name == name && listed(plan.targets, name)) return &l;
     return nullptr;
   };
-  if (plan.newFrame)  // the coordinates that the history remembers are those of the old system
+  // What had shaped or placed the map, and what localizes it, stays on record for good, where it was and where it is now.
+  const auto remember = [&](const std::string& name, const std::optional<Vector3d>& surveyed, bool hasHeight) {
+    const bool known = std::any_of(h.localizedFrom.begin(), h.localizedFrom.end(), [&](const ShapingPoint& p) {
+      return p.name == name && p.surveyed.has_value() == surveyed.has_value() &&
+             (!surveyed || (*p.surveyed - *surveyed).norm() < 0.001);
+    });
+    if (!known) h.localizedFrom.push_back({name, surveyed, hasHeight});
+  };
+  std::vector<ShapingPoint> shaping = h.localizedFrom;
+  for (auto* points : {&h.placedBy, &h.levelledBy, &h.landmarks, &h.lastAdjust, &h.editedAt})
+    shaping.insert(shaping.end(), points->begin(), points->end());
+  for (const auto& l : map.landmarks)
+    if (l.used && !l.check) shaping.push_back({l.name, l.surveyed, l.surveyed && l.hasHeight});
+  for (const auto& p : shaping) {
+    remember(p.name, p.surveyed, p.hasHeight);
+    if (p.surveyed) remember(p.name, s.apply(*p.surveyed), p.hasHeight);
+    if (const Landmark* t = target(p.name)) remember(p.name, t->surveyed, t->hasHeight);
+  }
+  for (const auto& r : s.residuals)
+    if (const Landmark* t = r.check ? nullptr : target(r.name)) remember(t->name, t->surveyed, t->hasHeight);
+  if (plan.newFrame)  // what Adjust starts from is now in the new coordinates
     for (auto* points : {&h.placedBy, &h.levelledBy, &h.landmarks, &h.lastAdjust, &h.editedAt})
       for (auto& p : *points) {
-        const Landmark* t = target(p.name);
-        p.surveyed = t ? t->surveyed : std::nullopt;
-        p.hasHeight = p.hasHeight && t && t->hasHeight;
+        if (const Landmark* t = target(p.name))
+          p.surveyed = t->surveyed, p.hasHeight = p.hasHeight && t->hasHeight;
+        else if (p.surveyed)
+          p.surveyed = s.apply(*p.surveyed);
       }
   std::vector<ShapingPoint> heightsBefore = h.levelledBy;
   if (heightsBefore.empty())

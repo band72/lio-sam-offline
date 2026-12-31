@@ -105,8 +105,8 @@ Map inUnits(const Map& map, double metres) {
     if (l.surveyed) *l.surveyed /= metres;
     for (auto& s : l.seen) s.local /= metres;
   }
-  for (auto* points :
-       {&out.history.placedBy, &out.history.levelledBy, &out.history.landmarks, &out.history.lastAdjust, &out.history.editedAt})
+  for (auto* points : {&out.history.placedBy, &out.history.levelledBy, &out.history.landmarks, &out.history.lastAdjust,
+                       &out.history.editedAt, &out.history.localizedFrom})
     for (auto& p : *points)
       if (p.surveyed) *p.surveyed /= metres;
   out.misclosure.error /= metres, out.misclosure.corrected /= metres, out.misclosure.length /= metres;

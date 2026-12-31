@@ -23,6 +23,7 @@ struct Result {
   Criteria criteria;
   std::vector<Eigen::Vector2d> site;  // if only an approved area was judged: places the site covers
   std::string areaSize;               // and how large the area is
+  double areaScanned = 0;             // and how much of it the scan reaches, 0 to 1
   std::vector<Item> items;
   Verification verification;
   std::vector<std::string> made, problems;  // files written; what could not be

@@ -242,7 +242,7 @@ Map openLas(const std::string& path, std::size_t mostPoints) {
     auto info = std::make_shared<LasInfo>();
     info->total = h.points;
     info->every = std::size_t((h.points + std::max<std::size_t>(mostPoints, 1) - 1) / std::max<std::size_t>(mostPoints, 1));
-    info->system = frame.system, info->note = frame.note;
+    info->system = frame.system, info->note = frame.note, info->horizontal = frame.horizontal;
 
     map.units = frame.units;
     map.origin = Eigen::Vector3d::Zero();  // until the first point: the header's bounds are not always right

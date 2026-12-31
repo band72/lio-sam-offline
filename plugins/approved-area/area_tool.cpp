@@ -90,7 +90,7 @@ void AreaTool::save(const QString& path) {
   for (auto& c : full) c += origin_.head<2>();
   QFile file(path);
   const std::string text = outlineCsv(full, unit_.metres);
-  if (!file.open(QIODevice::WriteOnly) || file.write(text.data(), qint64(text.size())) != qint64(text.size()))
+  if (!file.open(QIODevice::WriteOnly) || file.write(text.data(), qint64(text.size())) != qint64(text.size()) || !file.flush())
     emit failed("The approved area could not be saved to " + path);
 }
 

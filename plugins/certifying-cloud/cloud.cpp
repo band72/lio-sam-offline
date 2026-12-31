@@ -229,6 +229,9 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
   auto& spread = out.spread;  // every `spreadEvery`th point, for how far the cloud reaches and for a plan
   std::size_t spreadEvery = 1, seen = 0;
   std::map<std::string, std::vector<std::string>> said;  // what is said of the files, and of which
+  std::size_t withinEvery = 1, inArea = 0;
+  Eigen::Vector2d areaLow = Eigen::Vector2d::Constant(1e300), areaHigh = -areaLow;
+  for (const auto& c : options.area) areaLow = areaLow.cwiseMin(c), areaHigh = areaHigh.cwiseMax(c);
   std::string unstated;
   for (std::size_t file = 0; file < files.size(); ++file) {
     const LasFrame frame = lasFrame(files[file]);
@@ -257,6 +260,15 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
           for (std::size_t i = 0; 2 * i < spread.size(); ++i) spread[i] = spread[2 * i];
           spread.resize(spread.size() / 2);
           spreadEvery *= 2;
+        }
+      }
+      if ((p.head<2>().array() >= areaLow.array()).all() && (p.head<2>().array() <= areaHigh.array()).all() &&
+          inArea++ % withinEvery == 0) {
+        out.within.push_back(p.head<2>());
+        if (out.within.size() >= 200'000) {
+          for (std::size_t i = 0; 2 * i < out.within.size(); ++i) out.within[i] = out.within[2 * i];
+          out.within.resize(out.within.size() / 2);
+          withinEvery *= 2;
         }
       }
       const auto x = square(p.x()), y = square(p.y());

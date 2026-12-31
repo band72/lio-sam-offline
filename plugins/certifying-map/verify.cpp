@@ -49,7 +49,8 @@ bool shapedThePath(const Map& map, const Landmark& l) {
     });
   };
   const auto& h = map.history;
-  if (in(h.placedBy) || in(h.levelledBy) || in(h.landmarks) || in(h.lastAdjust) || in(h.editedAt)) return true;
+  if (in(h.placedBy) || in(h.levelledBy) || in(h.landmarks) || in(h.lastAdjust) || in(h.editedAt) || in(h.localizedFrom))
+    return true;
   return std::any_of(map.landmarks.begin(), map.landmarks.end(), [&](const Landmark& m) {
     return m.used && !m.check && (folded(m.name) == folded(l.name) || sameMark(m, l));
   });
@@ -250,7 +251,7 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
                 : criteria.targetH > 0 || criteria.targetV > 0 ? Verdict::Meets
                                                                : Verdict::Measured;
 
-  if (!criteria.area.empty()) judgeArea(out, criteria.area);
+  if (!criteria.area.empty()) judgeArea(out, criteria);
 
   if (map.origin && map.trajectory.size() > 1) {
     if (const auto doubt = doubtfulPoint(map))

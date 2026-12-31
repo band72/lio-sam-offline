@@ -356,6 +356,94 @@ TEST(Localize, AnotherGridDropsTheNameOfTheOldOne) {
   EXPECT_TRUE(same.dropped.empty());
 }
 
+namespace {
+
+// A map that Adjust placed with its three landmarks, in grid coordinates.
+Map adjusted() {
+  Map map = applyLocalization(recorded(), planLocalization(recorded(), targetsOf(recorded(), 1)));
+  map.history = {};
+  for (auto& l : map.landmarks) {
+    l.used = true;
+    map.history.placedBy.push_back({l.name, l.surveyed, true});
+  }
+  return map;
+}
+
+bool remembers(const Map& map, const std::string& name, const Vector3d& at) {
+  for (const auto& p : map.history.localizedFrom)
+    if (p.name == name && p.surveyed && (*p.surveyed - at).norm() < 0.002) return true;
+  return false;
+}
+
+}  // namespace
+
+// A control point is not an independent check afterwards, whatever it is called and whatever coordinates it now has.
+TEST(LocalizeReview, WhatShapedTheMapIsRememberedInTheNewCoordinatesToo) {
+  for (const double shift : {50.0, 100000.0}) {
+    const Map map = adjusted();
+    std::vector<Landmark> site;  // two of the three, in other coordinates
+    for (const auto& l : map.landmarks)
+      if (l.name != "P20") site.push_back({l.name, {}, Vector3d(*l.surveyed + Vector3d(shift, 0, 0))});
+    const Map out = applyLocalization(map, planLocalization(map, site));
+    const Vector3d was = *map.landmarks[1].surveyed;
+    EXPECT_TRUE(remembers(out, "P20", was)) << shift;
+    EXPECT_TRUE(remembers(out, "P20", was + Vector3d(shift, 0, 0))) << shift;
+    for (const auto& p : out.history.placedBy) EXPECT_TRUE(p.surveyed) << p.name;
+  }
+}
+
+TEST(LocalizeReview, ThePointsThatSetTheScaleStayShaping) {
+  const Map map = recorded();
+  const Map wide = applyLocalization(map, planLocalization(map, targetsOf(map, 1.0005), scaled()));
+  LocalizeOptions again;
+  again.again = true;
+  auto two = targetsOf(map, 1.0005);
+  two.erase(two.begin() + 1);
+  const Map out = applyLocalization(wide, planLocalization(wide, two, again));
+  EXPECT_TRUE(remembers(out, "P20", *targetsOf(map, 1.0005)[1].surveyed));
+  const std::string folder = (fs::temp_directory_path() / "localize_remembers").string();
+  saveMap(out, folder);
+  EXPECT_TRUE(remembers(openMap(folder), "P20", *targetsOf(map, 1.0005)[1].surveyed));
+  fs::remove_all(folder);
+}
+
+TEST(LocalizeReview, TheSystemNamedIsTheSystemUsed) {
+  Map map = adjusted();
+  map.epsg = 32619;
+  std::vector<Landmark> moved;
+  for (const auto& l : map.landmarks)
+    if (l.name != "P20") moved.push_back({l.name, {}, Vector3d(*l.surveyed + Vector3d(150, 0, 0))});
+  LocalizeOptions o;
+  o.epsg = 32619;
+  const LocalizePlan same = planLocalization(map, moved, o);
+  EXPECT_FALSE(same.newFrame);
+  EXPECT_TRUE(same.dropped.empty());
+  EXPECT_TRUE(says(same.solution.notes, "P20"));  // its coordinates were not changed, and that is said
+}
+
+TEST(LocalizeReview, PointsThatDoNotFitAreSaidOrRefused) {
+  const Map map = recorded();
+  const auto worse = [&](double k) {
+    auto targets = targetsOf(map, 1);
+    for (auto& l : targets) l.surveyed->head<2>() = kShift.head<2>() + k * (l.surveyed->head<2>() - kShift.head<2>());
+    return targets;
+  };
+  EXPECT_TRUE(says(planLocalization(map, worse(1.002)).solution.notes, "ppm"));
+  try {
+    planLocalization(map, worse(3.28));  // feet for metres
+    FAIL() << "written although nothing fits";
+  } catch (const std::exception& e) {
+    EXPECT_NE(std::string(e.what()).find("do not fit"), std::string::npos) << e.what();
+  }
+}
+
+TEST(LocalizeReview, ANorthingFirstFileIsRefused) {
+  const std::string path = (fs::temp_directory_path() / "localize_pnez.csv").string();
+  std::ofstream(path) << "name,northing,easting,elevation\nA,3352200,436500,10\n";
+  EXPECT_THROW(readLandmarks(path, 1), std::runtime_error);
+  fs::remove(path);
+}
+
 class LocalizeFiles : public ::testing::Test {
  protected:
   fs::path dir =

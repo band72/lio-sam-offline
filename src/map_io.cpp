@@ -217,6 +217,7 @@ Map open(const std::string& path, bool withCloud) {
       if (cells[0] == "levelled_by") h.levelledBy.push_back(p);
       if (cells[0] == "shaped_by") h.landmarks.push_back(p);
       if (cells[0] == "adjusted_to") h.lastAdjust.push_back(p);
+      if (cells[0] == "localized_from") h.localizedFrom.push_back(p);
     });
   if (fs::exists(dir / "misclosure.csv"))
     readLines((dir / "misclosure.csv").string(), [&](std::size_t n, const std::string& line) {
@@ -411,6 +412,7 @@ AuditTrail saveAs(const Map& map, const std::string& dir, const std::string& wha
     add("shaped_by", h.landmarks);
     add("adjusted_to", h.lastAdjust);
     add("edited_at", h.editedAt);
+    add("localized_from", h.localizedFrom);
     for (const auto& l : map.landmarks)
       for (const auto& s : l.seen)
         if (s.beforeRebuild) text += "before_rebuild," + l.name + "," + std::to_string(s.keyframe) + "\n";

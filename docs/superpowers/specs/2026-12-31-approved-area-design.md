@@ -16,5 +16,7 @@ A site usually has an area of interest. A board can certify only that part, show
   third of the outline's width and length. Missing listed corners or disagreeing files outside do not stop it.
 - The report says "certified only within the outline", gives the outline's size and share of the site, and draws a plan with the
   outline dotted. The summaries say so too.
+- After the review: the scan must reach two thirds of the outline, an outline cut around bad points stops a pass, and what
+  is left out is said at the top.
 - Viewer: Tools → Approved area. Click corners, save the file, open one to see it.
 - Not in it: more than one area, holes, or cutting the delivered files to the area.

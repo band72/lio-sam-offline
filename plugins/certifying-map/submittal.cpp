@@ -219,13 +219,18 @@ std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path&
 
 // The submittal's approved area into the criteria; `metres`: its unit. Why it cannot be used, if it cannot.
 std::string readArea(const fs::path& submittal, double metres, const LengthUnit& shown, Result& r) {
+  std::vector<fs::path> named;
+  for (const auto& p : sorted(submittal))
+    if (lower(p.filename().string()) == kAreaFile) named.push_back(p);
   for (const auto& p : filesIn(submittal))
     if (lower(p.filename().string()) == kAreaFile && p.parent_path() != submittal)
       r.problems.push_back(p.lexically_relative(submittal).string() +
                            " was not used: put the approved area in the submittal folder itself.");
-  if (!isFile(submittal / kAreaFile)) return "";
+  if (named.empty()) return "";
+  if (named.size() > 1) return "there is more than one file of that name";
+  if (!isFile(named.front())) return "it is not a file";
   try {
-    r.criteria.area = readOutline((submittal / kAreaFile).string(), metres);
+    r.criteria.area = readOutline(named.front().string(), metres);
     r.areaSize = areaText(sizeOf(r.criteria.area), shown);
     return "";
   } catch (const std::exception& e) {
@@ -274,6 +279,10 @@ void checkCloud(const fs::path& submittal, CloudOptions options, Result& r) {
   // Within an approved area, how far the check points spread is judged against the outline, by verify().
   if (!r.criteria.area.empty()) measured.extentX = measured.extentY = 0, r.site = siteOf(measured.spread);
   judgeCloud(measured, r.criteria, r.verification);
+  if (!r.criteria.area.empty()) {
+    r.areaScanned = scannedShare(measured.within, r.criteria.area);
+    judgeScanned(r.verification, r.areaScanned);
+  }
   unusableArea(badArea, r.verification);
 }
 
@@ -307,9 +316,11 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
   if (!r.criteria.area.empty() && map.cloud) {
     const Eigen::Vector3d from = map.origin.value_or(Eigen::Vector3d::Zero());
     std::vector<Eigen::Vector2d> points;
-    for (std::size_t i = 0; i < map.cloud->size(); i += 1 + map.cloud->size() / 100'000)
-      points.push_back({from.x() + (*map.cloud)[i].x, from.y() + (*map.cloud)[i].y});
+    points.reserve(map.cloud->size());
+    for (const auto& p : *map.cloud) points.push_back({from.x() + p.x, from.y() + p.y});
     r.site = siteOf(points);
+    r.areaScanned = scannedShare(points, r.criteria.area);
+    judgeScanned(r.verification, r.areaScanned);
   }
 
   const AuditTrail trail = readTrail(folder.string());
@@ -389,7 +400,7 @@ std::vector<std::string> submittalsIn(const std::string& folder) {
     for (const auto& p : sorted(dir)) {
       if (!isFile(p)) continue;
       const std::string name = lower(p.filename().string()), ext = lower(p.extension().string());
-      own = own || isCloud(p) || (name == "certifying-map.yaml" && (maps || !both)) ||
+      own = own || isCloud(p) || name == kAreaFile || (name == "certifying-map.yaml" && (maps || !both)) ||
             (maps && (ext == ".ply" || isControl(p))) || (tiles && isControl(p));
     }
   if (own || subs.empty()) return {folder};
@@ -441,7 +452,8 @@ Summary runCertifyingMap(const std::string& in, const std::string& out, const st
     throw std::runtime_error(out + " already holds files; choose a new or empty folder for the results");
   std::vector<fs::path> all;
   for (const auto& s : submittalsIn(in)) {
-    const fs::path path = fs::absolute(s).lexically_normal();
+    fs::path path = fs::absolute(s).lexically_normal();
+    if (!path.has_filename()) path = path.parent_path();  // given with a slash after it
     if (!fs::exists(to) || !fs::equivalent(path, to)) all.push_back(path);
   }
   fs::create_directories(to);

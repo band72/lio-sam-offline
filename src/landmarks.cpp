@@ -130,10 +130,10 @@ Influence influenceOf(const Map& map, const Landmark& l) {
   const auto& h = map.history;
   const bool last = l.used || in(h.lastAdjust);
   if (in(h.landmarks) || (last && map.unadjusted.empty())) return Influence::ForGood;
-  return last                                 ? Influence::LastAdjust
-         : in(h.placedBy) || in(h.levelledBy) ? Influence::Placed
-         : in(h.editedAt)                     ? Influence::Edited
-                                              : Influence::None;
+  return last                                                        ? Influence::LastAdjust
+         : in(h.placedBy) || in(h.levelledBy) || in(h.localizedFrom) ? Influence::Placed
+         : in(h.editedAt)                                            ? Influence::Edited
+                                                                     : Influence::None;
 }
 
 bool heldByWholeMove(const Map& map, const Landmark& l) {
@@ -165,7 +165,14 @@ std::vector<Landmark> readLandmarks(const std::string& path, double metres) {
       ours = line == kHeader || line + ",adjusted" == kHeader || line + ",use,adjusted" == kHeader;
       std::string first = cells[0];
       std::transform(first.begin(), first.end(), first.begin(), [](unsigned char c) { return std::tolower(c); });
-      if (first == "name") return;
+      if (first == "name") {
+        // The second column is x: a file with northing first would be read the wrong way round, and two points still fit.
+        std::string second = cells.size() > 1 ? cells[1] : "";
+        std::transform(second.begin(), second.end(), second.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (!ours && (second.find("north") != std::string::npos || second == "y"))
+          throw std::runtime_error(path + ": its columns must be name, easting (x), northing (y), height");
+        return;
+      }
     }
     checkLandmarkName(cells[0]);
     ours ? readSighting(cells, out) : readPoint(cells, out);
