@@ -75,8 +75,11 @@ std::optional<double> lowest(std::vector<float> heights) {
 
 std::optional<SnappedLandmark> snapLandmark(const Map& map, const Eigen::Vector2d& at, double reach,
                                             const std::function<bool(std::size_t)>& shown) {
-  if (!map.cloud || map.sizes.empty() || map.sizes.size() != map.trajectory.size()) return std::nullopt;
-  const Origins origins(map.sizes);
+  if (!map.cloud) return std::nullopt;
+  // A LAS file has no scans: all of its points count as one, and there is no path to tell visits apart by.
+  const bool scanned = !map.las;
+  if (scanned && (map.sizes.empty() || map.sizes.size() != map.trajectory.size())) return std::nullopt;
+  const Origins origins(scanned ? map.sizes : std::vector<KeyframeSize>{{0, std::uint32_t(map.cloud->size())}});
   if (origins.points() != map.cloud->size()) return std::nullopt;
 
   // Only what is near, as the whole map is large: as far as snapTo() looks.
@@ -109,21 +112,24 @@ std::optional<SnappedLandmark> snapLandmark(const Map& map, const Eigen::Vector2
         least = d, best = i;
     return best;
   };
-  const auto pointed = nearest(at, [&](std::size_t i) { return visible[i]; });
-  if (!pointed) return std::nullopt;
   const auto& path = map.trajectory;
-  Visit visit = visitOf(path, from[*pointed], at);
-  auto alone = find(&visit);
-  // Seen from far away it is less exact. If a closer visit shows it in the same place, that one is better.
-  constexpr double kCloser = 10, kSame = 0.1;  // metres
-  std::size_t closest = 0;
-  for (std::size_t k = 0; k < path.size(); ++k)
-    if (distanceTo(path, k, at) < distanceTo(path, closest, at)) closest = k;
-  if (const Visit closer = visitOf(path, closest, at); closer.distance + kCloser < visit.distance)
-    if (const auto better = find(&closer); better && (!alone || (better->at - alone->at).norm() <= kSame))
-      visit = closer, alone = better;
-  // All visits count together where this one did not see enough, such as only one of the walls.
-  if (alone) snap = alone;
+  Visit visit{0, 0, 0};
+  if (scanned) {
+    const auto pointed = nearest(at, [&](std::size_t i) { return visible[i]; });
+    if (!pointed) return std::nullopt;
+    visit = visitOf(path, from[*pointed], at);
+    auto alone = find(&visit);
+    // Seen from far away it is less exact. If a closer visit shows it in the same place, that one is better.
+    constexpr double kCloser = 10, kSame = 0.1;  // metres
+    std::size_t closest = 0;
+    for (std::size_t k = 0; k < path.size(); ++k)
+      if (distanceTo(path, k, at) < distanceTo(path, closest, at)) closest = k;
+    if (const Visit closer = visitOf(path, closest, at); closer.distance + kCloser < visit.distance)
+      if (const auto better = find(&closer); better && (!alone || (better->at - alone->at).norm() <= kSame))
+        visit = closer, alone = better;
+    // All visits count together where this one did not see enough, such as only one of the walls.
+    if (alone) snap = alone;
+  }
   const auto inVisit = [&](std::size_t i) { return visit.has(from[i]); };
 
   // Hidden points count here: the height slice may leave out the ground.
@@ -138,9 +144,13 @@ std::optional<SnappedLandmark> snapLandmark(const Map& map, const Eigen::Vector2
       if (inVisit(i) && (flat(cloud[i]) - snap->at).norm() <= rim + wide) heights.push_back(cloud[i].z);
     foot = lowest(std::move(heights));
   }
-  SnappedLandmark out;
+  SnappedLandmark out{};
   out.kind = snap->kind;
   out.at = {snap->at.x(), snap->at.y(), foot.value_or(cloud[*touching].z)};
+  if (!scanned) {
+    out.seen = {0, Eigen::Vector3d::Zero()};  // nothing that a landmark could be tied to
+    return out;
+  }
   out.seen.keyframe = from[*touching];
   const auto away = [&](std::size_t k) { return (path[k].position - out.at).norm(); };
   for (std::size_t i = 0; i < cloud.size(); ++i)
