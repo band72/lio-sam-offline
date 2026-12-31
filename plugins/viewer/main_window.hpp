@@ -103,6 +103,7 @@ class MainWindow : public QMainWindow {
   void setMeasuring(bool on, bool solid = false);
   bool isMeasuring() const { return measuring_; }
   bool isMeasuring3d() const { return measuring_ && solid_; }
+  std::vector<std::string> measureLabels() const;  // written beside the measurements
   // Whether measuring and placing landmarks go to building corners and the centre of round things. In plugins/snap.
   void setSnapping(bool on);
   bool snapping() const;
@@ -217,7 +218,7 @@ class MainWindow : public QMainWindow {
                      bool hasHeight);
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
-  void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor);
+  void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
   void useFlatOnce();
   std::optional<PathShift> shiftSince(ShiftSince since) const;  // nothing if there is nothing to compare with
   void openShift(ShiftSince since);

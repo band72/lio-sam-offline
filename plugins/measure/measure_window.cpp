@@ -13,6 +13,8 @@
 
 namespace lio_sam_offline {
 
+std::vector<std::string> MainWindow::measureLabels() const { return overlay_->labels(); }
+
 void MainWindow::setMeasuring(bool on, bool solid) {
   if (on && (busy_ || !map_.cloud)) on = false;
   if (on != measuring_) {
@@ -33,6 +35,7 @@ void MainWindow::setMeasuring(bool on, bool solid) {
   }
   if (on) {
     solid_ = solid;  // before the view changes, which would end the tool from above
+    overlay_->setSolid(solid);
     measure_->setSolid(solid);
     if (!solid)
       setView(View::Top);
@@ -47,8 +50,8 @@ void MainWindow::setMeasuring(bool on, bool solid) {
   redraw();
 }
 
-void MainWindow::drawMeasurements(const std::optional<Eigen::Vector2d>& cursor) {
-  measuring_ ? overlay_->show(measure_->all(), cursor, measure_->unit()) : overlay_->hide();
+void MainWindow::drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height) {
+  measuring_ ? overlay_->show(measure_->all(), cursor, measure_->unit(), height) : overlay_->hide();
   if (!measuring_ || !snapping()) snapMarker_->show({});
 }
 
@@ -101,6 +104,7 @@ void MainWindow::measureHover(int x, int y) {
   if (solid_) {
     const auto snap = snap3At(x, y);
     if (measure_->measuring()) snap ? measure_->point(snap->at, snap->height) : measure_->point(std::nullopt);
+    snap ? drawMeasurements(snap->at, snap->height) : drawMeasurements({});
     snapMarker_->show(snapping() ? snap : std::nullopt);
     redraw();
     return;

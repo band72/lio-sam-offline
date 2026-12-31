@@ -1845,7 +1845,13 @@ class ViewerTest : public QObject {
       QTest::qWait(1);
     };
     click(s.toPixels({10, 5, 0}));
-    click(s.toPixels({10, 5, 3.8}));
+    // The line and its length follow the mouse.
+    const Eigen::Vector2d up = s.toPixels({10, 5, 3.8});
+    mouse->SetEventInformation(int(up.x()), int(up.y()));
+    mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+    QVERIFY(w.measureLabels().size() == 1);
+    click(up);
+    QVERIFY(w.measureLabels().size() == 1);
     QCOMPARE(int(panel->all().size()), 1);
     const Measurement m = panel->all()[0];
     QVERIFY(m.done && m.height.size() == 2);
@@ -1853,6 +1859,19 @@ class ViewerTest : public QObject {
     QVERIFY(horizontalOf(m) < 0.3);
     QVERIFY(std::abs(riseOf(m) - 3.8) < 0.4);
     QVERIFY(w.findChild<QTableWidget*>("measureList")->item(0, 1)->text().contains("Height +"));
+    if (qEnvironmentVariableIsSet("MEASURE3D_PICTURE")) {
+      w.grab().save(qEnvironmentVariable("MEASURE3D_PICTURE"));
+      w.setView(View::Fpv);  // beside the path, with the measurement partly behind
+      for (const double along : {4., 9.5, 12.}) {
+        s.setAlong(along);
+        s.look(1.2, 0);
+        s.window()->Render();
+        w.grab().save(qEnvironmentVariable("MEASURE3D_PICTURE") + QString(".fpv%1.png").arg(int(along)));
+        s.look(-1.2, 0);
+      }
+      w.setView(View::Perspective);
+      s.lookAt({15, 4, 1});
+    }
     // Any view will do, and nothing is taken where there is nothing.
     w.setView(View::Side);
     QVERIFY(w.isMeasuring3d());
@@ -1947,6 +1966,44 @@ class ViewerTest : public QObject {
     }
     m.show({});
     QCOMPARE(m.label(), std::string());
+  }
+
+  void overlayDraws3dAtItsHeights() {
+    vtkNew<vtkRenderer> renderer;
+    MeasureOverlay o(renderer);
+    const auto m = unitOf(Units::Metres, 0);
+    const std::vector<Measurement> all{{MeasureKind::Distance, {{0, 0}, {3, 0}}, true, {1, 5}},
+                                       {MeasureKind::Distance, {{0, 0}, {0, 2}}, true}};
+    // Each tool draws only its own.
+    o.show(all, {}, m);
+    QCOMPARE(o.labels(), (std::vector<std::string>{"2.00 m"}));
+    o.setSolid(true);
+    o.show(all, {}, m);
+    QCOMPARE(o.labels(), (std::vector<std::string>{"5.00 m"}));
+    double b[6];
+    renderer->ComputeVisiblePropBounds(b);  // lines in the map, which what is behind the eye is cut off
+    QVERIFY2(b[4] <= 1 && b[5] >= 5, qPrintable(QString::number(b[5])));
+    // Words over the lines, as from above; none for a place behind the eye.
+    const auto written = [&] {
+      renderer->InvokeEvent(vtkCommand::StartEvent);  // as at the start of each image
+      int visible = 0;
+      auto* props = renderer->GetViewProps();
+      props->InitTraversal();
+      while (auto* p = props->GetNextProp()) visible += vtkTextActor::SafeDownCast(p) && p->GetVisibility();
+      return visible;
+    };
+    auto* camera = renderer->GetActiveCamera();
+    camera->SetPosition(1.5, -20, 3), camera->SetFocalPoint(1.5, 0, 3);
+    QCOMPARE(written(), 1);
+    camera->SetFocalPoint(1.5, -40, 3);
+    QCOMPARE(written(), 0);
+    camera->SetFocalPoint(1.5, 0, 3);
+    QCOMPARE(written(), 1);
+    // Up to the mouse, at its height.
+    o.show({{MeasureKind::Distance, {{0, 0}}, false, {1}}}, Eigen::Vector2d(0, 0), m, 4);
+    QCOMPARE(o.labels(), (std::vector<std::string>{"3.00 m"}));
+    o.hide();
+    QVERIFY(o.labels().empty());
   }
 
   void overlaySaysHowLong() {
