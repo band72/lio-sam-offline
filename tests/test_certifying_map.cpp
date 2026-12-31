@@ -109,6 +109,13 @@ Map surveyed(const std::vector<V>& offsets) {
 
 const std::vector<V> kOffsets = {V(0.03, 0.04, 0.02), V(-0.03, 0.04, -0.02), V(0.03, -0.04, 0.02), V(-0.03, -0.04, -0.02)};
 
+// The four offsets over and over, which leaves the RMSE as it is.
+std::vector<V> repeated(std::size_t count) {
+  std::vector<V> out;
+  for (std::size_t i = 0; i < count; ++i) out.push_back(kOffsets[i % kOffsets.size()]);
+  return out;
+}
+
 bool says(const Verification& v, const std::string& text) {
   for (const auto& d : v.deficiencies)
     if ((d.what + " " + d.where).find(text) != std::string::npos) return true;
@@ -136,13 +143,39 @@ TEST(CertifyingMap, StatesTheAccuracyFromTheCheckPoints) {
   EXPECT_EQ(v.classV, 2);
   EXPECT_NEAR(v.nssdaH, 2.4477 * 0.035, 1e-6);
   EXPECT_NEAR(v.nssdaV, 1.96 * 0.02, 1e-6);
-  EXPECT_EQ(v.verdict, Verdict::Measured);
+  EXPECT_EQ(v.verdict, Verdict::NotVerified);
   EXPECT_TRUE(says(v, "30"));  // too few check points
   EXPECT_EQ(v.points.size(), 4u);
 }
 
+TEST(CertifyingMap, APassNeedsTwentyCheckPoints) {
+  const Criteria targets{0.05, 0.03, 0, 0};
+  const auto few = verify(surveyed(repeated(19)), {}, targets);
+  EXPECT_EQ(few.verdict, Verdict::NotVerified);
+  EXPECT_TRUE(says(few, "a pass needs at least 20"));
+  EXPECT_EQ(verify(surveyed(repeated(19)), {}, {}).verdict, Verdict::NotVerified);
+  EXPECT_EQ(verify(surveyed(repeated(20)), {}, targets).verdict, Verdict::Meets);
+  // A miss stays a miss.
+  EXPECT_EQ(verify(surveyed(repeated(19)), {}, {0.04, 0.03, 0, 0}).verdict, Verdict::Misses);
+}
+
+TEST(CertifyingMap, APassNeedsTwentyOfWhatEachTargetAsksFor) {
+  Map flat = surveyed(repeated(20));
+  flat.landmarks[0].hasHeight = false;
+  const auto noHeight = verify(flat, {}, {0.05, 0.03, 0, 0});
+  EXPECT_EQ(noHeight.verdict, Verdict::NotVerified);
+  EXPECT_TRUE(says(noHeight, "with a height"));
+  EXPECT_EQ(verify(flat, {}, {0.05, 0, 0, 0}).verdict, Verdict::Meets);
+  Map high = surveyed(repeated(20));
+  high.landmarks[0].horizontal = false;
+  const auto noPlace = verify(high, {}, {0.05, 0.03, 0, 0});
+  EXPECT_EQ(noPlace.verdict, Verdict::NotVerified);
+  EXPECT_TRUE(says(noPlace, "in x and y"));
+  EXPECT_EQ(verify(high, {}, {0, 0.03, 0, 0}).verdict, Verdict::Meets);
+}
+
 TEST(CertifyingMap, PassesOrFailsATarget) {
-  const Map map = surveyed(kOffsets);
+  const Map map = surveyed(repeated(20));
   EXPECT_EQ(verify(map, {}, {0.05, 0.03, 0, 0}).verdict, Verdict::Meets);
   const auto missed = verify(map, {}, {0.04, 0.03, 0, 0});
   EXPECT_EQ(missed.verdict, Verdict::Misses);
@@ -259,7 +292,7 @@ TEST(CertifyingMap, RunsThroughAFolderOfSubmittalsWithoutChangingIt) {
   ASSERT_EQ(summary.results.size(), 3u);
   EXPECT_EQ(summary.results[0].name, "alpha");
   EXPECT_EQ(summary.results[0].verification.verdict, Verdict::Misses);
-  EXPECT_EQ(summary.results[1].verification.verdict, Verdict::Measured);
+  EXPECT_EQ(summary.results[1].verification.verdict, Verdict::NotVerified);
   EXPECT_TRUE(summary.results[2].failed());
   const auto csv = contents(out / "summary.csv");
   EXPECT_EQ(std::count(csv.begin(), csv.end(), '\n'), 4) << csv;

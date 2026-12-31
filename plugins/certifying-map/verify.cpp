@@ -16,6 +16,7 @@ constexpr double kBeside = 0.5;     // metres: how far from its surveyed place a
 constexpr double kSame = 0.001;     // metres: coordinates that agree
 constexpr std::size_t kFull = 30;   // check points that ASPRS asks for
 constexpr std::size_t kFlat = 20;   // in a point cloud: corners and poles that NSSDA asks for, to judge x and y
+constexpr std::size_t kPass = 20;   // check points that a pass needs, as NSSDA asks
 constexpr double kSameMark = 0.05;  // metres: surveyed this close together, two points are one mark, whatever their names
 
 std::string cm(double metres) {
@@ -251,7 +252,20 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
                 : criteria.targetH > 0 || criteria.targetV > 0 ? Verdict::Meets
                                                                : Verdict::Measured;
 
-  if (!criteria.area.empty()) judgeArea(out, criteria);
+  // A point cloud and an approved area have this rule of their own: plugins/certifying-cloud and plugins/approved-area.
+  const auto needs = [&](std::size_t have, const std::string& what, const char* advice) {
+    if (have >= kPass) return false;
+    if (out.verdict != Verdict::Misses) out.verdict = Verdict::NotVerified;
+    deficient("Only " + std::to_string(have) + " check points" + what + "; a pass needs at least 20.", "", advice);
+    return true;
+  };
+  if (!criteria.area.empty())
+    judgeArea(out, criteria);
+  else if (!map.las && out.check.points > 0 &&
+           !needs(out.check.points, "", "Survey more check points, spread over the whole site.")) {
+    if (criteria.targetV > 0) needs(out.check.heights, " with a height", "Survey the heights of more check points.");
+    if (criteria.targetH > 0) needs(out.check.horizontals, " measured in x and y", "Survey x and y of more check points.");
+  }
 
   if (map.origin && map.trajectory.size() > 1) {
     if (const auto doubt = doubtfulPoint(map))

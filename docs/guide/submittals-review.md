@@ -16,16 +16,16 @@ Page 3 of 4 of [Submittals for Board review](submittals.md).
 10. Verify the file fingerprints (Tools → Check sealed files).
 
 Steps 4 and 5 follow the [ASPRS Positional Accuracy Standards, Edition 2, Version 1.0
-(2023)](https://www.aagsmo.org/wp-content/uploads/2023/03/ASPRS_PosAcc_Edition2_MainBody.pdf). A later version exists: confirm
-the figures against the one your Board uses.
+(2023)](https://www.aagsmo.org/wp-content/uploads/2023/03/ASPRS_PosAcc_Edition2_MainBody.pdf). The [automatic check](certifying-map.md)
+uses the later Version 2 (2024): confirm the figures against the one your Board uses.
 
 ## What the program cannot yet supply
 
 | Missing | Until then |
 |---|---|
-| 3D edges and lines | Draw them in other software |
+| 3D edges and lines other than walls, corners and poles | Draw them in other software |
 | Imagery | Use the camera's software |
-| Opening LAS or LAZ files, and writing LAZ | Review the LAS in another viewer |
+| Writing LAZ | Compress the LAS with other software |
 | Recording or converting the vertical datum | State it in the metadata |
 | Classified points | Classify in other software |
 

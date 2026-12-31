@@ -141,7 +141,9 @@ The accuracy is worked out again from the map, by
 | Not verified | No independent check points, a check point that could not be found, no survey coordinates, or an error too far beyond the others to state a class |
 | Failed | The map or point cloud could not be opened |
 
-ASPRS asks for 30 check points and NSSDA for 20. With fewer, the report says so.
+ASPRS asks for 30 check points and NSSDA for 20. With fewer than 30, the report says so. **A pass needs at least 20:**
+with fewer the result is **not verified**. For a map, all 20 need a height if a vertical target is set, and x and y if a
+horizontal target is set.
 
 ## What comes out
 
