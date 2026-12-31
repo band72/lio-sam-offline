@@ -2535,8 +2535,11 @@ class ViewerTest : public QObject {
     const auto ply = at("lines.ply");
     writeLines({{{4, 5, 0}, {10, 5, 0}, SegmentKind::Ground}, {{10, 5, 0}, {10, 5, 4}, SegmentKind::Corner}}, origin, 32617,
                ply.toStdString());
-    // Opening them as a map says where they go instead of showing nothing.
-    QVERIFY(result(w, [&] { w.openMapAt(ply); }).contains("Open the map"));
+    // Opened with no map, they are shown by themselves, and their ends as points.
+    QCOMPARE(result(w, [&] { w.openMapAt(ply); }), QString());
+    QTRY_COMPARE(int(w.linesShown()), 2);
+    QCOMPARE(int(w.scene().shownPoints()), 4);
+    w.closeMap();
     QCOMPARE(result(w, [&] { w.openMapAt(at("surveyed")); }), QString());
     QVERIFY(action->isEnabled() && !action->isChecked());
     QCOMPARE(result(w, [&] { w.openMapAt(ply); }), QString());  // onto the map that is open

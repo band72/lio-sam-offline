@@ -38,6 +38,15 @@ class MapIo : public testing::Test {
 
 TEST_F(MapIo, PcdRoundTrip) { expectRoundTrip("a.pcd"); }
 TEST_F(MapIo, PlyRoundTrip) { expectRoundTrip("a.ply"); }
+TEST_F(MapIo, KeepsTheFullCoordinatesOfADoublePly) {
+  std::ofstream(at("full.ply")) << "ply\nformat ascii 1.0\nelement vertex 2\nproperty double x\nproperty double y\n"
+                                   "property double z\nend_header\n436500.25 3352200.5 8\n436501.25 3352200.5 9\n";
+  const auto m = openMap(at("full.ply"));
+  ASSERT_EQ(m.cloud->size(), 2u);
+  ASSERT_TRUE(m.origin);
+  const Eigen::Vector3d last = *m.origin + Eigen::Vector3d((*m.cloud)[1].x, (*m.cloud)[1].y, (*m.cloud)[1].z);
+  EXPECT_LT((last - Eigen::Vector3d(436501.25, 3352200.5, 9)).norm(), 1e-3);
+}
 TEST_F(MapIo, ExtensionIsCaseInsensitive) { expectRoundTrip("a.PLY"); }
 
 TEST_F(MapIo, ExportRejectsUnknownFormat) {

@@ -145,6 +145,44 @@ void readAccuracy(const fs::path& path, Map& map) {
   if (map.accuracy.size() != map.trajectory.size()) map.accuracy.clear();
 }
 
+// A PLY with coordinates in doubles, such as full survey coordinates, which would be lost in the map's floats: they are
+// read about an origin. False for any other file.
+bool readFullPly(const fs::path& path, Map& map) {
+  if (extension(path) != ".ply" || !fs::is_regular_file(path)) return false;
+  pcl::PCLPointCloud2 raw;
+  if (pcl::io::loadPLYFile(path.string(), raw) < 0) return false;
+  int at[3] = {-1, -1, -1}, intensity = -1;
+  for (const auto& f : raw.fields) {
+    for (int k = 0; k < 3; ++k)
+      if (f.name == std::string(1, "xyz"[k]) && f.datatype == pcl::PCLPointField::FLOAT64) at[k] = int(f.offset);
+    if (f.name == "intensity" && f.datatype == pcl::PCLPointField::FLOAT32) intensity = int(f.offset);
+  }
+  if (at[0] < 0 || at[1] < 0 || at[2] < 0) return false;
+  double metres = 1;
+  std::ifstream in(path, std::ios::binary);
+  std::string line;
+  for (int i = 0; i < 40 && std::getline(in, line) && line.rfind("end_header", 0) != 0; ++i)
+    if (line.rfind("comment", 0) == 0 && line.find("in US survey feet") != std::string::npos)
+      metres = 1200.0 / 3937, map.units = Units::UsSurveyFeet;
+  map.cloud.reset(new MapCloud);
+  for (std::size_t i = 0; i < std::size_t{raw.width} * raw.height; ++i) {
+    const auto* p = raw.data.data() + i * raw.point_step;
+    Eigen::Vector3d full;
+    for (int k = 0; k < 3; ++k) std::memcpy(&full[k], p + at[k], sizeof(double));
+    full *= metres;
+    if (!full.allFinite()) continue;
+    if (!map.origin) map.origin = chooseOrigin(full);
+    const Eigen::Vector3d local = full - *map.origin;
+    pcl::PointXYZI point;
+    point.x = float(local.x()), point.y = float(local.y()), point.z = float(local.z());
+    point.intensity = 0;
+    if (intensity >= 0) std::memcpy(&point.intensity, p + intensity, sizeof(float));
+    map.cloud->push_back(point);
+  }
+  if (map.cloud->empty()) throw std::runtime_error(path.string() + ": the map has no points");
+  return true;
+}
+
 Map open(const std::string& path, bool withCloud) {
   const QuietPcl quiet;
   Map map;
@@ -160,6 +198,7 @@ Map open(const std::string& path, bool withCloud) {
   }
   const fs::path dir = path, poses = dir / "transformations.pcd";
   const bool folder = fs::is_directory(dir);
+  if (withCloud && !folder && readFullPly(dir, map)) return map;
   if (withCloud)
     map.cloud = readCloud(folder ? dir / "GlobalMap.pcd" : dir);
   else if (!folder || !fs::exists(poses))

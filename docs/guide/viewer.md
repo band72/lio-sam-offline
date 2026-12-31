@@ -177,6 +177,9 @@ corners and centres, and **Place landmark** always starts with Snap on.
 does the same while a map is open.
 
 - Wall feet are blue, wall tops violet, corners red and poles green; lines of an unknown kind are white.
+- The thin grey lines are a 0.5 m grid on scanned walls, laid only where there are points. They are not edges of anything:
+  each crossing is a place to measure to.
+- Opened with no map, such a file is shown by itself.
 - With [Snap](#snap) on, both Measure tools take the end of a line near the mouse.
 - The file must be in the same coordinate system as the map. One that does not say its unit is read in the map's unit.
 - Choose the menu item again to take the lines off. They also go when the map is changed or closed.

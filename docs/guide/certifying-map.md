@@ -152,7 +152,7 @@ In the results folder: `summary.html` and `summary.csv`, and a folder for each s
 | File | Holds |
 |---|---|
 | `board-report.html` | The result, the deficiencies with recommendations, and what was missing |
-| `edges-and-lines.ply` | 3D lines for measuring: wall feet and tops, corners, poles, in full coordinates |
+| `edges-and-lines.ply` | 3D lines for measuring: wall feet and tops, corners, poles, and a 0.5 m grid on scanned walls, in full coordinates |
 | `edge-points.ply` | The points that LIO-SAM took as edges |
 | `survey-report.html` | The [survey report](report.md) |
 | `trajectory-adjusted.csv`, `trajectory-before.csv` | The path, and as it was before adjustment |

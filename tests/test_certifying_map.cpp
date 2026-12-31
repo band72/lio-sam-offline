@@ -62,6 +62,26 @@ TEST(CertifyingMap, FindsTheLinesOfAHouseCornerAndAPole) {
   for (const auto& s : ofKind(lines, SegmentKind::Ground)) EXPECT_NEAR((s.b - s.a).norm(), 6, 0.2);
 }
 
+TEST(CertifyingMap, LaysAHalfMetreGridOnWhatWasScannedOfAWall) {
+  // The wall along y = 5 has a window: no points between x = 6 and 8, from 1 to 3 m up.
+  MapCloud c;
+  for (const auto& p : corner()) {
+    const bool window = std::abs(p.y - 5) < 0.01 && p.x > 6 && p.x < 8 && p.z > 1 && p.z < 3;
+    if (!window) c.push_back(p);
+  }
+  const auto grid = ofKind(linesOf(c), SegmentKind::Grid);
+  ASSERT_GT(grid.size(), 100u);  // 6 m by 4 m in 0.5 m squares, twice
+  std::size_t inWindow = 0;
+  for (const auto& s : grid) {
+    EXPECT_LE((s.b - s.a).norm(), 0.51);
+    const V mid = (s.a + s.b) / 2;
+    EXPECT_TRUE(std::abs(mid.y() - 5) < 0.05 || std::abs(mid.x() - 10) < 0.05) << mid.transpose();
+    EXPECT_LT(mid.z(), 4.05);
+    inWindow += std::abs(mid.y() - 5) < 0.05 && mid.x() > 6.3 && mid.x() < 7.7 && mid.z() > 1.3 && mid.z() < 2.7;
+  }
+  EXPECT_EQ(inWindow, 0u);
+}
+
 TEST(CertifyingMap, OpenGroundHasNoLines) { EXPECT_TRUE(linesOf(corner(false)).empty()); }
 
 TEST(CertifyingMap, AClumpOfBushesHasNoWalls) {

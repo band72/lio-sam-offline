@@ -337,7 +337,7 @@ class MainWindow : public QMainWindow {
   std::unique_ptr<SnapMarker> snapMarker_;
   bool measuring_ = false, measureHid_ = false;  // the panel for stretches
   QAction* edgesAction_ = nullptr;
-  vtkSmartPointer<vtkActor> edgesActor_;
+  vtkSmartPointer<vtkActor> edgesActor_, gridActor_;
   std::vector<std::pair<Eigen::Vector3d, Eigen::Vector3d>> edges_;  // in the map's own frame
   std::vector<int> edgeKinds_;
   MapCloud::Ptr edgesOn_;

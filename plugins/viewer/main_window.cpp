@@ -614,10 +614,11 @@ template void MainWindow::inBackground<Localized>(const QString&, std::function<
 void MainWindow::openMapAt(const QString& path) {
   const QString ext = QFileInfo(path).suffix().toLower();
   const bool las = !QFileInfo(path).isDir() && (ext == "las" || ext == "laz");
-  if (!QFileInfo(path).isDir() && ext == "ply" && holdsEdges(path.toStdString())) return openLinesAt(path);
+  const bool lines = !QFileInfo(path).isDir() && ext == "ply" && holdsEdges(path.toStdString());
+  if (lines && map_.cloud) return openLinesAt(path);  // onto what is open; else their ends are opened, and then the lines
   inBackground<Map>(
       "Opening " + path + " …", [p = path.toStdString(), las] { return las ? openLas(p) : openMap(p); },
-      [this, path](Map map) {
+      [this, path, lines](Map map) {
         setMap(std::move(map), QFileInfo(path).fileName(), false);
         if (QFileInfo(path).isDir()) folder_ = path;
         const auto steps = trail_.steps();
@@ -625,6 +626,7 @@ void MainWindow::openMapAt(const QString& path) {
                                      ? "Careful: " + QString::fromStdString(steps.back().details) + " See Tools → Audit trail."
                                      : "Opened " + path);
         trailChanged();
+        if (lines) openLinesAt(path);
       });
 }
 
