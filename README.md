@@ -31,6 +31,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | ✅ | **Trajectory survey grade support**: compare the path with post-processed GNSS/INS and correct it to that, estimated accuracy, graphs; SBET, RTKLIB, NMEA, CSV, TUM in, and SBET, CSV, DXF, KML, GeoJSON, TUM out | [Trajectory](docs/guide/trajectory.md) |
 | ✅ | **Survey report**: errors at control and check points, and where along the path they occur, ASPRS accuracy statements, landmarks used, misclosure, [method of adjustment](docs/guide/methodology.md) | [Survey report](docs/guide/report.md) |
 | ✅ | **View LAS and LAZ files**: look at and measure finished clouds, such as aerial surveys, in their own unit | [The viewer](docs/guide/viewer.md#las-and-laz-files) |
+| ✅ | **Check any vendor's LAS or LAZ**: accuracy at surveyed points, by ASPRS 2024 and NSSDA | [Checking automatically](docs/guide/certifying-map.md#a-las-or-laz-from-another-maker) |
 | ✅ | **Export slices**: only chosen elevations, or all but those | [Files and export](docs/guide/files.md) |
 | ✅ | **IMU mounting picture**: see how the IMU sits on a car or backpack while you set its rotation | [Sensors](docs/guide/sensors.md#see-it-in-the-viewer) |
 | ✅ | **ROS 1 and ROS 2 recordings**: `.bag`, `.db3` and `.mcap`, whole or split | [Recordings](docs/guide/recordings.md) |

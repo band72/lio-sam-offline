@@ -3,7 +3,7 @@
 #include <random>
 
 #include "snap_landmark.hpp"
-#include "lio_sam_offline/las_read.hpp"
+#include "las_read.hpp"
 using namespace lio_sam_offline;
 using P = Eigen::Vector2d;
 

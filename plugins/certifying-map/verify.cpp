@@ -14,6 +14,7 @@ namespace {
 constexpr double kBeside = 0.5;     // metres: how far from its surveyed place an unmarked corner or pole may be
 constexpr double kSame = 0.001;     // metres: coordinates that agree
 constexpr std::size_t kFull = 30;   // check points that ASPRS asks for
+constexpr std::size_t kFlat = 20;   // in a point cloud: corners and poles that NSSDA asks for, to judge x and y
 constexpr double kSameMark = 0.05;  // metres: surveyed this close together, two points are one mark, whatever their names
 
 std::string cm(double metres) {
@@ -76,7 +77,7 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     if (same == handed.end())
       handed.push_back(s);
     else
-      append(renamed, same->name + " and " + s.name), same->check = same->check || s.check;
+      append(renamed, same->name + " and " + s.name), same->check = same->check && s.check;  // control wins
   }
   // Names first, so that a neighbour does not take the place of the point of that name.
   std::vector<const Landmark*> match(map.landmarks.size(), nullptr);
@@ -96,7 +97,7 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     if (same == all.end())
       all.push_back(std::move(l));
     else
-      append(renamed, same->name + " and " + l.name), same->check = same->check || l.check;
+      append(renamed, same->name + " and " + l.name), same->check = same->check && l.check;
   };
   for (std::size_t i = 0; i < map.landmarks.size(); ++i) {
     Landmark merged = map.landmarks[i];
@@ -121,7 +122,12 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
   for (Landmark& l : all) {
     PointResult point;
     point.name = l.name, point.check = l.check, point.hasHeight = l.hasHeight;
-    if (l.seen.empty() && map.origin && map.cloud) {
+    // A point cloud was measured before, by plugins/certifying-cloud.
+    if (map.las) {
+      point.automatic = true;
+      point.hasFlat = l.horizontal && !l.seen.empty();
+      point.hasHeight = l.hasHeight && l.vertical && !l.seen.empty();
+    } else if (l.seen.empty() && map.origin && map.cloud) {
       const Eigen::Vector3d at = *l.surveyed - *map.origin;
       if (const auto found = snapLandmark(map, at.head<2>(), kBeside, [](std::size_t) { return true; })) {
         l.seen = {found->seen};
@@ -131,15 +137,22 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     point.offset = surveyOffset(map, l);
     const bool independent = !shapedThePath(map, l);
     if (!point.offset) {
-      point.note = map.origin ? "not found in the map" : "the map is not in survey coordinates";
+      point.note = map.las      ? "no ground, corner or pole in the point cloud here"
+                   : map.origin ? "not found in the map"
+                                : "the map is not in survey coordinates";
       if (map.origin) append(missing, l.name), out.unmeasured += l.check;
     } else if (l.check && !independent) {
       point.note = "shaped or placed the path: not independent, left out";
       append(shaped, l.name);
     } else {
       point.counted = true;
-      point.note = point.automatic ? "found automatically as a corner or pole" : "marked in the map";
+      point.note = !map.las ? point.automatic ? "found automatically as a corner or pole" : "marked in the map"
+                   : point.hasFlat && point.hasHeight ? "corner or pole, and ground height"
+                   : point.hasFlat                    ? "corner or pole only"
+                                                      : "ground height only";
       measured.landmarks.push_back(l);
+      // Without its height, a check point that has one is only partly measured.
+      if (map.las && l.check && l.hasHeight && !point.hasHeight) append(missing, l.name), ++out.unmeasured;
     }
     out.points.push_back(std::move(point));
   }
@@ -161,8 +174,11 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     deficient("Check points that shaped or placed the path cannot test it.", shaped,
               "Keep check points out of Adjust from the start: process the recording again, or survey new ones.");
   if (!missing.empty())
-    deficient("Surveyed points that are neither marked in the map nor found near a corner or pole.", missing,
-              "Mark them in the map where they can be seen, or check their coordinates.");
+    deficient(map.las ? "Surveyed points that could not be measured in the point cloud."
+                      : "Surveyed points that are neither marked in the map nor found near a corner or pole.",
+              missing,
+              map.las ? "Survey points on open ground inside the area of the cloud, and check their coordinates."
+                      : "Mark them in the map where they can be seen, or check their coordinates.");
   if (map.origin && out.check.points == 0)
     deficient("No independent check points, so the accuracy is not verified.", "",
               "Survey at least 30 check points that take no part in Adjust, spread over the whole site.");
@@ -170,16 +186,23 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     deficient("Only " + std::to_string(out.check.points) + " check points; ASPRS asks for 30 and NSSDA for 20.", "",
               "Survey more check points, spread over the whole site. The figures here are an indication only.");
 
+  const bool flatTested = !map.las || out.check.horizontals >= kFlat;
+  if (!flatTested && out.check.points > 0)
+    deficient(
+        "Only " + std::to_string(out.check.horizontals) + " check points at corners or poles; horizontal accuracy is not tested.",
+        "", "Survey at least 20 check points on building corners or poles that the scan shows from the side.");
+
   std::string blunders;
   for (const auto& p : out.points)
     if (p.counted && p.check &&
-        (farBeyond(p.offset->head<2>().norm(), out.check.horizontal, out.check.points) ||
+        (farBeyond(p.offset->head<2>().norm(), out.check.horizontal, out.check.horizontals) ||
          (p.hasHeight && farBeyond(std::abs(p.offset->z()), out.check.height, out.check.heights))))
       append(blunders, p.name);
   if (!blunders.empty())
     deficient("Errors far beyond those of the other check points; no accuracy class is stated.", blunders,
               "Find out why: check the survey of the point, its name, and where it was marked in the map.");
-  if (leans(out.check.mean.x(), out.check.x, out.check.points) || leans(out.check.mean.y(), out.check.y, out.check.points) ||
+  if (leans(out.check.mean.x(), out.check.x, out.check.horizontals) ||
+      leans(out.check.mean.y(), out.check.y, out.check.horizontals) ||
       leans(out.check.mean.z(), out.check.height, out.check.heights))
     deficient(
         "The check points are off in the same direction (a systematic error).",
@@ -191,7 +214,7 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
   if (hasFlat) out.nssdaH = horizontal95(out.check).value;
   if (hasUp) out.nssdaV = 1.96 * out.check.height;
   if (blunders.empty() && out.unmeasured == 0) {
-    if (hasFlat) out.classH = asprsClass(flat);
+    if (hasFlat && flatTested) out.classH = asprsClass(flat);
     if (hasUp) out.classV = asprsClass(up);
   }
 
@@ -212,8 +235,11 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
   };
   const bool missedH = missed("Horizontal", hasFlat, flat, criteria.targetH);
   const bool missedV = missed("Vertical", hasUp, up, criteria.targetV);
-  const bool tested = out.check.points > 0 && out.unmeasured == 0 && blunders.empty() && (criteria.targetH <= 0 || hasFlat) &&
-                      (criteria.targetV <= 0 || hasUp);
+  // A cloud may pass on its heights alone, if a height was asked for, or if nothing was.
+  out.heightOnly = !flatTested && hasUp;
+  const bool flatEnough = out.heightOnly ? criteria.targetH <= 0 || criteria.targetV > 0 : criteria.targetH <= 0 || hasFlat;
+  const bool tested = out.check.points > 0 && out.unmeasured == 0 && blunders.empty() && flatEnough &&
+                      (criteria.targetV <= 0 || hasUp) && (flatTested || hasUp);
   out.verdict = missedH || missedV                             ? Verdict::Misses
                 : !tested                                      ? Verdict::NotVerified
                 : criteria.targetH > 0 || criteria.targetV > 0 ? Verdict::Meets

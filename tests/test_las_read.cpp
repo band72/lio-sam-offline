@@ -9,7 +9,7 @@
 
 #include "las_file.hpp"
 #include "lio_sam_offline/las.hpp"
-#include "lio_sam_offline/las_read.hpp"
+#include "las_read.hpp"
 
 using namespace lio_sam_offline;
 using las_file::las;
@@ -262,5 +262,24 @@ TEST(LasRead, KeepsPrecisionWhereTheHeaderBoundsAreWrong) {
   const Map map = openLas(path);
   EXPECT_LT((full(map, 0) - Eigen::Vector3d(2000000.123, 1500000.223, 1)).norm(), 0.002);
   EXPECT_LT((full(map, 1) - Eigen::Vector3d(2000000.323, 1500000.423, 1)).norm(), 0.002);
+  fs::remove(path);
+}
+
+TEST(LasRead, StreamsEveryPointButNoiseInMetres) {
+  const std::string feet =
+      "PROJCS[\"feet\",GEOGCS[\"g\",DATUM[\"d\",SPHEROID[\"s\",6378137,298.257]],PRIMEM[\"Greenwich\",0],"
+      "UNIT[\"degree\",0.0174532925199433]],PROJECTION[\"Transverse_Mercator\"],PARAMETER[\"central_meridian\",-81],"
+      "UNIT[\"US survey foot\",0.304800609601219]]";
+  const auto path = written("stream.las", las({{1000, 2000, 10, 2}, {1001, 2000, 50, 7}, {1002, 2000, 12, 6}}, feet));
+  constexpr double foot = 1200.0 / 3937;
+  EXPECT_NEAR(lasFrame(path).horizontal, foot, 1e-9);
+  EXPECT_NEAR(lasFrame(path).vertical, foot, 1e-9);
+  std::vector<Eigen::Vector3d> at;
+  std::vector<int> classes;
+  forEachLasPoint(path, [&](const Eigen::Vector3d& p, std::uint8_t cls) { at.push_back(p), classes.push_back(cls); });
+  ASSERT_EQ(at.size(), 2u);
+  EXPECT_LT((at[1] - Eigen::Vector3d(1002, 2000, 12) * foot).norm(), 0.001);
+  EXPECT_EQ(classes, (std::vector<int>{2, 6}));
+  EXPECT_THROW(forEachLasPoint("/nowhere.las", [](const Eigen::Vector3d&, std::uint8_t) {}), std::runtime_error);
   fs::remove(path);
 }

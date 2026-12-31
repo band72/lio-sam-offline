@@ -37,7 +37,46 @@ Name the files so that they are found:
 | Datum and metadata statement | A file whose name starts with `datum` or `metadata` |
 | Certification | A file whose name starts with `certification` |
 
-Imagery, statements and certifications are only looked for, not judged. A submitted LAS or drawing is not opened.
+Imagery, statements and certifications are only looked for, not judged. A submitted drawing is not opened, nor is a LAS when there
+is a map folder.
+
+## A LAS or LAZ from another maker
+A submittal does not need a map from this program. Without a map folder, its `.las` and `.laz` files are checked, all together,
+also tiles in a folder of their own. Give it the cloud, a CSV of control and check points, and a `certifying-map.yaml`.
+
+| | How it is measured |
+|---|---|
+| Height | The ground around each surveyed point, within 1 or 2 m: the points the file calls ground. Where it calls none ground, the lowest surface, unless that is over 1 m above the low ground around |
+| x and y | Only at the points that `corners_and_poles` lists: the building corner or pole within 0.5 m |
+| Coordinates of the CSV | Taken to be in the file's own units. It must be the file's coordinate system and height system |
+
+```yaml
+corners_and_poles: [CK1, CK2, CK7]   # or: all
+height_unit: us_survey_foot          # m, ft or us_survey_foot; only for a file that does not state it
+```
+
+**What a pass needs.** Without any one of these the result is **not verified**, unless something misses the target:
+
+- At least 20 check points with a measured height. Check points surveyed within 1 m of each other count as one.
+- Check points spread over the site: not all within a third of the cloud's width and length.
+- Every listed check point's corner or pole found within 0.5 m.
+- The unit of the heights: stated by the file or by `height_unit`, unless x and y are in metres.
+- Files that agree: where their ground differs by more than 5 cm, the point is not measured.
+- Every control file readable.
+
+**Also:**
+
+- **Survey check points on open, even ground.** Without ground around it on three sides, a point is not measured.
+- **Horizontal accuracy needs 20 check points at listed corners or poles.** With fewer, the result ends in **(height only)** and no
+  horizontal class is stated. A horizontal miss still counts. Aerial scans rarely show corners.
+- **A point given both as control and as check point is control**, whatever the files are called.
+- **Independence is not verified.** Nothing in a LAS or LAZ file shows that the check points were not used to adjust it, and the
+  report and summary say so. Ask the submitter for a signed statement.
+- A LAS saved by this program does not state the unit of its heights: in feet, give `height_unit`.
+- On steep ground that the file does not call ground (more than about 1 in 5), points may go unmeasured.
+- Files in longitude and latitude cannot be checked. Edges and lines, paths and a survey report are not made from a cloud.
+- The [example](certifying-map-example.md)'s `cloud.las`, checked without its map and with `corners_and_poles: all`, gives
+  0.8 cm horizontal and 2.8 cm vertical; with the map, 0.6 and 2.6.
 
 ## Settings for a submittal
 
@@ -51,6 +90,8 @@ target_vertical_cm: 3
 survey_horizontal_cm: 1     # how accurately the check points were surveyed
 survey_vertical_cm: 1.5
 ```
+
+For LAS and LAZ files there are two more lines, `corners_and_poles` and `height_unit`, [above](#a-las-or-laz-from-another-maker).
 
 ## What is checked
 
@@ -70,7 +111,7 @@ The accuracy is worked out again from the map, by
 | Does not meet the target | One is not |
 | Measured; no target given | The accuracy is stated, and there was nothing to compare it with |
 | Not verified | No independent check points, a check point that could not be found, no survey coordinates, or an error too far beyond the others to state a class |
-| Failed | The map could not be opened |
+| Failed | The map or point cloud could not be opened |
 
 ASPRS asks for 30 check points and NSSDA for 20. With fewer, the report says so.
 

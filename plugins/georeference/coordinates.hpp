@@ -35,6 +35,7 @@ struct SystemUnits {
   double horizontal = 1, vertical = 1;
   bool degrees = false;  // longitude and latitude
   std::string name;
+  bool verticalStated = false;  // else `vertical` is taken to be `horizontal`
 };
 std::optional<SystemUnits> unitsOfSystem(const std::string& definition);
 

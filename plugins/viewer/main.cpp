@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
   QCommandLineParser args;
   args.setApplicationDescription("View, import and export LIO-SAM maps.");
   args.addHelpOption();
-  args.addPositionalArgument("map", "Map folder, or a .pcd/.ply file, to open.", "[map]");
+  args.addPositionalArgument("map", "Map folder, or a .pcd, .ply, .las or .laz file, to open.", "[map]");
   args.process(app);
 
   lio_sam_offline::MainWindow window;
