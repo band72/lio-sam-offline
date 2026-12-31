@@ -59,6 +59,17 @@ TEST(Sensors, EveryPresetLoadsAndCanWork) {
   }
   EXPECT_EQ(presetConfig("velodyne/vlp16").N_SCAN, 16);
 }
+TEST(Sensors, OusterWithAnExternalImuTakesItsTopicsAndNoMounting) {
+  const Config c = presetConfig("ouster/os64-external-imu");
+  EXPECT_EQ(c.pointCloudTopic, "/points_raw");
+  EXPECT_EQ(c.imuTopic, "/imu_correct");
+  EXPECT_TRUE(c.imuHasOrientation);
+  EXPECT_TRUE(c.extrinsicRot.isIdentity());
+  EXPECT_TRUE(c.extrinsicRPY.isIdentity());
+  EXPECT_TRUE(c.extrinsicTrans.isZero());
+  EXPECT_EQ(c.N_SCAN, 64);
+  EXPECT_EQ(c.Horizon_SCAN, 1024);
+}
 TEST(Sensors, UnknownModelAndRieglSayWhy) {
   const auto why = [](const char* name) {
     try {

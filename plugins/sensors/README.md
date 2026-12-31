@@ -5,7 +5,7 @@ Everything that differs between makes of lidar: one folder per make, with its re
 | Folder | Models | State |
 |---|---|---|
 | [velodyne/](velodyne/) | VLP-16, VLP-32C, HDL-32E, VLS-128 | VLP-16 checked on a real recording; the others are settings only |
-| [ouster/](ouster/) | 32, 64 and 128 channels | Tested with made-up data only |
+| [ouster/](ouster/) | 32, 64 and 128 channels; 64 also indoors or with an external IMU | Tested with made-up data only |
 | [livox/](livox/) | Mid-360, Avia, HAP | Tested with made-up data only |
 | [riegl/](riegl/) | none | Proprietary, and will not be supported; its README says why |
 
