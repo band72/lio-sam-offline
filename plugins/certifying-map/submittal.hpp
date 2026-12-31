@@ -21,6 +21,8 @@ struct Result {
   std::string map;         // which map folder was checked, relative to the submittal
   bool fromCloud = false;  // LAS or LAZ files were checked, as there is no map folder
   Criteria criteria;
+  std::vector<Eigen::Vector2d> site;  // if only an approved area was judged: places the site covers
+  std::string areaSize;               // and how large the area is
   std::vector<Item> items;
   Verification verification;
   std::vector<std::string> made, problems;  // files written; what could not be

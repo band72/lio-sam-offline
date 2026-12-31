@@ -8,11 +8,13 @@
 #include <fstream>
 #include <map>
 
+#include "area.hpp"
 #include "board_report.hpp"
 #include "cloud.hpp"
 #include "lines.hpp"
 #include "lio_sam_offline/audit.hpp"
 #include "lio_sam_offline/las.hpp"
+#include "measure.hpp"
 #include "las_read.hpp"
 
 namespace lio_sam_offline {
@@ -103,7 +105,7 @@ bool ofTheMap(const fs::path& p) {
 // file and cannot be read.
 std::vector<Landmark> pointsOf(const fs::path& p, double metres, std::string* why = nullptr) {
   const std::string name = lower(p.filename().string());
-  if (lower(p.extension().string()) != ".csv" || ofTheMap(p)) return {};
+  if (lower(p.extension().string()) != ".csv" || name == kAreaFile || ofTheMap(p)) return {};
   const std::string head = lower(firstLine(p));
   if (!starts(head, "name,") && !has(head, "easting") && !has(name, "control") && !has(name, "check")) return {};
   // The second column of a heading is x: a file with northing first would be read the wrong way round.
@@ -215,8 +217,32 @@ std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path&
   return submitted;
 }
 
+// The submittal's approved area into the criteria; `metres`: its unit. Why it cannot be used, if it cannot.
+std::string readArea(const fs::path& submittal, double metres, const LengthUnit& shown, Result& r) {
+  for (const auto& p : filesIn(submittal))
+    if (lower(p.filename().string()) == kAreaFile && p.parent_path() != submittal)
+      r.problems.push_back(p.lexically_relative(submittal).string() +
+                           " was not used: put the approved area in the submittal folder itself.");
+  if (!isFile(submittal / kAreaFile)) return "";
+  try {
+    r.criteria.area = readOutline((submittal / kAreaFile).string(), metres);
+    r.areaSize = areaText(sizeOf(r.criteria.area), shown);
+    return "";
+  } catch (const std::exception& e) {
+    return e.what();
+  }
+}
+
+// Said last, after what verify() and judgeCloud() found.
+void unusableArea(const std::string& why, Verification& v) {
+  if (why.empty()) return;
+  if (v.verdict != Verdict::Misses) v.verdict = Verdict::NotVerified;
+  v.deficiencies.push_back({std::string(kAreaFile) + " could not be used, so the whole site was judged: " + why + ".", "",
+                            "Correct the file, or take it out to have the whole site certified."});
+}
+
 // A submittal without a map folder: its LAS and LAZ files are checked.
-void checkCloud(const fs::path& submittal, const CloudOptions& options, Result& r) {
+void checkCloud(const fs::path& submittal, CloudOptions options, Result& r) {
   std::vector<std::string> clouds;
   for (const auto& p : filesIn(submittal))
     if (isCloud(p)) clouds.push_back(p.string());
@@ -232,6 +258,9 @@ void checkCloud(const fs::path& submittal, const CloudOptions& options, Result& 
       break;
     }
   if (up <= 0) up = frame.vertical;
+  const bool feet = std::abs(frame.horizontal - kUsSurveyFoot) < 1e-10;
+  const std::string badArea = readArea(submittal, frame.horizontal, unitOf(feet ? Units::UsSurveyFeet : Units::Metres, 0), r);
+  options.area = r.criteria.area;
   std::string unread;
   const auto submitted = submittedPoints(submittal, {}, frame.horizontal, up / frame.horizontal, r, &unread);
   CloudMeasure measured = measureCloud(clouds, submitted, options);
@@ -242,7 +271,10 @@ void checkCloud(const fs::path& submittal, const CloudOptions& options, Result& 
                                true});
   r.problems.insert(r.problems.end(), measured.notes.begin(), measured.notes.end());
   r.verification = verify(measured.map, measured.points, r.criteria);
+  // Within an approved area, how far the check points spread is judged against the outline, by verify().
+  if (!r.criteria.area.empty()) measured.extentX = measured.extentY = 0, r.site = siteOf(measured.spread);
   judgeCloud(measured, r.criteria, r.verification);
+  unusableArea(badArea, r.verification);
 }
 
 void check(const fs::path& submittal, const fs::path& to, Result& r) {
@@ -268,8 +300,17 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
     r.problems.push_back("Only the map " + r.map + " was checked, not: " + others +
                          ". If those are separate submittals, give each a folder of its own, with its own files.");
 
+  const std::string badArea = readArea(submittal, metres, unitOf(map.units, map.epsg), r);
   const auto submitted = submittedPoints(submittal, folder, metres, 1, r);
   r.verification = verify(map, submitted, r.criteria);
+  unusableArea(badArea, r.verification);
+  if (!r.criteria.area.empty() && map.cloud) {
+    const Eigen::Vector3d from = map.origin.value_or(Eigen::Vector3d::Zero());
+    std::vector<Eigen::Vector2d> points;
+    for (std::size_t i = 0; i < map.cloud->size(); i += 1 + map.cloud->size() / 100'000)
+      points.push_back({from.x() + (*map.cloud)[i].x, from.y() + (*map.cloud)[i].y});
+    r.site = siteOf(points);
+  }
 
   const AuditTrail trail = readTrail(folder.string());
   std::string changed;

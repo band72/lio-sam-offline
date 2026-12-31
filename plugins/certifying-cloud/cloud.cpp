@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 
+#include "area.hpp"
 #include "las_read.hpp"
 #include "snap_landmark.hpp"
 
@@ -198,10 +199,13 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
   CloudMeasure out;
   // Check points that stand on one spot test it once.
   std::string together;
+  const auto outside = [&](const Landmark& l) {
+    return !options.area.empty() && !insideOutline(options.area, l.surveyed->head<2>());
+  };
   for (const Landmark& l : surveyed) {
     if (!l.surveyed) continue;
     const auto same = std::find_if(out.points.begin(), out.points.end(), [&](const Landmark& k) {
-      return k.check && l.check && (k.surveyed->head<2>() - l.surveyed->head<2>()).norm() < kOneSpot;
+      return k.check && l.check && outside(k) == outside(l) && (k.surveyed->head<2>() - l.surveyed->head<2>()).norm() < kOneSpot;
     });
     if (same == out.points.end())
       out.points.push_back(l);
@@ -222,7 +226,7 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
   std::vector<Near> near(points.size());
   for (auto& n : near) n.most = std::clamp(kAll / std::max<std::size_t>(points.size(), 1), kLeast, kMost);
 
-  std::vector<Eigen::Vector2d> spread;  // every `spreadEvery`th point, for how far the cloud reaches
+  auto& spread = out.spread;  // every `spreadEvery`th point, for how far the cloud reaches and for a plan
   std::size_t spreadEvery = 1, seen = 0;
   std::map<std::string, std::vector<std::string>> said;  // what is said of the files, and of which
   std::string unstated;
@@ -301,7 +305,7 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
           low = found ? std::min(low, *z) : *z, high = found ? std::max(high, *z) : *z;
           ++found;
         }
-      if (found > 1 && high - low > kAgree) {
+      if (found > 1 && high - low > kAgree && !outside(l)) {
         char text[64];
         std::snprintf(text, sizeof text, " (%.0f cm)", 100 * (high - low));
         append(disagree, l.name + text);
@@ -312,7 +316,7 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
     const auto flat = corner ? cornerAt(near[i]) : std::nullopt;
     if (corner && !flat) {
       out.why.emplace_back(l.name, "listed as a corner or pole, but none found within 0.5 m");
-      if (l.check) append(notFound, l.name);
+      if (l.check && !outside(l)) append(notFound, l.name);
     }
     l.horizontal = flat.has_value();
     l.vertical = l.hasHeight && height.has_value();

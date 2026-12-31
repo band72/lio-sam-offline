@@ -34,6 +34,8 @@ class QSlider;
 
 namespace lio_sam_offline {
 
+class AreaTool;
+
 class AuditWindow;
 class HelpWindow;
 class NodePanel;
@@ -104,6 +106,10 @@ class MainWindow : public QMainWindow {
 
   // Measures distances and areas from above, or with `solid` distances in 3D. In plugins/measure.
   void setMeasuring(bool on, bool solid = false);
+  // Tools → Approved area, of plugins/approved-area: clicks in the top view add corners of the outline.
+  void setDrawingArea(bool on);
+  bool isDrawingArea() const { return drawingArea_; }
+  AreaTool& approvedArea() { return *area_; }
   bool isMeasuring() const { return measuring_; }
   bool isMeasuring3d() const { return measuring_ && solid_; }
   std::vector<std::string> measureLabels() const;  // written beside the measurements
@@ -224,6 +230,9 @@ class MainWindow : public QMainWindow {
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
+  void makeAreaTool();  // once, with the other tools
+  bool areaKey(int key);
+  void chooseAreaFile(bool save);
   void useFlatOnce();
   std::optional<PathShift> shiftSince(ShiftSince since) const;  // nothing if there is nothing to compare with
   void openShift(ShiftSince since);
@@ -311,7 +320,11 @@ class MainWindow : public QMainWindow {
   std::unique_ptr<MeasureOverlay> overlay_;
   std::unique_ptr<SnapMarker> snapMarker_;
   bool measuring_ = false, measureHid_ = false;  // the panel for stretches
-  bool solid_ = false;                           // measuring in 3D
+  AreaTool* area_ = nullptr;
+  QDockWidget* areaDock_ = nullptr;
+  QAction* areaAction_ = nullptr;
+  bool drawingArea_ = false;
+  bool solid_ = false;  // measuring in 3D
   MapCloud::Ptr measuredIn_;
   std::size_t node_ = 0;             // selected in the editor
   std::optional<std::size_t> scan_;  // chosen there

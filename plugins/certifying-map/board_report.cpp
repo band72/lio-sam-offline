@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "area.hpp"
+
 namespace lio_sam_offline {
 namespace {
 
@@ -45,7 +47,8 @@ const char* verdictOf(const Result& r);
 
 // As the summaries give it: a point cloud's check points are only said to be independent.
 std::string resultOf(const Result& r) {
-  return verdictOf(r) + std::string(r.fromCloud && !r.failed() ? "; independence declared, not verified" : "");
+  return verdictOf(r) + std::string(!r.failed() && !r.criteria.area.empty() ? "; within the approved area only" : "") +
+         (r.fromCloud && !r.failed() ? "; independence declared, not verified" : "");
 }
 
 const char* verdictOf(const Result& r) {
@@ -93,6 +96,17 @@ std::string boardReport(const Result& r) {
                     "<br>Criteria: ASPRS Positional Accuracy Standards, Edition 2, Version 2 (2024), and NSSDA</p>\n"
                     "<p class=verdict>Result: " +
                     verdictOf(r) + "</p>\n";
+  if (!r.failed() && !r.criteria.area.empty()) {
+    char share[16];
+    std::snprintf(share, sizeof share, "%.0f", 100 * shareInside(r.site, r.criteria.area));
+    out += std::string("<p><b>") +
+           (r.verification.verdict == Verdict::Meets ? "Certified only within the outline"
+                                                     : "Only the area within the outline was judged") +
+           "</b> (dotted in the plan): " + r.areaSize + ", about " + share +
+           "% of the ground the scan reached. Nothing is said of what lies outside it.</p>\n" +
+           planSvg(r.site, r.criteria.area, r.verification.points);
+    if (!r.fromCloud) out += "<p>survey-report.html covers the whole map, not only the approved area.</p>\n";
+  }
   if (r.failed()) out += "<p>It could not be checked: " + safe(r.error) + "</p>\n";
   if (r.fromCloud)
     out +=

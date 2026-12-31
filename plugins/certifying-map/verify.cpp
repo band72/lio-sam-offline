@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "area.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "snap_landmark.hpp"
 
@@ -122,6 +123,8 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
   for (Landmark& l : all) {
     PointResult point;
     point.name = l.name, point.check = l.check, point.hasHeight = l.hasHeight;
+    point.at = l.surveyed->head<2>();
+    point.outside = !criteria.area.empty() && !insideOutline(criteria.area, point.at);
     // A point cloud was measured before, by plugins/certifying-cloud.
     if (map.las) {
       point.automatic = true;
@@ -136,7 +139,9 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     }
     point.offset = surveyOffset(map, l);
     const bool independent = !shapedThePath(map, l);
-    if (!point.offset) {
+    if (point.outside && l.check) {
+      point.note = "outside the approved area: not counted";
+    } else if (!point.offset) {
       point.note = map.las      ? "no ground, corner or pole in the point cloud here"
                    : map.origin ? "not found in the map"
                                 : "the map is not in survey coordinates";
@@ -244,6 +249,8 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
                 : !tested                                      ? Verdict::NotVerified
                 : criteria.targetH > 0 || criteria.targetV > 0 ? Verdict::Meets
                                                                : Verdict::Measured;
+
+  if (!criteria.area.empty()) judgeArea(out, criteria.area);
 
   if (map.origin && map.trajectory.size() > 1) {
     if (const auto doubt = doubtfulPoint(map))

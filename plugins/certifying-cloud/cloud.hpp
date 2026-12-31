@@ -14,9 +14,10 @@ namespace lio_sam_offline {
 
 // What the submitter states.
 struct CloudOptions {
-  std::set<std::string> corners;  // names of the points that are building corners or poles: only they test x and y
-  bool allCorners = false;        // every point is one
-  double heightUnit = 0;          // metres in one unit of height, for files that do not state it; 0: not stated
+  std::set<std::string> corners;      // names of the points that are building corners or poles: only they test x and y
+  bool allCorners = false;            // every point is one
+  double heightUnit = 0;              // metres in one unit of height, for files that do not state it; 0: not stated
+  std::vector<Eigen::Vector2d> area;  // as in Criteria: what fails outside it does not stop a pass
 };
 
 // Why a submittal cannot pass, though nothing measured misses the target.
@@ -35,6 +36,7 @@ struct CloudMeasure {
   std::vector<Block> blocks;
   std::vector<std::pair<std::string, std::string>> why;  // point name, why it was not measured as expected
   double extentX = 0, extentY = 0;                       // metres that the bulk of the cloud covers
+  std::vector<Eigen::Vector2d> spread;                   // x and y of points taken evenly from all the files
 };
 
 // `surveyed`: full coordinates in metres, heights as `options.heightUnit` says. All files are searched together, at full

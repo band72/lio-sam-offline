@@ -60,6 +60,7 @@
 #include "../../tests/made_up_ouster.hpp"
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
+#include "area_tool.hpp"
 #include "audit_window.hpp"
 #include "seal_dialog.hpp"
 #include "coordinates.hpp"
@@ -2462,6 +2463,63 @@ class ViewerTest : public QObject {
     QVERIFY(QFileInfo::exists(out + "/summary.csv"));
     // Not over results that are there.
     QVERIFY(result(w, [&] { w.runCertifyingMapAt(in, out); }).contains("already holds files"));
+  }
+
+  void drawsAnApprovedArea() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    auto* action = w.findChild<QAction*>("approvedArea");
+    QVERIFY(action && !action->isEnabled());
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    QVERIFY(action->isEnabled());
+    action->trigger();
+    QVERIFY(w.isDrawingArea() && action->isChecked());
+    QCOMPARE(w.scene().view(), View::Top);
+    AreaTool& tool = w.approvedArea();
+    auto* save = w.findChild<QPushButton*>("saveArea");
+    QVERIFY(!save->isEnabled());
+    // A click in the view is a corner.
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    auto* mouse = s.window()->GetInteractor();
+    drag(mouse, {300, 200}, {300, 200});
+    QTest::qWait(10);
+    QCOMPARE(int(tool.corners().size()), 1);
+    tool.clear();
+    for (const auto& c : {Eigen::Vector2d(0, 0), Eigen::Vector2d(40, 0), Eigen::Vector2d(40, 20), Eigen::Vector2d(0, 20)})
+      tool.add(c);
+    QVERIFY(save->isEnabled());
+    QVERIFY(w.findChild<QLabel*>("areaSize")->text().contains("800"));
+    s.lookAt({20, 10, 0});
+    s.window()->Render();
+    // A dot every 10 pixels or so along the outline, however near or far the view is.
+    const auto around = [&] {
+      double out = 0;
+      for (std::size_t i = 0; i < 4; ++i) {
+        const auto a = tool.corners()[i], b = tool.corners()[(i + 1) % 4];
+        out += (s.toPixels({b.x(), b.y(), 0}) - s.toPixels({a.x(), a.y(), 0})).norm();
+      }
+      return out;
+    };
+    QVERIFY2(std::abs(tool.dots() - around() / 10) <= 4, qPrintable(QString("%1 %2").arg(tool.dots()).arg(around())));
+    // Escape leaves the tool; the outline stays.
+    QTest::keyClick(&w, Qt::Key_Escape);
+    QVERIFY(!w.isDrawingArea());
+    QCOMPARE(int(tool.corners().size()), 4);
+    // Saved in full coordinates, and read back.
+    tool.save(at("approved-area.csv"));
+    QFile file(at("approved-area.csv"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QVERIFY(file.readAll().startsWith("x,y\n"));
+    tool.clear();
+    tool.open(at("approved-area.csv"));
+    QCOMPARE(int(tool.corners().size()), 4);
+    QVERIFY((tool.corners()[2] - Eigen::Vector2d(40, 20)).norm() < 0.01);
+    // Measuring and drawing do not both take the clicks.
+    w.setDrawingArea(true);
+    w.setMeasuring(true);
+    QVERIFY(!w.isDrawingArea());
   }
 
   void opensLasFilesForLookingAt() {
