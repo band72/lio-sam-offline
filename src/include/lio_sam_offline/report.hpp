@@ -32,6 +32,20 @@ struct Accuracy {
 // Over the placed landmarks with surveyed coordinates that are check points, or those that are not.
 Accuracy accuracy(const Map& map, bool checkPoints);
 
+// NSSDA horizontal accuracy at 95% confidence, in the unit of `a`. `uneven`: the errors in x and y differ too much for
+// its usual factor.
+struct Horizontal95 {
+  double value;
+  bool uneven;
+};
+Horizontal95 horizontal95(const Accuracy& a);
+// The ASPRS Edition 2 accuracy class in whole cm for an RMSE in metres.
+int asprsClass(double metres);
+// Whether one of `n` errors is so far beyond the others that ASPRS asks to find out why before stating an accuracy.
+bool farBeyond(double errorMetres, double rmseMetres, std::size_t n);
+// Whether a mean is clearly not chance, and more than the quarter of the RMSE that ASPRS recommends as the most.
+bool leans(double meanMetres, double rmseMetres, std::size_t n);
+
 // A web page that needs no other files, in the map's units: summary, the landmarks used to place and correct the map
 // with their errors before and after, plan, path, control and check points, the errors along the path, and
 // what weakens the result. Made to be printed.

@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include "lines.hpp"
+#include "verify.hpp"
 
 using namespace lio_sam_offline;
 using V = Eigen::Vector3d;
@@ -78,4 +79,113 @@ TEST(BoardSubs, WritesLinesAsPlyEdgesInFullCoordinates) {
   EXPECT_NE(text.str().find("comment EPSG 32617"), std::string::npos);
   EXPECT_NE(text.str().find("436501.0000 3352202.0000 3.0000"), std::string::npos);
   std::filesystem::remove(path);
+}
+
+namespace {
+
+// One keyframe at the origin of a map with survey coordinates, and check points that the map has where `offsets` says.
+Map surveyed(const std::vector<V>& offsets) {
+  Map map;
+  map.cloud = corner().makeShared();
+  map.sizes = {{0, std::uint32_t(map.cloud->size())}};
+  map.trajectory = {{0, V::Zero()}};
+  map.origin = V(436500, 3352200, 0);
+  for (std::size_t i = 0; i < offsets.size(); ++i) {
+    Landmark l;
+    l.name = "CK" + std::to_string(i + 1);
+    const V at(2.0 * double(i), 1, 0);
+    l.seen = {{0, at + offsets[i]}};
+    l.surveyed = at + *map.origin;
+    l.check = true;
+    map.landmarks.push_back(l);
+  }
+  return map;
+}
+
+const std::vector<V> kOffsets = {V(0.03, 0.04, 0.02), V(-0.03, 0.04, -0.02), V(0.03, -0.04, 0.02), V(-0.03, -0.04, -0.02)};
+
+bool says(const Verification& v, const std::string& text) {
+  for (const auto& d : v.deficiencies)
+    if ((d.what + " " + d.where).find(text) != std::string::npos) return true;
+  return false;
+}
+
+Landmark point(const std::string& name, const V& at, bool check = true) {
+  Landmark l;
+  l.name = name;
+  l.surveyed = at + V(436500, 3352200, 0);
+  l.check = check;
+  return l;
+}
+
+}  // namespace
+
+TEST(BoardSubs, StatesTheAccuracyFromTheCheckPoints) {
+  const Map map = surveyed(kOffsets);
+  const auto v = verify(map, map.landmarks, {});
+  EXPECT_NEAR(v.check.x, 0.03, 1e-6);
+  EXPECT_NEAR(v.check.y, 0.04, 1e-6);
+  EXPECT_NEAR(v.check.horizontal, 0.05, 1e-6);
+  EXPECT_NEAR(v.check.height, 0.02, 1e-6);
+  EXPECT_EQ(v.classH, 5);
+  EXPECT_EQ(v.classV, 2);
+  EXPECT_NEAR(v.nssdaH, 2.4477 * 0.035, 1e-6);
+  EXPECT_NEAR(v.nssdaV, 1.96 * 0.02, 1e-6);
+  EXPECT_EQ(v.verdict, Verdict::Measured);
+  EXPECT_TRUE(says(v, "30"));  // too few check points
+  EXPECT_EQ(v.points.size(), 4u);
+}
+
+TEST(BoardSubs, PassesOrFailsATarget) {
+  const Map map = surveyed(kOffsets);
+  EXPECT_EQ(verify(map, {}, {0.05, 0.03, 0, 0}).verdict, Verdict::Meets);
+  const auto missed = verify(map, {}, {0.04, 0.03, 0, 0});
+  EXPECT_EQ(missed.verdict, Verdict::Misses);
+  EXPECT_TRUE(says(missed, "Horizontal"));
+  // The survey's own error counts: hypot(5, 3) is 5.8 cm.
+  EXPECT_EQ(verify(map, {}, {0.05, 0.03, 0.03, 0}).verdict, Verdict::Misses);
+}
+
+TEST(BoardSubs, IsNotVerifiedWithoutIndependentCheckPoints) {
+  EXPECT_EQ(verify(surveyed({}), {}, {0.05, 0.03, 0, 0}).verdict, Verdict::NotVerified);
+  Map used = surveyed(kOffsets);
+  for (auto& l : used.landmarks) l.check = false, l.used = true;
+  const auto v = verify(used, {}, {});
+  EXPECT_EQ(v.verdict, Verdict::NotVerified);
+  EXPECT_TRUE(says(v, "No independent check points"));
+  Map local = surveyed(kOffsets);
+  local.origin.reset();
+  const auto w = verify(local, local.landmarks, {});
+  EXPECT_EQ(w.verdict, Verdict::NotVerified);
+  EXPECT_TRUE(says(w, "survey coordinates"));
+}
+
+TEST(BoardSubs, LeavesOutACheckPointThatShapedThePath) {
+  Map map = surveyed(kOffsets);
+  map.history.placedBy = {{"CK1", map.landmarks[0].surveyed, true}};
+  const auto v = verify(map, {}, {});
+  EXPECT_EQ(v.check.points, 3u);
+  EXPECT_TRUE(says(v, "CK1"));
+}
+
+TEST(BoardSubs, ReportsCoordinatesThatDifferFromTheSubmittedOnes) {
+  const Map map = surveyed(kOffsets);
+  auto submitted = map.landmarks;
+  submitted[1].surveyed->x() += 0.01;
+  EXPECT_FALSE(says(verify(map, map.landmarks, {}), "differ"));
+  const auto v = verify(map, submitted, {});
+  EXPECT_TRUE(says(v, "differ"));
+  EXPECT_TRUE(says(v, "CK2"));
+}
+
+TEST(BoardSubs, FindsAnUnmarkedCorner) {
+  const auto near = verify(surveyed({}), {point("near", V(10.2, 5.1, 0)), point("far", V(12, 5, 0))}, {});
+  ASSERT_EQ(near.points.size(), 2u);
+  EXPECT_TRUE(near.points[0].automatic);
+  ASSERT_TRUE(near.points[0].offset);
+  EXPECT_LT(near.points[0].offset->head<2>().norm(), 0.25);
+  EXPECT_GT(near.points[0].offset->head<2>().norm(), 0.18);
+  EXPECT_FALSE(near.points[1].offset);
+  EXPECT_EQ(near.check.points, 1u);
+  EXPECT_TRUE(says(near, "far"));
 }
