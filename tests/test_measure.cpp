@@ -54,3 +54,18 @@ TEST(Measure, TableHasFullCoordinates) {
             "1\tdistance\t5.000\t\t436500.000, 3352200.000; 436503.000, 3352204.000\n"
             "2\tarea\t6.828\t2.000\t436500.000, 3352200.000; 436502.000, 3352200.000; 436502.000, 3352202.000\n");
 }
+TEST(Measure, WithHeightsTheLengthIsAlongTheSlope) {
+  const Measurement m{MeasureKind::Distance, {P(0, 0), P(3, 0)}, true, {1, 5}};
+  EXPECT_DOUBLE_EQ(lengthOf(m), 5);
+  EXPECT_DOUBLE_EQ(horizontalOf(m), 3);
+  EXPECT_DOUBLE_EQ(riseOf(m), 4);
+  EXPECT_DOUBLE_EQ(riseOf({MeasureKind::Distance, {P(0, 0), P(3, 0)}, true}), 0);
+}
+TEST(Measure, TableAddsColumnsOnlyForHeights) {
+  const std::vector<Measurement> all{{MeasureKind::Distance, {P(0, 0), P(3, 0)}, true, {1, 5}},
+                                     {MeasureKind::Distance, {P(0, 0), P(3, 4)}, true}};
+  EXPECT_EQ(measurementTable(all, {100, 200}, kMetres, 10),
+            "number\tkind\tlength (m)\tarea (m²)\thorizontal (m)\theight difference (m)\tcoordinates (m)\n"
+            "1\tdistance 3D\t5.000\t\t3.000\t4.000\t100.000, 200.000, 11.000; 103.000, 200.000, 15.000\n"
+            "2\tdistance\t5.000\t\t\t\t100.000, 200.000; 103.000, 204.000\n");
+}

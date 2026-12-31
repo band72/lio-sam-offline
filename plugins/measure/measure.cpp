@@ -1,5 +1,6 @@
 #include "measure.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -21,11 +22,21 @@ const char* nameOf(MeasureKind kind) {
 }  // namespace
 
 double lengthOf(const Measurement& m) {
+  if (m.height.empty()) return horizontalOf(m);
+  double length = 0;
+  for (std::size_t i = 1; i < m.at.size(); ++i)
+    length += std::hypot((m.at[i] - m.at[i - 1]).norm(), m.height[i] - m.height[i - 1]);
+  return length;
+}
+
+double horizontalOf(const Measurement& m) {
   double length = 0;
   for (std::size_t i = 1; i < m.at.size(); ++i) length += (m.at[i] - m.at[i - 1]).norm();
   if (m.kind == MeasureKind::Area && m.at.size() > 2) length += (m.at.front() - m.at.back()).norm();
   return length;
 }
+
+double riseOf(const Measurement& m) { return m.height.empty() ? 0 : m.height.back() - m.height.front(); }
 
 double areaOf(const Measurement& m) {
   if (m.kind != MeasureKind::Area || m.at.size() < 3) return 0;
@@ -67,16 +78,29 @@ std::string areaText(double squareMetres, const LengthUnit& unit) {
   return text;
 }
 
-std::string measurementTable(const std::vector<Measurement>& all, const Eigen::Vector2d& origin, const LengthUnit& unit) {
+std::string measurementTable(const std::vector<Measurement>& all, const Eigen::Vector2d& origin, const LengthUnit& unit,
+                             double originHeight) {
   const std::string u = unit.label;
-  std::string text = "number\tkind\tlength (" + u + ")\tarea (" + u + "²)\tcoordinates (" + u + ")\n";
+  const bool solid = std::any_of(all.begin(), all.end(), [](const Measurement& m) { return !m.height.empty(); });
+  std::string text = "number\tkind\tlength (" + u + ")\tarea (" + u + "²)\t";
+  if (solid) text += "horizontal (" + u + ")\theight difference (" + u + ")\t";
+  text += "coordinates (" + u + ")\n";
   for (std::size_t i = 0; i < all.size(); ++i) {
     const auto& m = all[i];
-    text += std::to_string(i + 1) + "\t" + nameOf(m.kind) + "\t" + number(lengthOf(m) / unit.metres, 3) + "\t";
+    const bool high = !m.height.empty();
+    text +=
+        std::to_string(i + 1) + "\t" + nameOf(m.kind) + (high ? " 3D" : "") + "\t" + number(lengthOf(m) / unit.metres, 3) + "\t";
     if (m.kind == MeasureKind::Area && !crossesItself(m)) text += number(areaOf(m) / (unit.metres * unit.metres), 3);
+    if (solid) {
+      text += "\t";
+      if (high) text += number(horizontalOf(m) / unit.metres, 3);
+      text += "\t";
+      if (high) text += number(riseOf(m) / unit.metres, 3);
+    }
     for (std::size_t k = 0; k < m.at.size(); ++k) {
       const Eigen::Vector2d full = (origin + m.at[k]) / unit.metres;
       text += (k ? "; " : "\t") + number(full.x(), 3) + ", " + number(full.y(), 3);
+      if (high) text += ", " + number((originHeight + m.height[k]) / unit.metres, 3);
     }
     text += "\n";
   }
