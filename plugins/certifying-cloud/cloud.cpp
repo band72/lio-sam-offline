@@ -9,7 +9,7 @@
 #include <map>
 #include <set>
 
-#include "lio_sam_offline/las_read.hpp"
+#include "las_read.hpp"
 #include "snap_landmark.hpp"
 
 namespace lio_sam_offline {

@@ -244,6 +244,7 @@ class MainWindow : public QMainWindow {
   void chooseMapFile();
   void chooseLas();
   void showLas();  // what a LAS or LAZ file changes: colours to choose from and the height slice
+  void showLasInfo();
   void chooseBag();
   void chooseExport();
   void chooseGeoreference();

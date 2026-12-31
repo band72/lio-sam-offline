@@ -32,6 +32,9 @@ struct LasFrame {
 // Throws std::runtime_error if the file cannot be read, or is in longitude and latitude.
 LasFrame lasFrame(const std::string& path);
 
+// The colour of a class of the LAS standard: ground, vegetation, building, water or bridge; others are grey.
+std::array<unsigned char, 3> colorOfClass(std::uint8_t classOfPoint);
+
 // Every point of the file but noise and withheld ones, in metres with its full coordinates, one at a time.
 void forEachLasPoint(const std::string& path,
                      const std::function<void(const Eigen::Vector3d&, std::uint8_t classOfPoint)>& point);

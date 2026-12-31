@@ -199,7 +199,7 @@ exported, but not edited: they do not say which scan each point came from.
 
 ### LAS and LAZ files
 **File → Open map → LAS or LAZ file…** opens a finished cloud, such as an aerial survey or a delivery from someone else, to look at and
-measure. A `.las` or `.laz` file chosen elsewhere is recognised by its name. LAS 1.2 to 1.4; LAZ with point formats 0 to 3 and 6 to 8.
+measure. A `.las` or `.laz` file chosen elsewhere is recognised by its name. LAS 1.0 to 1.4; LAZ with point formats 0 to 3 and 6 to 8.
 
 - **View only.** Adjust, landmarks, editing, saving and export are switched off. The file is never changed.
 - **Views and measuring:** Top, Side and Perspective, and [Measure](#measuring) in 2D and 3D with Snap. A foot of a corner or pole is

@@ -1,4 +1,4 @@
-#include "lio_sam_offline/las_read.hpp"
+#include "las_read.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -206,6 +206,19 @@ Place placeOf(const char* p, const Header& h, const Frame& frame) {
 }
 
 }  // namespace
+
+std::array<unsigned char, 3> colorOfClass(std::uint8_t classOfPoint) {
+  switch (classOfPoint) {
+    case 2: return {170, 130, 90};   // ground
+    case 3: return {150, 200, 110};  // low, medium and high vegetation
+    case 4: return {90, 170, 70};
+    case 5: return {40, 130, 50};
+    case 6: return {225, 90, 60};    // building
+    case 9: return {70, 140, 230};   // water
+    case 17: return {230, 200, 80};  // bridge
+  }
+  return {150, 150, 160};
+}
 
 LasFrame lasFrame(const std::string& path) {
   LasFrame out;

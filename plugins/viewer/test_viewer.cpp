@@ -49,6 +49,13 @@
 #include <QtTest>
 #include <fstream>
 
+#include <vtkActor.h>
+#include <vtkActorCollection.h>
+#include <vtkMapper.h>
+#include <vtkPointData.h>
+#include <vtkPolyData.h>
+#include <vtkUnsignedCharArray.h>
+
 #include "../../tests/bag_writer.hpp"
 #include "../../tests/made_up_ouster.hpp"
 #include "../../tests/map_maker.hpp"
@@ -2480,8 +2487,19 @@ class ViewerTest : public QObject {
     const auto offered = [&](int i) { return (colorBy->model()->flags(colorBy->model()->index(i, 0)) & Qt::ItemIsEnabled) != 0; };
     QVERIFY(!offered(2) && !offered(3));
 
+    // An audit trail on show does not stay up over a file that has none.
+    w.findChild<QAction*>("auditTrail")->trigger();
+    QDialog* trailWindow = w.findChild<AuditWindow*>();
+    QVERIFY(trailWindow && trailWindow->isVisible());
+
     QCOMPARE(result(w, [&] { w.openMapAt(file.fileName()); }), QString());
     QVERIFY(w.map().las);
+    QVERIFY(!trailWindow->isVisible());
+    // Nothing asks for a recording to be processed again: there is none.
+    for (const char* name : {"pathInfo", "landmarkHint"}) {
+      const QString text = w.findChild<QLabel*>(name)->text();
+      QVERIFY2(text.contains("only looked at") && !text.contains("bag"), qPrintable(text));
+    }
     QCOMPARE(int(w.map().cloud->size()), 200);
     const QString info = w.findChild<QLabel*>("mapInfo")->text();
     QVERIFY2(info.contains("View only") && info.contains("US survey feet"), qPrintable(info));
@@ -2508,8 +2526,24 @@ class ViewerTest : public QObject {
     w.setMeasuring(false);
     // Coloured by what the file holds.
     QVERIFY(offered(2) && offered(3));
+    const auto colorOf = [&](vtkIdType point) {
+      auto* actors = w.scene().renderer()->GetActors();
+      actors->InitTraversal();
+      while (auto* actor = actors->GetNextActor()) {
+        auto* data = actor->GetMapper() ? vtkPolyData::SafeDownCast(actor->GetMapper()->GetInput()) : nullptr;
+        auto* rgb = data ? vtkUnsignedCharArray::SafeDownCast(data->GetPointData()->GetScalars()) : nullptr;
+        if (rgb && rgb->GetNumberOfTuples() == 200)
+          return QColor(rgb->GetValue(3 * point), rgb->GetValue(3 * point + 1), rgb->GetValue(3 * point + 2));
+      }
+      return QColor();
+    };
     colorBy->setCurrentIndex(2);
+    QCOMPARE(colorOf(0), QColor(170, 130, 90));   // ground
+    QCOMPARE(colorOf(199), QColor(225, 90, 60));  // building
+    QVERIFY(info.contains("bridge"));
     colorBy->setCurrentIndex(3);
+    QCOMPARE(colorOf(0), QColor(255, 0, 0));  // the file's own
+    QCOMPARE(w.findChild<MeasurePanel*>()->unit().metres, kUsSurveyFoot);
     // The height slice is in the file's elevations and unit.
     w.setView(View::Top);
     auto* from = w.findChild<QDoubleSpinBox*>("sliceFrom");

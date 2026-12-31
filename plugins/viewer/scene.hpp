@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "control_lines.hpp"
-#include "lio_sam_offline/las_read.hpp"
+#include "las_read.hpp"
 #include "lio_sam_offline/path_edit.hpp"
 
 namespace lio_sam_offline {

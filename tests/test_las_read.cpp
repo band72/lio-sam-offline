@@ -9,7 +9,7 @@
 
 #include "las_file.hpp"
 #include "lio_sam_offline/las.hpp"
-#include "lio_sam_offline/las_read.hpp"
+#include "las_read.hpp"
 
 using namespace lio_sam_offline;
 using las_file::las;

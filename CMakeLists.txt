@@ -77,7 +77,7 @@ const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
 add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/audit.cpp src/big_stack.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/platform.cpp src/rebuild.cpp src/report.cpp src/seal.cpp
   src/bag_reader.cpp src/bag_mcap.cpp src/bag_ros1.cpp src/bag_sqlite.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
-  src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/las_read.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
+  src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp plugins/las/las_read.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
   plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp plugins/measure/measure.cpp plugins/recorder/ouster_recording.cpp plugins/shift/shift.cpp plugins/snap/snap.cpp plugins/snap/snap_landmark.cpp
   plugins/certifying-cloud/cloud.cpp
   plugins/certifying-map/board_report.cpp
@@ -87,7 +87,7 @@ add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/audit.cpp src/b
   plugins/trajectory/control_lines.cpp plugins/trajectory/point_errors.cpp plugins/trajectory/profile.cpp plugins/trajectory/track.cpp plugins/trajectory/track_check.cpp plugins/trajectory/track_file.cpp
   plugins/sensors/sensors.cpp plugins/sensors/velodyne/velodyne.cpp plugins/sensors/ouster/ouster.cpp
   plugins/sensors/livox/livox.cpp ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp)
-target_include_directories(lio_sam PUBLIC plugins/sensors plugins/georeference plugins/measure plugins/recorder plugins/shift plugins/snap plugins/trajectory plugins/certifying-map plugins/certifying-cloud)
+target_include_directories(lio_sam PUBLIC plugins/las plugins/sensors plugins/georeference plugins/measure plugins/recorder plugins/shift plugins/snap plugins/trajectory plugins/certifying-map plugins/certifying-cloud)
 target_include_directories(lio_sam PUBLIC src/include)
 target_link_libraries(lio_sam PRIVATE lazperf)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)

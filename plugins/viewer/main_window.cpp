@@ -1,4 +1,4 @@
-#include "lio_sam_offline/las_read.hpp"
+#include "las_read.hpp"
 #include "main_window.hpp"
 #include "submittal.hpp"
 #include "measure_overlay.hpp"
@@ -1949,36 +1949,6 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
   path_->stopSelecting();
 }
 
-void MainWindow::showLas() {
-  const LasInfo* las = map_.las.get();
-  scene_.setLooks(map_.las);
-  // Colours that the file has; the others cannot be chosen.
-  auto* items = qobject_cast<QStandardItemModel*>(colorBox_->model());
-  const bool has[] = {true, true, las && !las->classes.empty(), las && !las->colors.empty()};
-  for (int i = 0; items && i < colorBox_->count(); ++i) items->item(i)->setEnabled(has[i]);
-  if (!has[colorBox_->currentIndex()]) colorBox_->setCurrentIndex(0);
-
-  // A map's slice is measured from its path; a file's is its own elevations, in its own unit.
-  if (!las && !lasSlice_) return;
-  lasSlice_ = las != nullptr;
-  slice_->setChecked(false);
-  sliceUnit_ = las ? unit().metres : 1;
-  double low = -3, high = 1;
-  if (las) {
-    float least = std::numeric_limits<float>::max(), most = std::numeric_limits<float>::lowest();
-    for (const auto& p : *map_.cloud) least = std::min(least, p.z), most = std::max(most, p.z);
-    low = std::floor(least / sliceUnit_), high = std::ceil(most / sliceUnit_);
-  }
-  for (auto* box : {sliceFrom_, sliceTo_}) {
-    const QSignalBlocker quiet(box);
-    box->setRange(las ? -100000 : -1000, las ? 100000 : 10000);
-    box->setSuffix(QString(" ") + (las ? unit().label : "m"));
-    box->setValue(box == sliceFrom_ ? low : high);
-  }
-  slice_->setToolTip(las ? "Hides roofs and trees, or the ground. Heights are the file's elevations."
-                         : "Hides roofs and trees, or the ground. Heights are measured from the path nearby.");
-}
-
 void MainWindow::showMap(bool frame) {
   map_.cloud ? scene_.setMap(map_.cloud, heightsAbovePath(map_)) : scene_.setMap(MapCloud::Ptr(new MapCloud));
   if (measuredIn_ != map_.cloud) measure_->clear();  // the map has moved from under them
@@ -1997,18 +1967,7 @@ void MainWindow::showMap(bool frame) {
 
 void MainWindow::showInfo() {
   if (!map_.cloud) return mapInfo_->setText("None open");
-  if (const LasInfo* las = map_.las.get()) {
-    const QLocale english(QLocale::English);
-    QString text = english.toString(qulonglong(map_.cloud->size())) + " points";
-    if (las->every > 1) text += QString(", 1 in %1 of %2").arg(las->every).arg(english.toString(qulonglong(las->total)));
-    text += "\nView only\n" + title_;
-    if (!las->system.empty()) text += "\n" + QString::fromStdString(las->system);
-    text += QString("\nIn ") + unit().name;
-    if (las->noise > 0) text += "\n" + english.toString(qulonglong(las->noise)) + " noise or withheld points left out";
-    if (!las->classes.empty()) text += "\nClass colours: ground brown, vegetation green, building red, water blue, other grey";
-    if (!las->note.empty()) text += "\n" + QString::fromStdString(las->note);
-    return mapInfo_->setText(text);
-  }
+  if (map_.las) return showLasInfo();
   const QString title = title_ + (edited_ ? " (path edited)" : "") + (adjusted_ ? " (adjusted)" : "");
   const std::string gap = edited_ || adjusted_ ? "" : gapOf(map_, unit());
   mapInfo_->setText(QLocale(QLocale::English).toString(qulonglong(map_.cloud->size())) + " points\n" +
@@ -2232,6 +2191,7 @@ void MainWindow::updateControls() {
   const bool recorded = !map_.sizes.empty();
   QString stretch = "Select a stretch of the path to move, turn or delete it.";
   if (map_.cloud && !recorded) stretch = "This map does not record its scans. Process the bag again to edit its path.";
+  if (viewOnly) stretch = "A LAS or LAZ file is only looked at: there is no path to edit.";
   if (selection_) {
     double length = 0;
     for (std::size_t k = selection_->first(); k < selection_->last(); ++k)
@@ -2270,10 +2230,11 @@ void MainWindow::updateControls() {
   exportErrors_->setEnabled(
       !busy_ && map_.origin &&
       std::any_of(map_.landmarks.begin(), map_.landmarks.end(), [](const Landmark& l) { return l.surveyed && !l.seen.empty(); }));
-  landmarks_->setState(!busy_ && recorded, !map_.landmarks.empty(), canReset(),
-                       map_.cloud && !recorded ? "This map does not record which scan each point came from. "
-                                                 "Process the bag again to use landmarks."
-                                               : "");
+  QString noLandmarks;
+  if (map_.cloud && !recorded)
+    noLandmarks = "This map does not record which scan each point came from. Process the bag again to use landmarks.";
+  if (viewOnly) noLandmarks = "A LAS or LAZ file is only looked at: landmarks cannot be placed in it.";
+  landmarks_->setState(!busy_ && recorded, !map_.landmarks.empty(), canReset(), noLandmarks);
   trajectory_->setState(!busy_, recorded, bag_ && !bag_->fixes.empty(), reference_.has_value(),
                         comparison_ && reference_ && (reference_->frame != Track::Local || (map_.origin && map_.epsg == 0)));
   for (int i = 0; i < kLayers; ++i) {
@@ -2296,12 +2257,6 @@ void MainWindow::updateControls() {
 void MainWindow::chooseMapFolder() {
   if (!mayDiscard()) return;
   const auto path = QFileDialog::getExistingDirectory(this, "Open map folder");
-  if (!path.isEmpty()) openMapAt(path);
-}
-
-void MainWindow::chooseLas() {
-  if (!mayDiscard()) return;
-  const auto path = QFileDialog::getOpenFileName(this, "Open LAS or LAZ file", {}, "LiDAR points (*.las *.laz *.LAS *.LAZ)");
   if (!path.isEmpty()) openMapAt(path);
 }
 
