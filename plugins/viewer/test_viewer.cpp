@@ -205,7 +205,8 @@ class ViewerTest : public QObject {
       for (int i = 0; i < 24; ++i) add(25 + 0.1 * std::cos(i * M_PI / 12), 5.2 + 0.1 * std::sin(i * M_PI / 12), z);
     }
     map.sizes[17].surfaces = std::uint32_t(map.cloud->size());
-    const std::string folder = at("corner3d").toStdString();
+    static int n = 0;
+    const std::string folder = at("corner").toStdString() + std::to_string(++n);
     saveMap(map, folder);
     return QString::fromStdString(folder);
   }
