@@ -43,6 +43,12 @@ std::string cm(double metres) {
 
 const char* verdictOf(const Result& r) {
   if (r.failed()) return "failed";
+  if (r.verification.heightOnly) switch (r.verification.verdict) {
+      case Verdict::Meets: return "meets the target (height only)";
+      case Verdict::Misses: return "does not meet the target (height only)";
+      case Verdict::Measured: return "measured (height only); no target given";
+      case Verdict::NotVerified: return "not verified";
+    }
   switch (r.verification.verdict) {
     case Verdict::Meets: return "meets the target";
     case Verdict::Misses: return "does not meet the target";
@@ -76,11 +82,15 @@ std::string boardReport(const Result& r) {
   const std::string title = "Certifying map: " + (r.project.empty() ? r.name : r.project);
   std::string out = "<h1>" + safe(title) + "</h1>\n<p>Submittal: " + safe(r.name) +
                     (r.surveyor.empty() ? "" : "<br>Surveyor: " + safe(r.surveyor)) +
-                    (r.map.empty() ? "" : "<br>Map checked: " + safe(r.map)) +
+                    (r.map.empty() ? "" : (r.fromCloud ? "<br>Point cloud checked: " : "<br>Map checked: ") + safe(r.map)) +
                     "<br>Criteria: ASPRS Positional Accuracy Standards, Edition 2, Version 2 (2024), and NSSDA</p>\n"
                     "<p class=verdict>Result: " +
                     verdictOf(r) + "</p>\n";
   if (r.failed()) out += "<p>It could not be checked: " + safe(r.error) + "</p>\n";
+  if (r.fromCloud)
+    out +=
+        "<p><b>Independence of the check points is declared by the submitter, not verified.</b> Heights are of the ground "
+        "around each point, and x and y of a building corner or pole there.</p>\n";
   for (const auto& p : r.problems) out += "<p>" + safe(p) + "</p>\n";
 
   const Verification& v = r.verification;
@@ -90,16 +100,23 @@ std::string boardReport(const Result& r) {
     const bool flat = v.check.horizontals > 0, up = v.check.heights > 0;
     const auto target = [](double t) { return t > 0 ? cm(t) + " cm" : std::string("not given"); };
     out += row({"RMSE", flat ? cm(v.check.horizontal) + " cm" : "–", up ? cm(v.check.height) + " cm" : "–"});
-    out += row({"ASPRS accuracy class", v.classH ? std::to_string(*v.classH) + " cm" : "not stated",
+    out += row({"ASPRS accuracy class",
+                v.classH       ? std::to_string(*v.classH) + " cm"
+                : v.heightOnly ? "not tested"
+                               : "not stated",
                 v.classV ? std::to_string(*v.classV) + " cm" : "not stated"});
     out += row({"NSSDA, 95% confidence", flat ? cm(v.nssdaH) + " cm" : "–", up ? cm(v.nssdaV) + " cm" : "–"});
     out += row({"Target (RMSE)", target(r.criteria.targetH), target(r.criteria.targetV)}) + "</table>\n";
-    if (v.classH || v.classV) out += asprsStatements(v.check, r.criteria.surveyH, r.criteria.surveyV);
+    if (v.classH || v.classV) {
+      Accuracy stated = v.check;
+      if (!v.classH) stated.horizontals = 0;
+      out += asprsStatements(stated, r.criteria.surveyH, r.criteria.surveyV);
+    }
   }
 
   out += "<h2>Deficiencies and recommendations</h2>\n";
   if (r.failed())
-    out += "<p>Resubmit with a map folder that opens in the program.</p>\n";
+    out += "<p>Resubmit with a map folder that opens in the program, or a LAS or LAZ file that can be read.</p>\n";
   else if (v.deficiencies.empty())
     out += "<p>None found in the map.</p>\n";
   else {
@@ -115,7 +132,9 @@ std::string boardReport(const Result& r) {
   if (!v.points.empty()) {
     out += "<h2>Surveyed points</h2>\n<table>" + row({"Point", "Use", "Δ east", "Δ north", "Δ height", "Note"}, "th");
     for (const auto& p : v.points) {
-      const auto d = [&](int axis) { return p.offset && (axis < 2 || p.hasHeight) ? cm((*p.offset)[axis]) + " cm" : "–"; };
+      const auto d = [&](int axis) {
+        return p.offset && (axis < 2 ? p.hasFlat : p.hasHeight) ? cm((*p.offset)[axis]) + " cm" : "–";
+      };
       out += row({safe(p.name), p.check ? "check" : "control", d(0), d(1), d(2), safe(p.note)});
     }
     out += "</table>\n<p>Δ is map minus survey.</p>\n";

@@ -9,9 +9,11 @@
 #include <map>
 
 #include "board_report.hpp"
+#include "cloud.hpp"
 #include "lines.hpp"
 #include "lio_sam_offline/audit.hpp"
 #include "lio_sam_offline/las.hpp"
+#include "lio_sam_offline/las_read.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -146,31 +148,20 @@ void readSettings(const fs::path& file, Result& r) {
   }
 }
 
-void check(const fs::path& submittal, const fs::path& to, Result& r) {
-  std::error_code unreadable;
-  fs::directory_iterator(submittal, unreadable);
-  if (unreadable) throw std::runtime_error("the folder cannot be read: " + unreadable.message());
-  const fs::path folder = mapIn(submittal);
-  r.map = folder.empty() ? "" : folder == submittal ? "." : folder.filename().string();
-  readSettings(submittal / "certifying-map.yaml", r);
-  r.items = completeness(submittal.string(), folder.string());
-  if (folder.empty()) throw std::runtime_error("no map folder (one with GlobalMap.pcd) was found");
-  const Map map = openMap(folder.string());
+bool isCloud(const fs::path& p) {
+  const std::string ext = lower(p.extension().string());
+  return ext == ".las" || ext == ".laz";
+}
 
-  const double metres = unitOf(map.units, map.epsg).metres;
-  std::string others;
-  for (const auto& m : mapsIn(submittal))
-    if (m != folder) others += (others.empty() ? "" : ", ") + (m == submittal ? std::string(".") : m.filename().string());
-  if (!others.empty())
-    r.problems.push_back("Only the map " + r.map + " was checked, not: " + others +
-                         ". If those are separate submittals, give each a folder of its own, with its own files.");
-
+// The surveyed points of all control files; `heights`: what one of their unit of height is in units of x and y.
+std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path& map, double metres, double heights, Result& r) {
   std::vector<Landmark> submitted;
   std::map<std::string, std::string> from;  // the file that each point was taken from
-  for (const auto& file : filesIn(submittal, folder)) {
+  for (const auto& file : filesIn(submittal, map)) {
     const std::string relative = file.lexically_relative(submittal).string();
     std::string why;
-    for (const auto& l : pointsOf(file, metres, &why)) {
+    for (auto l : pointsOf(file, metres, &why)) {
+      l.surveyed->z() *= heights;
       const auto same = std::find_if(submitted.begin(), submitted.end(), [&](const Landmark& s) { return s.name == l.name; });
       if (same == submitted.end())
         submitted.push_back(l), from[l.name] = relative;
@@ -183,6 +174,45 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
       why.replace(at, file.string().size(), relative);
     if (!why.empty()) r.problems.push_back(relative + " could not be read, so its points were not used: " + why);
   }
+  return submitted;
+}
+
+// A submittal without a map folder: its LAS and LAZ files are checked.
+void checkCloud(const fs::path& submittal, Result& r) {
+  std::vector<std::string> clouds;
+  for (const auto& p : filesIn(submittal))
+    if (isCloud(p)) clouds.push_back(p.string());
+  if (clouds.empty()) throw std::runtime_error("no map folder (one with GlobalMap.pcd) and no LAS or LAZ file was found");
+  r.fromCloud = true;
+  for (const auto& c : clouds) r.map += (r.map.empty() ? "" : ", ") + fs::path(c).lexically_relative(submittal).string();
+  // The control files are taken to be in the units of the first cloud.
+  const LasFrame frame = lasFrame(clouds.front());
+  const auto submitted = submittedPoints(submittal, {}, frame.horizontal, frame.vertical / frame.horizontal, r);
+  const CloudMeasure measured = measureCloud(clouds, submitted);
+  r.problems.insert(r.problems.end(), measured.notes.begin(), measured.notes.end());
+  r.verification = verify(measured.map, submitted, r.criteria);
+}
+
+void check(const fs::path& submittal, const fs::path& to, Result& r) {
+  std::error_code unreadable;
+  fs::directory_iterator(submittal, unreadable);
+  if (unreadable) throw std::runtime_error("the folder cannot be read: " + unreadable.message());
+  const fs::path folder = mapIn(submittal);
+  r.map = folder.empty() ? "" : folder == submittal ? "." : folder.filename().string();
+  readSettings(submittal / "certifying-map.yaml", r);
+  r.items = completeness(submittal.string(), folder.string());
+  if (folder.empty()) return checkCloud(submittal, r);
+  const Map map = openMap(folder.string());
+
+  const double metres = unitOf(map.units, map.epsg).metres;
+  std::string others;
+  for (const auto& m : mapsIn(submittal))
+    if (m != folder) others += (others.empty() ? "" : ", ") + (m == submittal ? std::string(".") : m.filename().string());
+  if (!others.empty())
+    r.problems.push_back("Only the map " + r.map + " was checked, not: " + others +
+                         ". If those are separate submittals, give each a folder of its own, with its own files.");
+
+  const auto submitted = submittedPoints(submittal, folder, metres, 1, r);
   r.verification = verify(map, submitted, r.criteria);
 
   const AuditTrail trail = readTrail(folder.string());
@@ -239,11 +269,21 @@ std::vector<std::string> submittalsIn(const std::string& folder) {
   if (!isFolder(dir)) throw std::runtime_error(folder + " is not a folder");
   const auto subs = folders(dir);
   bool own = isMap(dir);
-  if (!own && std::any_of(subs.begin(), subs.end(), isMap))
+  const bool maps = std::any_of(subs.begin(), subs.end(), isMap);
+  // Tiles in a folder of their own, which has no control file as a submittal would.
+  const auto holds = [](const fs::path& folder, const auto& what) {
+    const auto files = sorted(folder);
+    return std::any_of(files.begin(), files.end(), [&](const fs::path& p) { return isFile(p) && what(p); });
+  };
+  const auto isControl = [](const fs::path& p) { return !pointsOf(p, 1).empty(); };
+  const bool tiles = std::any_of(subs.begin(), subs.end(), [&](const fs::path& s) { return holds(s, isCloud); }) &&
+                     std::none_of(subs.begin(), subs.end(), [&](const fs::path& s) { return holds(s, isControl); });
+  if (!own)
     for (const auto& p : sorted(dir)) {
       if (!isFile(p)) continue;
       const std::string name = lower(p.filename().string()), ext = lower(p.extension().string());
-      own = own || name == "certifying-map.yaml" || ext == ".ply" || ext == ".las" || ext == ".laz" || !pointsOf(p, 1).empty();
+      own = own || isCloud(p) || (maps && (name == "certifying-map.yaml" || ext == ".ply" || isControl(p))) ||
+            (tiles && isControl(p));
     }
   if (own || subs.empty()) return {folder};
   std::vector<std::string> out;

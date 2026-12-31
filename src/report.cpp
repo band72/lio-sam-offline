@@ -684,14 +684,16 @@ std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double s
            " cm using the reduced number of checkpoints.";
   };
   const double flat = std::hypot(a.horizontal, surveyHorizontal), up = std::hypot(a.height, surveyHeight);
-  std::string out = "<blockquote><p>" +
-                    statement(a.points, flat, "H", "Horizontal Positional", "tested horizontal positional accuracy") + "</p>\n";
+  std::string out = "<blockquote>";
+  if (a.horizontals > 0)
+    out += "<p>" + statement(a.points, flat, "H", "Horizontal Positional", "tested horizontal positional accuracy") + "</p>\n";
   if (a.heights > 0) {
     out += "<p>" + statement(a.heights, up, "V", "Vertical", "Non-Vegetated Vertical Accuracy (NVA)") + "</p>\n";
-    out += "<p>" +
-           statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "Three-Dimensional Positional",
-                     "tested three-dimensional accuracy") +
-           "</p>\n";
+    if (a.horizontals > 0)
+      out += "<p>" +
+             statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "Three-Dimensional Positional",
+                       "tested three-dimensional accuracy") +
+             "</p>\n";
   }
   out +=
       "</blockquote>\n<p class=note>The class is the tested value rounded up to a whole centimetre; compare it with the one your project asks for. ";

@@ -18,7 +18,8 @@ struct Item {
 struct Result {
   std::string name, error;  // `error`: why it could not be checked
   std::string project, surveyor;
-  std::string map;  // which map folder was checked, relative to the submittal
+  std::string map;         // which map folder was checked, relative to the submittal
+  bool fromCloud = false;  // LAS or LAZ files were checked, as there is no map folder
   Criteria criteria;
   std::vector<Item> items;
   Verification verification;

@@ -22,7 +22,7 @@ struct P {
 };
 
 // LAS 1.2, point format 2 (with colour), with a WKT record if `wkt` is given.
-std::string las(const std::vector<P>& points, const std::string& wkt = "") {
+inline std::string las(const std::vector<P>& points, const std::string& wkt = "") {
   constexpr std::size_t kHeader = 227, kPoint = 26;
   const std::size_t vlr = wkt.empty() ? 0 : 54 + wkt.size() + 1;
   std::string out(kHeader + vlr + kPoint * points.size(), '\0');
@@ -58,7 +58,7 @@ std::string las(const std::vector<P>& points, const std::string& wkt = "") {
 }
 
 // The same with GeoTIFF keys, each a number held in the key itself.
-std::string las(const std::vector<P>& points, const std::vector<std::pair<std::uint16_t, std::uint16_t>>& keys) {
+inline std::string las(const std::vector<P>& points, const std::vector<std::pair<std::uint16_t, std::uint16_t>>& keys) {
   std::string out = las(points);
   std::string record(54 + 8 * (keys.size() + 1), '\0');
   record.replace(2, 15, "LASF_Projection");

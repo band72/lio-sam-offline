@@ -26,6 +26,7 @@ struct PointResult {
   bool automatic = false;                 // not marked in the map: found as a corner or pole beside the surveyed place
   std::optional<Eigen::Vector3d> offset;  // map minus survey, metres
   bool hasHeight = true;
+  bool hasFlat = true;   // x and y were measured
   bool counted = false;  // in the accuracy
   std::string note;
 };
@@ -35,6 +36,7 @@ struct Verification {
   std::optional<int> classH, classV;  // ASPRS classes in cm, from the check points
   double nssdaH = 0, nssdaV = 0;      // metres, at 95% confidence
   Verdict verdict = Verdict::NotVerified;
+  bool heightOnly = false;  // a point cloud with too few corners and poles: the verdict says nothing of x and y
   std::vector<PointResult> points;
   std::size_t unmeasured = 0;  // check points that could not be measured: then the accuracy is not verified
   std::vector<Deficiency> deficiencies;
