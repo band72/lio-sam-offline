@@ -130,6 +130,8 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [ ] Heights above sea level, with a geoid model
 - [ ] Choose between several GPS topics in the viewer
 - [x] Write LAS 1.4, also in the viewer
+- [x] Open LAS and LAZ files in the viewer, to look at and measure ([guide](docs/guide/viewer.md#las-and-laz-files))
+- [ ] Faster opening of large LAZ files (one core now)
 - [ ] Write LAZ
 - [ ] Dense map builder (from `densify_map.py`)
 - [x] CLI: `georeference`, `report` and `export`
@@ -145,7 +147,7 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [x] Install for one user, with a desktop icon (`install-local.sh`)
 - [ ] Packaging: `.deb` and/or AppImage
 - [ ] GPS factor inside the optimizer. The start of the path must then be free to move (`addKeyframe()` holds it). It needs a NavSatFix-to-local conversion, which LIO-SAM-V2 leaves to an external node that it does not launch
-- [ ] `THIRD_PARTY_NOTICES.md` (GTSAM BSD, PCL BSD, OpenCV Apache-2.0, Eigen MPL2, PROJ MIT, LASzip Apache-2.0, Qt LGPL if used)
+- [ ] `THIRD_PARTY_NOTICES.md` (GTSAM BSD, PCL BSD, OpenCV Apache-2.0, Eigen MPL2, PROJ MIT, laz-perf Apache-2.0, Qt LGPL if used)
 - [x] [User guide](docs/guide/README.md)
 - [ ] Migration note for LIO-SAM-V2 users
 

@@ -2,6 +2,10 @@
 
 [Guide](README.md) · Before: [Survey report](report.md) · Next: [Command line](command-line.md)
 
+## Opening LAS and LAZ files
+[LAS and LAZ files](viewer.md#las-and-laz-files) open in the viewer to look at and measure. They are not changed, and nothing is
+exported from them.
+
 ## Export
 In the viewer, under **Export**:
 
