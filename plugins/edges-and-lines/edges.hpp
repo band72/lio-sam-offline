@@ -9,7 +9,7 @@ namespace lio_sam_offline {
 // Lines from a PLY file with `element edge`, such as certifying-map's edges-and-lines.ply or a drawing from other software.
 struct Edge {
   Eigen::Vector3d a, b;  // as the file has them
-  int kind = -1;         // 0 wall foot, 1 wall top, 2 corner, 3 pole, as certifying-map writes them; -1: not said
+  int kind = -1;         // 0 wall foot, 1 wall top, 2 corner, 3 pole, 4 grid on a wall, as certifying-map writes; -1: not said
 };
 
 struct Edges {

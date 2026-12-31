@@ -28,6 +28,14 @@ void MainWindow::makeEdgesTool() {
   edgesActor_->PickableOff();
   edgesActor_->VisibilityOff();
   scene_.renderer()->AddActor(edgesActor_);
+  // The grid on walls is thin and faint, so that the edges stand out from it.
+  gridActor_ = vtkSmartPointer<vtkActor>::New();
+  gridActor_->SetMapper(vtkSmartPointer<vtkPolyDataMapper>::New());
+  gridActor_->GetProperty()->SetColor(0.6, 0.62, 0.66);
+  gridActor_->GetProperty()->SetLighting(false);
+  gridActor_->PickableOff();
+  gridActor_->VisibilityOff();
+  scene_.renderer()->AddActor(gridActor_);
   edgesAction_ = new QAction("Edges and lines…", this);
   edgesAction_->setObjectName("edgesAndLines");
   edgesAction_->setCheckable(true);
@@ -50,7 +58,7 @@ void MainWindow::showEdges(bool on) {
 void MainWindow::openLinesAt(const QString& path) {
   if (busy_) return;
   if (!map_.cloud) {
-    emit failed(path + " holds lines only. Open the map or cloud they belong to first, then Tools → Edges and lines.");
+    emit failed("Open the map or cloud that " + path + " belongs to first.");
     return;
   }
   try {
@@ -95,13 +103,17 @@ void MainWindow::placeEdges() {
   static constexpr unsigned char kColours[][3] = {{80, 170, 255}, {150, 120, 255}, {255, 80, 80}, {90, 230, 90}, {255, 255, 255}};
   vtkNew<vtkPoints> points;
   points->SetDataTypeToDouble();
-  vtkNew<vtkCellArray> cells;
+  vtkNew<vtkCellArray> cells, grid;
   vtkNew<vtkUnsignedCharArray> colours;
   colours->SetNumberOfComponents(3);
   for (std::size_t i = 0; i < edges_.size(); ++i) {
     const vtkIdType ids[2] = {points->InsertNextPoint(edges_[i].first.data()), points->InsertNextPoint(edges_[i].second.data())};
-    cells->InsertNextCell(2, ids);
-    colours->InsertNextTypedTuple(kColours[edgeKinds_[i] < 0 ? 4 : edgeKinds_[i]]);
+    if (edgeKinds_[i] == 4) {
+      grid->InsertNextCell(2, ids);
+    } else {
+      cells->InsertNextCell(2, ids);
+      colours->InsertNextTypedTuple(kColours[edgeKinds_[i] < 0 ? 4 : edgeKinds_[i]]);
+    }
   }
   vtkNew<vtkPolyData> data;
   data->SetPoints(points);
@@ -109,6 +121,11 @@ void MainWindow::placeEdges() {
   data->GetCellData()->SetScalars(colours);
   vtkPolyDataMapper::SafeDownCast(edgesActor_->GetMapper())->SetInputData(data);
   edgesActor_->SetVisibility(!edges_.empty() && !scene_.isEditor());
+  vtkNew<vtkPolyData> gridData;
+  gridData->SetPoints(points);
+  gridData->SetLines(grid);
+  vtkPolyDataMapper::SafeDownCast(gridActor_->GetMapper())->SetInputData(gridData);
+  gridActor_->SetVisibility(edgesActor_->GetVisibility());
 }
 
 // The end of a line under the mouse: seen from above within reach, or with `solid` within a few pixels on screen.

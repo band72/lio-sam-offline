@@ -7,7 +7,9 @@
 namespace lio_sam_offline {
 
 // Edges and lines of what stands in a map, for measuring: only what the points support, nothing guessed.
-enum class SegmentKind { Ground, Top, Corner, Pole };  // the foot of a wall, where its scan ends, where two meet, a pole
+// The foot of a wall, where its scan ends, where two meet, a pole, and a piece of the 0.5 m grid on a wall, which is not a
+// feature of it.
+enum class SegmentKind { Ground, Top, Corner, Pole, Grid };
 
 struct Segment {
   Eigen::Vector3d a, b;  // metres, in the map's own frame

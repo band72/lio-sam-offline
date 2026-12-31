@@ -7,6 +7,7 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <set>
 #include <stdexcept>
 
 #include "shapes.hpp"
@@ -23,6 +24,7 @@ constexpr float kRoof = 40;                                           // nothing
 constexpr double kCell = 0.05, kGround = 2, kTile = 10, kMargin = 2;  // tiles overlap, so that a wall is not cut short at an edge
 constexpr double kOfWall = 0.08, kGap = 0.5, kShortest = 1, kFilled = 0.7;
 constexpr double kBeside = 0.5, kMostBeside = 1.5;  // a wall is thin: not many points beside it
+constexpr double kGrid = 0.5;                       // the spacing of the grid on a wall; half of it must hold a point
 
 using Key = std::pair<int, int>;
 Key keyOf(double x, double y, double size) { return {int(std::floor(x / size)), int(std::floor(y / size))}; }
@@ -96,6 +98,79 @@ void join(std::vector<Wall>& walls) {
         joined = true;
         break;
       }
+  }
+}
+
+// The places of the grid along a length: every half metre, and the far end.
+std::vector<double> stepsOf(double length) {
+  std::vector<double> out{0};
+  while (out.back() + kGrid < length - 0.1) out.push_back(out.back() + kGrid);
+  out.push_back(length);
+  return out;
+}
+
+// The 0.5 m grid on each wall, in pieces from one crossing to the next, so that each crossing is an end to measure to. A
+// piece is laid only where there are points all along it; the foot, the top and the corners have lines of their own.
+template <class Ground>
+void gridOn(const std::vector<Wall>& walls, const MapCloud& cloud, const Ground& ground, std::vector<Segment>& out) {
+  constexpr double kBin = kGrid / 2;
+  struct On {
+    P from, along;
+    double length, low, high;  // ground at its ends
+    std::set<Key> filled;      // quarter metres along and up that hold a point
+  };
+  std::vector<On> on;
+  std::map<Key, std::vector<std::size_t>> near;  // which walls pass through each square metre or beside it
+  for (const auto& w : walls) {
+    const double length = (w.b - w.a).norm();
+    on.push_back({w.a, (w.b - w.a) / length, length, ground(w.a.x(), w.a.y()), ground(w.b.x(), w.b.y()), {}});
+    std::set<Key> squares;
+    for (double s = 0; s < length + 0.5; s += 0.5) {
+      const P at = w.a + std::min(s, length) * on.back().along;
+      for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy) squares.insert(keyOf(at.x() + dx * kOfWall, at.y() + dy * kOfWall, 1));
+    }
+    for (const Key& k : squares) near[k].push_back(on.size() - 1);
+  }
+  for (const auto& p : cloud) {
+    const auto found = near.find(keyOf(p.x, p.y, 1));
+    if (found == near.end() || !std::isfinite(p.z)) continue;
+    for (const std::size_t i : found->second) {
+      On& w = on[i];
+      const P from = P(p.x, p.y) - w.from;
+      const double s = from.dot(w.along);
+      if (s < 0 || s > w.length || std::abs(w.along.x() * from.y() - w.along.y() * from.x()) > kOfWall) continue;
+      const double up = p.z - (w.low + (w.high - w.low) * s / w.length);
+      if (up >= 0) w.filled.insert({int(s / kBin), int(up / kBin)});
+    }
+  }
+  for (std::size_t i = 0; i < on.size(); ++i) {
+    const On& w = on[i];
+    const double rise = walls[i].rise;
+    if (rise < kShortest) continue;
+    const auto at = [&](double s, double up) {
+      const P flat = w.from + s * w.along;
+      return Eigen::Vector3d(flat.x(), flat.y(), w.low + (w.high - w.low) * s / w.length + up);
+    };
+    // Points all along from one crossing to the next, on either side of the piece.
+    const auto held = [&](double from, double to, double across, bool upright) {
+      const int cross = int(across / kBin);
+      for (double v = from; v < to - 0.05; v += kBin) {
+        const int k = int(std::min(v + kBin / 2, to - 0.01) / kBin);
+        const auto has = [&](int c) { return w.filled.count(upright ? Key{c, k} : Key{k, c}) > 0; };
+        if (!has(cross) && !has(cross - 1)) return false;
+      }
+      return true;
+    };
+    const auto along = stepsOf(w.length), up = stepsOf(rise);
+    for (std::size_t r = 1; r + 1 < up.size(); ++r)
+      for (std::size_t c = 0; c + 1 < along.size(); ++c)
+        if (held(along[c], along[c + 1], up[r], false))
+          out.push_back({at(along[c], up[r]), at(along[c + 1], up[r]), SegmentKind::Grid});
+    for (std::size_t c = 1; c + 1 < along.size(); ++c)
+      for (std::size_t r = 0; r + 1 < up.size(); ++r)
+        if (held(up[r], up[r + 1], along[c], true))
+          out.push_back({at(along[c], up[r]), at(along[c], up[r + 1]), SegmentKind::Grid});
   }
 }
 
@@ -196,6 +271,7 @@ std::vector<Segment> linesOf(const MapCloud& cloud) {
     out.push_back({place(w.a, 0), place(w.b, 0), SegmentKind::Ground});
     if (w.rise >= kShortest) out.push_back({place(w.a, w.rise), place(w.b, w.rise), SegmentKind::Top});
   }
+  gridOn(walls, cloud, ground, out);
   return out;
 }
 
@@ -205,7 +281,7 @@ void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin
   std::ofstream out(path, std::ios::binary);
   out << "ply\nformat ascii 1.0\ncomment 3D edges and lines, in " << unit.name << "\n";
   if (epsg != 0) out << "comment EPSG " << epsg << "\n";
-  out << "comment kind: 0 wall foot, 1 wall top as scanned, 2 corner, 3 pole\n"
+  out << "comment kind: 0 wall foot, 1 wall top as scanned, 2 corner, 3 pole, 4 0.5 m grid on a scanned wall (not an edge)\n"
       << "element vertex " << 2 * lines.size() << "\nproperty double x\nproperty double y\nproperty double z\n"
       << "element edge " << lines.size() << "\nproperty int vertex1\nproperty int vertex2\nproperty uchar kind\nend_header\n";
   for (const auto& s : lines)

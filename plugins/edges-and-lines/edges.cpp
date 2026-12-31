@@ -159,7 +159,7 @@ Edges readEdges(const std::string& path) {
   const auto there = [&](double i) { return i >= 0 && i < double(vertices.size()) && i == std::floor(i); };
   for (const auto& e : edges) {
     if (!there(e.a) || !there(e.b)) throw std::runtime_error("a line ends at a vertex that is not there");
-    const int kind = e.kind == 0 || e.kind == 1 || e.kind == 2 || e.kind == 3 ? int(e.kind) : -1;
+    const int kind = e.kind == 0 || e.kind == 1 || e.kind == 2 || e.kind == 3 || e.kind == 4 ? int(e.kind) : -1;
     out.lines.push_back({vertices[std::size_t(e.a)], vertices[std::size_t(e.b)], kind});
   }
   return out;
