@@ -188,6 +188,28 @@ class ViewerTest : public QObject {
     return folder;
   }
   // Surveyed landmarks at the start, middle and end of the true, straight path.
+  // Around scan 17: a building's corner at (10, 5) and a pole at (25, 5.2), on ground at height 0.
+  QString cornerFolder() {
+    std::vector<TrajectoryPoint> path;
+    for (int i = 0; i <= 30; ++i) path.push_back({double(i), {double(i), 0, 1}, {0, 0, 0}});
+    Map map = makeMap(path, {}, {});
+    const auto add = [&](double x, double y, double z) {
+      pcl::PointXYZI p;
+      p.x = float(x), p.y = float(y), p.z = float(z);
+      map.cloud->push_back(p);
+    };
+    for (double x = 5; x < 30; x += 0.2)
+      for (double y = -3; y < 10; y += 0.2) add(x, y, 0);
+    for (double z = 0; z < 4; z += 0.2) {
+      for (double s = 0; s < 6; s += 0.04) add(10 - s, 5, z), add(10, 5 + s, z);
+      for (int i = 0; i < 24; ++i) add(25 + 0.1 * std::cos(i * M_PI / 12), 5.2 + 0.1 * std::sin(i * M_PI / 12), z);
+    }
+    map.sizes[17].surfaces = std::uint32_t(map.cloud->size());
+    static int n = 0;
+    const std::string folder = at("corner").toStdString() + std::to_string(++n);
+    saveMap(map, folder);
+    return QString::fromStdString(folder);
+  }
   void addThree(MainWindow& w) {
     for (int k : {0, 50, 100})
       QCOMPARE(result(w, [&] { w.addLandmark(k, "P" + QString::number(k), Eigen::Vector3d(k, 1, 0)); }), QString());
@@ -1798,25 +1820,136 @@ class ViewerTest : public QObject {
     QCOMPARE(w.statusBar()->currentMessage(), QString());
   }
 
-  void landmarksSnapToCornersAndCentres() {
-    std::vector<TrajectoryPoint> path;
-    for (int i = 0; i <= 30; ++i) path.push_back({double(i), {double(i), 0, 1}, {0, 0, 0}});
-    // Around scan 17: a building's corner at (10, 5) and a pole at (25, 5.2), on ground at height 0.
-    Map map = makeMap(path, {}, {});
-    const auto add = [&](double x, double y, double z) {
-      pcl::PointXYZI p;
-      p.x = float(x), p.y = float(y), p.z = float(z);
-      map.cloud->push_back(p);
+  void measuresIn3d() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(!enabled(w, "measure3d"));
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    w.setSnapping(false);
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    w.setView(View::Top);
+    auto* tool = w.findChild<QAction*>("measure3d");
+    auto* flat = w.findChild<QAction*>("measure");
+    auto* panel = w.findChild<MeasurePanel*>();
+    tool->trigger();
+    QVERIFY(w.isMeasuring3d() && tool->isChecked() && !flat->isChecked() && panel->isVisible());
+    QVERIFY(s.view() == View::Perspective);
+    auto* kind = w.findChild<QComboBox*>("measureKind");
+    QVERIFY(!(kind->model()->flags(kind->model()->index(2, 0)) & Qt::ItemIsEnabled));
+    s.lookAt({15, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    const auto click = [&](const Eigen::Vector2d& at) {
+      drag(mouse, at, at);
+      QTest::qWait(1);
     };
-    for (double x = 5; x < 30; x += 0.2)
-      for (double y = -3; y < 10; y += 0.2) add(x, y, 0);
-    for (double z = 0; z < 4; z += 0.2) {
-      for (double s = 0; s < 6; s += 0.04) add(10 - s, 5, z), add(10, 5 + s, z);
-      for (int i = 0; i < 24; ++i) add(25 + 0.1 * std::cos(i * M_PI / 12), 5.2 + 0.1 * std::sin(i * M_PI / 12), z);
+    click(s.toPixels({10, 5, 0}));
+    // The line and its length follow the mouse.
+    const Eigen::Vector2d up = s.toPixels({10, 5, 3.8});
+    mouse->SetEventInformation(int(up.x()), int(up.y()));
+    mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+    QVERIFY(w.measureLabels().size() == 1);
+    click(up);
+    QVERIFY(w.measureLabels().size() == 1);
+    QCOMPARE(int(panel->all().size()), 1);
+    const Measurement m = panel->all()[0];
+    QVERIFY(m.done && m.height.size() == 2);
+    QVERIFY2(std::abs(lengthOf(m) - 3.8) < 0.4, qPrintable(QString::number(lengthOf(m))));
+    QVERIFY(horizontalOf(m) < 0.3);
+    QVERIFY(std::abs(riseOf(m) - 3.8) < 0.4);
+    QVERIFY(w.findChild<QTableWidget*>("measureList")->item(0, 1)->text().contains("Height +"));
+    if (qEnvironmentVariableIsSet("MEASURE3D_PICTURE")) {
+      w.grab().save(qEnvironmentVariable("MEASURE3D_PICTURE"));
+      w.setView(View::Fpv);  // beside the path, with the measurement partly behind
+      for (const double along : {4., 9.5, 12.}) {
+        s.setAlong(along);
+        s.look(1.2, 0);
+        s.window()->Render();
+        w.grab().save(qEnvironmentVariable("MEASURE3D_PICTURE") + QString(".fpv%1.png").arg(int(along)));
+        s.look(-1.2, 0);
+      }
+      w.setView(View::Perspective);
+      s.lookAt({15, 4, 1});
     }
-    map.sizes[17].surfaces = std::uint32_t(map.cloud->size());
-    const std::string folder = at("snapped").toStdString();
-    saveMap(map, folder);
+    // Any view will do, and nothing is taken where there is nothing.
+    w.setView(View::Side);
+    QVERIFY(w.isMeasuring3d());
+    click({2, 2});
+    QVERIFY(!panel->measuring());
+    QCOMPARE(w.statusBar()->currentMessage(), QString("No map point there"));
+    // The other tool takes over, from above and without heights.
+    flat->trigger();
+    QVERIFY(w.isMeasuring() && !w.isMeasuring3d() && flat->isChecked() && !tool->isChecked() && s.view() == View::Top);
+    s.lookAt({17, 3, 0});
+    click(s.toPixels({10, 5, 0})), click(s.toPixels({25, 5, 0}));
+    QVERIFY(panel->all().back().done && panel->all().back().height.empty());
+    tool->trigger();
+    QVERIFY(w.isMeasuring3d() && s.view() == View::Perspective);
+    tool->trigger();
+    QVERIFY(!w.isMeasuring() && !tool->isChecked() && !panel->isVisible());
+  }
+
+  void snapsIn3d() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.addLandmark(5, "A", Eigen::Vector3d(5, 0, 1)); }), QString());
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    auto* tool = w.findChild<QAction*>("measure3d");
+    tool->trigger();
+    QVERIFY(w.snapping());
+    s.lookAt({15, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    const auto hover = [&](const Eigen::Vector2d& at) {
+      mouse->SetEventInformation(int(at.x()) + 2, int(at.y()) - 2);
+      mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+      return w.snapShown();
+    };
+    const auto click = [&](const Eigen::Vector2d& at) {
+      drag(mouse, at, at);
+      QTest::qWait(1);
+    };
+    // At the foot of a corner or of something round; higher up, the point under the mouse.
+    QCOMPARE(hover(s.toPixels({10, 5, 0})), std::string("Corner"));
+    QCOMPARE(hover(s.toPixels({25, 5.2, 0})), std::string("Centre"));
+    QCOMPARE(hover(s.toPixels({10, 5, 3})), std::string("Point"));
+    const Eigen::Vector3d landmark = positionOf(w.map(), w.map().landmarks[0].seen[0]);
+    QCOMPARE(hover(s.toPixels(landmark)), std::string("Landmark"));
+    QCOMPARE(hover({2, 2}), std::string());
+    click(s.toPixels({10, 5, 0}));
+    QCOMPARE(hover(s.toPixels({10, 5, 0})), std::string("Landmark"));  // its own place, so that a path can end
+    click(s.toPixels({25, 5.2, 0}));
+    auto* panel = w.findChild<MeasurePanel*>();
+    const Measurement m = panel->all().back();
+    QVERIFY((m.at[0] - Eigen::Vector2d(10, 5)).norm() < 0.02 && std::abs(m.height[0]) < 0.02);
+    QVERIFY((m.at[1] - Eigen::Vector2d(25, 5.2)).norm() < 0.02 && std::abs(m.height[1]) < 0.02);
+    // Off: the scanned point, without a marker.
+    w.findChild<QAction*>("snap")->trigger();
+    QCOMPARE(hover(s.toPixels({10, 5, 0})), std::string());
+    click(s.toPixels({10, 5, 3})), click(s.toPixels({10, 5, 0}));
+    QVERIFY(std::abs(riseOf(panel->all().back())) > 2);
+    // A file that does not say which scan saw each point has no corners in 3D.
+    const std::string file = at("corner3d.pcd").toStdString();
+    exportCloud(*w.map().cloud, file);
+    MainWindow plain;
+    plain.resize(1400, 900);
+    plain.show();
+    QCOMPARE(result(plain, [&] { plain.openMapAt(QString::fromStdString(file)); }), QString());
+    Scene& p = plain.scene();
+    p.window()->SetSize(1000, 600);
+    plain.findChild<QAction*>("measure3d")->trigger();
+    p.lookAt({15, 4, 1});
+    const Eigen::Vector2d foot = p.toPixels({10, 5, 0});
+    p.window()->GetInteractor()->SetEventInformation(int(foot.x()), int(foot.y()));
+    p.window()->GetInteractor()->InvokeEvent(vtkCommand::MouseMoveEvent);
+    QCOMPARE(plain.snapShown(), std::string("Point"));
+  }
+
+  void landmarksSnapToCornersAndCentres() {
+    const std::string folder = cornerFolder().toStdString();
 
     MainWindow w;
     w.resize(1400, 900);
@@ -1891,6 +2024,115 @@ class ViewerTest : public QObject {
     }
     m.show({});
     QCOMPARE(m.label(), std::string());
+    // Turned away from its place, it is not drawn mirrored; turned back, it is there again.
+    auto* camera = renderer->GetActiveCamera();
+    const auto drawn = [&] {
+      renderer->InvokeEvent(vtkCommand::StartEvent);
+      return m.label();
+    };
+    camera->SetPosition(1, -20, 3), camera->SetFocalPoint(1, 2, 0);
+    m.show(Snap{{1, 2}, SnapKind::Point});
+    QCOMPARE(drawn(), std::string("Point"));
+    camera->SetFocalPoint(1, -40, 3);
+    QCOMPARE(drawn(), std::string());
+    camera->SetFocalPoint(1, 2, 0);
+    QCOMPARE(drawn(), std::string("Point"));
+    m.show({});
+    QCOMPARE(drawn(), std::string());
+  }
+
+  // In the view from above, what the height slice hides is not taken in 3D either.
+  void sliceHidesFromMeasuringIn3d() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    w.findChild<QAction*>("measure3d")->trigger();
+    w.setView(View::Top);
+    s.lookAt({15, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    const auto hover = [&] {
+      const Eigen::Vector2d at = s.toPixels({10, 5, 0});
+      mouse->SetEventInformation(int(at.x()), int(at.y()));
+      mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+      return w.snapShown();
+    };
+    QCOMPARE(hover(), std::string("Corner"));
+    s.setSlice(std::pair{1.f, 2.f});  // without the ground, and so without the foot
+    QCOMPARE(hover(), std::string("Point"));
+  }
+
+  // Of two places close together on screen, a click takes the nearer one.
+  void pathIn3dEndsAtItsLastPlace() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    w.setSnapping(false);
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    w.findChild<QAction*>("measure3d")->trigger();
+    w.findChild<QComboBox*>("measureKind")->setCurrentIndex(1);
+    s.lookAt({15, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    auto* panel = w.findChild<MeasurePanel*>();
+    for (const double x : {12., 15.}) {
+      const Eigen::Vector2d at = s.toPixels({x, 0, 0});
+      drag(mouse, at, at);
+      QTest::qWait(1);
+    }
+    const auto place = [&](int i) {
+      const Measurement& m = panel->all().back();
+      return s.toPixels({m.at[std::size_t(i)].x(), m.at[std::size_t(i)].y(), m.height[std::size_t(i)]});
+    };
+    QCOMPARE(int(panel->all().back().at.size()), 2);
+    for (int i = 0; i < 200 && (place(0) - place(1)).norm() > 3; ++i) s.renderer()->GetActiveCamera()->Dolly(0.97);
+    s.renderer()->ResetCameraClippingRange();
+    const Eigen::Vector2d last = place(1);
+    drag(mouse, last, last);
+    QTest::qWait(1);
+    QVERIFY(!panel->measuring());
+    QCOMPARE(int(panel->all().back().at.size()), 2);
+  }
+
+  void overlayDraws3dAtItsHeights() {
+    vtkNew<vtkRenderer> renderer;
+    MeasureOverlay o(renderer);
+    const auto m = unitOf(Units::Metres, 0);
+    const std::vector<Measurement> all{{MeasureKind::Distance, {{0, 0}, {3, 0}}, true, {1, 5}},
+                                       {MeasureKind::Distance, {{0, 0}, {0, 2}}, true}};
+    // Each tool draws only its own.
+    o.show(all, {}, m);
+    QCOMPARE(o.labels(), (std::vector<std::string>{"2.00 m"}));
+    o.setSolid(true);
+    o.show(all, {}, m);
+    QCOMPARE(o.labels(), (std::vector<std::string>{"5.00 m"}));
+    double b[6];
+    renderer->ComputeVisiblePropBounds(b);  // lines in the map, which what is behind the eye is cut off
+    QVERIFY2(b[4] <= 1 && b[5] >= 5, qPrintable(QString::number(b[5])));
+    // Words over the lines, as from above; none for a place behind the eye.
+    const auto written = [&] {
+      renderer->InvokeEvent(vtkCommand::StartEvent);  // as at the start of each image
+      int visible = 0;
+      auto* props = renderer->GetViewProps();
+      props->InitTraversal();
+      while (auto* p = props->GetNextProp()) visible += vtkTextActor::SafeDownCast(p) && p->GetVisibility();
+      return visible;
+    };
+    auto* camera = renderer->GetActiveCamera();
+    camera->SetPosition(1.5, -20, 3), camera->SetFocalPoint(1.5, 0, 3);
+    QCOMPARE(written(), 1);
+    camera->SetFocalPoint(1.5, -40, 3);
+    QCOMPARE(written(), 0);
+    camera->SetFocalPoint(1.5, 0, 3);
+    QCOMPARE(written(), 1);
+    // Up to the mouse, at its height.
+    o.show({{MeasureKind::Distance, {{0, 0}}, false, {1}}}, Eigen::Vector2d(0, 0), m, 4);
+    QCOMPARE(o.labels(), (std::vector<std::string>{"3.00 m"}));
+    o.hide();
+    QVERIFY(o.labels().empty());
   }
 
   void overlaySaysHowLong() {
@@ -2171,7 +2413,7 @@ class ViewerTest : public QObject {
     for (const char* name : {"import", "openFolder", "openFile",         "saveMap",         "saveMapAs",   "closeMap",
                              "exit",   "export",     "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors",
                              "report", "run",        "settings",         "georeference",    "undo",        "measure",
-                             "snap",   "pathShift"})
+                             "snap",   "pathShift",  "measure3d"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");

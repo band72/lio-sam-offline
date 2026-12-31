@@ -474,7 +474,11 @@ MainWindow::MainWindow() {
   measureAction_ = action("measure", "Measure in 2D", nullptr);
   measureAction_->setCheckable(true);
   measureAction_->setToolTip("Distances and areas seen from above, in metres or feet");
-  connect(measureAction_, &QAction::triggered, this, &MainWindow::setMeasuring);
+  connect(measureAction_, &QAction::triggered, this, [this](bool on) { setMeasuring(on); });
+  measure3Action_ = action("measure3d", "Measure in 3D", nullptr);
+  measure3Action_->setCheckable(true);
+  measure3Action_->setToolTip("Distances in any view, with slope, horizontal distance and height difference");
+  connect(measure3Action_, &QAction::triggered, this, [this](bool on) { setMeasuring(on, true); });
   connect(measure_, &MeasurePanel::changed, this, [this] {
     drawMeasurements({});
     redraw();
@@ -1589,7 +1593,7 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event) {
 
 void MainWindow::setView(View view) {
   if (scene_.isEditor() && view != View::Top) setEditor(false);
-  if (measuring_ && view != View::Top) setMeasuring(false);
+  if (measuring_ && !solid_ && view != View::Top) setMeasuring(false);
   if (view != View::Top) snapMarker_->show({});
   (view == View::Top ? view2d_ : view3d_)->setChecked(true);
   scene_.setView(view);
@@ -1930,7 +1934,7 @@ void MainWindow::showMap(bool frame) {
   map_.cloud ? scene_.setMap(map_.cloud, heightsAbovePath(map_)) : scene_.setMap(MapCloud::Ptr(new MapCloud));
   if (measuredIn_ != map_.cloud) measure_->clear();  // the map has moved from under them
   measuredIn_ = map_.cloud;
-  measure_->setOrigin(map_.origin ? std::optional<Eigen::Vector2d>(map_.origin->head<2>()) : std::nullopt);
+  measure_->setOrigin(map_.origin);
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
   showLandmarks();
@@ -2214,7 +2218,9 @@ void MainWindow::updateControls() {
   editorAction_->setEnabled(!busy_ && !map_.trajectory.empty());
   editorAction_->setChecked(scene_.isEditor());
   measureAction_->setEnabled(!busy_ && map_.cloud);
-  measureAction_->setChecked(measuring_);
+  measureAction_->setChecked(measuring_ && !solid_);
+  measure3Action_->setEnabled(!busy_ && map_.cloud);
+  measure3Action_->setChecked(isMeasuring3d());
   shiftAction_->setEnabled(!busy_ && (shifting_ || shiftSince(ShiftSince::Adjust) || shiftSince(ShiftSince::LastChange) ||
                                       shiftSince(ShiftSince::Opened)));
   shiftAction_->setChecked(shifting_);

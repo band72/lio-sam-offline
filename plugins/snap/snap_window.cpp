@@ -1,6 +1,7 @@
 // Snap in the main window: its switch, and landmarks that are placed with it. Measuring uses it in plugins/measure.
 #include <QAction>
 #include <QStatusBar>
+#include <vtkCamera.h>
 
 #include "landmark_panel.hpp"
 #include "main_window.hpp"
@@ -24,6 +25,7 @@ void MainWindow::setSnapping(bool on) {
                                     : "Snap is off: a landmark goes to the very point you click"
       : !on                    ? "Snap is off: measuring takes exactly the place you click"
       : scene_.isEditor()      ? "Snap is on: the node under the mouse is marked, and a dragged node lands on another"
+      : isMeasuring3d()        ? "Snap is on: to the foot of corners and round things, landmarks, and the point under the mouse"
       : measuring_             ? "Snap is on: to building corners, the centre of round things, landmarks and walls"
                                : "Snap is on. It works while you measure or place landmarks, seen from above");
 }
@@ -36,6 +38,47 @@ double MainWindow::snapReach(int x, int y) const {
 std::optional<SnappedLandmark> MainWindow::objectAt(int x, int y) const {
   if (!snapping() || !scene_.isFlat() || !scene_.isVisible(Layer::Map)) return std::nullopt;
   return snapLandmark(map_, scene_.fromAbove(x, y), snapReach(x, y), [this](std::size_t i) { return scene_.shows(i); });
+}
+
+std::optional<Snap> MainWindow::snap3At(int x, int y) const {
+  constexpr double kReach = 10;  // pixels, on screen as nothing is flat here
+  const Eigen::Vector2d mouse(x, y);
+  const auto away = [&](const Eigen::Vector3d& place) { return (scene_.toPixels(place) - mouse).norm(); };
+  if (snapping() && scene_.isVisible(Layer::Landmarks)) {
+    std::optional<Eigen::Vector3d> nearest;
+    for (const auto& l : map_.landmarks)
+      for (const auto& s : l.seen)
+        if (const Eigen::Vector3d at = positionOf(map_, s); away(at) <= kReach && (!nearest || away(at) < away(*nearest)))
+          nearest = at;
+    if (nearest) return Snap{nearest->head<2>(), SnapKind::Mark, {}, nearest->z()};
+  }
+  const auto point = scene_.pick(x, y);
+  if (!point) return std::nullopt;
+  const auto& p = (*map_.cloud)[*point];
+  const Eigen::Vector3d pointed(p.x, p.y, p.z);
+  if (snapping()) {
+    // A corner or centre counts where its foot is under the mouse, not higher up.
+    auto* camera = scene_.renderer()->GetActiveCamera();
+    const Eigen::Vector3d way(camera->GetDirectionOfProjection()), up(camera->GetViewUp());
+    const double pixels = (scene_.toPixels(pointed + way.cross(up).normalized()) - scene_.toPixels(pointed)).norm();  // of 1 m
+    if (pixels > 0) {
+      const auto object =
+          snapLandmark(map_, pointed.head<2>(), kReach / pixels, [this](std::size_t i) { return scene_.shows(i); });
+      // Its height comes from the ground there, which the height slice may hide: then it is not to be had.
+      const auto footShown = [&] {
+        for (std::size_t i = 0; i < map_.cloud->size(); ++i) {
+          const auto& q = (*map_.cloud)[i];
+          if (std::abs(q.z - object->at.z()) <= 0.1 && scene_.shows(i) &&
+              (Eigen::Vector2d(q.x, q.y) - object->at.head<2>()).norm() <= 1.5)
+            return true;
+        }
+        return false;
+      };
+      if (object && away(object->at) <= kReach && footShown())
+        return Snap{object->at.head<2>(), object->kind, {}, object->at.z()};
+    }
+  }
+  return Snap{pointed.head<2>(), SnapKind::Point, {}, pointed.z()};
 }
 
 void MainWindow::placeHover(int x, int y) {

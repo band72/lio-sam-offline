@@ -23,4 +23,7 @@ New here? Start with those, or read the first four pages in order.
 15. [Command line](command-line.md): commands, and many recordings at once
 16. [Troubleshooting](troubleshooting.md): messages and bad maps
 
+**Board review:** what to hand in, [the list](submittals.md), [making each file](submittals-files.md) and
+[how it is checked](submittals-review.md).
+
 For programmers: [Development](development.md)

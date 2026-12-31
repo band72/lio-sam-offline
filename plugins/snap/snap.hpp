@@ -11,12 +11,13 @@ namespace lio_sam_offline {
 // Finds what someone means by pointing at a map from above: the corner of a building or the middle of something round, rather
 // than whichever point happens to be nearest.
 
-enum class SnapKind { Mark, Corner, Centre, Wall, Node };
+enum class SnapKind { Mark, Corner, Centre, Wall, Node, Point };
 
 struct Snap {
   Eigen::Vector2d at;  // metres, in the map's own frame
   SnapKind kind;
   std::string name{};  // shown in place of the kind's, if given
+  double height = 0;   // metres; only where the view is not from above
 };
 
 // The nearest within `reach` metres of `at`:

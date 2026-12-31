@@ -99,9 +99,11 @@ class MainWindow : public QMainWindow {
   void adjustMap();     // starts from the map before the last adjustment, with any path edits
   void resetMap();      // back to the map as opened, keeping the landmarks
 
-  // Measures distances and areas from above. In plugins/measure.
-  void setMeasuring(bool on);
+  // Measures distances and areas from above, or with `solid` distances in 3D. In plugins/measure.
+  void setMeasuring(bool on, bool solid = false);
   bool isMeasuring() const { return measuring_; }
+  bool isMeasuring3d() const { return measuring_ && solid_; }
+  std::vector<std::string> measureLabels() const;  // written beside the measurements
   // Whether measuring and placing landmarks go to building corners and the centre of round things. In plugins/snap.
   void setSnapping(bool on);
   bool snapping() const;
@@ -208,6 +210,8 @@ class MainWindow : public QMainWindow {
   void showSlice();
   void measureAt(int x, int y);
   std::optional<Snap> snapAt(int x, int y) const;
+  std::optional<Snap> measure3At(int x, int y) const;           // what a click would take in 3D, with its height
+  std::optional<Snap> snap3At(int x, int y) const;              // the same from the map alone. In plugins/snap
   double snapReach(int x, int y) const;                         // metres
   std::optional<SnappedLandmark> objectAt(int x, int y) const;  // that a landmark placed here would go to
   void placeHover(int x, int y);
@@ -215,7 +219,7 @@ class MainWindow : public QMainWindow {
                      bool hasHeight);
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
-  void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor);
+  void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
   void useFlatOnce();
   std::optional<PathShift> shiftSince(ShiftSince since) const;  // nothing if there is nothing to compare with
   void openShift(ShiftSince since);
@@ -288,7 +292,7 @@ class MainWindow : public QMainWindow {
   TrajectoryPanel* trajectory_;
   QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
   NodePanel* nodes_;
-  QAction *editorAction_, *sealAction_, *checkSealAction_, *measureAction_, *snapAction_, *shiftAction_;
+  QAction *editorAction_, *sealAction_, *checkSealAction_, *measureAction_, *measure3Action_, *snapAction_, *shiftAction_;
   MeasurePanel* measure_;
   QDockWidget* measureDock_;
   ShiftPanel* shiftPanel_;
@@ -299,6 +303,7 @@ class MainWindow : public QMainWindow {
   std::unique_ptr<MeasureOverlay> overlay_;
   std::unique_ptr<SnapMarker> snapMarker_;
   bool measuring_ = false, measureHid_ = false;  // the panel for stretches
+  bool solid_ = false;                           // measuring in 3D
   MapCloud::Ptr measuredIn_;
   std::size_t node_ = 0;             // selected in the editor
   std::optional<std::size_t> scan_;  // chosen there

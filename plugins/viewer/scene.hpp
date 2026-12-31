@@ -71,14 +71,14 @@ class Scene {
   bool isBackdrop() const { return backdrop_; }
   void setPointSize(int pixels);
   // Number of the visible map point nearest the camera at this pixel (from the bottom left), if any.
-  std::optional<std::size_t> pick(int x, int y);
+  std::optional<std::size_t> pick(int x, int y) const;
   // Called with the pixel when the left button is pressed and released in one place, not dragged.
   void onClick(std::function<void(int, int)> callback) { onClick_ = std::move(callback); }
   // Called with the pixel when the mouse moves without a button.
   void onHover(std::function<void(int, int)> callback) { onHover_ = std::move(callback); }
   Eigen::Vector2d fromAbove(int x, int y) const;                 // x and y of the map at this pixel, in the top view
   bool shows(std::size_t point) const { return within(point); }  // of the map: not hidden by the slice
-  vtkRenderer* renderer() { return renderer_; }                  // for plugins that draw something of their own
+  vtkRenderer* renderer() const { return renderer_; }            // for plugins that draw something of their own
   // Number of the path position nearest this pixel, if the path passes close to it.
   std::optional<std::size_t> pickPath(int x, int y);
 

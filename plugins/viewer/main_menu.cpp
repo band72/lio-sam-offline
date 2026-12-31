@@ -119,6 +119,8 @@ void MainWindow::makeMenu() {
   tools->addSeparator();
   measureAction_->setShortcut(QKeySequence("Ctrl+M"));
   tools->addAction(measureAction_);
+  measure3Action_->setShortcut(QKeySequence("Ctrl+Shift+M"));
+  tools->addAction(measure3Action_);
   snapAction_->setShortcut(QKeySequence("F3"));
   tools->addAction(snapAction_);
   tools->addSeparator();
