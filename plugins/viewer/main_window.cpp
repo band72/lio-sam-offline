@@ -982,6 +982,10 @@ void MainWindow::nameSystem(int epsg) {
 
 void MainWindow::setUnits(Units units) {
   if (busy_) return units_->setUnits(map_.units);
+  if (map_.las) {  // a file is shown in its own unit; the choice counts for what is opened next
+    config_.units = units;
+    return units_->setUnits(map_.units);
+  }
   const bool changed = map_.cloud && map_.units != units;
   config_.units = map_.units = base_.units = original_.units = units;
   if (changed) {  // a map folder records them
@@ -2245,7 +2249,7 @@ void MainWindow::updateControls() {
   viewButtons_[int(View::Fpv)]->setEnabled(scene_.pathSize() > 1);
   viewButtons_[int(scene_.view())]->setChecked(true);
   showRide();
-  save_->setEnabled(!busy_ && map_.cloud && unsaved_);
+  save_->setEnabled(!busy_ && map_.cloud && !map_.las && unsaved_);
   saveAs_->setEnabled(!busy_ && map_.cloud && !viewOnly);
   closeMap_->setEnabled(!busy_ && map_.cloud);
   save_->setToolTip(!map_.cloud ? "Ready once a map is open or Run has made one"

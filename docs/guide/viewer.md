@@ -209,6 +209,7 @@ measure. A `.las` or `.laz` file chosen elsewhere is recognised by its name. LAS
 - **Height slice** takes the file's own elevations.
 - **Units** are those the file states, metres or US survey feet, for distances, coordinates and heights. A file in another unit, or
   that states none, is shown in metres, and the window says so. A file in longitude and latitude cannot be opened.
+  Where heights are in another unit than positions, they are shown in the positions' unit, and the window says so.
 - **Large files:** at most 20 million points are drawn, taken evenly: every second, third or fourth one and so on. The window says
   which, such as "1 in 4 of 72,082,368". Points marked as noise or withheld are left out and counted.
 - A file of 72 million points (430 MB LAZ) took about half a minute to open.

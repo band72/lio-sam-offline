@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <lazperf/writers.hpp>
+#include <random>
 
 #include "las_file.hpp"
 #include "lio_sam_offline/las.hpp"
@@ -45,6 +46,34 @@ Map sample() {
   map.origin = Eigen::Vector3d(436500, 3352200, 0);
   map.epsg = 32617;
   return map;
+}
+
+// A LAZ file of `count` points in chunks of 7, format 3 (LAS 1.2) or 6 (LAS 1.4), as its bytes.
+std::string lazBytes(int format, int count) {
+  const auto path = temporary("made.laz");
+  {
+    lazperf::writer::named_file::config config({0.001, 0.001, 0.001}, {0, 0, 0}, 7);
+    config.pdrf = format, config.minor_version = format >= 6 ? 4 : 2;
+    lazperf::writer::named_file file(path, config);
+    for (int i = 0; i < count; ++i) {
+      std::string record(format >= 6 ? 30 : 34, '\0');
+      put<std::int32_t>(record, 0, 1000 * i), put<std::int32_t>(record, 4, 37 * i * i), put<std::int32_t>(record, 8, 11 * i);
+      put<std::uint16_t>(record, 12, std::uint16_t(i * 97));
+      record[14] = 0x11;
+      file.writePoint(record.data());
+    }
+    file.close();
+  }
+  std::ifstream in(path, std::ios::binary);
+  std::string out((std::istreambuf_iterator<char>(in)), {});
+  fs::remove(path);
+  return out;
+}
+
+std::uint32_t wordAt(const std::string& bytes, std::size_t at) {
+  std::uint32_t out;
+  std::memcpy(&out, &bytes[at], sizeof out);
+  return out;
 }
 
 std::string whyNot(const std::string& path) {
@@ -168,4 +197,70 @@ TEST(LasRead, SaysWhatIsWrongWithABrokenFile) {
     fs::remove(path);
   }
   EXPECT_FALSE(whyNot("/nowhere/at.las").empty());
+}
+
+TEST(LasRead, RefusesCompressedFormatsItCannotRead) {
+  std::string bytes = lazBytes(3, 20);
+  bytes[104] = char(0x80 | 5);  // with wave packets
+  put<std::uint16_t>(bytes, 105, 63);
+  const auto path = written("waves.laz", bytes);
+  EXPECT_NE(whyNot(path).find("point format 5"), std::string::npos) << whyNot(path);
+  fs::remove(path);
+}
+
+TEST(LasRead, SurvivesAWrongChunkTable) {
+  for (const int format : {3, 6}) {
+    const std::string whole = lazBytes(format, 40);
+    const auto table = std::size_t(wordAt(whole, wordAt(whole, 96)));
+    for (const std::uint32_t count : {1u, 0xFFFFFFFFu}) {
+      std::string bytes = whole;
+      put(bytes, table + 4, count);
+      const auto path = written("chunks.laz", bytes);
+      EXPECT_FALSE(whyNot(path).empty()) << format << " " << count;
+      fs::remove(path);
+    }
+  }
+}
+
+// Whatever a damaged file says, the program must not fall over: it opens it, or says why not.
+TEST(LasRead, SurvivesDamagedCompressedFiles) {
+  std::mt19937 random(7);
+  for (const int format : {3, 6}) {
+    const std::string whole = lazBytes(format, 100);
+    const auto at = std::size_t(wordAt(whole, 96));
+    for (int i = 0; i < 600; ++i) {
+      std::string bytes = whole;
+      if (i < 100)
+        bytes.resize(at + random() % (bytes.size() - at));  // cut short
+      else
+        for (int k = 0; k <= i % 3; ++k) bytes[at + random() % (bytes.size() - at)] = char(random());
+      const auto path = written("damaged.laz", bytes);
+      whyNot(path);
+      fs::remove(path);
+    }
+  }
+}
+
+TEST(LasRead, TakesTheHeightUnitFromTheVerticalSystem) {
+  // Horizontal in US survey feet, heights in metres (NAVD88), and the other way round.
+  auto path = written("mixed.las", las_file::las({{1000, 1000, 10}}, {{1024, 1}, {3072, 2236}, {4096, 5703}}));
+  Map map = openLas(path);
+  EXPECT_NEAR(full(map, 0).z(), 10, 0.001);
+  EXPECT_EQ(map.units, Units::UsSurveyFeet);
+  EXPECT_NE(map.las->note.find("Heights in the file are in metres"), std::string::npos) << map.las->note;
+  path = written("mixed.las", las_file::las({{1000, 1000, 10}}, {{1024, 1}, {3072, 26917}, {4096, 6360}}));
+  map = openLas(path);
+  EXPECT_NEAR(full(map, 0).z(), 10 * 1200.0 / 3937, 0.001);
+  EXPECT_NE(map.las->note.find("Heights in the file are in US survey feet"), std::string::npos) << map.las->note;
+  fs::remove(path);
+}
+
+TEST(LasRead, KeepsPrecisionWhereTheHeaderBoundsAreWrong) {
+  std::string bytes = las({{2000000.123, 1500000.223, 1}, {2000000.323, 1500000.423, 1}});
+  put<double>(bytes, 187, 0.0), put<double>(bytes, 203, 0.0);  // the minimum of x and y
+  const auto path = written("bounds.las", bytes);
+  const Map map = openLas(path);
+  EXPECT_LT((full(map, 0) - Eigen::Vector3d(2000000.123, 1500000.223, 1)).norm(), 0.002);
+  EXPECT_LT((full(map, 1) - Eigen::Vector3d(2000000.323, 1500000.423, 1)).norm(), 0.002);
+  fs::remove(path);
 }

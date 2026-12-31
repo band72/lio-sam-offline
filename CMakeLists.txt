@@ -42,11 +42,14 @@ FetchContent_MakeAvailable(mcap)
 FetchContent_Declare(lazperf
   URL https://github.com/hobuinc/laz-perf/archive/refs/tags/3.4.0.tar.gz
   URL_HASH SHA256=ddc1219cac345aee53a33b52dde6b28892e85708b848ab6831dc0c9aa795534d
+  PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-lazperf.cmake
   SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(lazperf)
 file(GLOB LAZPERF_SOURCES ${lazperf_SOURCE_DIR}/cpp/lazperf/*.cpp ${lazperf_SOURCE_DIR}/cpp/lazperf/detail/*.cpp)
 add_library(lazperf STATIC ${LAZPERF_SOURCES})
 target_include_directories(lazperf SYSTEM PUBLIC ${lazperf_SOURCE_DIR}/cpp)
+# Its own checks of a file end the program; the ones that raise errors are added by the patch.
+target_compile_definitions(lazperf PRIVATE NDEBUG)
 if(NOT MSVC)
   target_compile_options(lazperf PRIVATE -w)
 endif()

@@ -57,4 +57,23 @@ std::string las(const std::vector<P>& points, const std::string& wkt = "") {
   return out;
 }
 
+// The same with GeoTIFF keys, each a number held in the key itself.
+std::string las(const std::vector<P>& points, const std::vector<std::pair<std::uint16_t, std::uint16_t>>& keys) {
+  std::string out = las(points);
+  std::string record(54 + 8 * (keys.size() + 1), '\0');
+  record.replace(2, 15, "LASF_Projection");
+  put<std::uint16_t>(record, 18, 34735);
+  put<std::uint16_t>(record, 20, std::uint16_t(record.size() - 54));
+  put<std::uint16_t>(record, 54, 1), put<std::uint16_t>(record, 56, 1);
+  put<std::uint16_t>(record, 60, std::uint16_t(keys.size()));
+  for (std::size_t i = 0; i < keys.size(); ++i) {
+    const std::size_t at = 62 + 8 * i;
+    put(record, at, keys[i].first), put<std::uint16_t>(record, at + 4, 1), put(record, at + 6, keys[i].second);
+  }
+  put<std::uint32_t>(out, 96, std::uint32_t(227 + record.size()));
+  put<std::uint32_t>(out, 100, 1);
+  out.insert(227, record);
+  return out;
+}
+
 }  // namespace las_file

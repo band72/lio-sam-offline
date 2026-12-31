@@ -2496,6 +2496,11 @@ class ViewerTest : public QObject {
     w.exportMapTo(at("not-exported.las"));
     QVERIFY(!QFileInfo::exists(at("not-saved")) && !QFileInfo::exists(at("not-exported.las")));
 
+    // It keeps its own unit, whatever is chosen or a settings file says.
+    w.setUnits(Units::Metres);
+    QCOMPARE(w.map().units, Units::UsSurveyFeet);
+    QVERIFY(!w.findChild<QAction*>("saveMap")->isEnabled());
+
     // Measuring stays.
     QVERIFY(w.findChild<QAction*>("measure")->isEnabled());
     w.setMeasuring(true);

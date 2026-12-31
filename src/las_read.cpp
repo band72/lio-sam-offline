@@ -26,7 +26,7 @@ struct Header {
   bool compressed = false;
   std::size_t record = 0;
   std::uint64_t points = 0, at = 0;
-  Eigen::Vector3d scale, offset, low;
+  Eigen::Vector3d scale, offset;
   std::string wkt, geoKeys;
 };
 
@@ -50,13 +50,14 @@ Header headerOf(std::ifstream& in, std::uint64_t size) {
   out.points = get<std::uint32_t>(&h[107]);
   if (minor >= 4 && read >= 375 && get<std::uint64_t>(&h[247]) > 0) out.points = get<std::uint64_t>(&h[247]);
   if (out.format > 10 || out.record < kShortest[out.format]) throw std::runtime_error("its point format is not one of LAS");
+  if (out.compressed && !(out.format <= 3 || (out.format >= 6 && out.format <= 8)))
+    throw std::runtime_error("it is compressed with point format " + std::to_string(out.format) +
+                             ", which cannot be read; only 0 to 3 and 6 to 8 can");
   for (int k = 0; k < 3; ++k) {
     out.scale[k] = get<double>(&h[131 + 8 * k]), out.offset[k] = get<double>(&h[155 + 8 * k]);
-    out.low[k] = get<double>(&h[187 + 16 * k]);
   }
   if (out.points == 0) throw std::runtime_error("it holds no points");
-  if (!out.scale.allFinite() || !out.offset.allFinite() || !out.low.allFinite() || out.at >= size)
-    throw std::runtime_error("its header is damaged");
+  if (!out.scale.allFinite() || !out.offset.allFinite() || out.at >= size) throw std::runtime_error("its header is damaged");
 
   // The records that name the coordinate system, before the points or, in LAS 1.4, after them.
   const auto records = [&](std::uint64_t at, std::uint32_t count, bool extended) {
@@ -107,7 +108,12 @@ Frame frameOf(const Header& h) {
       if (!found) found = SystemUnits{unit, unit, false, ""};
       found->horizontal = found->vertical = unit;
     }
-    if (const double unit = metresOf(key(4099)); unit > 0 && found) found->vertical = unit;
+    // The heights may say their own unit, or name a vertical system that has one.
+    if (const double unit = metresOf(key(4099)); unit > 0 && found) {
+      found->vertical = unit;
+    } else if (const int epsg = key(4096); found && epsg > 0 && epsg < 32767) {
+      if (const auto up = unitsOfSystem("EPSG:" + std::to_string(epsg)); up && !up->degrees) found->vertical = up->vertical;
+    }
   }
   Frame out;
   if (!found) {
@@ -121,6 +127,15 @@ Frame frameOf(const Header& h) {
     out.units = Units::UsSurveyFeet;
   else if (std::abs(out.horizontal - 1) > 1e-12)
     out.note = "The file's unit is " + std::to_string(out.horizontal) + " m, which the program does not show: it shows metres.";
+  if (std::abs(out.vertical - out.horizontal) > 1e-10) {
+    const auto named = [](double metres) {
+      return std::abs(metres - 1) < 1e-10               ? std::string("metres")
+             : std::abs(metres - kUsSurveyFoot) < 1e-10 ? std::string("US survey feet")
+                                                        : "a unit of " + std::to_string(metres) + " m";
+    };
+    out.note += std::string(out.note.empty() ? "" : "\n") + "Heights in the file are in " + named(out.vertical) + "; shown in " +
+                (out.units == Units::UsSurveyFeet ? "US survey feet." : "metres.");
+  }
   return out;
 }
 
@@ -146,7 +161,7 @@ Map openLas(const std::string& path, std::size_t mostPoints) {
 
     Map map;
     map.units = frame.units;
-    map.origin = Eigen::Vector3d(std::floor(h.low.x() * frame.horizontal), std::floor(h.low.y() * frame.horizontal), 0);
+    map.origin = Eigen::Vector3d::Zero();  // until the first point: the header's bounds are not always right
     map.cloud.reset(new MapCloud);
     map.cloud->reserve(std::size_t(h.points / info->every + 1));
 
@@ -169,9 +184,12 @@ Map openLas(const std::string& path, std::size_t mostPoints) {
         return;
       }
       if (!kept) return;
+      const double x = (get<std::int32_t>(p) * h.scale.x() + h.offset.x()) * frame.horizontal;
+      const double y = (get<std::int32_t>(p + 4) * h.scale.y() + h.offset.y()) * frame.horizontal;
+      if (map.cloud->empty()) map.origin = Eigen::Vector3d(std::floor(x), std::floor(y), 0);
       pcl::PointXYZI out;
-      out.x = float((get<std::int32_t>(p) * h.scale.x() + h.offset.x()) * frame.horizontal - map.origin->x());
-      out.y = float((get<std::int32_t>(p + 4) * h.scale.y() + h.offset.y()) * frame.horizontal - map.origin->y());
+      out.x = float(x - map.origin->x());
+      out.y = float(y - map.origin->y());
       out.z = float((get<std::int32_t>(p + 8) * h.scale.z() + h.offset.z()) * frame.vertical);
       out.intensity = float(get<std::uint16_t>(p + 12));
       map.cloud->push_back(out);
