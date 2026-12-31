@@ -2005,6 +2005,29 @@ class ViewerTest : public QObject {
     w.findChild<QPushButton*>("closeEditor")->click();
     QVERIFY(!s.isEditor() && s.view() == View::Perspective);
   }
+  void coloursTheNodesThatControlPointsAreTiedTo() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);  // at nodes 0, 50 and 100
+    Scene& s = w.scene();
+    w.findChild<QAction*>("trajectoryEditor")->trigger();
+    QCOMPARE(s.tiedNodes(TieRole::Control), std::size_t(3));
+    QCOMPARE(s.tiedNodes(TieRole::Check), std::size_t(0));
+    w.setCheck(1, true);
+    if (!s.isEditor()) w.findChild<QAction*>("trajectoryEditor")->trigger();
+    QCOMPARE(s.tiedNodes(TieRole::Control), std::size_t(2));
+    QCOMPARE(s.tiedNodes(TieRole::Check), std::size_t(1));
+    auto* about = w.findChild<QLabel*>("tied");
+    w.selectNode(50);
+    QCOMPARE(about->text(), QString("Check only: P50"));
+    w.selectNode(100);
+    QCOMPARE(about->text(), QString("Control: P100"));
+    w.selectNode(20);
+    QVERIFY(about->text().isEmpty());
+  }
+
   void insertsANodeAtAScan() {
     // The drifted path, with the scans recorded along it: four to a metre, the last of them the next node's own.
     Map drifted = openMap(driftedFolder().toStdString());

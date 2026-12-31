@@ -56,6 +56,14 @@ void MainWindow::showNode() {
   const Eigen::Vector3d at = map_.trajectory[node_].position;
   nodes_->show(int(node_), int(map_.trajectory.size()), at + map_.origin.value_or(Eigen::Vector3d::Zero()), unit());
   scene_.setMarker(at);
+  QStringList control, check;
+  for (const auto& t : ties_)
+    if (t.keyframe == node_ && t.role != TieRole::None)
+      (t.role == TieRole::Control ? control : check) << QString::fromStdString(t.name);
+  QStringList tied;
+  if (!control.isEmpty()) tied << "Control: " + control.join(", ");
+  if (!check.isEmpty()) tied << "Check only: " + check.join(", ");
+  nodes_->setTied(tied.join(". "));
 }
 
 void MainWindow::selectNode(std::size_t node) {
@@ -111,7 +119,7 @@ void MainWindow::showTies(const std::vector<TrajectoryPoint>& path) {
   if (&path == &map_.trajectory) ties_ = controlTies(map_);
   std::vector<Scene::Tie> lines;
   for (const auto& t : ties_)
-    lines.push_back({path.at(t.keyframe).position, path[t.keyframe].transform() * t.local, t.control, t.check});
+    lines.push_back({path.at(t.keyframe).position, path[t.keyframe].transform() * t.local, t.control, t.check, t.role});
   scene_.setTies(lines);
   scene_.setCoordinates(map_.origin.value_or(Eigen::Vector3d::Zero()), unit().metres);
 }

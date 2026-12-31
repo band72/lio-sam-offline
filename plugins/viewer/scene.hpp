@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "control_lines.hpp"
 #include "lio_sam_offline/path_edit.hpp"
 
 namespace lio_sam_offline {
@@ -53,8 +54,10 @@ class Scene {
     Eigen::Vector3d scanner, shown;          // the lead line
     std::optional<Eigen::Vector3d> control;  // and from `shown` on to here, the difference
     bool check;
+    TieRole role;  // colours the node at `scanner`, and the surveyed point
   };
   void setTies(const std::vector<Tie>& ties);
+  std::size_t tiedNodes(TieRole role) const;  // how many nodes are drawn in its colour
   // A node of the path is dragged this far, in metres; with `done` when it is let go. No distance: it was only clicked.
   void onNode(std::function<void(std::size_t, const Eigen::Vector2d&, bool done)> callback) { onNode_ = std::move(callback); }
   // Places of the editor's scans: ticks on the path that can be clicked, to choose one.
@@ -144,7 +147,7 @@ class Scene {
   std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> names_;
   bool wanted_[kLayers] = {true, true, true, true, true};  // by the user; the editor hides some all the same
   bool editor_ = false, grid_ = true, backdrop_ = false;
-  vtkNew<vtkActor> scans_, nodes_, leads_, differences_, controls_, checks_;
+  vtkNew<vtkActor> scans_, nodes_, tiedChecks_, tiedControls_, leads_, differences_, controls_, checks_;
   vtkNew<vtkActor2D> gridLines_;
   std::vector<vtkSmartPointer<vtkTextActor>> gridTexts_;
   double gridStep_ = 0, metres_ = 1;

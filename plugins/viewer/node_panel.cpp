@@ -48,6 +48,11 @@ NodePanel::NodePanel(QWidget* parent) : QWidget(parent) {
   grid->addWidget(new QLabel("Blend (m)"), 4, 0);
   grid->addWidget(fade_, 4, 1, 1, 2);
   column->addLayout(grid);
+  tied_ = new QLabel;
+  tied_->setObjectName("tied");
+  tied_->setTextFormat(Qt::PlainText);
+  tied_->setWordWrap(true);
+  column->addWidget(tied_);
   const auto button = [&](const char* name, const QString& text, const QString& tip) {
     auto* b = new QPushButton(text);
     b->setObjectName(name);
@@ -75,7 +80,7 @@ NodePanel::NodePanel(QWidget* parent) : QWidget(parent) {
   column->addWidget(lines);
   auto* legend = new QLabel(
       "<span style='color:#d9a800'>■</span> lead lines &nbsp; <span style='color:#e03030'>■</span> differences "
-      "&nbsp; <span style='color:#20a040'>■</span> control");
+      "&nbsp; <span style='color:#20a040'>■</span> control &nbsp; <span style='color:#9050e0'>■</span> check only");
   legend->setWordWrap(true);
   column->addWidget(legend);
   column->addWidget(close);
@@ -108,6 +113,8 @@ void NodePanel::show(int node, int nodes, const Eigen::Vector3d& place, const Le
     shown_[i] = at_[i]->value();
   }
 }
+
+void NodePanel::setTied(const QString& about) { tied_->setText(about); }
 
 void NodePanel::setScan(const QString& about, bool recorded) {
   const QString none = recorded ? "Click a tick between two nodes to insert a node there."

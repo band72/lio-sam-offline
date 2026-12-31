@@ -351,3 +351,22 @@ TEST(PointErrors, PartsLeftOutAreShownButNotCounted) {
   for (auto& l : m.landmarks) setCorrections(l, true, true);
   EXPECT_FALSE(has(surveyReport(m, {}), "Corrects"));
 }
+TEST(ControlTies, SayWhatAdjustDoesWithThePoint) {
+  Map m;
+  m.trajectory = {{0, {0, 0, 0}, {0, 0, 0}}, {1, {1, 0, 0}, {0, 0, 0}}};
+  const Eigen::Vector3d surveyed(1, 2, 3);
+  m.landmarks = {{"control", {{0, {0, 1, 0}}}, surveyed},
+                 {"check", {{0, {0, 1, 0}}}, surveyed, true, true},
+                 {"ignored", {{1, {0, 1, 0}}}, surveyed},
+                 {"height", {{1, {0, 1, 0}}}, surveyed},
+                 {"tie", {{1, {0, 1, 0}}}, {}}};
+  m.landmarks[2].horizontal = m.landmarks[2].vertical = false;
+  m.landmarks[3].horizontal = false;
+  const auto ties = controlTies(m);
+  ASSERT_EQ(ties.size(), 5u);
+  EXPECT_EQ(ties[0].role, TieRole::Control);
+  EXPECT_EQ(ties[1].role, TieRole::Check);
+  EXPECT_EQ(ties[2].role, TieRole::Check);
+  EXPECT_EQ(ties[3].role, TieRole::Control);
+  EXPECT_EQ(ties[4].role, TieRole::None);  // not surveyed
+}
