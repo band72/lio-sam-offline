@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <cstring>
 #include <filesystem>
@@ -7,6 +6,7 @@
 #include <lazperf/writers.hpp>
 #include <random>
 
+#include "../src/platform.hpp"
 #include "las_file.hpp"
 #include "lio_sam_offline/las.hpp"
 #include "las_read.hpp"
@@ -21,7 +21,7 @@ namespace {
 namespace fs = std::filesystem;
 
 std::string temporary(const std::string& name) {
-  return (fs::temp_directory_path() / (std::to_string(getpid()) + "_" + name)).string();
+  return (fs::temp_directory_path() / (std::to_string(lio_sam_offline::platform::processId()) + "_" + name)).string();
 }
 
 std::string written(const std::string& name, const std::string& bytes) {
@@ -66,6 +66,7 @@ std::string lazBytes(int format, int count) {
   }
   std::ifstream in(path, std::ios::binary);
   std::string out((std::istreambuf_iterator<char>(in)), {});
+  in.close();  // Windows does not remove an open file
   fs::remove(path);
   return out;
 }

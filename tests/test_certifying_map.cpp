@@ -7,6 +7,7 @@
 #include <random>
 #include <sstream>
 
+#include "../src/platform.hpp"
 #include "board_report.hpp"
 #include "lines.hpp"
 #include "submittal.hpp"
@@ -81,6 +82,7 @@ TEST(CertifyingMap, WritesLinesAsPlyEdgesInFullCoordinates) {
   EXPECT_NE(text.str().find("property double x"), std::string::npos);
   EXPECT_NE(text.str().find("comment EPSG 32617"), std::string::npos);
   EXPECT_NE(text.str().find("436501.0000 3352202.0000 3.0000"), std::string::npos);
+  in.close();  // Windows does not remove an open file
   std::filesystem::remove(path);
 }
 
@@ -220,7 +222,7 @@ void write(const fs::path& p, const std::string& text) {
 fs::path threeSubmittals() {
   static int count = 0;
   const fs::path in =
-      fs::temp_directory_path() / ("certifying_map_in_" + std::to_string(getpid()) + "_" + std::to_string(++count));
+      fs::temp_directory_path() / ("certifying_map_in_" + std::to_string(platform::processId()) + "_" + std::to_string(++count));
   fs::remove_all(in);
   Map map = surveyed(kOffsets);
   map.trajectory.push_back({1, V(1, 0, 0)});
@@ -397,7 +399,11 @@ TEST(CertifyingMapReview, ReviewsASubmittalThatEnclosesAnEarlierReport) {
 }
 
 TEST(CertifyingMapReview, ALockedFolderFailsAlone) {
+#ifdef _WIN32
+  GTEST_SKIP() << "std::filesystem cannot lock a folder on Windows";
+#else
   if (geteuid() == 0) GTEST_SKIP() << "root reads everything";
+#endif
   const auto in = threeSubmittals();
   fs::create_directories(in / "locked");
   fs::permissions(in / "locked", fs::perms::none);
