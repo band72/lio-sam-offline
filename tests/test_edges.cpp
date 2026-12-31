@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
+#include "../src/platform.hpp"
 
 #include <cstring>
 #include <filesystem>
@@ -14,7 +14,8 @@ using V = Eigen::Vector3d;
 namespace {
 
 std::string file(const std::string& name, const std::string& text) {
-  const auto path = (std::filesystem::temp_directory_path() / ("edges_" + std::to_string(getpid()) + "_" + name)).string();
+  const auto path =
+      (std::filesystem::temp_directory_path() / ("edges_" + std::to_string(platform::processId()) + "_" + name)).string();
   std::ofstream(path, std::ios::binary) << text;
   return path;
 }
