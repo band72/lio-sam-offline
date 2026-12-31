@@ -18,6 +18,7 @@ struct LasInfo {
   std::vector<std::array<std::uint8_t, 3>> colors;  // red, green, blue; empty if it has none
   std::string system;                               // the name of its coordinate system, if it states one
   std::string note;                                 // what to tell about its units; empty: nothing
+  double horizontal = 1;                            // metres in one of the file's units of x and y
 };
 
 // Reads .las or .laz: no path, `las` set, and x and y near zero with the rest in `origin`. At most `mostPoints` are kept,

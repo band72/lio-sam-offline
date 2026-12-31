@@ -58,6 +58,7 @@
 #include <mutex>
 #include <set>
 
+#include "area_tool.hpp"
 #include "audit_window.hpp"
 #include "landmark_panel.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
@@ -249,6 +250,9 @@ MainWindow::MainWindow() {
   checkSealAction_->setToolTip("Whether files are still those that a signature file lists");
   georeference_ = action("georeference", "Georeference…", &MainWindow::chooseGeoreference);
   georeference_->setToolTip("Put the map in its place on Earth with the imported bag's GPS");
+
+  localize_ = action("localize", "Localize: the very last step…", &MainWindow::chooseLocalize);
+  localize_->setToolTip("Turn, shift and if asked scale the finished map onto its surveyed points");
 
   settings_ = action("settings", "Settings…", &MainWindow::chooseSettings);
   settings_->setToolTip("Change how the next Run builds the map");
@@ -469,6 +473,7 @@ MainWindow::MainWindow() {
   measureDock_->setWidget(new ScrollPanel(measure_));
   addDockWidget(Qt::RightDockWidgetArea, measureDock_);
   measureDock_->hide();
+  makeAreaTool();
   overlay_ = std::make_unique<MeasureOverlay>(scene_.renderer());
   snapMarker_ = std::make_unique<SnapMarker>(scene_.renderer());
   snapAction_ = action("snap", "Snap to corners and centres", nullptr);
@@ -600,6 +605,9 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
 
 // For plugins/certifying-map, whose part of this window is in another file.
 template void MainWindow::inBackground<Summary>(const QString&, std::function<Summary()>, std::function<void(Summary)>);
+// For plugins/localize, likewise.
+using Localized = std::pair<LocalizePlan, Map>;
+template void MainWindow::inBackground<Localized>(const QString&, std::function<Localized()>, std::function<void(Localized)>);
 
 void MainWindow::openMapAt(const QString& path) {
   const QString ext = QFileInfo(path).suffix().toLower();
@@ -1613,6 +1621,7 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event) {
 void MainWindow::setView(View view) {
   if (scene_.isEditor() && view != View::Top) setEditor(false);
   if (measuring_ && !solid_ && view != View::Top) setMeasuring(false);
+  if (view != View::Top) setDrawingArea(false);
   if (view != View::Top) snapMarker_->show({});
   (view == View::Top ? view2d_ : view3d_)->setChecked(true);
   scene_.setView(view);
@@ -1944,6 +1953,7 @@ void MainWindow::deleteSelected() {
 void MainWindow::keyPressEvent(QKeyEvent* event) {
   if (rideKey(event->key())) return;
   if (measureKey(event->key())) return;
+  if (areaKey(event->key())) return;
   if (event->key() != Qt::Key_Escape) return QMainWindow::keyPressEvent(event);
   landmarks_->stopPlacing();
   path_->stopSelecting();
@@ -1951,9 +1961,10 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
 
 void MainWindow::showMap(bool frame) {
   map_.cloud ? scene_.setMap(map_.cloud, heightsAbovePath(map_)) : scene_.setMap(MapCloud::Ptr(new MapCloud));
-  if (measuredIn_ != map_.cloud) measure_->clear();  // the map has moved from under them
+  if (measuredIn_ != map_.cloud) measure_->clear(), area_->clear();  // the map has moved from under them
   measuredIn_ = map_.cloud;
   measure_->setOrigin(map_.origin);
+  placeAreaTool();
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
   showLandmarks();
@@ -1976,7 +1987,7 @@ void MainWindow::showInfo() {
                                      .arg(map_.origin ? "" : "Control points in ", QString::fromStdString(crsName(map_.epsg)))
                                      .arg(map_.epsg)
                                : "") +
-                    "\nIn " + unit().name +
+                    "\nIn " + unit().name + (map_.history.localized ? "\nLocalized: the last step is done" : "") +
                     (map_.misclosure.measured() ? "\n" + QString::fromStdString(describe(map_.misclosure, unit())) : "") +
                     (gap.empty() ? "" : "\n" + QString::fromStdString(gap)));
 }
@@ -2034,6 +2045,7 @@ void MainWindow::zoomToLandmark(int landmark, bool next) {
 void MainWindow::clicked(int x, int y) {
   if (busy_) return;
   if (measuring_) return measureAt(x, y);
+  if (drawingArea_) return area_->add(scene_.fromAbove(x, y));
   if (path_->selecting()) {
     const auto at = scene_.pickPath(x, y);
     if (!at) {
@@ -2187,6 +2199,9 @@ void MainWindow::updateControls() {
   units_->setEnabled(!busy_ && !viewOnly);
   units_->setUnits(map_.units);
   undoAction_->setEnabled(!busy_ && !undo_.empty());
+  localize_->setEnabled(
+      !busy_ && map_.cloud && !viewOnly &&
+      std::count_if(map_.landmarks.begin(), map_.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); }) >= 2);
   for (auto* w : std::initializer_list<QWidget*>{slice_, sliceFrom_, sliceTo_}) w->setEnabled(scene_.isFlat());
   const bool recorded = !map_.sizes.empty();
   QString stretch = "Select a stretch of the path to move, turn or delete it.";
@@ -2244,6 +2259,8 @@ void MainWindow::updateControls() {
   }
   editorAction_->setEnabled(!busy_ && !map_.trajectory.empty());
   editorAction_->setChecked(scene_.isEditor());
+  areaAction_->setEnabled(!busy_ && map_.cloud);
+  areaAction_->setChecked(drawingArea_);
   measureAction_->setEnabled(!busy_ && map_.cloud);
   measureAction_->setChecked(measuring_ && !solid_);
   measure3Action_->setEnabled(!busy_ && map_.cloud);

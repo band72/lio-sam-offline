@@ -19,6 +19,7 @@ void MainWindow::setMeasuring(bool on, bool solid) {
   if (on && (busy_ || !map_.cloud)) on = false;
   if (on != measuring_) {
     if (on) {
+      setDrawingArea(false);
       setEditor(false);
       landmarks_->stopPlacing();
       path_->stopSelecting();

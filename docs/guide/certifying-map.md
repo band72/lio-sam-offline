@@ -78,6 +78,34 @@ height_unit: us_survey_foot          # m, ft or us_survey_foot; only for a file 
 - The [example](certifying-map-example.md)'s `cloud.las`, checked without its map and with `corners_and_poles: all`, gives
   0.8 cm horizontal and 2.8 cm vertical; with the map, 0.6 and 2.6.
 
+## Certifying a part of a site
+
+A site often has an area of interest. Put `approved-area.csv` in the submittal folder, beside `certifying-map.yaml`, and only
+that part is judged.
+
+**Draw it in the viewer:** open the map or cloud, **Tools → Approved area**, and click its corners in the top view. The outline is
+dotted. **Save…** writes the file. Or write it yourself, in the units of the control files:
+
+```
+x,y
+436470,3352155
+436530,3352155
+436530,3352205
+436470,3352205
+```
+
+- Only check points inside count. Those outside are listed with their errors.
+- A pass needs at least 20 check points inside, with heights (and x and y) for the targets set. They must reach across at least a
+  third of the outline's width and of its length.
+- A pass needs the scan to reach two thirds of the outline.
+- Points left out are counted at the top of the report, with the largest error among them.
+- A pass is refused if the outline is **cut around** bad points: a check point outside, within 3 m of a side and within the
+  outline's overall span, whose error is over twice a target.
+- The report says **Certified only within the outline**, gives its size and share of the ground the scan reached, and draws a plan with the outline
+  dotted. The summary says **within the approved area only**.
+- A file that cannot be used (fewer than 3 corners, sides that cross, not numbers) stops a pass.
+- Whoever draws the outline chooses what is certified: check that it is the area you meant.
+
 ## Settings for a submittal
 
 A file called `certifying-map.yaml` in the submittal is optional. All lines in it are optional too.

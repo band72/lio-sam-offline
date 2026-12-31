@@ -28,10 +28,12 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | | Milestone | Guide |
 |---|---|---|
 | ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure, and last move the whole map onto control | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
+| ✅ | **Localize** (the very last step): turn, shift and if asked scale the finished map so that two or more points, 2D, 3D or height only, get the coordinates they must have | [Localize](docs/guide/localize.md) |
 | ✅ | **Trajectory survey grade support**: compare the path with post-processed GNSS/INS and correct it to that, estimated accuracy, graphs; SBET, RTKLIB, NMEA, CSV, TUM in, and SBET, CSV, DXF, KML, GeoJSON, TUM out | [Trajectory](docs/guide/trajectory.md) |
 | ✅ | **Survey report**: errors at control and check points, and where along the path they occur, ASPRS accuracy statements, landmarks used, misclosure, [method of adjustment](docs/guide/methodology.md) | [Survey report](docs/guide/report.md) |
 | ✅ | **View LAS and LAZ files**: look at and measure finished clouds, such as aerial surveys, in their own unit | [The viewer](docs/guide/viewer.md#las-and-laz-files) |
 | ✅ | **Check any vendor's LAS or LAZ**: accuracy at surveyed points, by ASPRS 2024 and NSSDA | [Checking automatically](docs/guide/certifying-map.md#a-las-or-laz-from-another-maker) |
+| ✅ | **Certify a part of a site**: an area of interest, outlined with dots in the viewer and the report | [Certifying a part](docs/guide/certifying-map.md#certifying-a-part-of-a-site) |
 | ✅ | **Export slices**: only chosen elevations, or all but those | [Files and export](docs/guide/files.md) |
 | ✅ | **IMU mounting picture**: see how the IMU sits on a car or backpack while you set its rotation | [Sensors](docs/guide/sensors.md#see-it-in-the-viewer) |
 | ✅ | **ROS 1 and ROS 2 recordings**: `.bag`, `.db3` and `.mcap`, whole or split | [Recordings](docs/guide/recordings.md) |
@@ -49,7 +51,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | **[Step-by-step guide](docs/guide/step-by-step.md)** · **[Example project](docs/guide/example-project.md)** | | |
 | [Install](docs/guide/install.md) | [The viewer: 2D and 3D](docs/guide/viewer.md) | [All settings](docs/guide/settings.md) |
 | [Quick start](docs/guide/quick-start.md) | [Editing the path](docs/guide/editing.md) | [Command line](docs/guide/command-line.md) |
-| [Recordings](docs/guide/recordings.md) · [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) | [Files and export](docs/guide/files.md) |
+| [Recordings](docs/guide/recordings.md) · [Sensors](docs/guide/sensors.md) | [Control points](docs/guide/control-points.md) · [Localize](docs/guide/localize.md) | [Files and export](docs/guide/files.md) |
 | [Troubleshooting](docs/guide/troubleshooting.md) | [Georeferencing and LAS](docs/guide/georeference.md) | [Development](docs/guide/development.md) |
 | | [Survey report](docs/guide/report.md) | [Trajectory and its formats](docs/guide/trajectory.md) |
 

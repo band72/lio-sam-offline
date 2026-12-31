@@ -410,6 +410,34 @@ TEST(CertifyingMapReview, ALockedFolderFailsAlone) {
   fs::remove_all(in), fs::remove_all(out);
 }
 
+TEST(CertifyingMapReview, APointThatLocalizedTheMapIsNotACheckPoint) {
+  Map map = surveyed(kOffsets);
+  map.history.localizedFrom.push_back({"other name", map.landmarks[0].surveyed, true});
+  const auto v = verify(map, map.landmarks, {});
+  EXPECT_EQ(v.check.points, 3u);
+  EXPECT_TRUE(says(v, "shaped"));
+}
+
+TEST(CertifyingMapReview, AnAreaPassesOnlyOnTwentyHeights) {
+  std::vector<V> offsets(25, V(0.01, 0.01, 0.01));
+  Map map = surveyed(offsets);
+  for (std::size_t i = 1; i < map.landmarks.size(); ++i) map.landmarks[i].hasHeight = false;
+  Criteria criteria;
+  criteria.targetV = 0.05;
+  criteria.area = {{436499, 3352199}, {436550, 3352199}, {436550, 3352203}, {436499, 3352203}};
+  EXPECT_EQ(verify(map, map.landmarks, criteria).verdict, Verdict::NotVerified);
+}
+
+TEST(CertifyingMap, JudgesAMapWithinItsApprovedAreaOnly) {
+  std::string report;
+  const auto summary =
+      runWith("approved-area.csv", "x,y\n436499,3352199\n436503,3352199\n436503,3352203\n436499,3352203\n", &report);
+  EXPECT_EQ(summary.results.at(0).verification.check.points, 2u);
+  EXPECT_NE(report.find("Only the area within the outline"), std::string::npos);
+  EXPECT_NE(report.find("of the ground the scan reached"), std::string::npos);
+  EXPECT_NE(report.find("survey-report.html covers the whole map"), std::string::npos);
+}
+
 TEST(CertifyingMapReview, SaysWhichMapsWereNotChecked) {
   const auto in = threeSubmittals();
   write(in / "control-points.csv", contents(in / "alpha" / "control-points.csv"));

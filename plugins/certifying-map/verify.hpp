@@ -11,6 +11,8 @@ namespace lio_sam_offline {
 // check points were surveyed themselves.
 struct Criteria {
   double targetH = 0, targetV = 0, surveyH = 0, surveyV = 0;
+  // Corners of the only part of the site to judge, full coordinates; empty: the whole site. See plugins/approved-area.
+  std::vector<Eigen::Vector2d> area = {};
 };
 
 struct Deficiency {
@@ -29,6 +31,8 @@ struct PointResult {
   bool hasFlat = true;   // x and y were measured
   bool counted = false;  // in the accuracy
   std::string note;
+  Eigen::Vector2d at = Eigen::Vector2d::Zero();  // where it was surveyed
+  bool outside = false;                          // of the approved area
 };
 
 struct Verification {

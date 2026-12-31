@@ -60,6 +60,7 @@
 #include "../../tests/made_up_ouster.hpp"
 #include "../../tests/map_maker.hpp"
 #include "../../tests/synthetic.hpp"
+#include "area_tool.hpp"
 #include "audit_window.hpp"
 #include "seal_dialog.hpp"
 #include "coordinates.hpp"
@@ -540,6 +541,60 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.addLandmark(0, "A", Eigen::Vector3d(0, 1, 0)); }), QString());
     QVERIFY(result(w, [&] { w.moveWholeMap(); }).contains("at least two"));
     QVERIFY(!w.map().origin && !pressable(w, "reset"));
+  }
+
+  void localizesAsTheVeryLastStep() {
+    MainWindow w;
+    auto* action = w.findChild<QAction*>("localize");
+    QVERIFY(action && !action->isEnabled());
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    const auto truth = [](const Eigen::Vector3d& p) -> Eigen::Vector3d {
+      return Eigen::AngleAxisd(M_PI / 6, Eigen::Vector3d::UnitZ()) * p + Eigen::Vector3d(1000, 2000, 5);
+    };
+    // Map points 0 and 100 are one metre left of the path at its ends.
+    QCOMPARE(result(w, [&] { w.addLandmark(0, "A", truth({0, 1, 0})); }), QString());
+    QVERIFY(!action->isEnabled());  // one point cannot say which way the map points
+    QCOMPARE(result(w, [&] { w.addLandmark(100, "B", truth({100, 3, 0})); }), QString());
+    QVERIFY(action->isEnabled() && menuLine(w, {"Tools", "Localize: the very last step…"}) == action);
+
+    // The solution is shown before anything changes.
+    action->trigger();
+    auto* dialog = w.findChild<QDialog*>("localizeDialog");
+    QVERIFY(dialog);
+    auto* report = dialog->findChild<QPlainTextEdit*>("localizeReport");
+    auto* apply = dialog->findChild<QPushButton*>("localizeApply");
+    auto* scale = dialog->findChild<QCheckBox*>("localizeScale");
+    QVERIFY(report && apply && scale);
+    QVERIFY2(report->toPlainText().contains("turned +30.0"), qPrintable(report->toPlainText()));
+    QVERIFY(report->toPlainText().contains("dN") && !w.map().origin);
+    scale->setChecked(true);
+    QVERIFY(report->toPlainText().contains("at least 3") && !apply->isEnabled());
+    scale->setChecked(false);
+    QVERIFY(apply->isEnabled());
+    QCOMPARE(result(w, [&] { apply->click(); }), QString());
+    QVERIFY(w.map().origin && w.map().history.localized);
+    for (const auto& l : w.map().landmarks) QVERIFY(surveyError(w.map(), l).value_or(1) < 1e-3);
+    QCOMPARE(w.trail().steps().back().step, std::string("localize"));
+    QVERIFY(w.findChild<QLabel*>("mapInfo")->text().contains("Localized"));
+
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!w.map().origin && !w.map().history.localized);
+    QVERIFY(!w.findChild<QLabel*>("mapInfo")->text().contains("Localized"));
+    QCOMPARE(result(w, [&] { w.localizeMap({}); }), QString());
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("localized")); }), QString());
+
+    MainWindow other;
+    QCOMPARE(result(other, [&] { other.openMapAt(at("localized")); }), QString());
+    QVERIFY(other.map().history.localized);
+    QVERIFY(result(other, [&] { other.localizeMap({}); }).contains("already"));  // not twice by accident
+    other.findChild<QAction*>("localize")->trigger();
+    auto* second = other.findChild<QDialog*>("localizeDialog");
+    QVERIFY(second);
+    auto* again = second->findChild<QCheckBox*>("localizeAgain");
+    QVERIFY(again && !again->isHidden() && !second->findChild<QPushButton*>("localizeApply")->isEnabled());
+    again->setChecked(true);
+    QCOMPARE(result(other, [&] { second->findChild<QPushButton*>("localizeApply")->click(); }), QString());
+    QCOMPARE(other.map().history.localized->times, 2);
   }
 
   // The menu line at the end of a way through the menus, such as {"File", "Export", "Map…"}.
@@ -2464,6 +2519,74 @@ class ViewerTest : public QObject {
     QVERIFY(result(w, [&] { w.runCertifyingMapAt(in, out); }).contains("already holds files"));
   }
 
+  void drawsAnApprovedArea() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    auto* action = w.findChild<QAction*>("approvedArea");
+    QVERIFY(action && !action->isEnabled());
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    QVERIFY(action->isEnabled());
+    action->trigger();
+    QVERIFY(w.isDrawingArea() && action->isChecked());
+    QCOMPARE(w.scene().view(), View::Top);
+    AreaTool& tool = w.approvedArea();
+    auto* save = w.findChild<QPushButton*>("saveArea");
+    QVERIFY(!save->isEnabled());
+    // A click in the view is a corner.
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    auto* mouse = s.window()->GetInteractor();
+    drag(mouse, {300, 200}, {300, 200});
+    QTest::qWait(10);
+    QCOMPARE(int(tool.corners().size()), 1);
+    tool.clear();
+    for (const auto& c : {Eigen::Vector2d(0, 0), Eigen::Vector2d(40, 0), Eigen::Vector2d(40, 20), Eigen::Vector2d(0, 20)})
+      tool.add(c);
+    QVERIFY(save->isEnabled());
+    QVERIFY(w.findChild<QLabel*>("areaSize")->text().contains("800"));
+    s.lookAt({20, 10, 0});
+    s.window()->Render();
+    // A dot every 10 pixels or so along the outline, however near or far the view is.
+    const auto around = [&] {
+      double out = 0;
+      for (std::size_t i = 0; i < 4; ++i) {
+        const auto a = tool.corners()[i], b = tool.corners()[(i + 1) % 4];
+        out += (s.toPixels({b.x(), b.y(), 0}) - s.toPixels({a.x(), a.y(), 0})).norm();
+      }
+      return out;
+    };
+    QVERIFY2(std::abs(tool.dots() - around() / 10) <= 4, qPrintable(QString("%1 %2").arg(tool.dots()).arg(around())));
+    // Escape leaves the tool; the outline stays.
+    QTest::keyClick(&w, Qt::Key_Escape);
+    QVERIFY(!w.isDrawingArea());
+    QCOMPARE(int(tool.corners().size()), 4);
+    // Saved in full coordinates, and read back.
+    tool.save(at("approved-area.csv"));
+    QFile file(at("approved-area.csv"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QVERIFY(file.readAll().startsWith("x,y\n"));
+    tool.clear();
+    tool.open(at("approved-area.csv"));
+    QCOMPARE(int(tool.corners().size()), 4);
+    QVERIFY((tool.corners()[2] - Eigen::Vector2d(40, 20)).norm() < 0.01);
+    // It is saved in the map's unit of the moment, also when that changes with the tool on.
+    w.setDrawingArea(true);
+    w.setUnits(Units::UsSurveyFeet);
+    tool.clear();
+    for (const auto& c : {Eigen::Vector2d(0, 0), Eigen::Vector2d(100, 0), Eigen::Vector2d(100, 100)}) tool.add(c);
+    tool.save(at("feet-area.csv"));
+    QFile feet(at("feet-area.csv"));
+    QVERIFY(feet.open(QIODevice::ReadOnly));
+    const QByteArray written = feet.readAll();
+    // The second corner is 100 m east of the first: 328.083 US survey feet.
+    const auto lines = written.split('\n');
+    const double east = lines[2].split(',')[0].toDouble() - lines[1].split(',')[0].toDouble();
+    QVERIFY2(std::abs(east - 328.083) < 0.002, written.constData());
+    w.setMeasuring(true);
+    QVERIFY(!w.isDrawingArea());
+  }
+
   void opensLasFilesForLookingAt() {
     std::vector<las_file::P> points;
     for (int i = 0; i < 200; ++i)
@@ -2578,7 +2701,7 @@ class ViewerTest : public QObject {
     for (const char* name : {"import", "openFolder", "openFile",         "saveMap",         "saveMapAs",   "closeMap",
                              "exit",   "export",     "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors",
                              "report", "run",        "settings",         "georeference",    "undo",        "measure",
-                             "snap",   "pathShift",  "measure3d",        "certifyingMap",   "openLas"})
+                             "snap",   "pathShift",  "measure3d",        "certifyingMap",   "openLas",     "localize"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");

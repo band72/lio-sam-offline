@@ -105,8 +105,8 @@ Map inUnits(const Map& map, double metres) {
     if (l.surveyed) *l.surveyed /= metres;
     for (auto& s : l.seen) s.local /= metres;
   }
-  for (auto* points :
-       {&out.history.placedBy, &out.history.levelledBy, &out.history.landmarks, &out.history.lastAdjust, &out.history.editedAt})
+  for (auto* points : {&out.history.placedBy, &out.history.levelledBy, &out.history.landmarks, &out.history.lastAdjust,
+                       &out.history.editedAt, &out.history.localizedFrom})
     for (auto& p : *points)
       if (p.surveyed) *p.surveyed /= metres;
   out.misclosure.error /= metres, out.misclosure.corrected /= metres, out.misclosure.length /= metres;
@@ -354,14 +354,21 @@ std::string methodSection(const Map& map) {
               "map, so the estimated accuracy is too. It is not a measured accuracy.</p>\n"
             : "<p class=note>Global test passed: everything agrees as well as the standard deviations above expect.</p>\n";
   }
+  const double scale = history.localized ? history.localized->scale : 1;
+  if (history.localized)
+    out += "<p>The map was localized: turned about the vertical and shifted" +
+           (scale != 1 ? format(", and scaled horizontally by %.6f,", scale) : std::string()) +
+           " onto control, by unweighted least squares, without bending or tilting it.</p>\n";
   if (history.movedWhole)
     out +=
         "<p>Last, the finished map was shifted and turned about the vertical as a whole onto control, by unweighted least squares, "
         "without bending it.</p>\n";
   return out +
          "<p class=note>The standard deviations are fixed in the program. They were not taken from the survey of the control, nor "
-         "estimated from this map. No scale is estimated: distances are as measured, not reduced to the grid. The accuracy of the "
-         "map is what independent check points show.</p>\n";
+         "estimated from this map. " +
+         (scale != 1 ? "Localizing scaled distances seen from above, but not heights, as said above. "
+                     : "No scale is estimated: distances are as measured, not reduced to the grid. ") +
+         "The accuracy of the map is what independent check points show.</p>\n";
 }
 
 struct Line {
@@ -831,7 +838,11 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                                 : history.edited               ? ", then edited"
                                                                : "") +
                                (history.edited && map.unadjusted.empty() ? " by hand" : "") +
-                               (whole ? ", then moved as a whole onto control points" : "")},
+                               (whole ? ", then moved as a whole onto control points" : "") +
+                               (!history.localized ? std::string()
+                                : history.localized->scale == 1
+                                    ? std::string(", then localized")
+                                    : format(", then localized and scaled horizontally by %.6f", history.localized->scale))},
                 {"Audit trail", trailText(map.audit)},
                 {"Notes", safe(details.notes)}});
 
@@ -930,7 +941,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
       warn("The check points are off in the same direction, on average ΔE " + difference(check.mean.x()) + ", ΔN " +
            difference(check.mean.y()) + (check.heights > 0 ? ", ΔH " + difference(check.mean.z()) : "") + m +
            ". Find the cause of this systematic error, such as another height system or a wrong antenna offset.");
-  } else if (control.points > 0 && (fitted || whole))
+  } else if (control.points > 0 && (fitted || whole || history.localized))
     warn(
         "No independent check points. The map was fitted to the control points, so their small errors do not show how accurate it is elsewhere.");
   else if (control.points == 0)

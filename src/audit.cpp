@@ -306,6 +306,7 @@ std::string titleOf(const AuditStep& s) {
                                                             {"landmarks", "Landmarks changed"},
                                                             {"adjust", "Adjust map"},
                                                             {"move-whole", "Whole map moved to control"},
+                                                            {"localize", "Localized"},
                                                             {"reference", "Corrected to a reference"},
                                                             {"edit", "Path moved by hand"},
                                                             {"heights", "Heights changed by hand"},

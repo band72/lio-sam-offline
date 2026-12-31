@@ -100,7 +100,7 @@ void MainWindow::makeMenu() {
   for (auto* l : layers_) press(layers, l, l->text());
   auto* panels = view->addMenu("Panels");
   for (auto* d : findChildren<QDockWidget*>())
-    if (d != nodeDock_ && d != measureDock_ && d != shiftDock_) panels->addAction(d->toggleViewAction());
+    if (d != nodeDock_ && d != measureDock_ && d != areaDock_ && d != shiftDock_) panels->addAction(d->toggleViewAction());
   view->addSeparator();
   auto* full = view->addAction("Full screen", this, [this] { setWindowState(windowState() ^ Qt::WindowFullScreen); });
   full->setShortcut(QKeySequence("F11"));
@@ -123,9 +123,11 @@ void MainWindow::makeMenu() {
   tools->addAction(measure3Action_);
   snapAction_->setShortcut(QKeySequence("F3"));
   tools->addAction(snapAction_);
+  tools->addAction(areaAction_);
   tools->addSeparator();
   press(tools, named("adjust"), "Adjust map");
   press(tools, named("moveWhole"), "Last step: move whole map to control");
+  tools->addAction(localize_);
   tools->addAction(georeference_);
   tools->addSeparator();
   press(tools, named("useGps"), "Compare with the bag's GPS");

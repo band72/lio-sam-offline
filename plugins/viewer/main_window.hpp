@@ -13,6 +13,7 @@
 #include "lio_sam_offline/seal.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "control_lines.hpp"
+#include "localize.hpp"
 #include "scene.hpp"
 #include "shift.hpp"
 #include "snap_landmark.hpp"
@@ -33,6 +34,8 @@ class QFrame;
 class QSlider;
 
 namespace lio_sam_offline {
+
+class AreaTool;
 
 class AuditWindow;
 class HelpWindow;
@@ -99,11 +102,17 @@ class MainWindow : public QMainWindow {
   // Surveyed coordinates from CSV, in this system and unit. See importControl().
   void importLandmarksFrom(const QString& path, int epsg = 0, Units units = Units::System);
   void moveWholeMap();  // the last step: onto the control points, without bending the path
-  void adjustMap();     // starts from the map before the last adjustment, with any path edits
-  void resetMap();      // back to the map as opened, keeping the landmarks
+  // Turns, shifts and if asked scales the finished map onto its surveyed points. In plugins/localize.
+  void localizeMap(const LocalizeOptions& options);
+  void adjustMap();  // starts from the map before the last adjustment, with any path edits
+  void resetMap();   // back to the map as opened, keeping the landmarks
 
   // Measures distances and areas from above, or with `solid` distances in 3D. In plugins/measure.
   void setMeasuring(bool on, bool solid = false);
+  // Tools → Approved area, of plugins/approved-area: clicks in the top view add corners of the outline.
+  void setDrawingArea(bool on);
+  bool isDrawingArea() const { return drawingArea_; }
+  AreaTool& approvedArea() { return *area_; }
   bool isMeasuring() const { return measuring_; }
   bool isMeasuring3d() const { return measuring_ && solid_; }
   std::vector<std::string> measureLabels() const;  // written beside the measurements
@@ -224,6 +233,10 @@ class MainWindow : public QMainWindow {
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
+  void makeAreaTool();  // once, with the other tools
+  bool areaKey(int key);
+  void placeAreaTool();  // the outline's tool to where the map is and what it counts in
+  void chooseAreaFile(bool save);
   void useFlatOnce();
   std::optional<PathShift> shiftSince(ShiftSince since) const;  // nothing if there is nothing to compare with
   void openShift(ShiftSince since);
@@ -240,6 +253,7 @@ class MainWindow : public QMainWindow {
   void chooseSettings();
   void runOrStop();
   void chooseCertifyingMap();
+  void chooseLocalize();  // shows what localizing would do, before doing it
   void chooseMapFolder();
   void chooseMapFile();
   void chooseLas();
@@ -300,7 +314,8 @@ class MainWindow : public QMainWindow {
   TrajectoryPanel* trajectory_;
   QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
   NodePanel* nodes_;
-  QAction *editorAction_, *sealAction_, *checkSealAction_, *measureAction_, *measure3Action_, *snapAction_, *shiftAction_;
+  QAction *editorAction_, *sealAction_, *checkSealAction_, *measureAction_, *measure3Action_, *snapAction_, *shiftAction_,
+      *localize_;
   MeasurePanel* measure_;
   QDockWidget* measureDock_;
   ShiftPanel* shiftPanel_;
@@ -311,7 +326,11 @@ class MainWindow : public QMainWindow {
   std::unique_ptr<MeasureOverlay> overlay_;
   std::unique_ptr<SnapMarker> snapMarker_;
   bool measuring_ = false, measureHid_ = false;  // the panel for stretches
-  bool solid_ = false;                           // measuring in 3D
+  AreaTool* area_ = nullptr;
+  QDockWidget* areaDock_ = nullptr;
+  QAction* areaAction_ = nullptr;
+  bool drawingArea_ = false;
+  bool solid_ = false;  // measuring in 3D
   MapCloud::Ptr measuredIn_;
   std::size_t node_ = 0;             // selected in the editor
   std::optional<std::size_t> scan_;  // chosen there
