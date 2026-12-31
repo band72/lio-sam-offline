@@ -143,7 +143,8 @@ imported from a file offers **Point**. In a map of several million points the ma
 
 ### Snap
 **Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. It works in the Top view while you measure or
-place landmarks, and in every view with [Measure in 3D](#measuring-in-3d). In the Top view a marker shows what a click within 10 pixels would take.
+place landmarks, and in every view with [Measure in 3D](#measuring-in-3d). In the Top view a marker shows
+what a click within 10 pixels would take.
 
 | Marker | Takes |
 |---|---|
