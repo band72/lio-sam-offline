@@ -543,6 +543,60 @@ class ViewerTest : public QObject {
     QVERIFY(!w.map().origin && !pressable(w, "reset"));
   }
 
+  void localizesAsTheVeryLastStep() {
+    MainWindow w;
+    auto* action = w.findChild<QAction*>("localize");
+    QVERIFY(action && !action->isEnabled());
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    const auto truth = [](const Eigen::Vector3d& p) -> Eigen::Vector3d {
+      return Eigen::AngleAxisd(M_PI / 6, Eigen::Vector3d::UnitZ()) * p + Eigen::Vector3d(1000, 2000, 5);
+    };
+    // Map points 0 and 100 are one metre left of the path at its ends.
+    QCOMPARE(result(w, [&] { w.addLandmark(0, "A", truth({0, 1, 0})); }), QString());
+    QVERIFY(!action->isEnabled());  // one point cannot say which way the map points
+    QCOMPARE(result(w, [&] { w.addLandmark(100, "B", truth({100, 3, 0})); }), QString());
+    QVERIFY(action->isEnabled() && menuLine(w, {"Tools", "Localize: the very last step…"}) == action);
+
+    // The solution is shown before anything changes.
+    action->trigger();
+    auto* dialog = w.findChild<QDialog*>("localizeDialog");
+    QVERIFY(dialog);
+    auto* report = dialog->findChild<QPlainTextEdit*>("localizeReport");
+    auto* apply = dialog->findChild<QPushButton*>("localizeApply");
+    auto* scale = dialog->findChild<QCheckBox*>("localizeScale");
+    QVERIFY(report && apply && scale);
+    QVERIFY2(report->toPlainText().contains("turned +30.0"), qPrintable(report->toPlainText()));
+    QVERIFY(report->toPlainText().contains("dN") && !w.map().origin);
+    scale->setChecked(true);
+    QVERIFY(report->toPlainText().contains("at least 3") && !apply->isEnabled());
+    scale->setChecked(false);
+    QVERIFY(apply->isEnabled());
+    QCOMPARE(result(w, [&] { apply->click(); }), QString());
+    QVERIFY(w.map().origin && w.map().history.localized);
+    for (const auto& l : w.map().landmarks) QVERIFY(surveyError(w.map(), l).value_or(1) < 1e-3);
+    QCOMPARE(w.trail().steps().back().step, std::string("localize"));
+    QVERIFY(w.findChild<QLabel*>("mapInfo")->text().contains("Localized"));
+
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!w.map().origin && !w.map().history.localized);
+    QVERIFY(!w.findChild<QLabel*>("mapInfo")->text().contains("Localized"));
+    QCOMPARE(result(w, [&] { w.localizeMap({}); }), QString());
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("localized")); }), QString());
+
+    MainWindow other;
+    QCOMPARE(result(other, [&] { other.openMapAt(at("localized")); }), QString());
+    QVERIFY(other.map().history.localized);
+    QVERIFY(result(other, [&] { other.localizeMap({}); }).contains("already"));  // not twice by accident
+    other.findChild<QAction*>("localize")->trigger();
+    auto* second = other.findChild<QDialog*>("localizeDialog");
+    QVERIFY(second);
+    auto* again = second->findChild<QCheckBox*>("localizeAgain");
+    QVERIFY(again && !again->isHidden() && !second->findChild<QPushButton*>("localizeApply")->isEnabled());
+    again->setChecked(true);
+    QCOMPARE(result(other, [&] { second->findChild<QPushButton*>("localizeApply")->click(); }), QString());
+    QCOMPARE(other.map().history.localized->times, 2);
+  }
+
   // The menu line at the end of a way through the menus, such as {"File", "Export", "Map…"}.
   static QAction* menuLine(MainWindow& w, const QStringList& way) {
     QList<QAction*> lines = w.menuBar()->actions();
@@ -2636,7 +2690,7 @@ class ViewerTest : public QObject {
     for (const char* name : {"import", "openFolder", "openFile",         "saveMap",         "saveMapAs",   "closeMap",
                              "exit",   "export",     "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors",
                              "report", "run",        "settings",         "georeference",    "undo",        "measure",
-                             "snap",   "pathShift",  "measure3d",        "certifyingMap",   "openLas"})
+                             "snap",   "pathShift",  "measure3d",        "certifyingMap",   "openLas",     "localize"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");

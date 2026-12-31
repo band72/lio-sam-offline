@@ -41,8 +41,8 @@ std::vector<ScanPlace> placesOf(const Map& map) {
   return out;
 }
 
-// How the scanner moved on from place i, in metres per second along its axes there.
-Eigen::Vector3f velocityAt(const std::vector<ScanPlace>& places, std::size_t i) {
+// How the scanner moved on from place i, in metres per second along its axes there. `scaled`: see LocalizeRecord.
+Eigen::Vector3f velocityAt(const std::vector<ScanPlace>& places, std::size_t i, const Eigen::Vector3d& scaled) {
   constexpr double kFarApart = 1;  // seconds: too long to tell the speed at one end
   const auto between = [&](std::size_t a, std::size_t b) -> std::optional<Eigen::Vector3d> {
     const double t = double(places[b].timeNs - places[a].timeNs) * 1e-9;
@@ -53,7 +53,7 @@ Eigen::Vector3f velocityAt(const std::vector<ScanPlace>& places, std::size_t i) 
   if (i + 1 < places.size()) v = between(i, i + 1);
   if (!v && i > 0) v = between(i - 1, i);
   if (!v) return Eigen::Vector3f::Zero();
-  return (places[i].pose.linear().transpose() * *v).cast<float>();
+  return (places[i].pose.linear().transpose() * v->cwiseQuotient(scaled)).cast<float>();
 }
 
 // The points kept so far. In each cube, the one measured from closest by.
@@ -149,7 +149,11 @@ Rebuilt rebuildMap(const Map& map, const std::string& bag, const Config& config,
   if (map.trajectory.empty()) throw std::runtime_error("this map has no path to put the scans on");
   auto places = placesOf(map);
   std::vector<Eigen::Vector3f> velocities;
-  for (std::size_t i = 0; i < places.size(); ++i) velocities.push_back(velocityAt(places, i));
+  // A map that was localized with a scale is that much wider than measured, and so are the points put on its path.
+  const double scale = map.history.localized ? map.history.localized->scale : 1;
+  const Eigen::Vector3d scaled(scale, scale, 1);
+  const Eigen::Vector3f wider = scaled.cast<float>();
+  for (std::size_t i = 0; i < places.size(); ++i) velocities.push_back(velocityAt(places, i, scaled));
   // Older maps kept only a rounded time.
   constexpr std::int64_t kSame = 1000;
   std::size_t next = 0, wanted = 0;
@@ -170,7 +174,9 @@ Rebuilt rebuildMap(const Map& map, const std::string& bag, const Config& config,
     if (!cloud) return;
     const auto& at = places[w.place];
     const Eigen::Isometry3f pose = at.pose.cast<float>();
-    for (const auto& p : *cloud) kept.add(pose * p.getVector3fMap(), p.intensity, p.getVector3fMap().norm(), at.keyframe);
+    for (const auto& p : *cloud)
+      kept.add(pose.translation() + wider.cwiseProduct(pose.linear() * p.getVector3fMap()), p.intensity,
+               p.getVector3fMap().norm(), at.keyframe);
     out.measured += cloud->size();
     ++out.scans;
   };

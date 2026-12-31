@@ -13,6 +13,7 @@
 #include "lio_sam_offline/seal.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "control_lines.hpp"
+#include "localize.hpp"
 #include "scene.hpp"
 #include "shift.hpp"
 #include "snap_landmark.hpp"
@@ -101,8 +102,10 @@ class MainWindow : public QMainWindow {
   // Surveyed coordinates from CSV, in this system and unit. See importControl().
   void importLandmarksFrom(const QString& path, int epsg = 0, Units units = Units::System);
   void moveWholeMap();  // the last step: onto the control points, without bending the path
-  void adjustMap();     // starts from the map before the last adjustment, with any path edits
-  void resetMap();      // back to the map as opened, keeping the landmarks
+  // Turns, shifts and if asked scales the finished map onto its surveyed points. In plugins/localize.
+  void localizeMap(const LocalizeOptions& options);
+  void adjustMap();  // starts from the map before the last adjustment, with any path edits
+  void resetMap();   // back to the map as opened, keeping the landmarks
 
   // Measures distances and areas from above, or with `solid` distances in 3D. In plugins/measure.
   void setMeasuring(bool on, bool solid = false);
@@ -249,6 +252,7 @@ class MainWindow : public QMainWindow {
   void chooseSettings();
   void runOrStop();
   void chooseCertifyingMap();
+  void chooseLocalize();  // shows what localizing would do, before doing it
   void chooseMapFolder();
   void chooseMapFile();
   void chooseLas();
@@ -309,7 +313,8 @@ class MainWindow : public QMainWindow {
   TrajectoryPanel* trajectory_;
   QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
   NodePanel* nodes_;
-  QAction *editorAction_, *sealAction_, *checkSealAction_, *measureAction_, *measure3Action_, *snapAction_, *shiftAction_;
+  QAction *editorAction_, *sealAction_, *checkSealAction_, *measureAction_, *measure3Action_, *snapAction_, *shiftAction_,
+      *localize_;
   MeasurePanel* measure_;
   QDockWidget* measureDock_;
   ShiftPanel* shiftPanel_;

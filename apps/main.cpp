@@ -26,6 +26,7 @@
 #include "lio_sam_offline/seal.hpp"
 #include "../src/platform.hpp"
 #include "control_lines.hpp"
+#include "localize.hpp"
 #include "../src/text_file.hpp"
 #include "board_report.hpp"
 #include "point_errors.hpp"
@@ -47,6 +48,8 @@ constexpr const char* kUsage =
     "                              [--units UNITS]\n"
     "       lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline move-to-control MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]\n"
+    "       lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [--source POINTS.csv] [--scale yes] [--again yes]\n"
+    "                              [--epsg CODE] [--units UNITS]   the very last step; see localize --help\n"
     "       lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]\n"
     "                              [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]\n"
@@ -74,6 +77,20 @@ constexpr const char* kUsage =
     "                   [--units UNITS] [--accuracy-file FILE] [--gps-topic TOPIC]\n"
     "Commands that change a map, export or seal also take [--by NAME] and [--reason TEXT], for its audit trail.\n"
     "UNITS: metres, us-survey-feet, or system (those of the coordinate system)\n";
+
+constexpr const char* kLocalizeHelp =
+    "usage: lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [options]\n"
+    "The very last step, after all adjustments: turns the finished map about the vertical, shifts it and, if asked,\n"
+    "scales it horizontally, so that its points get the coordinates that they must have. It is never tilted.\n"
+    "MAP is left as it is; the localized map is written to FOLDER.\n"
+    "  --control POINTS.csv  the coordinates to be: name,x,y,z[,use]. Leave z blank for a horizontal point; use is\n"
+    "                        control, horizontal, vertical (height only) or check (not used, to test the result)\n"
+    "  --source POINTS.csv   where points are in MAP now, name,x,y,z, for those that are not placed as landmarks\n"
+    "  --scale yes           also solve for a horizontal scale; takes 3 points with x and y, without it 2\n"
+    "  --again yes           localize a map that already has been\n"
+    "  --epsg CODE           the system of the --control points, if it is a named one other than the map's\n"
+    "  --units UNITS         of the files: metres, us-survey-feet or system\n"
+    "  --by NAME, --reason TEXT   for the audit trail\n";
 
 volatile std::sig_atomic_t interrupted = 0;
 
@@ -274,6 +291,35 @@ int moveWhole(const std::string& path, const Options& options) {
   if (m.farEnd > kFarEndNoticeable)
     std::printf("note: the points are close together for a path this long: %.2f %s at one of them means %.2f %s at the far end\n",
                 0.05 / u.metres, u.label, m.farEnd / u.metres, u.label);
+  std::printf("map: %s\n", out.c_str());
+  return 0;
+}
+
+int localizeMap(const std::string& path, const Options& options) {
+  const std::string out = get(options, "--out"), control = get(options, "--control"), source = get(options, "--source");
+  for (const char* name : {"--scale", "--again"})
+    if (options.count(name) && get(options, name) != "yes")
+      throw std::runtime_error(std::string(name) + ": only yes is possible");
+  checkOutputFolder(out);
+  Map map = openMap(path);
+  applyUnits(options, map);
+  LocalizeOptions o;
+  o.scale = options.count("--scale") > 0, o.again = options.count("--again") > 0, o.epsg = epsgOf(options);
+  const double metres = unitOf(map.units, o.epsg ? o.epsg : map.epsg).metres;
+  std::vector<AuditFile> files = fingerprint(control);
+  if (!source.empty()) {  // in the map's own coordinates, so in its own unit
+    o.sources = readLandmarks(source, unitOf(map.units, map.epsg).metres);
+    files.push_back(fingerprintFile(source));
+  }
+  const LocalizePlan plan = planLocalization(map, readLandmarks(control, metres), o);
+  Map result = applyLocalization(map, plan);
+  result.audit = map.audit;
+  std::string details = describeLocalization(plan, {1, "m", "metres"});  // the trail is in metres
+  for (auto at = details.find('\n'); at != std::string::npos; at = details.find('\n')) details.replace(at, 1, "; ");
+  record(result.audit, noteOf(options, "localize", details, files), &map, &result);
+  saveMap(result, out);
+  std::fputs(describeLocalization(plan, unitOf(result.units, result.epsg)).c_str(), stdout);
+  if (result.epsg != 0) std::printf("coordinate system: %s (EPSG:%d)\n", crsName(result.epsg).c_str(), result.epsg);
   std::printf("map: %s\n", out.c_str());
   return 0;
 }
@@ -680,6 +726,7 @@ int run(const std::vector<std::string>& args) {
     return 0;
   }
   if (args.size() < 2) return -1;
+  if (args.size() == 2 && args[0] == "localize" && args[1] == "--help") return std::fputs(kLocalizeHelp, stdout), 0;
   if (args[0] == "systems" && args.size() == 2) return listSystems(args[1]);
   const std::size_t first =
       args[0] == "seal"
@@ -723,6 +770,11 @@ int run(const std::vector<std::string>& args) {
     return only({"--out", "--control", "--epsg", "--units", "--by", "--reason"}) ? adjustMap(args[1], options) : -1;
   if (args[0] == "move-to-control")
     return only({"--out", "--control", "--epsg", "--units", "--by", "--reason"}) ? moveWhole(args[1], options) : -1;
+  if (args[0] == "localize")
+    return only({"--out", "--control", "--source", "--scale", "--again", "--epsg", "--units", "--by", "--reason"}) &&
+                   has("--control")
+               ? localizeMap(args[1], options)
+               : -1;
   if (args[0] == "report")
     return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes", "--units",
                  "--survey-accuracy", "--point-errors", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file",

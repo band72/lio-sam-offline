@@ -9,6 +9,7 @@
 #include "../src/platform.hpp"
 #include "bag_writer.hpp"
 #include "lio_sam_offline/mapper.hpp"
+#include "localize.hpp"
 #include "lio_sam_offline/path_edit.hpp"
 #include "lio_sam_offline/rebuild.hpp"
 #include "synthetic.hpp"
@@ -111,6 +112,25 @@ TEST_F(Rebuild, ThinsToTheSpacing) {
     EXPECT_LT(r.map.cloud->size(), before);
     EXPECT_EQ(r.measured, 40u * 1800 * 16);
     before = r.map.cloud->size();
+  }
+}
+TEST_F(Rebuild, KeepsTheScaleOfALocalizedMap) {
+  constexpr double k = 1.01;  // far more than real, so that it shows
+  LocalizeOptions o;
+  o.scale = true;
+  std::vector<Landmark> targets;
+  for (const Vector3d& p : {Vector3d(0, 0, 0), Vector3d(10, 0, 0), Vector3d(0, 10, 0)}) {
+    const std::string name = "P" + std::to_string(targets.size());
+    o.sources.push_back({name, {}, p});
+    targets.push_back({name, {}, Vector3d(k * p.x(), k * p.y(), 0)});
+  }
+  const Map wide = applyLocalization(*map_, planLocalization(*map_, targets, o));
+  const auto a = rebuildMap(*map_, bag(), config_, {0, true, 0}).map, b = rebuildMap(wide, bag(), config_, {0, true, 0}).map;
+  ASSERT_EQ(a.cloud->size(), b.cloud->size());
+  for (std::size_t i = 0; i < a.cloud->size(); i += 97) {
+    EXPECT_NEAR(b.cloud->at(i).x, k * a.cloud->at(i).x, 1e-4) << i;
+    EXPECT_NEAR(b.cloud->at(i).y, k * a.cloud->at(i).y, 1e-4) << i;
+    EXPECT_NEAR(b.cloud->at(i).z, a.cloud->at(i).z, 1e-4) << i;
   }
 }
 TEST_F(Rebuild, FollowsTheCorrectedPath) {
