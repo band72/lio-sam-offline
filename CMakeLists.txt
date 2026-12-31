@@ -38,6 +38,19 @@ FetchContent_Declare(mcap
   SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(mcap)
 
+# laz-perf 3.4.0 (Apache 2.0), for LAZ files
+FetchContent_Declare(lazperf
+  URL https://github.com/hobuinc/laz-perf/archive/refs/tags/3.4.0.tar.gz
+  URL_HASH SHA256=ddc1219cac345aee53a33b52dde6b28892e85708b848ab6831dc0c9aa795534d
+  SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(lazperf)
+file(GLOB LAZPERF_SOURCES ${lazperf_SOURCE_DIR}/cpp/lazperf/*.cpp ${lazperf_SOURCE_DIR}/cpp/lazperf/detail/*.cpp)
+add_library(lazperf STATIC ${LAZPERF_SOURCES})
+target_include_directories(lazperf SYSTEM PUBLIC ${lazperf_SOURCE_DIR}/cpp)
+if(NOT MSVC)
+  target_compile_options(lazperf PRIVATE -w)
+endif()
+
 # Compile the settings of every sensor model in, as folder/file.
 file(GLOB SENSOR_PRESETS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/sensors plugins/sensors/*/*.yaml)
 set(PRESETS "")
@@ -61,7 +74,7 @@ const std::vector<lio_sam_offline::Preset>& lio_sam_offline::sensorPresets() {
 add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/audit.cpp src/big_stack.cpp src/config.cpp src/messages.cpp src/path_edit.cpp src/platform.cpp src/rebuild.cpp src/report.cpp src/seal.cpp
   src/bag_reader.cpp src/bag_mcap.cpp src/bag_ros1.cpp src/bag_sqlite.cpp src/bag_summary.cpp
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
-  src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
+  src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/las_read.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
   plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp plugins/measure/measure.cpp plugins/recorder/ouster_recording.cpp plugins/shift/shift.cpp plugins/snap/snap.cpp plugins/snap/snap_landmark.cpp
   plugins/certifying-map/board_report.cpp
   plugins/certifying-map/lines.cpp
@@ -72,6 +85,7 @@ add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/audit.cpp src/b
   plugins/sensors/livox/livox.cpp ${CMAKE_CURRENT_BINARY_DIR}/sensor_presets.cpp)
 target_include_directories(lio_sam PUBLIC plugins/sensors plugins/georeference plugins/measure plugins/recorder plugins/shift plugins/snap plugins/trajectory plugins/certifying-map)
 target_include_directories(lio_sam PUBLIC src/include)
+target_link_libraries(lio_sam PRIVATE lazperf)
 target_include_directories(lio_sam SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
 target_link_libraries(lio_sam
   PUBLIC Eigen3::Eigen OpenMP::OpenMP_CXX gtsam ${PCL_LIBRARIES} ${OpenCV_LIBS}
@@ -117,11 +131,11 @@ if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
   add_executable(lio_sam_tests tests/test_adjustment.cpp tests/test_audit.cpp tests/test_certifying_map.cpp tests/test_config.cpp tests/test_measure.cpp tests/test_shift.cpp tests/test_snap.cpp tests/test_messages.cpp tests/test_path_edit.cpp tests/test_profile.cpp tests/test_rebuild.cpp tests/test_seal.cpp tests/test_bag_reader.cpp
-    tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
+    tests/test_front_end.cpp tests/test_gnss.cpp tests/test_landmarks.cpp tests/test_las_read.cpp tests/test_loop_closure.cpp tests/test_map_io.cpp
     tests/test_map_optimization.cpp tests/test_mapper.cpp tests/test_point_errors.cpp tests/test_recorder.cpp tests/test_sensors.cpp tests/test_survey.cpp tests/test_track.cpp tests/test_track_check.cpp
     tests/test_track_file.cpp tests/test_imu_preintegration.cpp)
   target_include_directories(lio_sam_tests SYSTEM PRIVATE ${mcap_SOURCE_DIR}/cpp/mcap/include)
-  target_link_libraries(lio_sam_tests PRIVATE lio_sam GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)
+  target_link_libraries(lio_sam_tests PRIVATE lio_sam lazperf GTest::gtest_main PkgConfig::LZ4 PkgConfig::ZSTD SQLite::SQLite3 BZip2::BZip2)
   target_compile_options(lio_sam_tests PRIVATE ${LIO_SAM_WARNINGS})
   gtest_discover_tests(lio_sam_tests)
 
