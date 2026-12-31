@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +7,7 @@
 #include <random>
 #include <sstream>
 
+#include "../src/platform.hpp"
 #include "cloud.hpp"
 #include "las_file.hpp"
 #include "submittal.hpp"
@@ -47,7 +47,7 @@ struct Folder {
   fs::path path;
   Folder() {
     static int n = 0;
-    path = fs::temp_directory_path() / ("cloud_" + std::to_string(getpid()) + "_" + std::to_string(n++));
+    path = fs::temp_directory_path() / ("cloud_" + std::to_string(platform::processId()) + "_" + std::to_string(n++));
     fs::create_directories(path);
   }
   ~Folder() { fs::remove_all(path); }

@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-#include <unistd.h>
+#include "../src/platform.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -51,7 +51,7 @@ struct Run {
 
 Run run(const std::vector<std::pair<std::string, std::string>>& files, const std::string& after = "") {
   static int n = 0;
-  const fs::path dir = fs::temp_directory_path() / ("area_" + std::to_string(getpid()) + "_" + std::to_string(n++));
+  const fs::path dir = fs::temp_directory_path() / ("area_" + std::to_string(platform::processId()) + "_" + std::to_string(n++));
   const fs::path in = dir / "in", out = dir / "out";
   fs::create_directories(in);
   std::ofstream(in / "certifying-map.yaml") << "target_vertical_cm: 5\n";
@@ -119,7 +119,7 @@ TEST(ApprovedArea, AnOutlineThatCannotBeUsedStopsAPass) {
 TEST(ApprovedArea, AnOutlineElsewhereIsSaidNotToBeUsed) {
   const auto r = run({{"a.las", cloud()}, {"check.csv", points()}, {"drawings/approved-area.csv", kWest}});
   EXPECT_EQ(r.result.verification.verdict, Verdict::Misses);
-  EXPECT_TRUE(has(r.report, "drawings/approved-area.csv was not used"));
+  EXPECT_TRUE(has(r.report, ((fs::path("drawings") / "approved-area.csv").string() + " was not used").c_str()));
 }
 
 TEST(ApprovedAreaReview, AnOutlineFarLargerThanTheScanDoesNotPass) {
@@ -133,9 +133,11 @@ TEST(ApprovedAreaReview, AnOutlineFarLargerThanTheScanDoesNotPass) {
 TEST(ApprovedAreaReview, TheFileIsFoundWhateverItsLettersAre) {
   const auto r = run({{"a.las", cloud()}, {"check.csv", points()}, {"Approved-Area.CSV", kWest}});
   EXPECT_EQ(r.result.verification.check.heights, 25u);
+#ifndef _WIN32  // where both names are the same file
   const std::string west = points().substr(0, points().find("E1,"));
   const auto two = run({{"a.las", cloud()}, {"check.csv", west}, {"Approved-Area.csv", kWest}, {"approved-area.csv", kWest}});
   EXPECT_EQ(two.result.verification.verdict, Verdict::NotVerified);
+#endif
 }
 
 TEST(ApprovedAreaReview, ASlashAfterTheFolderDoesNotContradict) {
@@ -174,7 +176,7 @@ TEST(ApprovedAreaReview, TwentyOfThemNeedAHeight) {
 
 // The outline marks the folder it lies in as one submittal, also when all else is in folders of its own.
 TEST(ApprovedAreaReview, AFolderWithAnOutlineIsOneSubmittal) {
-  const fs::path dir = fs::temp_directory_path() / ("area_own_" + std::to_string(getpid()));
+  const fs::path dir = fs::temp_directory_path() / ("area_own_" + std::to_string(platform::processId()));
   fs::create_directories(dir / "map");
   fs::create_directories(dir / "control");
   std::ofstream(dir / "map" / "GlobalMap.pcd") << "x";

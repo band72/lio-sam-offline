@@ -462,7 +462,10 @@ class LocalizeFiles : public ::testing::Test {
   }
   // The program's exit status; its output goes to `said`.
   int run(const std::string& arguments) {
-    const std::string command = std::string("\"") + LIO_SAM_PROGRAM + "\" " + arguments + " > \"" + at("said") + "\" 2>&1";
+    std::string command = std::string("\"") + LIO_SAM_PROGRAM + "\" " + arguments + " > \"" + at("said") + "\" 2>&1";
+#ifdef _WIN32
+    command = '"' + command + '"';  // cmd.exe takes the first and the last quote away
+#endif
     const int status = std::system(command.c_str());
     std::stringstream text;
     text << std::ifstream(at("said")).rdbuf();
