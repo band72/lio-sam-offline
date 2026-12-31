@@ -124,6 +124,7 @@ void MainWindow::makeMenu() {
   snapAction_->setShortcut(QKeySequence("F3"));
   tools->addAction(snapAction_);
   tools->addAction(areaAction_);
+  tools->addAction(edgesAction_);
   tools->addSeparator();
   press(tools, named("adjust"), "Adjust map");
   press(tools, named("moveWhole"), "Last step: move whole map to control");
@@ -195,6 +196,7 @@ void MainWindow::showAbout() {
                                   QString(*LIO_SAM_REVISION ? "<br>Source revision " LIO_SAM_REVISION : "") +
                                   "<br>Built with Qt " + qVersion() +
                                   "</p><p>Makes survey maps from lidar and IMU recordings, without ROS.</p>"
+                                  "<p>Developed by DS.Banks</p>"
                                   "<p>Based on LIO-SAM by Tixiao Shan and others (BSD 3-Clause). New code: MIT licence.</p>",
                               QMessageBox::Ok, this);
   box->setObjectName("aboutBox");

@@ -59,6 +59,7 @@
 #include <set>
 
 #include "area_tool.hpp"
+#include "edges.hpp"
 #include "audit_window.hpp"
 #include "landmark_panel.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
@@ -473,6 +474,7 @@ MainWindow::MainWindow() {
   measureDock_->setWidget(new ScrollPanel(measure_));
   addDockWidget(Qt::RightDockWidgetArea, measureDock_);
   measureDock_->hide();
+  makeEdgesTool();
   makeAreaTool();
   overlay_ = std::make_unique<MeasureOverlay>(scene_.renderer());
   snapMarker_ = std::make_unique<SnapMarker>(scene_.renderer());
@@ -612,6 +614,7 @@ template void MainWindow::inBackground<Localized>(const QString&, std::function<
 void MainWindow::openMapAt(const QString& path) {
   const QString ext = QFileInfo(path).suffix().toLower();
   const bool las = !QFileInfo(path).isDir() && (ext == "las" || ext == "laz");
+  if (!QFileInfo(path).isDir() && ext == "ply" && holdsEdges(path.toStdString())) return openLinesAt(path);
   inBackground<Map>(
       "Opening " + path + " …", [p = path.toStdString(), las] { return las ? openLas(p) : openMap(p); },
       [this, path](Map map) {
@@ -1965,6 +1968,7 @@ void MainWindow::showMap(bool frame) {
   measuredIn_ = map_.cloud;
   measure_->setOrigin(map_.origin);
   placeAreaTool();
+  placeEdges();
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
   showLandmarks();
@@ -2261,6 +2265,8 @@ void MainWindow::updateControls() {
   editorAction_->setChecked(scene_.isEditor());
   areaAction_->setEnabled(!busy_ && map_.cloud);
   areaAction_->setChecked(drawingArea_);
+  edgesAction_->setEnabled(!busy_ && map_.cloud);
+  edgesAction_->setChecked(!edges_.empty());
   measureAction_->setEnabled(!busy_ && map_.cloud);
   measureAction_->setChecked(measuring_ && !solid_);
   measure3Action_->setEnabled(!busy_ && map_.cloud);

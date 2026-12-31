@@ -46,6 +46,7 @@ void MainWindow::setEditor(bool on) {
       if (scene_.view() == View::Top) setView(viewBefore_);
     }
     nodeDock_->setVisible(on);
+    placeEdges();  // the editor shows the path only
     showNode();
   }
   updateControls();

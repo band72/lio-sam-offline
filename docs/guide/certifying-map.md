@@ -160,4 +160,5 @@ These are made from the map for the review. They are not counted as handed in.
 
 The lines come from what stands 0.5 to 2.5 m above the ground. They are only what the points support: a wall that was not
 scanned has no line, parked vehicles and the like may get some, and the top of a wall is where its scan ends, which need not be
-the roof. Look at them over the points before relying on them.
+the roof. Look at them over the points before relying on them: open the map, then
+[Tools → Edges and lines](viewer.md#edges-and-lines).

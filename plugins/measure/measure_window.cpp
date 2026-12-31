@@ -63,6 +63,7 @@ std::optional<Snap> MainWindow::snapAt(int x, int y) const {
   if (measure_->measuring())
     if (const auto own = snapTo(at, reach / 2, measure_->all().back().at, {}, {})) return own;
   if (!snapping()) return std::nullopt;
+  if (const auto end = lineEndAt(x, y, false)) return end;
   std::vector<Eigen::Vector2d> marks;
   if (scene_.isVisible(Layer::Landmarks))
     for (const auto& l : map_.landmarks)
@@ -84,6 +85,7 @@ std::optional<Snap> MainWindow::measure3At(int x, int y) const {
         least = d, nearest = Snap{own.at[i], SnapKind::Mark, {}, own.height[i]};
     if (nearest) return nearest;
   }
+  if (const auto end = lineEndAt(x, y, true)) return end;
   return snap3At(x, y);
 }
 

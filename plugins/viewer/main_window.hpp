@@ -1,4 +1,7 @@
 #pragma once
+#include <vtkActor.h>
+#include <vtkSmartPointer.h>
+
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <functional>
@@ -86,6 +89,9 @@ class MainWindow : public QMainWindow {
   void exportControlLinesTo(const QString& path);  // see writeControlLines()
   void exportPointErrorsTo(const QString& path);   // of each pass by a surveyed point
   void saveMapTo(const QString& folder);           // new or empty. From then on, save() goes there
+  // Draws the lines of a PLY file over the open map, in plugins/edges-and-lines. It stays until the map changes.
+  void openLinesAt(const QString& path);
+  std::size_t linesShown() const;
   // Checks a folder of submittals and writes reports and files into `out`. In plugins/certifying-map.
   void runCertifyingMapAt(const QString& in, const QString& out);
   void save();      // over the folder it was opened from or saved to; asks for one if there is none
@@ -233,6 +239,10 @@ class MainWindow : public QMainWindow {
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
+  void makeEdgesTool();  // once, with the other tools
+  void showEdges(bool on);
+  void placeEdges();  // drawn, or dropped if the map is another
+  std::optional<Snap> lineEndAt(int x, int y, bool solid) const;
   void makeAreaTool();  // once, with the other tools
   bool areaKey(int key);
   void placeAreaTool();  // the outline's tool to where the map is and what it counts in
@@ -326,6 +336,11 @@ class MainWindow : public QMainWindow {
   std::unique_ptr<MeasureOverlay> overlay_;
   std::unique_ptr<SnapMarker> snapMarker_;
   bool measuring_ = false, measureHid_ = false;  // the panel for stretches
+  QAction* edgesAction_ = nullptr;
+  vtkSmartPointer<vtkActor> edgesActor_;
+  std::vector<std::pair<Eigen::Vector3d, Eigen::Vector3d>> edges_;  // in the map's own frame
+  std::vector<int> edgeKinds_;
+  MapCloud::Ptr edgesOn_;
   AreaTool* area_ = nullptr;
   QDockWidget* areaDock_ = nullptr;
   QAction* areaAction_ = nullptr;
