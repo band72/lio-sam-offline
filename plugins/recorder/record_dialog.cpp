@@ -187,8 +187,9 @@ void RecordDialog::connected(const OusterInfo& s) {
   const QString before = model();
   place_->clear();
   const std::string own = "ouster/os" + std::to_string(s.format.rings());
+  // What is recorded here holds the scanner's own IMU, so settings for another IMU do not suit it.
   for (const auto& p : sensorPresets())
-    if (p.name == own || p.name.rfind(own + "-", 0) == 0)
+    if ((p.name == own || p.name.rfind(own + "-", 0) == 0) && presetConfig(p.name).imuTopic == "/ouster/imu")
       place_->addItem(QString::fromStdString(p.label), QString::fromStdString(p.name));
   const int same = place_->findData(before), usual = place_->findData(QString::fromStdString(own));
   place_->setCurrentIndex(same >= 0 ? same : usual);

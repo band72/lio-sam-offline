@@ -7,7 +7,7 @@
 | Make | Models | Name on the command line | Driver |
 |---|---|---|---|
 | Velodyne | VLP-16, VLP-32C, HDL-32E, VLS-128 | `velodyne/vlp16`, `vlp32c`, `hdl32e`, `vls128` | `velodyne_driver` |
-| Ouster | 32, 64 or 128 channels; 64 also for small rooms | `ouster/os32`, `os64`, `os128`, `os64-indoor` | `ouster-ros` |
+| Ouster | 32, 64 or 128 channels; 64 also for small rooms or with an external IMU | `ouster/os32`, `os64`, `os128`, `os64-indoor`, `os64-external-imu` | `ouster-ros` |
 | Livox | Mid-360, Avia, HAP | `livox/mid360`, `avia`, `hap` | `livox_ros_driver2` |
 | RIEGL | not supported | | proprietary: [why](../../plugins/sensors/riegl/README.md) |
 
@@ -32,6 +32,10 @@ With a model, the topic names are found for you when the recording has just one 
 **Ouster.** Uses the built-in IMU. Its mounting is filled in for the driver's usual `os_lidar` frame. The models expect 1024
 columns; for 512 or 2048, change **Points per ring**. Scans need the `ring` and `t` fields. For 64 channels in a small room, use
 `os64-indoor`: with the outdoor settings, a sensor standing still seemed to move.
+
+**Ouster with an external IMU.** `os64-external-imu` reads `/points_raw` and `/imu_correct`, as
+[lio-sam-ros2](https://github.com/band72/lio-sam-ros2) records them: the IMU already turned into the lidar's axes, with its
+orientation. A raw IMU topic, such as `/imu/data` or `/ekf/imu/data`, needs its mounting set in **Settings… → IMU** first.
 
 **Livox.** Both of the driver's message formats work: its own `CustomMsg`, and `PointCloud2`. The built-in IMU reports in g,
 which the settings allow for.
