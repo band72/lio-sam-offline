@@ -102,13 +102,13 @@ CK2,436519.030,3352190.118,,check
 - Point cloud: **nothing in the file can show it.** The report says that independence was declared, not verified. The
   certification **should** state it.
 
-**Number.** ASPRS asks for at least 30, and NSSDA for 20. Fewer than 30 is reported. For a pass:
+**Number.** ASPRS asks for at least 30, and NSSDA for 20. Fewer than 30 is reported. **A pass needs at least 20 check points**
+(inside the approved area, if there is one). With fewer the result is **not verified**, also where no target is given.
 
-| Submittal | The checker requires |
+| Submittal | Of those 20 |
 |---|---|
-| Point cloud | At least 20 check points with a measured height. To judge x and y, at least 20 measured in x and y |
-| Any, with an approved area | At least 20 check points inside it |
-| Map, without an approved area | **No minimum.** A reviewer **should** require 20 to 30 |
+| Point cloud | All need a measured height. To judge x and y, 20 must be measured in x and y; else the result is height only |
+| Map | All need a height if a vertical target is set, and x and y if a horizontal target is set |
 
 **Placing.** Check points **should** be spread over the whole site, and surveyed at least twice as accurately as the map is
 meant to be.
