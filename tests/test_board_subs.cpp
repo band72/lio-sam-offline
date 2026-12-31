@@ -300,3 +300,147 @@ TEST(BoardSubs, TakesAFolderWithItsOwnControlFileAsOneSubmittal) {
   EXPECT_EQ(submittalsIn((in / "beta").string()).size(), 1u);
   fs::remove_all(in);
 }
+
+// What the review found: each of these once gave a false result or lost a submittal.
+
+TEST(BoardSubsReview, AControlPointUnderAnotherNameIsNotAnIndependentCheck) {
+  Map map = surveyed(kOffsets);
+  map.history.placedBy = {{"CK1", map.landmarks[0].surveyed, true}};
+  map.landmarks.erase(map.landmarks.begin() + 1, map.landmarks.end());
+  map.landmarks[0].check = false;
+  Landmark renamed = map.landmarks[0];
+  renamed.name = "X-CK1", renamed.check = true, renamed.seen.clear();
+  renamed.surveyed->x() += 0.01;  // and rounded
+  const auto v = verify(map, {renamed}, {});
+  EXPECT_EQ(v.check.points, 0u);
+  EXPECT_EQ(v.points.size(), 1u);
+  EXPECT_TRUE(says(v, "X-CK1"));
+}
+
+TEST(BoardSubsReview, TheSameMarkIsCountedOnce) {
+  const Map map = surveyed(kOffsets);
+  auto submitted = map.landmarks;
+  submitted[0].name = "ck1", submitted[1].name = "CK-2", submitted[1].seen.clear();
+  const auto v = verify(map, submitted, {});
+  EXPECT_EQ(v.points.size(), 4u);
+  EXPECT_EQ(v.check.points, 4u);
+  EXPECT_TRUE(says(v, "names"));
+  auto twice = map.landmarks;
+  twice.push_back(point("again", *twice[2].surveyed - V(436500, 3352200, 0)));
+  EXPECT_EQ(verify(map, twice, {}).points.size(), 4u);
+}
+
+TEST(BoardSubsReview, IsNotVerifiedWhileCheckPointsAreUnmeasured) {
+  const Map map = surveyed(kOffsets);
+  auto submitted = map.landmarks;
+  submitted.push_back(point("lost", V(200, 200, 0)));
+  const auto v = verify(map, submitted, {0.05, 0.03, 0, 0});
+  EXPECT_EQ(v.verdict, Verdict::NotVerified);
+  EXPECT_EQ(v.unmeasured, 1u);
+}
+
+TEST(BoardSubsReview, SaysWhenTheCsvCallsACheckPointWhatTheMapUsedAsControl) {
+  Map map = surveyed(kOffsets);
+  auto submitted = map.landmarks;
+  map.landmarks[0].check = false, map.landmarks[0].used = true;
+  const auto v = verify(map, submitted, {});
+  EXPECT_EQ(v.check.points, 3u);
+  EXPECT_TRUE(says(v, "used them as control"));
+  EXPECT_TRUE(v.points[0].check);
+}
+
+namespace {
+
+// The submittal "alpha" of threeSubmittals() alone, with `file` holding `text` added.
+Summary runWith(const std::string& file, const std::string& text, std::string* report = nullptr) {
+  const auto in = threeSubmittals();
+  if (!file.empty()) write(in / "alpha" / file, text);
+  const fs::path out = in.string() + "_out";
+  fs::remove_all(out);
+  auto summary = runBoardSubs((in / "alpha").string(), out.string());
+  if (report) *report = contents(out / "alpha" / "board-report.html");
+  fs::remove_all(in), fs::remove_all(out);
+  return summary;
+}
+
+bool mentions(const Result& r, const std::string& text) {
+  for (const auto& p : r.problems)
+    if (p.find(text) != std::string::npos) return true;
+  return says(r.verification, text);
+}
+
+}  // namespace
+
+TEST(BoardSubsReview, SaysWhyAControlFileCannotBeRead) {
+  const auto summary = runWith("check-more.csv", "name;x;y;z\nA;1;2;3\n");
+  EXPECT_TRUE(mentions(summary.results[0], "check-more.csv"));
+}
+
+TEST(BoardSubsReview, RefusesColumnsThatAreNorthingFirst) {
+  const auto summary = runWith("check-north.csv", "name,northing,easting,height\nA,3352200,436500,0\n");
+  EXPECT_TRUE(mentions(summary.results[0], "check-north.csv"));
+  EXPECT_EQ(summary.results[0].verification.points.size(), 4u);
+}
+
+TEST(BoardSubsReview, SaysWhenTwoControlFilesDisagree) {
+  const auto summary = runWith("control-z.csv", "name,x,y,z,use\nCK1,436500.5,3352201,0,check\n");
+  EXPECT_TRUE(mentions(summary.results[0], "control-z.csv"));
+}
+
+TEST(BoardSubsReview, ReviewsASubmittalThatEnclosesAnEarlierReport) {
+  const auto in = threeSubmittals();
+  write(in / "alpha" / "board-report.html", "earlier");
+  EXPECT_EQ(submittalsIn(in.string()).size(), 3u);
+  fs::remove_all(in);
+}
+
+TEST(BoardSubsReview, ALockedFolderFailsAlone) {
+  if (geteuid() == 0) GTEST_SKIP() << "root reads everything";
+  const auto in = threeSubmittals();
+  fs::create_directories(in / "locked");
+  fs::permissions(in / "locked", fs::perms::none);
+  const fs::path out = in.string() + "_out";
+  fs::remove_all(out);
+  Summary summary;
+  EXPECT_NO_THROW(summary = runBoardSubs(in.string(), out.string()));
+  fs::permissions(in / "locked", fs::perms::owner_all);
+  EXPECT_EQ(summary.results.size(), 4u);
+  fs::remove_all(in), fs::remove_all(out);
+}
+
+TEST(BoardSubsReview, SaysWhichMapsWereNotChecked) {
+  const auto in = threeSubmittals();
+  write(in / "control-points.csv", contents(in / "alpha" / "control-points.csv"));
+  fs::remove_all(in / "broken"), fs::remove_all(in / "alpha");
+  saveMap(surveyed(kOffsets), (in / "gamma").string());
+  const fs::path out = in.string() + "_out";
+  fs::remove_all(out);
+  const auto summary = runBoardSubs(in.string(), out.string());
+  ASSERT_EQ(summary.results.size(), 1u);
+  EXPECT_TRUE(mentions(summary.results[0], "beta"));
+  fs::remove_all(in), fs::remove_all(out);
+}
+
+TEST(BoardSubsReview, DoesNotCreditWhatBelongsToAnotherMap) {
+  const auto in = threeSubmittals();
+  saveMap(surveyed(kOffsets), (in / "alpha" / "older").string());
+  write(in / "alpha" / "older" / "cloud.las", "x");
+  const auto items = completeness((in / "alpha").string(), (in / "alpha" / "map").string());
+  EXPECT_EQ(
+      std::count_if(items.begin(), items.end(), [](const Item& i) { return i.name == "Point cloud (LAS)" && !i.found.empty(); }),
+      0);
+  fs::remove_all(in);
+}
+
+TEST(BoardSubsReview, SaysThatAMapWasChangedOutsideTheProgram) {
+  const auto summary = runWith("map/origin.csv", "x,y,z,epsg,units\n436500.0000,3352200.0000,0.0010,0,system\n");
+  EXPECT_TRUE(mentions(summary.results[0], "origin.csv"));
+}
+
+TEST(BoardSubsReview, WritesLinesInTheMapsUnit) {
+  const auto path = (std::filesystem::temp_directory_path() / "board_subs_feet.ply").string();
+  writeLines({{V(0, 0, 0), V(1200.0 / 3937, 0, 0), SegmentKind::Ground}}, V(0, 0, 0), 0, path, Units::UsSurveyFeet);
+  EXPECT_NE(contents(path).find("1.0000 0.0000 0.0000"), std::string::npos) << contents(path);
+  EXPECT_NE(contents(path).find("US survey"), std::string::npos) << contents(path);
+  std::filesystem::remove(path);
+}

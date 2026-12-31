@@ -16,10 +16,13 @@ struct Segment {
 
 std::vector<Segment> linesOf(const MapCloud& cloud);
 
-// PLY with `element edge`, in full coordinates: `origin` is added. Throws std::runtime_error if it cannot be written.
-void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin, int epsg, const std::string& path);
+// PLY with `element edge`, in full coordinates: `origin` is added; all given in metres and written in `units`. Throws
+// std::runtime_error if it cannot be written.
+void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin, int epsg, const std::string& path,
+                Units units = Units::System);
 
 // The first `count` points of `cloud` as PLY, in full coordinates.
-void writePoints(const MapCloud& cloud, std::size_t count, const Eigen::Vector3d& origin, int epsg, const std::string& path);
+void writePoints(const MapCloud& cloud, std::size_t count, const Eigen::Vector3d& origin, int epsg, const std::string& path,
+                 Units units = Units::System);
 
 }  // namespace lio_sam_offline

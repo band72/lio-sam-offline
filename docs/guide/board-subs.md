@@ -12,6 +12,10 @@ lio-sam-offline board-subs FOLDER --out RESULTS
 
 Nothing in the folder of submittals is changed.
 
+The report also says when a control file could not be read, when two disagree, when the map was changed outside the program,
+and which maps of the submittal were not checked. The columns of a control file are name, easting, northing, height, in that
+order.
+
 ## The folder
 
 Give it either one submittal, or a folder with one folder for each. A submittal holds a map folder (itself, or a folder in it)
@@ -53,6 +57,8 @@ The accuracy is worked out again from the map, by
 **ASPRS Positional Accuracy Standards, Edition 2, Version 2 (2024)** and **NSSDA**:
 
 - Only check points that played no part in shaping or placing the path count.
+- A mark is recognised by where it was surveyed (within 5 cm), so a control point under another name is still a control point,
+  and each mark is counted once.
 - The map is measured against the coordinates in the submitted CSV, and a difference from those in the map is reported.
 - A surveyed point that is not marked in the map is looked for as a building corner or pole within 0.5 m, and listed as found
   automatically.
@@ -62,7 +68,7 @@ The accuracy is worked out again from the map, by
 | Meets the target | Each target given is met by the RMSE, with the survey's own error included |
 | Does not meet the target | One is not |
 | Measured; no target given | The accuracy is stated, and there was nothing to compare it with |
-| Not verified | No independent check points, no survey coordinates, or an error too far beyond the others to state a class |
+| Not verified | No independent check points, a check point that could not be found, no survey coordinates, or an error too far beyond the others to state a class |
 | Failed | The map could not be opened |
 
 ASPRS asks for 30 check points and NSSDA for 20. With fewer, the report says so.

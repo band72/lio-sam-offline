@@ -36,6 +36,7 @@ struct Verification {
   double nssdaH = 0, nssdaV = 0;      // metres, at 95% confidence
   Verdict verdict = Verdict::NotVerified;
   std::vector<PointResult> points;
+  std::size_t unmeasured = 0;  // check points that could not be measured: then the accuracy is not verified
   std::vector<Deficiency> deficiencies;
 };
 

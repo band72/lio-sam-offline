@@ -7,6 +7,9 @@
 
 namespace lio_sam_offline {
 
+// A file of this name marks a folder of results, so that it is not read as a submittal.
+inline constexpr char kOutputMark[] = ".certifying-map-output";
+
 struct Item {
   std::string name;
   std::string found;  // relative to the submittal; empty: missing

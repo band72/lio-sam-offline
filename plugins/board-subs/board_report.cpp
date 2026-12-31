@@ -126,13 +126,13 @@ std::string summaryCsv(const Summary& summary) {
     const bool flat = v.check.horizontals > 0, up = v.check.heights > 0;
     out += name + "," + verdictOf(r) + ",";
     if (r.failed()) {
-      out += ",,,,,,,,\n";
+      out += ",,,,,,,,,\n";
       continue;
     }
-    std::string result = std::to_string(v.check.points) + "," + (flat ? cm(v.check.horizontal) : "") + "," +
-                         (up ? cm(v.check.height) : "") + "," + (v.classH ? std::to_string(*v.classH) : "") + "," +
-                         (v.classV ? std::to_string(*v.classV) : "") + "," + (flat ? cm(v.nssdaH) : "") + "," +
-                         (up ? cm(v.nssdaV) : "") + "," + std::to_string(missing(r)) + "," +
+    std::string result = std::to_string(v.check.points) + "," + std::to_string(v.unmeasured) + "," +
+                         (flat ? cm(v.check.horizontal) : "") + "," + (up ? cm(v.check.height) : "") + "," +
+                         (v.classH ? std::to_string(*v.classH) : "") + "," + (v.classV ? std::to_string(*v.classV) : "") + "," +
+                         (flat ? cm(v.nssdaH) : "") + "," + (up ? cm(v.nssdaV) : "") + "," + std::to_string(missing(r)) + "," +
                          std::to_string(v.deficiencies.size());
     out += result + "\n";
   }
@@ -151,7 +151,8 @@ std::string summaryHtml(const Summary& summary) {
       continue;
     }
     out +=
-        row({link, verdictOf(r), std::to_string(v.check.points),
+        row({link, verdictOf(r),
+             std::to_string(v.check.points) + (v.unmeasured ? " (" + std::to_string(v.unmeasured) + " not measured)" : ""),
              (v.classH ? std::to_string(*v.classH) + " cm" : "–") + " / " + (v.classV ? std::to_string(*v.classV) + " cm" : "–"),
              (v.check.horizontals ? cm(v.nssdaH) + " cm" : "–") + " / " + (v.check.heights ? cm(v.nssdaV) + " cm" : "–"),
              std::to_string(missing(r)), std::to_string(v.deficiencies.size())});

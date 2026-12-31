@@ -199,16 +199,18 @@ std::vector<Segment> linesOf(const MapCloud& cloud) {
   return out;
 }
 
-void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin, int epsg, const std::string& path) {
+void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin, int epsg, const std::string& path,
+                Units units) {
+  const LengthUnit unit = unitOf(units, epsg);
   std::ofstream out(path, std::ios::binary);
-  out << "ply\nformat ascii 1.0\ncomment 3D edges and lines, metres\n";
+  out << "ply\nformat ascii 1.0\ncomment 3D edges and lines, in " << unit.name << "\n";
   if (epsg != 0) out << "comment EPSG " << epsg << "\n";
   out << "comment kind: 0 wall foot, 1 wall top as scanned, 2 corner, 3 pole\n"
       << "element vertex " << 2 * lines.size() << "\nproperty double x\nproperty double y\nproperty double z\n"
       << "element edge " << lines.size() << "\nproperty int vertex1\nproperty int vertex2\nproperty uchar kind\nend_header\n";
   for (const auto& s : lines)
     for (const Eigen::Vector3d& end : {s.a, s.b}) {
-      const Eigen::Vector3d p = end + origin;
+      const Eigen::Vector3d p = (end + origin) / unit.metres;
       char text[120];
       std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", p.x(), p.y(), p.z());
       out << text;
@@ -218,15 +220,18 @@ void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin
   if (!out) throw std::runtime_error("cannot write " + path);
 }
 
-void writePoints(const MapCloud& cloud, std::size_t count, const Eigen::Vector3d& origin, int epsg, const std::string& path) {
+void writePoints(const MapCloud& cloud, std::size_t count, const Eigen::Vector3d& origin, int epsg, const std::string& path,
+                 Units units) {
+  const LengthUnit unit = unitOf(units, epsg);
   std::ofstream out(path, std::ios::binary);
-  out << "ply\nformat ascii 1.0\ncomment edge points, metres\n";
+  out << "ply\nformat ascii 1.0\ncomment edge points, in " << unit.name << "\n";
   if (epsg != 0) out << "comment EPSG " << epsg << "\n";
   out << "element vertex " << count << "\nproperty double x\nproperty double y\nproperty double z\nend_header\n";
   for (std::size_t i = 0; i < count; ++i) {
     const auto& p = cloud[i];
     char text[120];
-    std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", p.x + origin.x(), p.y + origin.y(), p.z + origin.z());
+    std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", (p.x + origin.x()) / unit.metres, (p.y + origin.y()) / unit.metres,
+                  (p.z + origin.z()) / unit.metres);
     out << text;
   }
   out.flush();
