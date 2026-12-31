@@ -211,3 +211,17 @@ TEST(PathEdit, AnInsertedNodeCanBeMovedSavedAndAdjusted) {
   again.landmarks = {{"A", {sightingOf(again, 20), sightingOf(again, 80)}, {}}};  // Adjust needs something to do
   EXPECT_NO_THROW(adjust(again));
 }
+TEST(PathEdit, AnInsertedNodeTakesNothingOfAnOldAdjustmentWithIt) {
+  Map m = scanned();
+  m.unadjusted = m.trajectory;
+  m.trajectory[11].position.z() += 0.4;  // Adjust bent the step from node 10 to 11
+  const Map out = insertNode(m, 41);
+  Map was = m;
+  was.trajectory = m.unadjusted;
+  EXPECT_LT((out.unadjusted[11].position - scanPoses(was)[41].translation()).norm(), 1e-9);
+}
+TEST(PathEdit, RemovingADraggedInsertedNodePutsItsScansBack) {
+  const Map m = scanned(), in = insertNode(m, 41);
+  const Map dragged = moveStretch(in, {11, 11}, {{0, 2, 0}, {0, 0, 0}}, 0);
+  expectSamePlaces(m, removeNode(dragged, 11));
+}

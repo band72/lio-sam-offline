@@ -245,9 +245,11 @@ Map insertNode(const Map& map, std::size_t scan) {
   Map out = map;
   out.trajectory.insert(out.trajectory.begin() + long(k + 1), pointAt(at[scan]));
   out.sizes.insert(out.sizes.begin() + long(k + 1), KeyframeSize{0, 0});
-  if (!out.unadjusted.empty())
-    out.unadjusted.insert(out.unadjusted.begin() + long(k + 1),
-                          pointAt(map.unadjusted[k].transform() * (map.trajectory[k].transform().inverse() * at[scan])));
+  if (!out.unadjusted.empty()) {  // where the scan is on that path, so that nothing of Adjust's bend goes with it
+    Map was = map;
+    was.trajectory = map.unadjusted;
+    out.unadjusted.insert(out.unadjusted.begin() + long(k + 1), pointAt(scanPoses(was)[scan]));
+  }
   out.accuracy.clear();  // there is none for the new node
   const Eigen::Isometry3d before = out.trajectory[k].transform().inverse(), node = out.trajectory[k + 1].transform().inverse();
   for (std::size_t i = 0; i < out.scans.size(); ++i) {
@@ -277,14 +279,15 @@ bool isInsertedNode(const Map& map, std::size_t node) {
 
 Map removeNode(const Map& map, std::size_t node) {
   if (!isInsertedNode(map, node)) throw std::runtime_error("only a node that was inserted can be removed like this");
-  const std::vector<Eigen::Isometry3d> at = scanPoses(map);
   const std::size_t k = node - 1;
   Map out = map;
   const Eigen::Isometry3d before = map.trajectory[k].transform().inverse();
-  for (std::size_t i = 0; i < out.scans.size(); ++i) {
-    auto& s = out.scans[i];
-    if (s.after == k || s.after == node)
-      s.after = std::uint32_t(k), s.pose = before * at[i];
+  // The scans are chained as they were recorded, not taken from where the node is: it may have been dragged since.
+  Eigen::Isometry3d inserted = Eigen::Isometry3d::Identity();
+  for (auto& s : out.scans) {
+    if (s.after == k && sameTime(s.timeNs, timeOf(map.trajectory[node]))) inserted = s.pose;
+    if (s.after == node)
+      s.pose = inserted * s.pose, s.after = std::uint32_t(k);
     else if (s.after > node)
       --s.after;
   }

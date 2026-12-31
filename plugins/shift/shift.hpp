@@ -28,6 +28,9 @@ struct PathShift {
 // Nothing if no two positions can be matched. Matches by number if there are as many, otherwise by time.
 std::optional<PathShift> pathShift(const std::vector<TrajectoryPoint>& before, const std::optional<Eigen::Vector3d>& originBefore,
                                    const std::vector<TrajectoryPoint>& after, const std::optional<Eigen::Vector3d>& originAfter);
+// Whether any node that both paths have is elsewhere, or the coordinates are.
+bool pathMoved(const std::vector<TrajectoryPoint>& before, const std::optional<Eigen::Vector3d>& originBefore,
+               const std::vector<TrajectoryPoint>& after, const std::optional<Eigen::Vector3d>& originAfter);
 
 struct ShiftSummary {
   double largest = 0;         // metres, with its sign
