@@ -5,7 +5,7 @@
 A small made-up survey to practise on, where the right answer is known. It is a street block with houses, trees, parked cars and
 painted targets, scanned while walking once around it. Nothing in it is real, so you cannot break anything.
 
-The example is a folder named `synthetic-survey-map`. It is 1.6 GB, so it does not come with the program: ask whoever gave you the
+The example is a folder named `synthetic-survey-map`. It is about 3.5 GB, so it does not come with the program: ask whoever gave you the
 program for it. Without it, follow the [step-by-step guide](step-by-step.md) with a recording of your own.
 
 ## What is in the folder
@@ -16,6 +16,9 @@ program for it. Without it, follow the [step-by-step guide](step-by-step.md) wit
 | `2-place-them-yourself` | The same map with nothing placed |
 | `3-recording` | A raw recording of the same street: Velodyne HDL-32E, IMU and GPS, 6 minutes, and its true path |
 | `4-map-from-recording` | The map that Run makes from it, with the control points placed |
+| `5-accurate-recording` | A second recording of the street, from a more accurate simulated scanner, with its settings file and true path |
+| `6-accurate-map-control-placed` | The map made from that recording, with the control points placed |
+| `7-accurate-map-adjusted` | The same after Adjust map, with its survey report, LAS file and audit trail: a finished job |
 | `landmarks-1-targets.csv` | 8 control points (CP1 to CP8) and 3 check points (CK1 to CK3): painted targets on the ground |
 | `landmarks-2-poles-and-corners.csv` | 6 light poles (LP) and 8 house corners (HC), for x and y only |
 | `control-points.csv` | The same as `landmarks-1-targets.csv` |
@@ -78,6 +81,8 @@ said the same without knowing the truth.
 4. Set **Blend** to 0 and drag again. Only that node moves, which leaves a kink, and the map points of its scan move with it. Undo that
    too.
 
+To try **Insert node**, do this in `6-accurate-map-control-placed`: maps 1 and 2 did not record their scans, so they have no ticks.
+
 **Check:** the path is as it was. Moving by hand is for what Adjust leaves over. More: [Edit single nodes](editing.md#edit-single-nodes).
 
 ## Exercise 5: From the recording to the map
@@ -99,6 +104,38 @@ The simulated scanner measures every distance 0.3% too long. That is why there i
 2. **Export → Control and lead lines…** draws the control points, their ties to the path and the differences for CAD.
 3. **Export → Survey report…** writes the accuracy at the check points. With only three of them the report warns that they are too few.
 4. **Export → Map…** writes the points as LAS for your survey software. Import a landmark file there too: the points should lie on the targets.
+
+## Exercise 7: A recording with its own settings
+1. **File → Import bag…** and choose `recording.mcap` in `5-accurate-recording`.
+2. In the list of lidars, choose **Other: use a settings file…**, and then `settings.yaml` in the same folder.
+3. **Tools → Run**. It takes a few minutes. To skip it, go to exercise 8, which starts from a map already made.
+
+**Check:** the run maps 3536 scans into about 400 positions, and says that the loop is closed.
+
+## Exercise 8: A better scanner
+1. Open `6-accurate-map-control-placed`.
+2. **Tools → Adjust map**
+3. **File → Import → Reference trajectory…** and choose `true-trajectory.csv` in `5-accurate-recording`, not one of the others.
+4. **File → Save map as…** and name a new folder.
+
+**Check:** the path moves by up to 0.23 m, far less than the 4.52 m of exercise 1.
+
+| | Before, only shifted and turned into place | After |
+|---|---|---|
+| Control points | 0.005 to 0.22 m | 0.002 m or less |
+| Check points CK1, CK2, CK3 | | 0.017, 0.021 and 0.041 m |
+
+The adjusted path is typically 0.01 m from the true one, in position and in height, and nowhere more than about 0.06 m.
+
+## Exercise 9: Look through a finished job
+`7-accurate-map-adjusted` is the result of exercise 8, with what you would hand over. Open the files, and compare yours with them.
+
+1. Open the folder as a map. The Landmarks table shows the error left at each point.
+2. Open `survey-report.html` in a web browser. Find the accuracy at the check points, and the warning that three of them are too few.
+3. **Tools → Audit trail…** lists what was done to the map. More: [Audit trail](audit.md).
+4. `map.las` holds the points, for your survey software.
+
+**Check:** the report gives an RMSE of 0.027 m horizontal and 0.008 m in height at the check points.
 
 ## Use it as a pattern for your own job
 The landmark files show the format to use, one point per line. The last column is optional:
