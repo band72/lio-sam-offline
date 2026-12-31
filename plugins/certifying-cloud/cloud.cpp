@@ -5,6 +5,7 @@
 #include <cmath>
 #include <filesystem>
 #include <map>
+#include <set>
 
 #include "lio_sam_offline/las_read.hpp"
 #include "snap_landmark.hpp"
@@ -33,9 +34,9 @@ struct Near {
   }
 };
 
-// The height at (0, 0) of a plane through these points, leaving out what lies off it. Nothing unless at least 5 remain and
-// lie on three sides of the middle.
-std::optional<double> planeAt(std::vector<Eigen::Vector3f> points) {
+// A plane z = a x + b y + c through these points, given as (a, b, c), leaving out what lies off it. Nothing unless at least 5
+// remain and lie on three sides of the middle.
+std::optional<Eigen::Vector3d> planeAt(std::vector<Eigen::Vector3f> points) {
   Eigen::Vector3d plane;
   for (int round = 0; round < 8; ++round) {
     if (points.size() < 5) return std::nullopt;
@@ -59,25 +60,30 @@ std::optional<double> planeAt(std::vector<Eigen::Vector3f> points) {
   bool side[4] = {};
   for (const auto& p : points) side[(p.x() > 0) + 2 * (p.y() > 0)] = true;
   if (std::count(side, side + 4, true) < 3) return std::nullopt;
-  return plane.z();
+  return plane;
+}
+
+std::pair<int, int> cellOf(const Eigen::Vector3f& p) {  // 0.25 m
+  return {int(std::floor(p.x() / 0.25f)), int(std::floor(p.y() / 0.25f))};
 }
 
 // The height of the ground at (0, 0): from the points the file calls ground there, else from the lowest surface.
 std::optional<double> groundAt(const Near& near) {
   for (const double reach : {1.0, 2.0}) {
-    std::vector<Eigen::Vector3f> sorted;                    // class 2
-    std::map<std::pair<int, int>, Eigen::Vector3f> lowest;  // in cells of 0.25 m, of what may be ground
+    std::vector<Eigen::Vector3f> sorted, eligible;          // class 2; what may be ground
+    std::map<std::pair<int, int>, Eigen::Vector3f> lowest;  // in cells of 0.25 m
     for (std::size_t i = 0; i < near.at.size(); ++i) {
       const auto& p = near.at[i];
       if (p.head<2>().norm() > reach) continue;
       const std::uint8_t cls = near.classes[i];
       if (cls == 2) sorted.push_back(p);
       if ((cls >= 3 && cls <= 6) || cls == 9 || cls == 17) continue;  // vegetation, building, water, bridge
-      const std::pair cell{int(std::floor(p.x() / 0.25f)), int(std::floor(p.y() / 0.25f))};
+      eligible.push_back(p);
+      const std::pair cell = cellOf(p);
       const auto [it, first] = lowest.try_emplace(cell, p);
       if (!first && p.z() < it->second.z()) it->second = p;
     }
-    if (const auto z = planeAt(std::move(sorted))) return z;
+    if (const auto plane = planeAt(std::move(sorted))) return plane->z();
     std::vector<float> heights;
     for (const auto& [cell, p] : lowest) heights.push_back(p.z());
     if (heights.size() < 5) continue;
@@ -87,7 +93,20 @@ std::optional<double> groundAt(const Near& near) {
     std::vector<Eigen::Vector3f> low;
     for (const auto& [cell, p] : lowest)
       if (p.z() <= highest) low.push_back(p);
-    if (const auto z = planeAt(std::move(low))) return z;
+    auto plane = planeAt(std::move(low));
+    // The lowest points lie below the ground by the scanner's noise: fit again through all that is near that level.
+    for (int round = 0; round < 2 && plane; ++round) {
+      const auto above = [&](const Eigen::Vector3f& p) { return p.z() - (plane->x() * p.x() + plane->y() * p.y() + plane->z()); };
+      // Where something rises from the ground, as a wall does, its foot is not ground. A roof or treetop leaves a gap.
+      std::set<std::pair<int, int>> rising;
+      for (const auto& p : eligible)
+        if (const double up = above(p); up > 0.1 && up < 0.5) rising.insert(cellOf(p));
+      std::vector<Eigen::Vector3f> level;
+      for (const auto& p : eligible)
+        if (std::abs(above(p)) <= 0.1 && !rising.count(cellOf(p))) level.push_back(p);
+      plane = planeAt(std::move(level));
+    }
+    if (plane) return plane->z();
   }
   return std::nullopt;
 }

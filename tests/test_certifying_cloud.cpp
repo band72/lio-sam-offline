@@ -4,6 +4,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <sstream>
 
 #include "cloud.hpp"
@@ -122,6 +123,20 @@ TEST(CertifyingCloud, MeasuresTheGroundNotWhatIsAboveIt) {
     const auto v = judged(cloud, grid());
     ASSERT_TRUE(v.points.at(0).offset) << int(cls);
     EXPECT_NEAR(v.points.at(0).offset->z(), 0, 0.01) << int(cls);
+  }
+}
+
+// Scanner noise must not pull the ground down, as taking the lowest points would.
+TEST(CertifyingCloud, NoiseDoesNotBiasTheHeight) {
+  for (const std::uint8_t cls : {std::uint8_t(2), std::uint8_t(1)}) {
+    std::mt19937 random(5);
+    std::normal_distribution<double> noise(0, 0.02);
+    std::vector<P> cloud;
+    for (double x = 1000; x <= 1040; x += 0.08)
+      for (double y = 2000; y <= 2040; y += 0.08) cloud.push_back({x, y, ground(x, y) + noise(random), cls});
+    const auto v = judged(cloud, grid());
+    EXPECT_NEAR(v.check.mean.z(), 0, 0.004) << int(cls);
+    EXPECT_LT(v.check.height, 0.008) << int(cls);
   }
 }
 
