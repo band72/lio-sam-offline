@@ -68,10 +68,11 @@ struct PathHistory {
 
 // How rebuildMap() last made the points from the recording again.
 struct RebuildRecord {
-  double spacing = 0;       // metres: one point was kept in each cube with sides this long. 0: every point
-  bool everyScan = true;    // or the keyframes only
-  std::size_t scans = 0;    // whose points were used
-  std::size_t missing = 0;  // that have a place on the path, but could not be read
+  double spacing = 0;        // metres: one point was kept in each cube with sides this long. 0: every point
+  bool everyScan = true;     // or the keyframes only
+  std::size_t scans = 0;     // whose points were used
+  std::size_t missing = 0;   // that have a place on the path, but could not be read
+  bool pathChanged = false;  // the path has been bent since: see noteBent()
 };
 
 // Two keyframes that loop closure matched to each other.

@@ -87,6 +87,7 @@ TEST_F(Rebuild, LeavesThePathAndTheRestAlone) {
   EXPECT_LT((positionOf(r, r.landmarks[0].seen[0]) - positionOf(m, l.seen[0])).norm(), 1e-12);
   EXPECT_EQ(r.unadjusted.size(), m.unadjusted.size());
   EXPECT_EQ(r.scans.size(), m.scans.size());
+  EXPECT_TRUE(r.landmarks[0].seen[0].beforeRebuild);
 }
 TEST_F(Rebuild, ThinsToTheSpacing) {
   std::size_t before = std::numeric_limits<std::size_t>::max();

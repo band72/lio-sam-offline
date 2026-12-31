@@ -13,6 +13,7 @@ struct Map;
 struct Sighting {
   std::size_t keyframe;
   Eigen::Vector3d local;
+  bool beforeRebuild = false;  // marked before rebuildMap() last made the points again, so not on those
 };
 
 struct Landmark {

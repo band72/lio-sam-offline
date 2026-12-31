@@ -100,9 +100,9 @@ Found while writing the paper's sections on rebuilding and on editing by hand.
 - [x] Record exports too: which LAS file was handed over, with its hash
 - [x] Signature file and page to sign, as in Rule 5J-17.062(4), F.A.C. ([guide](docs/guide/audit.md#sealing-files))
 - [ ] A trusted time stamp or digital signature for the fingerprint, so that it need not be kept elsewhere by hand
-- [ ] Rebuilding leaves the errors at check points as they were, because each sighting stays tied to its keyframe. Offer to place the check
-      points again in the rebuilt map, or have the report say that they do not test the rebuilt points
-- [ ] The path can be corrected after rebuilding, and the report does not say so. Record it, and suggest rebuilding again
+- [ ] Rebuilding leaves the errors at check points as they were, because each sighting stays tied to its keyframe. The report now names
+      the check points marked before. Offer to place them again in the rebuilt map
+- [x] The path can be corrected after rebuilding: the report says so and suggests rebuilding again
 - [ ] Thinning keeps the point measured from closest by, which makes surfaces look thicker: on the campus recording 29 mm at 0.05 m, against
       23 mm with every point. Try the point nearest to the middle of those in the cube
 - [ ] Maps rebuilt before this was recorded have no "Points from" line in their report. They must be rebuilt once more

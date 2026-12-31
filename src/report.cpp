@@ -342,9 +342,14 @@ std::string rebuiltText(const RebuildRecord& r, const LengthUnit& unit) {
   std::string out = "The recording, read again and placed along the path: " + std::to_string(r.scans) + " scans" +
                     (r.everyScan ? "" : ", keyframes only");
   if (r.missing > 0) out += "; " + std::to_string(r.missing) + " more could not be read";
-  if (r.spacing <= 0) return out + ". Not thinned";
+  const std::string since = r.pathChanged
+                                ? ". The path was changed after the points were rebuilt: they moved with their keyframes, "
+                                  "in blocks, and are less exactly placed than a new rebuild would make them. Rebuild from "
+                                  "the recording again"
+                                : "";
+  if (r.spacing <= 0) return out + ". Not thinned" + since;
   return out + ". Thinned to one measured point in each cube with sides of " + number(r.spacing / unit.metres) + " " +
-         unit.label + (unit.metres == 1 ? "" : format(" (%g m)", r.spacing)) + ", the one measured from closest by";
+         unit.label + (unit.metres == 1 ? "" : format(" (%g m)", r.spacing)) + ", the one measured from closest by" + since;
 }
 
 // How Adjust works and with which numbers, for this map. The whole of it is in docs/guide/methodology.md.
@@ -852,6 +857,19 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   if (!edited.empty())
     warn("Not known to be independent: the path was edited by hand where " + edited +
          " was already placed, and a path can be moved until a check point fits. Survey another point and place it now.");
+  std::string early;  // check points that rebuilding did not test
+  std::size_t earlyCount = 0;
+  for (const auto& l : all) {
+    if (!map.rebuilt || !l.check || !l.surveyed ||
+        std::none_of(l.seen.begin(), l.seen.end(), [](const Sighting& s) { return s.beforeRebuild; }))
+      continue;
+    early += (early.empty() ? "" : ", ") + safe(l.name);
+    ++earlyCount;
+  }
+  if (!early.empty())
+    warn(early + (earlyCount == 1 ? " was" : " were") +
+         " marked before the points were rebuilt. The error stays with the keyframe that saw it, so it tests the path, not the "
+         "rebuilt points.");
   if (!notUsed.empty()) warn("Surveyed and placed, but the map has not been adjusted to: " + notUsed + ".");
   if (!map.origin)
     warn(

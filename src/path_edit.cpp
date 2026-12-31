@@ -91,6 +91,31 @@ void rememberEdit(Map& out, const Map& before, const std::function<bool(std::siz
 }
 }  // namespace
 
+void noteBent(Map& map, const std::vector<TrajectoryPoint>& before) {
+  // Above the rounding of saved positions, kilometres from the start.
+  constexpr double kMetres = 1e-3, kRadians = 1e-4;
+  const auto& path = map.trajectory;
+  if (!map.rebuilt || path.empty()) return;
+  // The one move that turns `before` into the path, if there is one: what is left over at any keyframe is a bend.
+  Eigen::Vector4d sum = Eigen::Vector4d::Zero();
+  Eigen::Vector3d from = Eigen::Vector3d::Zero(), to = Eigen::Vector3d::Zero();
+  for (std::size_t k = 0; k < path.size(); ++k) {
+    const Eigen::Quaterniond turn(Eigen::Matrix3d(path[k].transform().linear() * before[k].transform().linear().transpose()));
+    sum += turn.coeffs().dot(sum) < 0 ? Eigen::Vector4d(-turn.coeffs()) : turn.coeffs();
+    from += before[k].position / double(path.size());
+    to += path[k].position / double(path.size());
+  }
+  const Eigen::Matrix3d turn = Eigen::Quaterniond(sum.normalized()).toRotationMatrix();
+  for (std::size_t k = 0; k < path.size(); ++k) {
+    const Eigen::Matrix3d off = (turn * before[k].transform().linear()).transpose() * path[k].transform().linear();
+    if ((path[k].position - to - turn * (before[k].position - from)).norm() > kMetres ||
+        Eigen::AngleAxisd(off).angle() > kRadians) {
+      map.rebuilt->pathChanged = true;
+      return;
+    }
+  }
+}
+
 Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   check(map, {0, 0});
   Map out = map;
@@ -102,6 +127,7 @@ Map withPath(const Map& map, std::vector<TrajectoryPoint> path) {
   for (std::size_t k = 0; k < out.trajectory.size(); ++k)
     moves.push_back(out.trajectory[k].transform() * map.trajectory[k].transform().inverse());
   movePoints(out, moves);
+  noteBent(out, map.trajectory);
   rememberEdit(out, map, [&](std::size_t k) {
     return (out.trajectory[k].position - map.trajectory[k].position).norm() > 1e-4 ||
            (out.trajectory[k].rollPitchYaw - map.trajectory[k].rollPitchYaw).norm() > 1e-5;
