@@ -58,8 +58,9 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 ## Submittals for Board review
 
 The recommended minimum for a Board to review a 3D map: control and check points, 3D edges and lines, imagery, the adjusted
-trajectory as its own file, and the report behind them. The program makes some of these, **not the edges and lines or the
-imagery**.
+trajectory as its own file, and the report behind them. The program makes most of these (edges and lines only for walls,
+corners and poles), and **not the imagery**. Vendors using other software can follow the
+[specification](docs/submittal-specification.md).
 
 1. [The list](docs/guide/submittals.md)
 2. [Making each file](docs/guide/submittals-files.md)

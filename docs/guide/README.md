@@ -27,6 +27,7 @@ New here? Start with those, or read the first four pages in order.
 **Board review:** what to hand in, [the list](submittals.md), [making each file](submittals-files.md) and
 [how it is checked](submittals-review.md), and
 [checking a folder of submittals automatically](certifying-map.md), with an
-[example to try](certifying-map-example.md).
+[example to try](certifying-map-example.md). The rules as a
+[specification for any maker's data](../submittal-specification.md).
 
 For programmers: [Development](development.md)
