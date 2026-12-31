@@ -57,7 +57,7 @@ height_unit: us_survey_foot          # m, ft or us_survey_foot; only for a file 
 
 **What a pass needs.** Without any one of these the result is **not verified**, unless something misses the target:
 
-- At least 20 check points with a measured height. Check points surveyed within 1 m of each other count as one.
+- At least 20 check points with a measured height. Check points surveyed within 1 m of each other count as one, judged by the worst height and the worst position among them.
 - Check points spread over the site: not all within a third of the cloud's width and length.
 - Every listed check point's corner or pole found within 0.5 m.
 - The unit of the heights: stated by the file or by `height_unit`, unless x and y are in metres.
