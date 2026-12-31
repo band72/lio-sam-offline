@@ -47,7 +47,9 @@ To type the coordinates of one position instead, use the [Trajectory panel](traj
 |---|---|
 | Light blue dots on the orange line | The nodes and the path |
 | Pink dot | A control point as seen in the map |
-| Green or cyan dot | Its surveyed place: green for control, cyan for check only |
+| Green or violet dot | Its surveyed place: green for control, violet for check only |
+| Larger green node | A node tied to a control point by a yellow line: **Adjust map** pulls the path to it |
+| Larger violet node | A node tied to a check point, or to a surveyed point with H and V both unticked: Adjust ignores it, so it tests the map. A node tied to both kinds is green |
 | Yellow line | From the scanner to the control point as it saw it |
 | Red line | The difference: from the point in the map to its surveyed place |
 | Grid | Coordinates, in the units you chose. **Grid lines** turns it off |
@@ -56,7 +58,7 @@ Before **Adjust map**, the surveyed places are fitted onto the map as a whole, w
 points. Where a map is good, the pink dots and red lines are hidden under the green ones; zoom in to see them.
 
 - **Drag a node** to move it. Drag beside the path to move the view; the wheel zooms. Zoom in where the nodes touch.
-- **Click a node** to choose it, or type its number. Then type its X, Y or Z and click **Move node**.
+- **Click a node** to choose it, or type its number. The panel names the points it is tied to. Then type its X, Y or Z and click **Move node**.
 - **Blend** is how much of the path on each side follows. With 0 only that node moves, which leaves a kink.
 - **Insert node** adds a node where a scan was taken. The small ticks between the nodes are those scans: zoom in, click one,
   then click **Insert node**. Nothing moves when you insert it. It has no map points of its own, so dragging it moves the

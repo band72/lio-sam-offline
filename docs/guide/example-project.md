@@ -29,7 +29,7 @@ program for it. Without it, follow the [step-by-step guide](step-by-step.md) wit
 1. **File → Open map → Map folder…** and choose `1-control-already-placed`.
 2. **View → Top (2D)**. Some houses along the lower street are there twice: the path passed them at the start and again at the end, and
    had drifted by metres in between.
-3. **View → Trajectory editor** (Ctrl+E) shows why. A pink dot is where the scan has a target, a green or cyan one is where it was
+3. **View → Trajectory editor** (Ctrl+E) shows why. A pink dot is where the scan has a target, a green or violet one is where it was
    surveyed, and the red line between them is the difference. Press Ctrl+E again to go back.
 4. **Tools → Adjust map**
 5. Look at the double houses again, and at the errors in the Landmarks table.

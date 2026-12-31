@@ -72,7 +72,10 @@ std::vector<ControlTie> controlTies(const Map& map) {
   std::vector<ControlTie> out;
   for (const auto& l : map.landmarks)
     for (const auto& s : l.seen) {
-      ControlTie t{l.name, s.keyframe, s.local, {}, l.check};
+      const TieRole role = correctsHorizontal(l) || correctsHeight(l) ? TieRole::Control
+                           : l.check || l.surveyed                    ? TieRole::Check
+                                                                      : TieRole::None;
+      ControlTie t{l.name, s.keyframe, s.local, {}, l.check, role};
       if (placement && l.surveyed) {
         t.control = placement->inverse() * *l.surveyed;
         if (!l.hasHeight) t.control->z() = positionOf(map, s).z();

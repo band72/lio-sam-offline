@@ -20,6 +20,7 @@ class NodePanel : public QWidget {
   // `place`: full coordinates in metres.
   void show(int node, int nodes, const Eigen::Vector3d& place, const LengthUnit& unit);
   void setUsable(bool usable);
+  void setTied(const QString& about);  // the control and check points that the shown node is tied to
   // The chosen scan, which Insert node makes a node; empty: none. `recorded`: the map has scans to choose.
   void setScan(const QString& about, bool recorded = true);
   double fade() const;  // metres
@@ -35,7 +36,7 @@ class NodePanel : public QWidget {
  private:
   QSpinBox* node_;
   QDoubleSpinBox *at_[3], *fade_;
-  QLabel *labels_[3], *of_, *scan_;
+  QLabel *labels_[3], *of_, *scan_, *tied_;
   QPushButton *move_, *delete_, *insert_;
   bool usable_ = true;
   Eigen::Vector3d place_{0, 0, 0};

@@ -183,9 +183,11 @@ Scene::Scene() {
   extra(leads_, 1.0, 0.8, 0.1, 2, 1);
   extra(differences_, 1.0, 0.25, 0.25, 3, 1);
   extra(controls_, 0.25, 0.9, 0.4, 1, 13);
-  extra(checks_, 0.2, 0.85, 0.95, 1, 13);
+  extra(checks_, 0.7, 0.45, 1.0, 1, 13);
   extra(scans_, 0.75, 0.75, 0.75, 1, 4);
   extra(nodes_, 0.55, 0.8, 1.0, 1, 7);
+  extra(tiedChecks_, 0.7, 0.45, 1.0, 1, 11);
+  extra(tiedControls_, 0.25, 0.9, 0.4, 1, 11);  // last: a node tied to both is a control node
   vtkNew<vtkPolyDataMapper2D> flat;
   vtkNew<vtkPolyData> none;
   flat->SetInputData(none);
@@ -765,6 +767,8 @@ void Scene::showLayers() {
   nodes_->SetVisibility(editor_ && isVisible(Layer::Path));
   for (auto* a : {leads_.Get(), differences_.Get(), controls_.Get(), checks_.Get()})
     a->SetVisibility(editor_ && isVisible(Layer::Landmarks));
+  for (auto* a : {tiedChecks_.Get(), tiedControls_.Get()})
+    a->SetVisibility(editor_ && isVisible(Layer::Path) && isVisible(Layer::Landmarks));
 }
 
 void Scene::setEditor(bool on) {
@@ -801,20 +805,31 @@ void Scene::setScans(const std::vector<Eigen::Vector3d>& places) {
   mapperOf(scans_)->SetInputData(data);
 }
 
+std::size_t Scene::tiedNodes(TieRole role) const {
+  auto* actor = role == TieRole::Control ? tiedControls_.Get() : tiedChecks_.Get();
+  auto* data = role == TieRole::None ? nullptr : mapperOf(actor)->GetInput();
+  return data ? std::size_t(data->GetNumberOfPoints()) : 0;
+}
+
 void Scene::setTies(const std::vector<Tie>& ties) {
   struct Part {
     vtkNew<vtkPoints> points;
     vtkNew<vtkCellArray> cells;
-  } leads, differences, controls, checks;
+  } leads, differences, controls, checks, checkNodes, controlNodes;
   const auto line = [](Part& p, const Eigen::Vector3d& a, const Eigen::Vector3d& b) {
     const vtkIdType ids[] = {p.points->InsertNextPoint(a.data()), p.points->InsertNextPoint(b.data())};
     p.cells->InsertNextCell(2, ids);
   };
   for (const auto& t : ties) {
     line(leads, t.scanner, t.shown);
+    if (t.role != TieRole::None) {
+      Part& node = t.role == TieRole::Control ? controlNodes : checkNodes;
+      const vtkIdType id = node.points->InsertNextPoint(t.scanner.data());
+      node.cells->InsertNextCell(1, &id);
+    }
     if (!t.control) continue;
     line(differences, t.shown, *t.control);
-    Part& p = t.check ? checks : controls;
+    Part& p = t.role == TieRole::Control ? controls : checks;
     const vtkIdType id = p.points->InsertNextPoint(t.control->data());
     p.cells->InsertNextCell(1, &id);
   }
@@ -825,6 +840,7 @@ void Scene::setTies(const std::vector<Tie>& ties) {
     mapperOf(a)->SetInputData(data);
   };
   put(leads_, leads, true), put(differences_, differences, true), put(controls_, controls, false), put(checks_, checks, false);
+  put(tiedControls_, controlNodes, false), put(tiedChecks_, checkNodes, false);
 }
 
 void Scene::setCoordinates(const Eigen::Vector3d& origin, double metres) { origin_ = origin, metres_ = metres; }

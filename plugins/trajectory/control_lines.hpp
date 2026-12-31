@@ -9,6 +9,10 @@
 
 namespace lio_sam_offline {
 
+// What Adjust does with the point at the end of a tie: it pulls the path to it, it ignores it so that it tests the map, or
+// neither, as the point was not surveyed.
+enum class TieRole { None, Control, Check };
+
 // One pass by a landmark, for drawing on the map itself. Everything is in the map's coordinates.
 struct ControlTie {
   std::string name;
@@ -16,6 +20,7 @@ struct ControlTie {
   Eigen::Vector3d local;                   // the point as the scanner saw it
   std::optional<Eigen::Vector3d> control;  // where it was surveyed, if that can be told; without a height, at the map's
   bool check;
+  TieRole role;
 };
 std::vector<ControlTie> controlTies(const Map& map);
 
