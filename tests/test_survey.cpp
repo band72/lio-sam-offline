@@ -724,7 +724,10 @@ TEST(Rebuilt, RemembersWhatWasMarkedBefore) {
   const auto row = history.find("rebuilt,"), end = history.find('\n', row);
   history.replace(row, end - row, "rebuilt,all,0.05,200,0");
   std::ofstream(f("m") + "/history.csv", std::ios::binary) << history;
-  for (const auto& l : openMap(f("m")).landmarks) EXPECT_TRUE(l.seen[0].beforeRebuild);
+  const Map old = openMap(f("m"));
+  for (const auto& l : old.landmarks) EXPECT_TRUE(l.seen[0].beforeRebuild);
+  saveMap(old, f("again"));  // and saving it again keeps that
+  for (const auto& l : openMap(f("again")).landmarks) EXPECT_TRUE(l.seen[0].beforeRebuild);
 }
 TEST(Report, SaysWhatRebuildingDoesNotCover) {
   Drive d;
@@ -761,4 +764,23 @@ TEST(Rebuilt, JudgesTheShapeOfTheWholePath) {
   for (std::size_t k = 0; k < m.trajectory.size(); ++k) m.trajectory[k].position.z() = 0.05 * std::sin(M_PI * double(k) / 2999);
   noteBent(m, before);
   EXPECT_TRUE(m.rebuilt->pathChanged);
+}
+TEST(Rebuilt, TheMarkStaysWithItsSightingWhenNodesAreDeleted) {
+  Drive d;
+  d.mark(5, true), d.mark(150, true);
+  d.map.landmarks[1].seen[0].beforeRebuild = true;
+  const Map out = deleteStretch(d.map, {20, 29});
+  EXPECT_FALSE(out.landmarks[0].seen[0].beforeRebuild);
+  EXPECT_TRUE(out.landmarks[1].seen[0].beforeRebuild);
+  EXPECT_EQ(out.landmarks[1].seen[0].keyframe, 140u);
+}
+TEST(Report, SaysWhenOnlySomeSightingsAreFromBeforeTheRebuild) {
+  Drive d;
+  d.mark(5, true);
+  d.map.rebuilt = RebuildRecord{0.05, true, 200, 0};
+  d.map.landmarks[0].seen.push_back(sightingOf(d.map, 6));
+  d.map.landmarks[0].seen[0].beforeRebuild = true;
+  const std::string html = surveyReport(d.map, {});
+  EXPECT_NE(html.find("Some of what P5 saw was marked before the points were rebuilt"), std::string::npos);
+  EXPECT_EQ(html.find("P5 was marked before"), std::string::npos);
 }

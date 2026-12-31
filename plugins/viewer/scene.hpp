@@ -134,6 +134,7 @@ class Scene {
   std::vector<Handle> handles() const;
   void drawHandles();
   bool grab(int x, int y);
+  std::optional<std::size_t> pickScan(int x, int y);  // the editor's tick at this pixel
   PathChange dragged(int x, int y);
   Eigen::Matrix<double, 4, 4, Eigen::RowMajor> projection() const;
 
@@ -149,7 +150,7 @@ class Scene {
   double gridStep_ = 0, metres_ = 1;
   Eigen::Vector3d origin_{0, 0, 0};
   std::vector<Eigen::Vector3d> scanPlaces_;
-  std::optional<std::size_t> heldNode_, heldScan_;
+  std::optional<std::size_t> heldNode_;
   std::function<void(std::size_t)> onScan_;
   std::function<void(std::size_t, const Eigen::Vector2d&, bool)> onNode_;
   std::function<void(int, int)> onClick_, onHover_;

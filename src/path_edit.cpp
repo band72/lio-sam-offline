@@ -204,9 +204,22 @@ Map deleteStretch(const Map& map, const Stretch& s) {
   cut(out.sizes);
   if (!out.unadjusted.empty()) cut(out.unadjusted);
   if (!out.accuracy.empty()) cut(out.accuracy);
-  // The scans on both sides of the stretch go too: they ran from or to a keyframe that is gone.
+  // The scans on both sides of the stretch go too: they ran from or to a keyframe that is gone. But an inserted node right
+  // after it keeps its own, now relative to the keyframe before the stretch: that is what says that it was inserted.
+  const std::size_t next = s.last() + 1;
+  if (first > 0 && isInsertedNode(map, next))
+    for (auto& x : out.scans)
+      if (x.after == s.last() && sameTime(x.timeNs, timeOf(map.trajectory[next]))) {
+        x.after = std::uint32_t(first - 1);
+        x.pose = map.trajectory[first - 1].transform().inverse() * map.trajectory[next].transform();
+      }
+  // Those of the keyframe before the stretch go, except the one just made.
   out.scans.erase(std::remove_if(out.scans.begin(), out.scans.end(),
-                                 [&](const ScanPose& x) { return gone(x.after) || x.after + 1 == first; }),
+                                 [&](const ScanPose& x) {
+                                   const bool kept = x.after + 1 == first && isInsertedNode(map, next) &&
+                                                     sameTime(x.timeNs, timeOf(map.trajectory[next]));
+                                   return gone(x.after) || (x.after + 1 == first && !kept);
+                                 }),
                   out.scans.end());
   for (auto& x : out.scans)
     if (x.after >= first) x.after -= std::uint32_t(count);

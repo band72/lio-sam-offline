@@ -20,8 +20,9 @@ class NodePanel : public QWidget {
   // `place`: full coordinates in metres.
   void show(int node, int nodes, const Eigen::Vector3d& place, const LengthUnit& unit);
   void setUsable(bool usable);
-  void setScan(const QString& about);  // the chosen scan, which Insert node makes a node; empty: none
-  double fade() const;                 // metres
+  // The chosen scan, which Insert node makes a node; empty: none. `recorded`: the map has scans to choose.
+  void setScan(const QString& about, bool recorded = true);
+  double fade() const;  // metres
 
  signals:
   void nodeChosen(int node);

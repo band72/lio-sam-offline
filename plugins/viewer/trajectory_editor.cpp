@@ -32,7 +32,7 @@ void MainWindow::setEditor(bool on) {
       showTies(map_.trajectory);
       showScans();
       scene_.frameAll();
-      statusBar()->showMessage(!map_.sizes.empty() && map_.scans.empty()
+      statusBar()->showMessage(map_.scans.empty()
                                    ? "Trajectory editor: this map did not record its scans. Process the recording again to "
                                      "insert nodes."
                                    : "Trajectory editor: drag a node, or click it and type its coordinates");
@@ -62,7 +62,7 @@ void MainWindow::selectNode(std::size_t node) {
   if (node >= map_.trajectory.size()) return;
   node_ = node;
   scan_.reset();
-  nodes_->setScan({});
+  nodes_->setScan({}, !map_.scans.empty());
   showNode();
   showTime(map_.trajectory[node]);
   trajectory_->setMarker(node);
@@ -71,7 +71,7 @@ void MainWindow::selectNode(std::size_t node) {
 
 void MainWindow::showScans() {
   scan_.reset();
-  nodes_->setScan({});
+  nodes_->setScan({}, !map_.scans.empty());
   if (!scene_.isEditor()) return;
   ticks_.clear();
   std::vector<Eigen::Vector3d> places;

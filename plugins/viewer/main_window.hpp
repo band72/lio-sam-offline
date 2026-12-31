@@ -253,7 +253,10 @@ class MainWindow : public QMainWindow {
   void chooseLandmarkImport();
   void clicked(int x, int y);
   void editLandmark(int landmark);
-  bool canReset() const { return adjusted_ || edited_ || map_.origin != original_.origin || map_.cloud != original_.cloud; }
+  bool canReset() const {  // inserting a node changes the path and nothing else that is compared here
+    return adjusted_ || edited_ || map_.origin != original_.origin || map_.cloud != original_.cloud ||
+           map_.trajectory.size() != original_.trajectory.size();
+  }
   bool mayDiscard(bool landmarksStay = false);  // offers to save first, if anything would be lost
   void saved(const QString& folder, const QString& message);
   void showMap(bool frame);

@@ -89,6 +89,17 @@ TEST_F(Rebuild, LeavesThePathAndTheRestAlone) {
   EXPECT_EQ(r.scans.size(), m.scans.size());
   EXPECT_TRUE(r.landmarks[0].seen[0].beforeRebuild);
 }
+TEST_F(Rebuild, AgainMarksWhatWasMarkedSinceAndForgetsThatThePathChanged) {
+  Map m = rebuildMap(*map_, bag(), config_, {0.2, true, 0}).map;
+  Landmark l;
+  l.name = "A", l.seen = {sightingOf(m, 5)};
+  m.landmarks = {l};
+  m.rebuilt->pathChanged = true;
+  EXPECT_FALSE(m.landmarks[0].seen[0].beforeRebuild);
+  const Map again = rebuildMap(m, bag(), config_, {0.2, true, 0}).map;
+  EXPECT_TRUE(again.landmarks[0].seen[0].beforeRebuild);
+  EXPECT_FALSE(again.rebuilt->pathChanged);
+}
 TEST_F(Rebuild, ThinsToTheSpacing) {
   std::size_t before = std::numeric_limits<std::size_t>::max();
   for (const double spacing : {0.05, 0.1, 0.4}) {

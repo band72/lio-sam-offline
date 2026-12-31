@@ -2044,6 +2044,7 @@ class ViewerTest : public QObject {
     QCOMPARE(w.map().cloud->size(), points);
     QCOMPARE(w.selectedNode(), std::size_t(51));
     QVERIFY(!w.selectedScan() && !insert->isEnabled() && !w.windowTitle().contains("path edited"));
+    QVERIFY(pressable(w, "reset"));  // the map is not as opened
     // Undo takes it away and another can be chosen.
     QCOMPARE(result(w, [&] { w.undo(); }), QString());
     QCOMPARE(w.map().trajectory.size(), nodes);
@@ -2055,10 +2056,33 @@ class ViewerTest : public QObject {
     QCOMPARE(w.map().trajectory.size(), nodes);
     QCOMPARE(w.map().scans.size(), scans);
     QCOMPARE(w.map().cloud->size(), points);
+    // Inserting does not throw away what Adjust said about the control points.
+    addThree(w);
+    auto* table = w.findChild<QTableWidget*>("landmarkTable");
+    QCOMPARE(result(w, [&] { w.findChild<QPushButton*>("adjust")->click(); }), QString());
+    QVERIFY(table->item(0, 2)->text().contains(QChar(0x2192)));
+    w.findChild<QAction*>("trajectoryEditor")->trigger();  // Adjust closed it
+    w.selectScan(4 * 50 + 1);
+    QCOMPARE(result(w, [&] { insert->click(); }), QString());
+    QVERIFY(table->item(0, 2)->text().contains(QChar(0x2192)));
+    // A drag that starts on a tick moves the view, and chooses nothing.
+    const Eigen::Vector3d tick = scanPoses(w.map())[4 * 50 + 2].translation();
+    for (int i = 0; i < 16; ++i) mouse->InvokeEvent(vtkCommand::MouseWheelForwardEvent);
+    s.lookAt(tick);  // reopening the editor showed the whole path again
+    const Eigen::Vector2d on = s.toPixels(tick);
+    for (const auto& p : w.map().trajectory) QVERIFY((s.toPixels(p.position) - on).norm() > 9);  // a tick, not a node
+    drag(mouse, on, on + Eigen::Vector2d(0, 60));
+    QVERIFY((s.toPixels(tick) - on).norm() > 30);
+    QVERIFY(!w.selectedScan());
     // Zoomed out, ticks lie under nodes, and a click means the node.
     for (int i = 0; i < 16; ++i) mouse->InvokeEvent(vtkCommand::MouseWheelBackwardEvent);
     drag(mouse, s.toPixels(place), s.toPixels(place));
     QVERIFY(!w.selectedScan());
+    // A map that did not record its scans says so where the ticks are explained.
+    MainWindow old;
+    QCOMPARE(result(old, [&] { old.openMapAt(driftedFolder()); }), QString());
+    old.findChild<QAction*>("trajectoryEditor")->trigger();
+    QVERIFY(old.findChild<QLabel*>("scan")->text().contains("Process the recording again"));
   }
 
   void menuReachesEverything() {
@@ -2204,6 +2228,13 @@ class ViewerTest : public QObject {
     QCOMPARE(openMap(all.toStdString()).cloud->size(), many);
     QCOMPARE(result(w, [&] { w.rebuildTo(thin, {0.2, true, 0}); }), QString());
     QVERIFY(w.map().cloud->size() < many / 10);
+    // A bend after rebuilding is noted, and Undo takes the note away with the bend.
+    w.setFlat(false);
+    w.selectStretch(1, 2);
+    QCOMPARE(result(w, [&] { w.editPath({{0, 0, 1}, {0, 0, 0}}, 0); }), QString());
+    QVERIFY(w.map().rebuilt->pathChanged);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!w.map().rebuilt->pathChanged);
     // Never over something that is there; and stopping leaves the map as it was.
     const auto cloud = w.map().cloud;
     QVERIFY(!result(w, [&] { w.rebuildTo(all, {}); }).isEmpty());

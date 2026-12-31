@@ -109,8 +109,10 @@ void NodePanel::show(int node, int nodes, const Eigen::Vector3d& place, const Le
   }
 }
 
-void NodePanel::setScan(const QString& about) {
-  scan_->setText(about.isEmpty() ? "Click a tick between two nodes to insert a node there." : about);
+void NodePanel::setScan(const QString& about, bool recorded) {
+  const QString none = recorded ? "Click a tick between two nodes to insert a node there."
+                                : "This map did not record its scans. Process the recording again to insert nodes.";
+  scan_->setText(about.isEmpty() ? none : about);
   scan_->setProperty("chosen", !about.isEmpty());
   insert_->setEnabled(usable_ && !about.isEmpty());
 }
