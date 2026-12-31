@@ -239,6 +239,7 @@ fs::path threeSubmittals() {
   write(in / "alpha" / "board-subs.yaml", "project: Alpha <Park>\ntarget_horizontal_cm: 4\ntarget_vertical_cm: 3\n");
   write(in / "alpha" / "imagery" / "front.jpg", "x");
   write(in / "alpha" / "metadata.txt", "datum");
+  write(in / "alpha" / "true-trajectory.csv", "time,x,y,z\n");  // not the adjusted one
   write(in / "broken" / "GlobalMap.pcd", "not a cloud");
   return in;
 }
@@ -278,6 +279,7 @@ TEST(BoardSubs, RunsThroughAFolderOfSubmittalsWithoutChangingIt) {
   EXPECT_TRUE(has["Datum and metadata statement"]);
   EXPECT_TRUE(has["Audit trail"]);
   EXPECT_FALSE(has["Certification"]);
+  EXPECT_FALSE(has["Adjusted trajectory (CSV)"]);
   EXPECT_FALSE(has["3D edges and lines (PLY)"]);
   fs::remove_all(in), fs::remove_all(out);
 }

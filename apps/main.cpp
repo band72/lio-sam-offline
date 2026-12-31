@@ -27,7 +27,9 @@
 #include "../src/platform.hpp"
 #include "control_lines.hpp"
 #include "../src/text_file.hpp"
+#include "board_report.hpp"
 #include "point_errors.hpp"
+#include "submittal.hpp"
 #include "sensors.hpp"
 #include "track_check.hpp"
 #include "track_file.hpp"
@@ -63,6 +65,7 @@ constexpr const char* kUsage =
     "       lio-sam-offline seal MAP FILE... --out SIGNATURE.txt --surveyor NAME --psm NUMBER --description TEXT\n"
     "                              [--business TEXT]   a signature file for the FILEs, and a page to print, sign and seal\n"
     "       lio-sam-offline check-seal SIGNATURE.txt [--expect SHA256]   ends with 3 if a file is not as it was sealed\n"
+    "       lio-sam-offline board-subs FOLDER --out OUT    check submitted maps (ASPRS 2024, NSSDA) and write reports\n"
     "       lio-sam-offline systems TEXT                       list coordinate systems, by name, place or code\n"
     "       lio-sam-offline sensors                            list the models\n"
     "       lio-sam-offline settings MODEL --out PARAMS.yaml   write a model's settings to a file, to change them\n"
@@ -695,6 +698,13 @@ int run(const std::vector<std::string>& args) {
   };
   const auto only = [&](const std::set<std::string>& names) { return known(names) && has("--out"); };
   if (args[0] == "audit") return known({"--out", "--recording", "--file", "--expect"}) ? audit(args[1], options) : -1;
+  if (args[0] == "board-subs") {
+    if (!only({"--out"})) return -1;
+    const auto summary =
+        runBoardSubs(args[1], options["--out"], [](const std::string& what) { std::printf("%s\n", what.c_str()); });
+    std::printf("\n%s\nReports: %s/summary.html\n", summaryCsv(summary).c_str(), options["--out"].c_str());
+    return 0;
+  }
   if (args[0] == "seal")
     return first > 2 && only({"--out", "--surveyor", "--psm", "--description", "--business", "--by", "--reason"})
                ? seal(args[1], {args.begin() + 2, args.begin() + std::ptrdiff_t(first)}, options)

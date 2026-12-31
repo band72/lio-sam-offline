@@ -2399,6 +2399,18 @@ class ViewerTest : public QObject {
     QVERIFY(old.findChild<QLabel*>("scan")->text().contains("Process the recording again"));
   }
 
+  void checksAFolderOfSubmittals() {
+    MainWindow w;
+    const QString in = driveFolder();
+    QTemporaryDir dir;
+    const QString out = dir.filePath("results");
+    QCOMPARE(result(w, [&] { w.runBoardSubsAt(in, out); }), QString());
+    QVERIFY(QFileInfo::exists(out + "/summary.html"));
+    QVERIFY(QFileInfo::exists(out + "/summary.csv"));
+    // Not over results that are there.
+    QVERIFY(result(w, [&] { w.runBoardSubsAt(in, out); }).contains("already holds files"));
+  }
+
   void menuReachesEverything() {
     MainWindow w;
     QStringList names;
@@ -2413,7 +2425,7 @@ class ViewerTest : public QObject {
     for (const char* name : {"import", "openFolder", "openFile",         "saveMap",         "saveMapAs",   "closeMap",
                              "exit",   "export",     "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors",
                              "report", "run",        "settings",         "georeference",    "undo",        "measure",
-                             "snap",   "pathShift",  "measure3d"})
+                             "snap",   "pathShift",  "measure3d",        "boardSubmittals"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");

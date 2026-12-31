@@ -82,6 +82,8 @@ class MainWindow : public QMainWindow {
   void exportControlLinesTo(const QString& path);  // see writeControlLines()
   void exportPointErrorsTo(const QString& path);   // of each pass by a surveyed point
   void saveMapTo(const QString& folder);           // new or empty. From then on, save() goes there
+  // Checks a folder of submittals and writes reports and files into `out`. In plugins/board-subs.
+  void runBoardSubsAt(const QString& in, const QString& out);
   void save();      // over the folder it was opened from or saved to; asks for one if there is none
   void closeMap();  // discards what is not saved. An imported bag stays
 
@@ -235,6 +237,7 @@ class MainWindow : public QMainWindow {
   void showAbout();
   void chooseSettings();
   void runOrStop();
+  void chooseBoardSubs();
   void chooseMapFolder();
   void chooseMapFile();
   void chooseBag();

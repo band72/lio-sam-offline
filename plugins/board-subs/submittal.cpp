@@ -218,7 +218,8 @@ std::vector<Item> completeness(const std::string& folder, const std::string& map
         (ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".tif" || ext == ".tiff"))
       found(2, p);
     if (ext == ".csv" && has(name, "before")) found(4, p);
-    if (ext == ".csv" && has(name, "trajectory") && !has(name, "before")) found(3, p);
+    if (ext == ".csv" && has(name, "trajectory") && has(name, "adjusted") && !has(name, "unadjusted") && !has(name, "before"))
+      found(3, p);
     if (ext == ".las" || ext == ".laz") found(5, p);
     if ((ext == ".html" || ext == ".pdf") && has(name, "report")) found(6, p);
     // A recording has a metadata.yaml of its own.
