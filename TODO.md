@@ -88,6 +88,8 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Rebuild the points from the recording along the corrected path, with a choice of thinning; the report says how
       ([guide](docs/guide/editing.md#rebuild-from-the-recording))
 - [x] Check a folder of submittals by ASPRS 2024 and NSSDA, with reports, deficiencies and 3D lines ([guide](docs/guide/certifying-map.md))
+- [x] Certifying map: check a LAS or LAZ of any maker, without a map folder ([plugins/certifying-cloud/](plugins/certifying-cloud/README.md))
+- [ ] Certifying cloud: try it on a real survey with independent check points; vegetated accuracy
 - [ ] Certifying map: check a submitted LAS or DXF against the map, and look for two walls' corner edge only once
 
 ### Findings for the next iteration (2026-12-30)

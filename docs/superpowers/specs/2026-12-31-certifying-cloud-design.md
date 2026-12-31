@@ -15,7 +15,8 @@ point picking.
   map folder takes priority. All LAS and LAZ files of the submittal are searched together. Nothing is changed.
 - All points of the files within 6.5 m of a surveyed point are read, at full density; noise and withheld points are left out.
 - **Height:** a plane through the ground points within 1 m (else 2 m) of the point: class 2 where the file has it there, else the
-  lowest surface. At least 5 points on three sides of it, else no height.
+  lowest surface. At least 5 points on three sides of it, else no height. The lowest points are
+  below the ground by the scanner's noise, so it is fitted again through all near that level, leaving out where something rises.
 - **Horizontal:** the building corner or pole within 0.5 m, if there is one.
 - The CSV's coordinates are read in the file's own units, horizontal and vertical, also feet the program does not show.
 - A control point listed as a check point too is control. Check points that could not be measured leave the result not verified.

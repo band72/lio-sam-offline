@@ -1,6 +1,7 @@
 # Certifying map
 
-Checks a folder of submitted maps and writes a report and files for each. In the viewer: **Tools → Certifying map…**. On the
+Checks a folder of submitted maps and writes a report and files for each. A submittal with only a LAS or LAZ is measured by
+[certifying-cloud](../certifying-cloud/). In the viewer: **Tools → Certifying map…**. On the
 command line: `lio-sam-offline certifying-map FOLDER --out RESULTS`. How to use it:
 [docs/guide/certifying-map.md](../../docs/guide/certifying-map.md).
 

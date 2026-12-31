@@ -37,7 +37,28 @@ Name the files so that they are found:
 | Datum and metadata statement | A file whose name starts with `datum` or `metadata` |
 | Certification | A file whose name starts with `certification` |
 
-Imagery, statements and certifications are only looked for, not judged. A submitted LAS or drawing is not opened.
+Imagery, statements and certifications are only looked for, not judged. A submitted drawing is not opened, nor is a LAS when there
+is a map folder.
+
+## A LAS or LAZ from another maker
+A submittal does not need a map from this program. Without a map folder, its `.las` and `.laz` files are checked, all together,
+also tiles in a folder of their own. Give it at least the cloud and a CSV of control and check points.
+
+| | How it is measured |
+|---|---|
+| Height | The ground around each surveyed point, within 1 or 2 m: the points the file calls ground, else the lowest surface |
+| x and y | The building corner or pole within 0.5 m of the point, if the scan shows one from the side |
+| Coordinates of the CSV | Taken to be in the file's own units. It must be the file's coordinate system and height system |
+
+- **Survey check points on open, even ground.** Without ground around it on three sides, a point is not measured, and the result is
+  **not verified**.
+- **Horizontal accuracy needs 20 check points at corners or poles.** With fewer, the result ends in **(height only)** and no
+  horizontal class is stated. A horizontal miss still counts. Aerial scans rarely show corners.
+- **Independence is not verified.** Nothing in a LAS or LAZ file shows that the check points were not used to adjust it, and the
+  report says so. Ask the submitter for a signed statement.
+- A corner or pole is taken as the point if it is within 0.5 m, so check that the report's offsets are plausible.
+- Files in longitude and latitude cannot be checked. Edges and lines, paths and a survey report are not made from a cloud.
+- The example's `cloud.las`, checked without its map, gives 0.8 cm horizontal and 2.8 cm vertical; with the map, 0.6 and 2.6.
 
 ## Settings for a submittal
 
@@ -70,7 +91,7 @@ The accuracy is worked out again from the map, by
 | Does not meet the target | One is not |
 | Measured; no target given | The accuracy is stated, and there was nothing to compare it with |
 | Not verified | No independent check points, a check point that could not be found, no survey coordinates, or an error too far beyond the others to state a class |
-| Failed | The map could not be opened |
+| Failed | The map or point cloud could not be opened |
 
 ASPRS asks for 30 check points and NSSDA for 20. With fewer, the report says so.
 
