@@ -2005,6 +2005,62 @@ class ViewerTest : public QObject {
     w.findChild<QPushButton*>("closeEditor")->click();
     QVERIFY(!s.isEditor() && s.view() == View::Perspective);
   }
+  void insertsANodeAtAScan() {
+    // The drifted path, with the scans recorded along it: four to a metre, the last of them the next node's own.
+    Map drifted = openMap(driftedFolder().toStdString());
+    for (std::size_t k = 0; k + 1 < drifted.trajectory.size(); ++k) {
+      const Eigen::Isometry3d next = drifted.trajectory[k].transform().inverse() * drifted.trajectory[k + 1].transform();
+      for (int j = 1; j <= 4; ++j) {
+        Eigen::Isometry3d pose = next;
+        pose.translation() *= j / 4.0;
+        const auto ns = std::int64_t(std::llround((drifted.trajectory[k].time + j / 4.0) * 1e9));
+        drifted.scans.push_back({ns, std::uint32_t(k), pose});
+      }
+    }
+    saveMap(drifted, at("scanned").toStdString());
+
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(at("scanned")); }), QString());
+    Scene& s = w.scene();
+    auto* mouse = s.window()->GetInteractor();
+    w.findChild<QAction*>("trajectoryEditor")->trigger();
+    s.window()->SetSize(1000, 600);
+    s.lookAt(w.map().trajectory[50].position);
+    for (int i = 0; i < 16; ++i) mouse->InvokeEvent(vtkCommand::MouseWheelForwardEvent);
+
+    auto* insert = w.findChild<QPushButton*>("insertNode");
+    QVERIFY(insert && !insert->isEnabled());
+    const std::size_t nodes = w.map().trajectory.size(), points = w.map().cloud->size(), scans = w.map().scans.size();
+    const std::size_t scan = 4 * 50 + 1;  // half way from node 50 to 51
+    const Eigen::Vector3d place = scanPoses(w.map())[scan].translation();
+    QVERIFY((s.toPixels(place) - s.toPixels(w.map().trajectory[50].position)).norm() > 12);
+    drag(mouse, s.toPixels(place), s.toPixels(place));
+    QCOMPARE(w.selectedScan(), std::optional<std::size_t>(scan));
+    QVERIFY(insert->isEnabled());
+    QCOMPARE(result(w, [&] { insert->click(); }), QString());
+    QCOMPARE(w.map().trajectory.size(), nodes + 1);
+    QCOMPARE(w.map().cloud->size(), points);
+    QCOMPARE(w.selectedNode(), std::size_t(51));
+    QVERIFY(!w.selectedScan() && !insert->isEnabled() && !w.windowTitle().contains("path edited"));
+    // Undo takes it away and another can be chosen.
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QCOMPARE(w.map().trajectory.size(), nodes);
+    drag(mouse, s.toPixels(place), s.toPixels(place));
+    QCOMPARE(w.selectedScan(), std::optional<std::size_t>(scan));
+    QCOMPARE(result(w, [&] { insert->click(); }), QString());
+    // Delete node takes just that node away again.
+    QCOMPARE(result(w, [&] { w.findChild<QPushButton*>("deleteNode")->click(); }), QString());
+    QCOMPARE(w.map().trajectory.size(), nodes);
+    QCOMPARE(w.map().scans.size(), scans);
+    QCOMPARE(w.map().cloud->size(), points);
+    // Zoomed out, ticks lie under nodes, and a click means the node.
+    for (int i = 0; i < 16; ++i) mouse->InvokeEvent(vtkCommand::MouseWheelBackwardEvent);
+    drag(mouse, s.toPixels(place), s.toPixels(place));
+    QVERIFY(!w.selectedScan());
+  }
+
   void menuReachesEverything() {
     MainWindow w;
     QStringList names;

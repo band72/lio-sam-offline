@@ -30,8 +30,12 @@ void MainWindow::setEditor(bool on) {
       setView(View::Top);
       scene_.setEditor(true);
       showTies(map_.trajectory);
+      showScans();
       scene_.frameAll();
-      statusBar()->showMessage("Trajectory editor: drag a node, or click it and type its coordinates");
+      statusBar()->showMessage(!map_.sizes.empty() && map_.scans.empty()
+                                   ? "Trajectory editor: this map did not record its scans. Process the recording again to "
+                                     "insert nodes."
+                                   : "Trajectory editor: drag a node, or click it and type its coordinates");
     } else {
       scene_.setEditor(false);
       scene_.setMarker({});
@@ -57,10 +61,49 @@ void MainWindow::showNode() {
 void MainWindow::selectNode(std::size_t node) {
   if (node >= map_.trajectory.size()) return;
   node_ = node;
+  scan_.reset();
+  nodes_->setScan({});
   showNode();
   showTime(map_.trajectory[node]);
   trajectory_->setMarker(node);
   redraw();
+}
+
+void MainWindow::showScans() {
+  scan_.reset();
+  nodes_->setScan({});
+  if (!scene_.isEditor()) return;
+  ticks_.clear();
+  std::vector<Eigen::Vector3d> places;
+  if (!map_.sizes.empty()) {
+    const auto at = scanPoses(map_);
+    for (std::size_t i = 0; i < map_.scans.size(); ++i)
+      if (map_.scans[i].after < map_.trajectory.size() && !isNode(map_, i))
+        ticks_.push_back(i), places.push_back(at[i].translation());
+  }
+  scene_.setScans(places);
+}
+
+void MainWindow::selectScan(std::size_t scan) {
+  if (busy_ || !scene_.isEditor() || scan >= map_.scans.size() || isNode(map_, scan)) return;
+  scan_ = scan;
+  nodes_->setScan(QString("Scan at %1 s").arg(secondsOf(scan), 0, 'f', 2));
+  scene_.setMarker(scanPoses(map_)[scan].translation());
+  redraw();
+}
+
+double MainWindow::secondsOf(std::size_t scan) const {
+  return double(map_.scans[scan].timeNs) * 1e-9 - map_.trajectory.front().time;
+}
+
+void MainWindow::insertNodeThere() {
+  if (busy_ || !scene_.isEditor() || !scan_) return;
+  const std::size_t scan = *scan_, node = std::size_t(map_.scans[scan].after) + 1;
+  const QString about = QString("Node %1 at %2 s").arg(node).arg(secondsOf(scan), 0, 'f', 2);
+  node_ = node;
+  changePath(
+      "Inserting a node …", [map = map_, scan] { return insertNode(map, scan); },
+      QString("Inserted node %1. Undo goes back.").arg(node), {}, "insert", about, false);
 }
 
 void MainWindow::showTies(const std::vector<TrajectoryPoint>& path) {
@@ -110,6 +153,11 @@ void MainWindow::moveNode(std::size_t node, const Eigen::Vector3d& shift) {
 
 void MainWindow::deleteNode() {
   if (busy_ || !scene_.isEditor() || map_.sizes.empty()) return;
+  if (isInsertedNode(map_, node_))
+    return changePath(
+        "Removing the node …", [map = map_, node = node_] { return removeNode(map, node); },
+        QString("Removed the inserted node %1. Undo goes back.").arg(node_), {}, "remove-node", QString("Node %1").arg(node_),
+        false);
   changePath(
       "Deleting the node …", [map = map_, node = node_] { return deleteStretch(map, {node, node}); },
       QString("Deleted node %1. Undo goes back.").arg(node_), {}, "delete", QString("Node %1, with its points").arg(node_));

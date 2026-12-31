@@ -119,6 +119,9 @@ class MainWindow : public QMainWindow {
   void moveNode(std::size_t node, const Eigen::Vector3d& shift);  // metres; the nodes around it follow, see NodePanel::fade()
   void deleteNode();                                              // the selected one
   std::size_t selectedNode() const { return node_; }
+  void selectScan(std::size_t scan);  // of map().scans: a tick in the editor
+  void insertNodeThere();             // makes the chosen scan a node
+  std::optional<std::size_t> selectedScan() const { return scan_; }
   void setView(View view);  // Top is 2D, which also limits what editPath() may change
   void setFlat(bool flat) { setView(flat ? View::Top : View::Perspective); }
   void selectStretch(std::size_t a, std::size_t b);
@@ -190,9 +193,11 @@ class MainWindow : public QMainWindow {
   Map withTrail() const;  // the map as it is to be saved
   void chooseTrailExport();
   void changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected,
-                  const QString& step, const QString& details);
+                  const QString& step, const QString& details, bool shapes = true);  // false: the path stays as it is
   void showSelection();
   void showNode();
+  double secondsOf(std::size_t scan) const;  // from the first node
+  void showScans();                          // the editor's ticks; no scan is chosen after it
   void showTies(const std::vector<TrajectoryPoint>& path);
   void dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done);
   void dragging(const PathChange& change, bool done);
@@ -288,7 +293,9 @@ class MainWindow : public QMainWindow {
   std::unique_ptr<SnapMarker> snapMarker_;
   bool measuring_ = false, measureHid_ = false;  // the panel for stretches
   MapCloud::Ptr measuredIn_;
-  std::size_t node_ = 0;  // selected in the editor
+  std::size_t node_ = 0;             // selected in the editor
+  std::optional<std::size_t> scan_;  // chosen there
+  std::vector<std::size_t> ticks_;   // the scan behind each tick
   std::vector<ControlTie> ties_;
   View viewBefore_ = View::Perspective;  // the editor
   bool editorHid_ = false;               // the panel for stretches
