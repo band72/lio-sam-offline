@@ -54,7 +54,7 @@ void MainWindow::makeMenu() {
   record_->setShortcut(QKeySequence("Ctrl+Shift+R"));
   file->addActions({record_, import_});
   auto* open = file->addMenu("Open map");
-  open->addActions({openFolder_, openFile_});
+  open->addActions({openFolder_, openFile_, openLas_});
   file->addSeparator();
   file->addActions({save_, saveAs_});
   file->addSeparator();
@@ -134,7 +134,7 @@ void MainWindow::makeMenu() {
   tools->addSeparator();
   auto* trail = tools->addAction("Audit trail…", this, &MainWindow::showTrail);
   trail->setObjectName("auditTrail");
-  connect(tools, &QMenu::aboutToShow, trail, [this, trail] { trail->setEnabled(map_.cloud != nullptr); });
+  connect(tools, &QMenu::aboutToShow, trail, [this, trail] { trail->setEnabled(map_.cloud && !map_.las); });
   tools->addAction(sealAction_);
   tools->addAction(checkSealAction_);
   auto* board = tools->addAction("Certifying map…", this, &MainWindow::chooseCertifyingMap);

@@ -17,13 +17,14 @@
 #include <vector>
 
 #include "control_lines.hpp"
+#include "lio_sam_offline/las_read.hpp"
 #include "lio_sam_offline/path_edit.hpp"
 
 namespace lio_sam_offline {
 
 enum class Layer { Map, Path, Gps, Landmarks, Reference };
 constexpr int kLayers = 5;
-enum class ColorBy { Height, Intensity };
+enum class ColorBy { Height, Intensity, Class, File };  // the last two need setLooks()
 enum class View { Perspective, Top, Side, Fpv };
 
 // What the 3D view shows. Knows nothing about files or buttons.
@@ -66,6 +67,8 @@ class Scene {
   void onScan(std::function<void(std::size_t)> callback) { onScan_ = std::move(callback); }
   vtkIdType pointCount(Layer layer);
   void setColorBy(ColorBy mode);
+  // The classes and colours of a LAS file's points, for the map that is shown next. Null: none.
+  void setLooks(std::shared_ptr<const LasInfo> looks) { looks_ = std::move(looks); }
   // For something drawn in colours of its own: the map turns dark grey, and the path is left out.
   void setBackdrop(bool on);
   bool isBackdrop() const { return backdrop_; }
@@ -175,6 +178,7 @@ class Scene {
   vtkNew<vtkOrientationMarkerWidget> axes_;
   MapCloud::Ptr cloud_;
   ColorBy colorBy_ = ColorBy::Height;
+  std::shared_ptr<const LasInfo> looks_;
 };
 
 }  // namespace lio_sam_offline

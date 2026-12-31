@@ -308,9 +308,39 @@ void Scene::setSlice(std::optional<std::pair<float, float>> slice) {
   showPoints();
 }
 
+// Of the classes of the LAS standard. Others are grey.
+static std::array<unsigned char, 3> colorOfClass(std::uint8_t kind) {
+  switch (kind) {
+    case 2: return {170, 130, 90};   // ground
+    case 3: return {150, 200, 110};  // low, medium and high vegetation
+    case 4: return {90, 170, 70};
+    case 5: return {40, 130, 50};
+    case 6: return {225, 90, 60};    // building
+    case 9: return {70, 140, 230};   // water
+    case 17: return {230, 200, 80};  // bridge
+  }
+  return {150, 150, 160};
+}
+
 void Scene::colorMap() {
   if (!cloud_ || cloud_->empty()) return;
   const auto n = static_cast<vtkIdType>(cloud_->size());
+  // By class or in the file's own colours: each point has its colour, not a number.
+  const bool byClass = colorBy_ == ColorBy::Class && looks_ && looks_->classes.size() == cloud_->size();
+  const bool own = colorBy_ == ColorBy::File && looks_ && looks_->colors.size() == cloud_->size();
+  if (byClass || own) {
+    vtkNew<vtkUnsignedCharArray> rgb;
+    rgb->SetNumberOfComponents(3);
+    rgb->SetNumberOfTuples(n);
+    for (vtkIdType i = 0; i < n; ++i)
+      rgb->SetTypedTuple(i,
+                         byClass ? colorOfClass(looks_->classes[std::size_t(i)]).data() : looks_->colors[std::size_t(i)].data());
+    auto* mapper = mapperOf(actor(Layer::Map));
+    mapper->GetInput()->GetPointData()->SetScalars(rgb);
+    mapper->SetColorModeToDirectScalars();
+    mapper->SetScalarVisibility(!backdrop_);
+    return;
+  }
   vtkNew<vtkFloatArray> values;
   values->SetNumberOfValues(n);
   for (vtkIdType i = 0; i < n; ++i) values->SetValue(i, colorBy_ == ColorBy::Height ? (*cloud_)[i].z : (*cloud_)[i].intensity);
@@ -331,6 +361,7 @@ void Scene::colorMap() {
 
   auto* mapper = mapperOf(actor(Layer::Map));
   mapper->GetInput()->GetPointData()->SetScalars(values);
+  mapper->SetColorModeToMapScalars();
   mapper->SetLookupTable(colors);
   mapper->UseLookupTableScalarRangeOn();
   mapper->SetScalarVisibility(!backdrop_);

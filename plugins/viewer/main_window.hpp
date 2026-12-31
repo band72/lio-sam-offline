@@ -20,6 +20,7 @@
 
 class QAction;
 class QCheckBox;
+class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QProgressBar;
@@ -241,6 +242,8 @@ class MainWindow : public QMainWindow {
   void chooseCertifyingMap();
   void chooseMapFolder();
   void chooseMapFile();
+  void chooseLas();
+  void showLas();  // what a LAS or LAZ file changes: colours to choose from and the height slice
   void chooseBag();
   void chooseExport();
   void chooseGeoreference();
@@ -287,9 +290,9 @@ class MainWindow : public QMainWindow {
 
   Scene scene_;
   QVTKOpenGLNativeWidget* view_;
-  QAction *import_, *record_, *run_, *rebuild_, *openFolder_, *openFile_, *export_, *exportTrajectory_, *exportLandmarks_,
-      *exportErrors_, *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_, *settings_, *view2d_,
-      *view3d_;
+  QAction *import_, *record_, *run_, *rebuild_, *openFolder_, *openFile_, *openLas_, *export_, *exportTrajectory_,
+      *exportLandmarks_, *exportErrors_, *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_,
+      *settings_, *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
@@ -322,6 +325,9 @@ class MainWindow : public QMainWindow {
   AuditWindow* audit_ = nullptr;  // once opened
   ReasonBar* reasons_;
   QCheckBox* slice_;
+  QComboBox* colorBox_;
+  double sliceUnit_ = 1;  // metres in one of the slice's numbers
+  bool lasSlice_ = false;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;
   QCheckBox* layers_[kLayers];
   LandmarkPanel* landmarks_;

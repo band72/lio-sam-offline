@@ -60,6 +60,7 @@
 #include "lio_sam_offline/imu.hpp"
 #include "help_window.hpp"
 #include "shift_overlay.hpp"
+#include "las_file.hpp"
 #include "main_window.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
@@ -2456,6 +2457,74 @@ class ViewerTest : public QObject {
     QVERIFY(result(w, [&] { w.runCertifyingMapAt(in, out); }).contains("already holds files"));
   }
 
+  void opensLasFilesForLookingAt() {
+    std::vector<las_file::P> points;
+    for (int i = 0; i < 200; ++i)
+      points.push_back({1000000.0 + i, 500000.0 + (i % 20), i < 150 ? 100.0 : 130.0, std::uint8_t(i < 150 ? 2 : 6), 65535});
+    const std::string bytes = las_file::las(
+        points,
+        "PROJCS[\"feet\",GEOGCS[\"g\",DATUM[\"d\",SPHEROID[\"s\",6378137,298.257]],PRIMEM[\"Greenwich\",0],"
+        "UNIT[\"degree\",0.0174532925199433]],PROJECTION[\"Transverse_Mercator\"],PARAMETER[\"central_meridian\",-81],"
+        "UNIT[\"US survey foot\",0.304800609601219]]");
+    QFile file(at("feet.las"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(bytes.data(), qint64(bytes.size()));
+    file.close();
+
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    const QString normal = driveFolder();
+    QCOMPARE(result(w, [&] { w.openMapAt(normal); }), QString());
+    auto* colorBy = w.findChild<QComboBox*>("colorBy");
+    const auto offered = [&](int i) { return (colorBy->model()->flags(colorBy->model()->index(i, 0)) & Qt::ItemIsEnabled) != 0; };
+    QVERIFY(!offered(2) && !offered(3));
+
+    QCOMPARE(result(w, [&] { w.openMapAt(file.fileName()); }), QString());
+    QVERIFY(w.map().las);
+    QCOMPARE(int(w.map().cloud->size()), 200);
+    const QString info = w.findChild<QLabel*>("mapInfo")->text();
+    QVERIFY2(info.contains("View only") && info.contains("US survey feet"), qPrintable(info));
+    for (const char* name : {"saveMap", "saveMapAs", "export", "report", "trajectoryEditor", "exportTrajectory", "georeference"})
+      if (auto* a = w.findChild<QAction*>(name)) QVERIFY2(!a->isEnabled(), name);
+    for (const char* name : {"placeLandmark", "importLandmarks", "importReference"})
+      QVERIFY2(!w.findChild<QPushButton*>(name)->isEnabled(), name);
+    auto* trail = w.findChild<QAction*>("auditTrail");
+    emit qobject_cast<QMenu*>(trail->parent())->aboutToShow();
+    QVERIFY(!trail->isEnabled());
+    w.saveMapTo(at("not-saved"));
+    w.exportMapTo(at("not-exported.las"));
+    QVERIFY(!QFileInfo::exists(at("not-saved")) && !QFileInfo::exists(at("not-exported.las")));
+
+    // Measuring stays.
+    QVERIFY(w.findChild<QAction*>("measure")->isEnabled());
+    w.setMeasuring(true);
+    QVERIFY(w.isMeasuring());
+    w.setMeasuring(false);
+    // Coloured by what the file holds.
+    QVERIFY(offered(2) && offered(3));
+    colorBy->setCurrentIndex(2);
+    colorBy->setCurrentIndex(3);
+    // The height slice is in the file's elevations and unit.
+    w.setView(View::Top);
+    auto* from = w.findChild<QDoubleSpinBox*>("sliceFrom");
+    auto* to = w.findChild<QDoubleSpinBox*>("sliceTo");
+    QVERIFY2(from->suffix().contains("ft"), qPrintable(from->suffix()));
+    from->setValue(120), to->setValue(140);
+    w.findChild<QCheckBox*>("slice")->setChecked(true);
+    QCOMPARE(int(w.scene().shownPoints()), 50);
+    w.findChild<QCheckBox*>("slice")->setChecked(false);
+
+    // A map of the program's own afterwards is as usable as before.
+    QCOMPARE(result(w, [&] { w.openMapAt(normal); }), QString());
+    QVERIFY(w.findChild<QPushButton*>("placeLandmark")->isEnabled());
+    QVERIFY(w.findChild<QAction*>("saveMapAs")->isEnabled());
+    QVERIFY(!offered(2) && !offered(3));
+    QCOMPARE(colorBy->currentIndex(), 0);
+    QCOMPARE(from->suffix(), QString(" m"));
+    QCOMPARE(from->value(), -3.0);
+  }
+
   void menuReachesEverything() {
     MainWindow w;
     QStringList names;
@@ -2470,7 +2539,7 @@ class ViewerTest : public QObject {
     for (const char* name : {"import", "openFolder", "openFile",         "saveMap",         "saveMapAs",   "closeMap",
                              "exit",   "export",     "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors",
                              "report", "run",        "settings",         "georeference",    "undo",        "measure",
-                             "snap",   "pathShift",  "measure3d",        "certifyingMap"})
+                             "snap",   "pathShift",  "measure3d",        "certifyingMap",   "openLas"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");
