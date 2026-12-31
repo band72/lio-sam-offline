@@ -1,5 +1,7 @@
 # board-subs: checking submittals for a Board
 
+Renamed to `certifying-map` on 2026-12-31: command, menu, settings file and folder. This design keeps its first name.
+
 ## Why
 A reviewer should be able to point the program at a folder of submittals and get, without doing each by hand, what is there, what
 accuracy each map meets, where it falls short and what to do about it. Criteria: ASPRS Positional Accuracy Standards, Edition 2,

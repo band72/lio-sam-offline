@@ -33,7 +33,7 @@ See [Trajectory](trajectory.md).
 
 ## 3D edges and lines
 
-[Checking the submittals](board-subs.md) makes `edges-and-lines.ply` from the map: the feet and tops of straight walls, the
+[Checking the submittals](certifying-map.md) makes `edges-and-lines.ply` from the map: the feet and tops of straight walls, the
 corners where they meet, and poles. Kerbs, roof lines and other edges are not among them: draw those in other software, from
 the point cloud, and say which software. The Export menu's PLY holds points only, and the DXF files hold the path, the lines to
 control points and the loop links.

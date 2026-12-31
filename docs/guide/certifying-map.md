@@ -3,11 +3,11 @@
 Point the program at a folder of [submittals](submittals.md). For each it reports what is there, what accuracy the map meets,
 where it falls short and what to do about it.
 
-In the viewer: **Tools → Board submittals…**, then choose the folder of submittals and a new or empty folder for the results.
+In the viewer: **Tools → Certifying map…**, then choose the folder of submittals and a new or empty folder for the results.
 On the command line:
 
 ```
-lio-sam-offline board-subs FOLDER --out RESULTS
+lio-sam-offline certifying-map FOLDER --out RESULTS
 ```
 
 Nothing in the folder of submittals is changed.
@@ -40,7 +40,7 @@ Imagery, statements and certifications are only looked for, not judged. A submit
 
 ## Settings for a submittal
 
-A file called `board-subs.yaml` in the submittal is optional. All lines in it are optional too.
+A file called `certifying-map.yaml` in the submittal is optional. All lines in it are optional too.
 
 ```yaml
 project: Elm Street

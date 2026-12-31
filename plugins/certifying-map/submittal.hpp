@@ -39,6 +39,7 @@ std::vector<Item> completeness(const std::string& folder, const std::string& map
 
 // Checks each submittal of `in` and writes its report and files into a folder of its name in `out`, and summary.html and
 // summary.csv. Nothing in `in` is changed. Throws std::runtime_error if `out` holds files or cannot be written.
-Summary runBoardSubs(const std::string& in, const std::string& out, const std::function<void(const std::string&)>& progress = {});
+Summary runCertifyingMap(const std::string& in, const std::string& out,
+                         const std::function<void(const std::string&)>& progress = {});
 
 }  // namespace lio_sam_offline

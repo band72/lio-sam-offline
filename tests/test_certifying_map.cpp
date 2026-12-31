@@ -46,7 +46,7 @@ std::vector<Segment> ofKind(const std::vector<Segment>& all, SegmentKind kind) {
 
 }  // namespace
 
-TEST(BoardSubs, FindsTheLinesOfAHouseCornerAndAPole) {
+TEST(CertifyingMap, FindsTheLinesOfAHouseCornerAndAPole) {
   const auto lines = linesOf(corner());
   EXPECT_EQ(ofKind(lines, SegmentKind::Ground).size(), 2u);
   EXPECT_EQ(ofKind(lines, SegmentKind::Top).size(), 2u);
@@ -61,9 +61,9 @@ TEST(BoardSubs, FindsTheLinesOfAHouseCornerAndAPole) {
   for (const auto& s : ofKind(lines, SegmentKind::Ground)) EXPECT_NEAR((s.b - s.a).norm(), 6, 0.2);
 }
 
-TEST(BoardSubs, OpenGroundHasNoLines) { EXPECT_TRUE(linesOf(corner(false)).empty()); }
+TEST(CertifyingMap, OpenGroundHasNoLines) { EXPECT_TRUE(linesOf(corner(false)).empty()); }
 
-TEST(BoardSubs, AClumpOfBushesHasNoWalls) {
+TEST(CertifyingMap, AClumpOfBushesHasNoWalls) {
   MapCloud c = corner(false);
   std::mt19937 random(7);
   std::uniform_real_distribution<double> x(10, 14), y(5, 8), z(0.3, 2.0);
@@ -71,8 +71,8 @@ TEST(BoardSubs, AClumpOfBushesHasNoWalls) {
   EXPECT_TRUE(linesOf(c).empty()) << linesOf(c).size();
 }
 
-TEST(BoardSubs, WritesLinesAsPlyEdgesInFullCoordinates) {
-  const auto path = (std::filesystem::temp_directory_path() / "board_subs_lines.ply").string();
+TEST(CertifyingMap, WritesLinesAsPlyEdgesInFullCoordinates) {
+  const auto path = (std::filesystem::temp_directory_path() / "certifying_map_lines.ply").string();
   writeLines({{V(1, 2, 3), V(4, 2, 3), SegmentKind::Ground}}, V(436500, 3352200, 0), 32617, path);
   std::ifstream in(path);
   std::stringstream text;
@@ -123,7 +123,7 @@ Landmark point(const std::string& name, const V& at, bool check = true) {
 
 }  // namespace
 
-TEST(BoardSubs, StatesTheAccuracyFromTheCheckPoints) {
+TEST(CertifyingMap, StatesTheAccuracyFromTheCheckPoints) {
   const Map map = surveyed(kOffsets);
   const auto v = verify(map, map.landmarks, {});
   EXPECT_NEAR(v.check.x, 0.03, 1e-6);
@@ -139,7 +139,7 @@ TEST(BoardSubs, StatesTheAccuracyFromTheCheckPoints) {
   EXPECT_EQ(v.points.size(), 4u);
 }
 
-TEST(BoardSubs, PassesOrFailsATarget) {
+TEST(CertifyingMap, PassesOrFailsATarget) {
   const Map map = surveyed(kOffsets);
   EXPECT_EQ(verify(map, {}, {0.05, 0.03, 0, 0}).verdict, Verdict::Meets);
   const auto missed = verify(map, {}, {0.04, 0.03, 0, 0});
@@ -149,7 +149,7 @@ TEST(BoardSubs, PassesOrFailsATarget) {
   EXPECT_EQ(verify(map, {}, {0.05, 0.03, 0.03, 0}).verdict, Verdict::Misses);
 }
 
-TEST(BoardSubs, IsNotVerifiedWithoutIndependentCheckPoints) {
+TEST(CertifyingMap, IsNotVerifiedWithoutIndependentCheckPoints) {
   EXPECT_EQ(verify(surveyed({}), {}, {0.05, 0.03, 0, 0}).verdict, Verdict::NotVerified);
   Map used = surveyed(kOffsets);
   for (auto& l : used.landmarks) l.check = false, l.used = true;
@@ -163,7 +163,7 @@ TEST(BoardSubs, IsNotVerifiedWithoutIndependentCheckPoints) {
   EXPECT_TRUE(says(w, "survey coordinates"));
 }
 
-TEST(BoardSubs, LeavesOutACheckPointThatShapedThePath) {
+TEST(CertifyingMap, LeavesOutACheckPointThatShapedThePath) {
   Map map = surveyed(kOffsets);
   map.history.placedBy = {{"CK1", map.landmarks[0].surveyed, true}};
   const auto v = verify(map, {}, {});
@@ -171,7 +171,7 @@ TEST(BoardSubs, LeavesOutACheckPointThatShapedThePath) {
   EXPECT_TRUE(says(v, "CK1"));
 }
 
-TEST(BoardSubs, ReportsCoordinatesThatDifferFromTheSubmittedOnes) {
+TEST(CertifyingMap, ReportsCoordinatesThatDifferFromTheSubmittedOnes) {
   const Map map = surveyed(kOffsets);
   auto submitted = map.landmarks;
   submitted[1].surveyed->x() += 0.01;
@@ -181,7 +181,7 @@ TEST(BoardSubs, ReportsCoordinatesThatDifferFromTheSubmittedOnes) {
   EXPECT_TRUE(says(v, "CK2"));
 }
 
-TEST(BoardSubs, FindsAnUnmarkedCorner) {
+TEST(CertifyingMap, FindsAnUnmarkedCorner) {
   const auto near = verify(surveyed({}), {point("near", V(10.2, 5.1, 0)), point("far", V(12, 5, 0))}, {});
   ASSERT_EQ(near.points.size(), 2u);
   EXPECT_TRUE(near.points[0].automatic);
@@ -219,7 +219,8 @@ void write(const fs::path& p, const std::string& text) {
 // Two submittals and one that cannot be opened. The first has more of what is asked for.
 fs::path threeSubmittals() {
   static int count = 0;
-  const fs::path in = fs::temp_directory_path() / ("board_subs_in_" + std::to_string(getpid()) + "_" + std::to_string(++count));
+  const fs::path in =
+      fs::temp_directory_path() / ("certifying_map_in_" + std::to_string(getpid()) + "_" + std::to_string(++count));
   fs::remove_all(in);
   Map map = surveyed(kOffsets);
   map.trajectory.push_back({1, V(1, 0, 0)});
@@ -236,7 +237,7 @@ fs::path threeSubmittals() {
     csv += line;
   }
   write(in / "alpha" / "control-points.csv", csv);
-  write(in / "alpha" / "board-subs.yaml", "project: Alpha <Park>\ntarget_horizontal_cm: 4\ntarget_vertical_cm: 3\n");
+  write(in / "alpha" / "certifying-map.yaml", "project: Alpha <Park>\ntarget_horizontal_cm: 4\ntarget_vertical_cm: 3\n");
   write(in / "alpha" / "imagery" / "front.jpg", "x");
   write(in / "alpha" / "metadata.txt", "datum");
   write(in / "alpha" / "true-trajectory.csv", "time,x,y,z\n");  // not the adjusted one
@@ -246,12 +247,12 @@ fs::path threeSubmittals() {
 
 }  // namespace
 
-TEST(BoardSubs, RunsThroughAFolderOfSubmittalsWithoutChangingIt) {
+TEST(CertifyingMap, RunsThroughAFolderOfSubmittalsWithoutChangingIt) {
   const auto in = threeSubmittals();
   const fs::path out = in.string() + "_out";
   fs::remove_all(out);
   const auto before = everything(in);
-  const auto summary = runBoardSubs(in.string(), out.string());
+  const auto summary = runCertifyingMap(in.string(), out.string());
   EXPECT_EQ(everything(in), before);
   ASSERT_EQ(summary.results.size(), 3u);
   EXPECT_EQ(summary.results[0].name, "alpha");
@@ -284,17 +285,17 @@ TEST(BoardSubs, RunsThroughAFolderOfSubmittalsWithoutChangingIt) {
   fs::remove_all(in), fs::remove_all(out);
 }
 
-TEST(BoardSubs, RefusesAnOutputFolderThatHoldsFilesAndSkipsItsOwnOutput) {
+TEST(CertifyingMap, RefusesAnOutputFolderThatHoldsFilesAndSkipsItsOwnOutput) {
   const auto in = threeSubmittals();
   write(in / "out" / "keep.txt", "x");
-  EXPECT_THROW(runBoardSubs(in.string(), (in / "out").string()), std::runtime_error);
+  EXPECT_THROW(runCertifyingMap(in.string(), (in / "out").string()), std::runtime_error);
   fs::remove_all(in / "out");
-  runBoardSubs(in.string(), (in / "checked").string());
+  runCertifyingMap(in.string(), (in / "checked").string());
   EXPECT_EQ(submittalsIn(in.string()).size(), 3u);  // the output is no submittal
   fs::remove_all(in);
 }
 
-TEST(BoardSubs, TakesAFolderWithItsOwnControlFileAsOneSubmittal) {
+TEST(CertifyingMap, TakesAFolderWithItsOwnControlFileAsOneSubmittal) {
   const auto in = threeSubmittals();
   ASSERT_EQ(submittalsIn((in / "alpha").string()).size(), 1u);
   EXPECT_EQ(submittalsIn((in / "beta").string()).size(), 1u);
@@ -303,7 +304,7 @@ TEST(BoardSubs, TakesAFolderWithItsOwnControlFileAsOneSubmittal) {
 
 // What the review found: each of these once gave a false result or lost a submittal.
 
-TEST(BoardSubsReview, AControlPointUnderAnotherNameIsNotAnIndependentCheck) {
+TEST(CertifyingMapReview, AControlPointUnderAnotherNameIsNotAnIndependentCheck) {
   Map map = surveyed(kOffsets);
   map.history.placedBy = {{"CK1", map.landmarks[0].surveyed, true}};
   map.landmarks.erase(map.landmarks.begin() + 1, map.landmarks.end());
@@ -317,7 +318,7 @@ TEST(BoardSubsReview, AControlPointUnderAnotherNameIsNotAnIndependentCheck) {
   EXPECT_TRUE(says(v, "X-CK1"));
 }
 
-TEST(BoardSubsReview, TheSameMarkIsCountedOnce) {
+TEST(CertifyingMapReview, TheSameMarkIsCountedOnce) {
   const Map map = surveyed(kOffsets);
   auto submitted = map.landmarks;
   submitted[0].name = "ck1", submitted[1].name = "CK-2", submitted[1].seen.clear();
@@ -330,7 +331,7 @@ TEST(BoardSubsReview, TheSameMarkIsCountedOnce) {
   EXPECT_EQ(verify(map, twice, {}).points.size(), 4u);
 }
 
-TEST(BoardSubsReview, IsNotVerifiedWhileCheckPointsAreUnmeasured) {
+TEST(CertifyingMapReview, IsNotVerifiedWhileCheckPointsAreUnmeasured) {
   const Map map = surveyed(kOffsets);
   auto submitted = map.landmarks;
   submitted.push_back(point("lost", V(200, 200, 0)));
@@ -339,7 +340,7 @@ TEST(BoardSubsReview, IsNotVerifiedWhileCheckPointsAreUnmeasured) {
   EXPECT_EQ(v.unmeasured, 1u);
 }
 
-TEST(BoardSubsReview, SaysWhenTheCsvCallsACheckPointWhatTheMapUsedAsControl) {
+TEST(CertifyingMapReview, SaysWhenTheCsvCallsACheckPointWhatTheMapUsedAsControl) {
   Map map = surveyed(kOffsets);
   auto submitted = map.landmarks;
   map.landmarks[0].check = false, map.landmarks[0].used = true;
@@ -357,7 +358,7 @@ Summary runWith(const std::string& file, const std::string& text, std::string* r
   if (!file.empty()) write(in / "alpha" / file, text);
   const fs::path out = in.string() + "_out";
   fs::remove_all(out);
-  auto summary = runBoardSubs((in / "alpha").string(), out.string());
+  auto summary = runCertifyingMap((in / "alpha").string(), out.string());
   if (report) *report = contents(out / "alpha" / "board-report.html");
   fs::remove_all(in), fs::remove_all(out);
   return summary;
@@ -371,30 +372,31 @@ bool mentions(const Result& r, const std::string& text) {
 
 }  // namespace
 
-TEST(BoardSubsReview, SaysWhyAControlFileCannotBeRead) {
+TEST(CertifyingMapReview, SaysWhyAControlFileCannotBeRead) {
   const auto summary = runWith("check-more.csv", "name;x;y;z\nA;1;2;3\n");
   EXPECT_TRUE(mentions(summary.results[0], "check-more.csv"));
+  EXPECT_FALSE(mentions(summary.results[0], "certifying_map_in_"));  // the file's name, not where the computer keeps it
 }
 
-TEST(BoardSubsReview, RefusesColumnsThatAreNorthingFirst) {
+TEST(CertifyingMapReview, RefusesColumnsThatAreNorthingFirst) {
   const auto summary = runWith("check-north.csv", "name,northing,easting,height\nA,3352200,436500,0\n");
   EXPECT_TRUE(mentions(summary.results[0], "check-north.csv"));
   EXPECT_EQ(summary.results[0].verification.points.size(), 4u);
 }
 
-TEST(BoardSubsReview, SaysWhenTwoControlFilesDisagree) {
+TEST(CertifyingMapReview, SaysWhenTwoControlFilesDisagree) {
   const auto summary = runWith("control-z.csv", "name,x,y,z,use\nCK1,436500.5,3352201,0,check\n");
   EXPECT_TRUE(mentions(summary.results[0], "control-z.csv"));
 }
 
-TEST(BoardSubsReview, ReviewsASubmittalThatEnclosesAnEarlierReport) {
+TEST(CertifyingMapReview, ReviewsASubmittalThatEnclosesAnEarlierReport) {
   const auto in = threeSubmittals();
   write(in / "alpha" / "board-report.html", "earlier");
   EXPECT_EQ(submittalsIn(in.string()).size(), 3u);
   fs::remove_all(in);
 }
 
-TEST(BoardSubsReview, ALockedFolderFailsAlone) {
+TEST(CertifyingMapReview, ALockedFolderFailsAlone) {
   if (geteuid() == 0) GTEST_SKIP() << "root reads everything";
   const auto in = threeSubmittals();
   fs::create_directories(in / "locked");
@@ -402,26 +404,26 @@ TEST(BoardSubsReview, ALockedFolderFailsAlone) {
   const fs::path out = in.string() + "_out";
   fs::remove_all(out);
   Summary summary;
-  EXPECT_NO_THROW(summary = runBoardSubs(in.string(), out.string()));
+  EXPECT_NO_THROW(summary = runCertifyingMap(in.string(), out.string()));
   fs::permissions(in / "locked", fs::perms::owner_all);
   EXPECT_EQ(summary.results.size(), 4u);
   fs::remove_all(in), fs::remove_all(out);
 }
 
-TEST(BoardSubsReview, SaysWhichMapsWereNotChecked) {
+TEST(CertifyingMapReview, SaysWhichMapsWereNotChecked) {
   const auto in = threeSubmittals();
   write(in / "control-points.csv", contents(in / "alpha" / "control-points.csv"));
   fs::remove_all(in / "broken"), fs::remove_all(in / "alpha");
   saveMap(surveyed(kOffsets), (in / "gamma").string());
   const fs::path out = in.string() + "_out";
   fs::remove_all(out);
-  const auto summary = runBoardSubs(in.string(), out.string());
+  const auto summary = runCertifyingMap(in.string(), out.string());
   ASSERT_EQ(summary.results.size(), 1u);
   EXPECT_TRUE(mentions(summary.results[0], "beta"));
   fs::remove_all(in), fs::remove_all(out);
 }
 
-TEST(BoardSubsReview, DoesNotCreditWhatBelongsToAnotherMap) {
+TEST(CertifyingMapReview, DoesNotCreditWhatBelongsToAnotherMap) {
   const auto in = threeSubmittals();
   saveMap(surveyed(kOffsets), (in / "alpha" / "older").string());
   write(in / "alpha" / "older" / "cloud.las", "x");
@@ -432,15 +434,24 @@ TEST(BoardSubsReview, DoesNotCreditWhatBelongsToAnotherMap) {
   fs::remove_all(in);
 }
 
-TEST(BoardSubsReview, SaysThatAMapWasChangedOutsideTheProgram) {
+TEST(CertifyingMapReview, SaysThatAMapWasChangedOutsideTheProgram) {
   const auto summary = runWith("map/origin.csv", "x,y,z,epsg,units\n436500.0000,3352200.0000,0.0010,0,system\n");
   EXPECT_TRUE(mentions(summary.results[0], "origin.csv"));
 }
 
-TEST(BoardSubsReview, WritesLinesInTheMapsUnit) {
-  const auto path = (std::filesystem::temp_directory_path() / "board_subs_feet.ply").string();
+TEST(CertifyingMapReview, WritesLinesInTheMapsUnit) {
+  const auto path = (std::filesystem::temp_directory_path() / "certifying_map_feet.ply").string();
   writeLines({{V(0, 0, 0), V(1200.0 / 3937, 0, 0), SegmentKind::Ground}}, V(0, 0, 0), 0, path, Units::UsSurveyFeet);
   EXPECT_NE(contents(path).find("1.0000 0.0000 0.0000"), std::string::npos) << contents(path);
   EXPECT_NE(contents(path).find("US survey"), std::string::npos) << contents(path);
   std::filesystem::remove(path);
+}
+
+TEST(CertifyingMapReview, LinksToAReportWhateverTheFolderIsCalled) {
+  Summary summary;
+  summary.results.resize(1);
+  summary.results[0].name = "Lot #4 \"B\" 50%";
+  summary.results[0].error = "no map";
+  const auto html = summaryHtml(summary);
+  EXPECT_NE(html.find("href=\"Lot%20%234%20%22B%22%2050%25/board-report.html\""), std::string::npos) << html;
 }

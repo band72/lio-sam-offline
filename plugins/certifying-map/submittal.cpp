@@ -142,7 +142,7 @@ void readSettings(const fs::path& file, Result& r) {
     r.criteria = {metres("target_horizontal_cm"), metres("target_vertical_cm"), metres("survey_horizontal_cm"),
                   metres("survey_vertical_cm")};
   } catch (const YAML::Exception& e) {
-    r.problems.push_back("board-subs.yaml could not be read, so no target was applied: " + std::string(e.what()));
+    r.problems.push_back("certifying-map.yaml could not be read, so no target was applied: " + std::string(e.what()));
   }
 }
 
@@ -152,7 +152,7 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
   if (unreadable) throw std::runtime_error("the folder cannot be read: " + unreadable.message());
   const fs::path folder = mapIn(submittal);
   r.map = folder.empty() ? "" : folder == submittal ? "." : folder.filename().string();
-  readSettings(submittal / "board-subs.yaml", r);
+  readSettings(submittal / "certifying-map.yaml", r);
   r.items = completeness(submittal.string(), folder.string());
   if (folder.empty()) throw std::runtime_error("no map folder (one with GlobalMap.pcd) was found");
   const Map map = openMap(folder.string());
@@ -178,6 +178,9 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
         r.problems.push_back(from[l.name] + " and " + relative + " give different coordinates for " + l.name + "; those of " +
                              from[l.name] + " were used.");
     }
+    // The reader names the file by its full path.
+    for (std::size_t at = why.find(file.string()); at != std::string::npos; at = why.find(file.string()))
+      why.replace(at, file.string().size(), relative);
     if (!why.empty()) r.problems.push_back(relative + " could not be read, so its points were not used: " + why);
   }
   r.verification = verify(map, submitted, r.criteria);
@@ -240,7 +243,7 @@ std::vector<std::string> submittalsIn(const std::string& folder) {
     for (const auto& p : sorted(dir)) {
       if (!isFile(p)) continue;
       const std::string name = lower(p.filename().string()), ext = lower(p.extension().string());
-      own = own || name == "board-subs.yaml" || ext == ".ply" || ext == ".las" || ext == ".laz" || !pointsOf(p, 1).empty();
+      own = own || name == "certifying-map.yaml" || ext == ".ply" || ext == ".las" || ext == ".laz" || !pointsOf(p, 1).empty();
     }
   if (own || subs.empty()) return {folder};
   std::vector<std::string> out;
@@ -285,7 +288,7 @@ std::vector<Item> completeness(const std::string& folder, const std::string& map
   return out;
 }
 
-Summary runBoardSubs(const std::string& in, const std::string& out, const std::function<void(const std::string&)>& progress) {
+Summary runCertifyingMap(const std::string& in, const std::string& out, const std::function<void(const std::string&)>& progress) {
   const fs::path to = fs::absolute(out).lexically_normal();
   if (fs::exists(to) && (!fs::is_directory(to) || !fs::is_empty(to)))
     throw std::runtime_error(out + " already holds files; choose a new or empty folder for the results");

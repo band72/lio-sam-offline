@@ -36,4 +36,4 @@ the figures against the one your Board uses.
 - Whether DXF is accepted or required as well as PLY. PLY does not reliably carry layers or a coordinate system.
 - Whether LAS is enough, or LAZ with classified points is required.
 
-Next: [Checking a folder of submittals automatically](board-subs.md)
+Next: [Checking a folder of submittals automatically](certifying-map.md)

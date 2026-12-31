@@ -9,16 +9,16 @@
 
 namespace lio_sam_offline {
 
-void MainWindow::runBoardSubsAt(const QString& in, const QString& out) {
+void MainWindow::runCertifyingMapAt(const QString& in, const QString& out) {
   inBackground<Summary>(
       "Checking the submittals in " + in + " …",
-      [from = in.toStdString(), to = out.toStdString()] { return runBoardSubs(from, to); },
+      [from = in.toStdString(), to = out.toStdString()] { return runCertifyingMap(from, to); },
       [this, out](const Summary& summary) {
         statusBar()->showMessage(QString("Checked %1; the reports are in %2").arg(summary.results.size()).arg(out));
       });
 }
 
-void MainWindow::chooseBoardSubs() {
+void MainWindow::chooseCertifyingMap() {
   const QString in = QFileDialog::getExistingDirectory(this, "Folder of submittals");
   if (in.isEmpty()) return;
   const QString out = QFileDialog::getExistingDirectory(this, "New or empty folder for the results", QDir(in).filePath(".."));
@@ -29,7 +29,7 @@ void MainWindow::chooseBoardSubs() {
     QDesktopServices::openUrl(QUrl::fromLocalFile(out + "/summary.html"));
   });
   connect(this, &MainWindow::failed, once, [once] { once->deleteLater(); });
-  runBoardSubsAt(in, out);
+  runCertifyingMapAt(in, out);
 }
 
 }  // namespace lio_sam_offline

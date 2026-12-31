@@ -592,7 +592,7 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
   }));
 }
 
-// For plugins/board-subs, whose part of this window is in another file.
+// For plugins/certifying-map, whose part of this window is in another file.
 template void MainWindow::inBackground<Summary>(const QString&, std::function<Summary()>, std::function<void(Summary)>);
 
 void MainWindow::openMapAt(const QString& path) {

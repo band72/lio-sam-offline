@@ -21,6 +21,20 @@ std::string safe(const std::string& text) {
   return out;
 }
 
+// For a link: what a folder's name may hold that a link may not.
+std::string link(const std::string& name) {
+  std::string out;
+  for (const unsigned char c : name)
+    if (c <= ' ' || c == '"' || c == '#' || c == '%' || c == '?' || c == '<' || c == '>') {
+      char code[4];
+      std::snprintf(code, sizeof code, "%%%02X", c);
+      out += code;
+    } else {
+      out += char(c);
+    }
+  return out;
+}
+
 std::string cm(double metres) {
   char text[32];
   std::snprintf(text, sizeof text, "%.1f", 100 * metres);
@@ -59,7 +73,7 @@ std::string row(const std::vector<std::string>& cells, const char* tag = "td") {
 }  // namespace
 
 std::string boardReport(const Result& r) {
-  const std::string title = "Board submittal: " + (r.project.empty() ? r.name : r.project);
+  const std::string title = "Certifying map: " + (r.project.empty() ? r.name : r.project);
   std::string out = "<h1>" + safe(title) + "</h1>\n<p>Submittal: " + safe(r.name) +
                     (r.surveyor.empty() ? "" : "<br>Surveyor: " + safe(r.surveyor)) +
                     (r.map.empty() ? "" : "<br>Map checked: " + safe(r.map)) +
@@ -141,23 +155,23 @@ std::string summaryCsv(const Summary& summary) {
 
 std::string summaryHtml(const Summary& summary) {
   std::string out =
-      "<h1>Board submittals</h1>\n<table>" +
+      "<h1>Certifying map</h1>\n<table>" +
       row({"Submittal", "Result", "Check points", "ASPRS H / V", "NSSDA 95% H / V", "Missing items", "Deficiencies"}, "th");
   for (const auto& r : summary.results) {
     const Verification& v = r.verification;
-    const std::string link = "<a href=\"" + safe(r.name) + "/board-report.html\">" + safe(r.name) + "</a>";
+    const std::string report = "<a href=\"" + link(r.name) + "/board-report.html\">" + safe(r.name) + "</a>";
     if (r.failed()) {
-      out += row({link, "failed: " + safe(r.error), "", "", "", "", ""});
+      out += row({report, "failed: " + safe(r.error), "", "", "", "", ""});
       continue;
     }
     out +=
-        row({link, verdictOf(r),
+        row({report, verdictOf(r),
              std::to_string(v.check.points) + (v.unmeasured ? " (" + std::to_string(v.unmeasured) + " not measured)" : ""),
              (v.classH ? std::to_string(*v.classH) + " cm" : "–") + " / " + (v.classV ? std::to_string(*v.classV) + " cm" : "–"),
              (v.check.horizontals ? cm(v.nssdaH) + " cm" : "–") + " / " + (v.check.heights ? cm(v.nssdaV) + " cm" : "–"),
              std::to_string(missing(r)), std::to_string(v.deficiencies.size())});
   }
-  return page("Board submittals", out + "</table>\n");
+  return page("Certifying map", out + "</table>\n");
 }
 
 }  // namespace lio_sam_offline
