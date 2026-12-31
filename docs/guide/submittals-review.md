@@ -1,6 +1,6 @@
 # How a submittal is checked
 
-Page 3 of 3 of [Submittals for Board review](submittals.md).
+Page 3 of 4 of [Submittals for Board review](submittals.md).
 
 ## Steps for the reviewer
 
@@ -35,3 +35,5 @@ the figures against the one your Board uses.
 - Whether imagery and drawn lines are required for every map.
 - Whether DXF is accepted or required as well as PLY. PLY does not reliably carry layers or a coordinate system.
 - Whether LAS is enough, or LAZ with classified points is required.
+
+Next: [Checking a folder of submittals automatically](certifying-map.md)

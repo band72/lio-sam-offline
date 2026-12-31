@@ -1,4 +1,5 @@
 #include "main_window.hpp"
+#include "submittal.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
 #include "shift_overlay.hpp"
@@ -590,6 +591,9 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
     return r;
   }));
 }
+
+// For plugins/certifying-map, whose part of this window is in another file.
+template void MainWindow::inBackground<Summary>(const QString&, std::function<Summary()>, std::function<void(Summary)>);
 
 void MainWindow::openMapAt(const QString& path) {
   inBackground<Map>(

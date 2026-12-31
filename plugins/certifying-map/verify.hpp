@@ -1,0 +1,47 @@
+#pragma once
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "lio_sam_offline/report.hpp"
+
+namespace lio_sam_offline {
+
+// What a Board asks for, in metres. 0: not said. `target`: the ASPRS accuracy class (RMSE); `survey`: how accurate the
+// check points were surveyed themselves.
+struct Criteria {
+  double targetH = 0, targetV = 0, surveyH = 0, surveyV = 0;
+};
+
+struct Deficiency {
+  std::string what, where, advice;
+};
+
+// Measured: there was no target to meet.
+enum class Verdict { NotVerified, Measured, Meets, Misses };
+
+struct PointResult {
+  std::string name;
+  bool check = false;
+  bool automatic = false;                 // not marked in the map: found as a corner or pole beside the surveyed place
+  std::optional<Eigen::Vector3d> offset;  // map minus survey, metres
+  bool hasHeight = true;
+  bool counted = false;  // in the accuracy
+  std::string note;
+};
+
+struct Verification {
+  Accuracy check, control;            // metres
+  std::optional<int> classH, classV;  // ASPRS classes in cm, from the check points
+  double nssdaH = 0, nssdaV = 0;      // metres, at 95% confidence
+  Verdict verdict = Verdict::NotVerified;
+  std::vector<PointResult> points;
+  std::size_t unmeasured = 0;  // check points that could not be measured: then the accuracy is not verified
+  std::vector<Deficiency> deficiencies;
+};
+
+// `submitted`: the control and check points handed in, in metres; empty if none were. Their coordinates are the ones the
+// map is measured against.
+Verification verify(const Map& map, const std::vector<Landmark>& submitted, const Criteria& criteria);
+
+}  // namespace lio_sam_offline

@@ -1,0 +1,241 @@
+#include "lines.hpp"
+
+#include <Eigen/Dense>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <stdexcept>
+
+#include "shapes.hpp"
+
+namespace lio_sam_offline {
+namespace {
+
+using P = Eigen::Vector2d;
+using shapes::Cell;
+
+// Metres.
+constexpr float kLowest = 0.5f, kHighest = 2.5f;                      // what stands, as for snapping
+constexpr float kRoof = 40;                                           // nothing above this belongs to a wall
+constexpr double kCell = 0.05, kGround = 2, kTile = 10, kMargin = 2;  // tiles overlap, so that a wall is not cut short at an edge
+constexpr double kOfWall = 0.08, kGap = 0.5, kShortest = 1, kFilled = 0.7;
+constexpr double kBeside = 0.5, kMostBeside = 1.5;  // a wall is thin: not many points beside it
+
+using Key = std::pair<int, int>;
+Key keyOf(double x, double y, double size) { return {int(std::floor(x / size)), int(std::floor(y / size))}; }
+
+struct Column {  // of the points in one cell
+  P sum{0, 0};
+  double points = 0;
+  float top = -std::numeric_limits<float>::infinity();
+};
+
+struct Wall {
+  P a, b;
+  double rise;  // how high above the ground its scan reaches
+};
+
+double median(std::vector<double> v) {
+  std::nth_element(v.begin(), v.begin() + std::ptrdiff_t(v.size() / 2), v.end());
+  return v[v.size() / 2];
+}
+
+// Whether there is far more beside this stretch than on it, as in a bush or a heap: a line through that is no wall.
+bool buried(const shapes::Line& line, double from, double to, const std::vector<Cell>& all) {
+  double on = 0, beside = 0;
+  for (const auto& c : all) {
+    const double s = (c.at - line.at).dot(line.along), off = line.off(c.at);
+    if (s < from + 0.2 || s > to - 0.2 || off > kBeside) continue;
+    (off <= kOfWall ? on : beside) += 1;
+  }
+  return beside > kMostBeside * on;
+}
+
+// The stretches of a line on which there really are cells.
+void runsOf(const shapes::Line& line, const std::vector<Cell>& cells, const std::vector<double>& rises,
+            const std::vector<Cell>& all, std::vector<Wall>& out) {
+  std::vector<std::pair<double, double>> on;  // along the line, and the rise there
+  for (std::size_t i = 0; i < cells.size(); ++i)
+    if (line.off(cells[i].at) <= kOfWall) on.emplace_back((cells[i].at - line.at).dot(line.along), rises[i]);
+  std::sort(on.begin(), on.end());
+  for (std::size_t first = 0, i = 1; i <= on.size(); ++i) {
+    if (i < on.size() && on[i].first - on[i - 1].first <= kGap) continue;
+    const double from = on[first].first, to = on[i - 1].first;
+    if (to - from >= kShortest) {
+      std::vector<bool> filled(std::size_t((to - from) / 0.1) + 1, false);
+      std::vector<double> high;
+      for (std::size_t k = first; k < i; ++k)
+        filled[std::size_t((on[k].first - from) / 0.1)] = true, high.push_back(on[k].second);
+      if (double(std::count(filled.begin(), filled.end(), true)) >= kFilled * double(filled.size()) &&
+          !buried(line, from, to, all))
+        out.push_back({line.at + from * line.along, line.at + to * line.along, median(high)});
+    }
+    first = i;
+  }
+}
+
+// Stretches of one wall that were cut by the tiles.
+void join(std::vector<Wall>& walls) {
+  for (bool joined = true; joined;) {
+    joined = false;
+    for (std::size_t i = 0; i < walls.size() && !joined; ++i)
+      for (std::size_t j = i + 1; j < walls.size(); ++j) {
+        Wall& u = walls[i];
+        const Wall& v = walls[j];
+        const P along = (u.b - u.a).normalized();
+        const auto off = [&](const P& p) { return std::abs(along.x() * (p.y() - u.a.y()) - along.y() * (p.x() - u.a.x())); };
+        const double from = std::min((v.a - u.a).dot(along), (v.b - u.a).dot(along)),
+                     to = std::max((v.a - u.a).dot(along), (v.b - u.a).dot(along)), length = (u.b - u.a).norm();
+        if (off(v.a) > 2 * kOfWall || off(v.b) > 2 * kOfWall || from > length + kGap || to < -kGap) continue;
+        const P a = u.a + std::min(0.0, from) * along, b = u.a + std::max(length, to) * along;
+        u = {a, b, std::max(u.rise, v.rise)};
+        walls.erase(walls.begin() + std::ptrdiff_t(j));
+        joined = true;
+        break;
+      }
+  }
+}
+
+}  // namespace
+
+std::vector<Segment> linesOf(const MapCloud& cloud) {
+  std::map<Key, float> lowest;
+  for (const auto& p : cloud) {
+    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
+    auto [at, fresh] = lowest.try_emplace(keyOf(p.x, p.y, kGround), p.z);
+    if (!fresh) at->second = std::min(at->second, p.z);
+  }
+  const auto ground = [&](double x, double y) {
+    const Key k = keyOf(x, y, kGround);
+    float out = std::numeric_limits<float>::infinity();
+    for (int dx = -1; dx <= 1; ++dx)
+      for (int dy = -1; dy <= 1; ++dy)
+        if (const auto at = lowest.find({k.first + dx, k.second + dy}); at != lowest.end()) out = std::min(out, at->second);
+    return out;
+  };
+
+  std::map<Key, Column> columns;  // in order, so that the result does not depend on the computer
+  for (const auto& p : cloud) {
+    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
+    const float above = p.z - ground(p.x, p.y);
+    if (above < kLowest || above > kRoof) continue;
+    Column& c = columns[keyOf(p.x, p.y, kCell)];
+    c.top = std::max(c.top, p.z);
+    if (above <= kHighest) c.sum += P(p.x, p.y), c.points += 1;
+  }
+  std::vector<Cell> cells;
+  std::map<std::pair<double, double>, double> riseAt;
+  for (const auto& [key, c] : columns) {
+    if (c.points == 0) continue;
+    const P at = c.sum / c.points;
+    cells.push_back({at, c.points});
+    riseAt[{at.x(), at.y()}] = c.top - ground(at.x(), at.y());
+  }
+  const auto riseOfCell = [&](const Cell& c) { return riseAt.at({c.at.x(), c.at.y()}); };
+
+  std::vector<Segment> out;
+  const auto place = [&](const P& at, double rise) { return Eigen::Vector3d(at.x(), at.y(), ground(at.x(), at.y()) + rise); };
+
+  // Round things first; what is left is looked at for walls, a tile at a time.
+  std::map<Key, std::vector<Cell>> tiles;
+  for (const auto& group : shapes::groupsOf(cells)) {
+    if (const auto circle = shapes::circleOf(group)) {
+      double rise = 0;
+      for (const auto& c : group) rise = std::max(rise, riseOfCell(c));
+      if (rise >= kShortest) out.push_back({place(circle->centre, 0), place(circle->centre, rise), SegmentKind::Pole});
+      continue;
+    }
+    for (const auto& c : group) {
+      const Key from = keyOf(c.at.x() - kMargin, c.at.y() - kMargin, kTile),
+                to = keyOf(c.at.x() + kMargin, c.at.y() + kMargin, kTile);
+      for (int x = from.first; x <= to.first; ++x)
+        for (int y = from.second; y <= to.second; ++y) tiles[{x, y}].push_back(c);
+    }
+  }
+
+  std::vector<Wall> walls;
+  for (auto& [key, left] : tiles) {
+    const std::vector<Cell> all = left;
+    while (true) {
+      const auto found = shapes::wallsIn(left);
+      if (found.empty()) break;
+      std::vector<double> rises;
+      for (const auto& c : left) rises.push_back(riseOfCell(c));
+      for (const auto& line : found) runsOf(line, left, rises, all, walls);
+      left.erase(std::remove_if(left.begin(), left.end(),
+                                [&](const Cell& c) {
+                                  return std::any_of(found.begin(), found.end(),
+                                                     [&](const shapes::Line& l) { return l.off(c.at) <= kOfWall; });
+                                }),
+                 left.end());
+    }
+  }
+  join(walls);
+
+  // Where two walls meet, both end at the same place, and an edge stands there.
+  for (std::size_t i = 0; i < walls.size(); ++i)
+    for (std::size_t j = i + 1; j < walls.size(); ++j) {
+      Wall &u = walls[i], &v = walls[j];
+      const P du = (u.b - u.a).normalized(), dv = (v.b - v.a).normalized();
+      if (std::abs(du.x() * dv.y() - du.y() * dv.x()) < 0.5) continue;  // 30 degrees
+      const P at = shapes::crossing({u.a, du}, {v.a, dv});
+      P* ends[2] = {nullptr, nullptr};
+      for (P* e : {&u.a, &u.b})
+        if ((*e - at).norm() <= 0.3) ends[0] = e;
+      for (P* e : {&v.a, &v.b})
+        if ((*e - at).norm() <= 0.3) ends[1] = e;
+      if (!ends[0] || !ends[1]) continue;
+      *ends[0] = *ends[1] = at;
+      const double rise = std::min(u.rise, v.rise);
+      if (rise >= kShortest) out.push_back({place(at, 0), place(at, rise), SegmentKind::Corner});
+    }
+  for (const auto& w : walls) {
+    out.push_back({place(w.a, 0), place(w.b, 0), SegmentKind::Ground});
+    if (w.rise >= kShortest) out.push_back({place(w.a, w.rise), place(w.b, w.rise), SegmentKind::Top});
+  }
+  return out;
+}
+
+void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin, int epsg, const std::string& path,
+                Units units) {
+  const LengthUnit unit = unitOf(units, epsg);
+  std::ofstream out(path, std::ios::binary);
+  out << "ply\nformat ascii 1.0\ncomment 3D edges and lines, in " << unit.name << "\n";
+  if (epsg != 0) out << "comment EPSG " << epsg << "\n";
+  out << "comment kind: 0 wall foot, 1 wall top as scanned, 2 corner, 3 pole\n"
+      << "element vertex " << 2 * lines.size() << "\nproperty double x\nproperty double y\nproperty double z\n"
+      << "element edge " << lines.size() << "\nproperty int vertex1\nproperty int vertex2\nproperty uchar kind\nend_header\n";
+  for (const auto& s : lines)
+    for (const Eigen::Vector3d& end : {s.a, s.b}) {
+      const Eigen::Vector3d p = (end + origin) / unit.metres;
+      char text[120];
+      std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", p.x(), p.y(), p.z());
+      out << text;
+    }
+  for (std::size_t i = 0; i < lines.size(); ++i) out << 2 * i << ' ' << 2 * i + 1 << ' ' << int(lines[i].kind) << '\n';
+  out.flush();
+  if (!out) throw std::runtime_error("cannot write " + path);
+}
+
+void writePoints(const MapCloud& cloud, std::size_t count, const Eigen::Vector3d& origin, int epsg, const std::string& path,
+                 Units units) {
+  const LengthUnit unit = unitOf(units, epsg);
+  std::ofstream out(path, std::ios::binary);
+  out << "ply\nformat ascii 1.0\ncomment edge points, in " << unit.name << "\n";
+  if (epsg != 0) out << "comment EPSG " << epsg << "\n";
+  out << "element vertex " << count << "\nproperty double x\nproperty double y\nproperty double z\nend_header\n";
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto& p = cloud[i];
+    char text[120];
+    std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", (p.x + origin.x()) / unit.metres, (p.y + origin.y()) / unit.metres,
+                  (p.z + origin.z()) / unit.metres);
+    out << text;
+  }
+  out.flush();
+  if (!out) throw std::runtime_error("cannot write " + path);
+}
+
+}  // namespace lio_sam_offline

@@ -137,6 +137,10 @@ void MainWindow::makeMenu() {
   connect(tools, &QMenu::aboutToShow, trail, [this, trail] { trail->setEnabled(map_.cloud != nullptr); });
   tools->addAction(sealAction_);
   tools->addAction(checkSealAction_);
+  auto* board = tools->addAction("Certifying map…", this, &MainWindow::chooseCertifyingMap);
+  board->setObjectName("certifyingMap");
+  board->setToolTip("Check a folder of submitted maps against ASPRS and NSSDA and write a report for each");
+  connect(tools, &QMenu::aboutToShow, board, [this, board] { board->setEnabled(!busy_); });
 
   auto* help = menuBar()->addMenu("&Help");
   const auto topic = [this](QMenu* to, const QString& text, const QString& place) {

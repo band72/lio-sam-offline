@@ -1,0 +1,233 @@
+#include "verify.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+
+#include "lio_sam_offline/adjustment.hpp"
+#include "snap_landmark.hpp"
+
+namespace lio_sam_offline {
+namespace {
+
+constexpr double kBeside = 0.5;     // metres: how far from its surveyed place an unmarked corner or pole may be
+constexpr double kSame = 0.001;     // metres: coordinates that agree
+constexpr std::size_t kFull = 30;   // check points that ASPRS asks for
+constexpr double kSameMark = 0.05;  // metres: surveyed this close together, two points are one mark, whatever their names
+
+std::string cm(double metres) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.1f cm", 100 * metres);
+  return text;
+}
+
+void append(std::string& list, const std::string& name) { list += (list.empty() ? "" : ", ") + name; }
+
+std::string folded(std::string name) {
+  std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+  return name;
+}
+
+bool near(const Eigen::Vector3d& a, bool aHeight, const Eigen::Vector3d& b, bool bHeight) {
+  const Eigen::Vector3d off = a - b;
+  return off.head<2>().norm() < kSameMark && (!aHeight || !bHeight || std::abs(off.z()) < kSameMark);
+}
+
+bool sameMark(const Landmark& a, const Landmark& b) {
+  return a.surveyed && b.surveyed && near(*a.surveyed, a.hasHeight, *b.surveyed, b.hasHeight);
+}
+
+// Whether this mark shaped or placed the path, under its own name or another.
+bool shapedThePath(const Map& map, const Landmark& l) {
+  if (influenceOf(map, l) != Influence::None) return true;
+  const auto in = [&](const std::vector<ShapingPoint>& points) {
+    return std::any_of(points.begin(), points.end(), [&](const ShapingPoint& p) {
+      return folded(p.name) == folded(l.name) || (p.surveyed && near(*p.surveyed, p.hasHeight, *l.surveyed, l.hasHeight));
+    });
+  };
+  const auto& h = map.history;
+  if (in(h.placedBy) || in(h.levelledBy) || in(h.landmarks) || in(h.lastAdjust) || in(h.editedAt)) return true;
+  return std::any_of(map.landmarks.begin(), map.landmarks.end(), [&](const Landmark& m) {
+    return m.used && !m.check && (folded(m.name) == folded(l.name) || sameMark(m, l));
+  });
+}
+
+bool differs(const Landmark& a, const Landmark& b) {
+  const Eigen::Vector3d off = *a.surveyed - *b.surveyed;
+  return off.head<2>().norm() >= kSame || (a.hasHeight && b.hasHeight && std::abs(off.z()) >= kSame);
+}
+
+}  // namespace
+
+Verification verify(const Map& map, const std::vector<Landmark>& submitted, const Criteria& criteria) {
+  Verification out;
+  const auto deficient = [&](std::string what, std::string where, std::string advice) {
+    out.deficiencies.push_back({std::move(what), std::move(where), std::move(advice)});
+  };
+
+  // Every surveyed mark once, from what was handed in and from the map.
+  std::string renamed, asControl, disagree;
+  std::vector<Landmark> handed;
+  for (const auto& s : submitted) {
+    if (!s.surveyed) continue;
+    const auto same = std::find_if(handed.begin(), handed.end(),
+                                   [&](const Landmark& k) { return folded(k.name) == folded(s.name) || sameMark(k, s); });
+    if (same == handed.end())
+      handed.push_back(s);
+    else
+      append(renamed, same->name + " and " + s.name), same->check = same->check || s.check;
+  }
+  // Names first, so that a neighbour does not take the place of the point of that name.
+  std::vector<const Landmark*> match(map.landmarks.size(), nullptr);
+  std::vector<bool> taken(handed.size(), false);
+  const auto pair = [&](const auto& same) {
+    for (std::size_t i = 0; i < map.landmarks.size(); ++i)
+      for (std::size_t k = 0; !match[i] && k < handed.size(); ++k)
+        if (!taken[k] && same(map.landmarks[i], handed[k])) match[i] = &handed[k], taken[k] = true;
+  };
+  pair([](const Landmark& l, const Landmark& s) { return l.name == s.name; });
+  pair([](const Landmark& l, const Landmark& s) { return folded(l.name) == folded(s.name); });
+  pair([](const Landmark& l, const Landmark& s) { return sameMark(l, s); });
+
+  std::vector<Landmark> all;
+  const auto add = [&](Landmark l) {
+    const auto same = std::find_if(all.begin(), all.end(), [&](const Landmark& k) { return sameMark(k, l); });
+    if (same == all.end())
+      all.push_back(std::move(l));
+    else
+      append(renamed, same->name + " and " + l.name), same->check = same->check || l.check;
+  };
+  for (std::size_t i = 0; i < map.landmarks.size(); ++i) {
+    Landmark merged = map.landmarks[i];
+    if (const Landmark* s = match[i]) {
+      if (s->name != merged.name) append(renamed, merged.name + " and " + s->name);
+      if (merged.surveyed && differs(merged, *s)) append(disagree, merged.name);
+      if (s->check && !merged.check) append(asControl, merged.name), merged.check = true;
+      merged.surveyed = s->surveyed, merged.hasHeight = s->hasHeight;
+    }
+    if (merged.surveyed) add(std::move(merged));
+  }
+  for (std::size_t k = 0; k < handed.size(); ++k)
+    if (!taken[k]) {
+      Landmark l = handed[k];
+      l.seen.clear(), l.used = false;
+      add(std::move(l));
+    }
+
+  Map measured = map;
+  measured.landmarks.clear();
+  std::string shaped, missing;
+  for (Landmark& l : all) {
+    PointResult point;
+    point.name = l.name, point.check = l.check, point.hasHeight = l.hasHeight;
+    if (l.seen.empty() && map.origin && map.cloud) {
+      const Eigen::Vector3d at = *l.surveyed - *map.origin;
+      if (const auto found = snapLandmark(map, at.head<2>(), kBeside, [](std::size_t) { return true; })) {
+        l.seen = {found->seen};
+        point.automatic = true;
+      }
+    }
+    point.offset = surveyOffset(map, l);
+    const bool independent = !shapedThePath(map, l);
+    if (!point.offset) {
+      point.note = map.origin ? "not found in the map" : "the map is not in survey coordinates";
+      if (map.origin) append(missing, l.name), out.unmeasured += l.check;
+    } else if (l.check && !independent) {
+      point.note = "shaped or placed the path: not independent, left out";
+      append(shaped, l.name);
+    } else {
+      point.counted = true;
+      point.note = point.automatic ? "found automatically as a corner or pole" : "marked in the map";
+      measured.landmarks.push_back(l);
+    }
+    out.points.push_back(std::move(point));
+  }
+  out.check = accuracy(measured, true), out.control = accuracy(measured, false);
+
+  if (!map.origin)
+    deficient("The map is not in survey coordinates, so its accuracy cannot be measured.", "",
+              "Adjust the map to surveyed control points, or georeference it, and submit it again.");
+  if (!disagree.empty())
+    deficient("The submitted coordinates differ from those that the map was given.", disagree,
+              "Find which are right. Give the map the surveyed coordinates, adjust it again, and resubmit.");
+  if (!renamed.empty())
+    deficient("Points at one mark, or one point under different names; each mark is counted once.", renamed,
+              "Give each surveyed mark one name, the same in the CSV and in the map.");
+  if (!asControl.empty())
+    deficient("The submitted CSV calls these check points, but the map used them as control points.", asControl,
+              "A point that was used as control cannot check the map. Survey separate check points.");
+  if (!shaped.empty())
+    deficient("Check points that shaped or placed the path cannot test it.", shaped,
+              "Keep check points out of Adjust from the start: process the recording again, or survey new ones.");
+  if (!missing.empty())
+    deficient("Surveyed points that are neither marked in the map nor found near a corner or pole.", missing,
+              "Mark them in the map where they can be seen, or check their coordinates.");
+  if (map.origin && out.check.points == 0)
+    deficient("No independent check points, so the accuracy is not verified.", "",
+              "Survey at least 30 check points that take no part in Adjust, spread over the whole site.");
+  else if (out.check.points > 0 && out.check.points < kFull)
+    deficient("Only " + std::to_string(out.check.points) + " check points; ASPRS asks for 30 and NSSDA for 20.", "",
+              "Survey more check points, spread over the whole site. The figures here are an indication only.");
+
+  std::string blunders;
+  for (const auto& p : out.points)
+    if (p.counted && p.check &&
+        (farBeyond(p.offset->head<2>().norm(), out.check.horizontal, out.check.points) ||
+         (p.hasHeight && farBeyond(std::abs(p.offset->z()), out.check.height, out.check.heights))))
+      append(blunders, p.name);
+  if (!blunders.empty())
+    deficient("Errors far beyond those of the other check points; no accuracy class is stated.", blunders,
+              "Find out why: check the survey of the point, its name, and where it was marked in the map.");
+  if (leans(out.check.mean.x(), out.check.x, out.check.points) || leans(out.check.mean.y(), out.check.y, out.check.points) ||
+      leans(out.check.mean.z(), out.check.height, out.check.heights))
+    deficient(
+        "The check points are off in the same direction (a systematic error).",
+        "mean error east " + cm(out.check.mean.x()) + ", north " + cm(out.check.mean.y()) + ", up " + cm(out.check.mean.z()),
+        "Look for another height system or datum, or a wrong antenna offset.");
+
+  const double flat = std::hypot(out.check.horizontal, criteria.surveyH), up = std::hypot(out.check.height, criteria.surveyV);
+  const bool hasFlat = out.check.horizontals > 0, hasUp = out.check.heights > 0;
+  if (hasFlat) out.nssdaH = horizontal95(out.check).value;
+  if (hasUp) out.nssdaV = 1.96 * out.check.height;
+  if (blunders.empty() && out.unmeasured == 0) {
+    if (hasFlat) out.classH = asprsClass(flat);
+    if (hasUp) out.classV = asprsClass(up);
+  }
+
+  const auto missed = [&](const char* which, bool has, double value, double target) {
+    if (!has || target <= 0 || value <= target + 0.0005) return false;
+    std::vector<std::pair<double, std::string>> worst;
+    for (const auto& p : out.points)
+      if (p.counted && p.check)
+        worst.emplace_back(which[0] == 'H' ? p.offset->head<2>().norm() : std::abs(p.offset->z()), p.name);
+    std::sort(worst.rbegin(), worst.rend());
+    std::string where;
+    for (std::size_t i = 0; i < worst.size() && i < 3; ++i) append(where, worst[i].second + " (" + cm(worst[i].first) + ")");
+    deficient(std::string(which) + " accuracy of " + cm(value) + " does not meet the target of " + cm(target) + ".",
+              "worst at " + where,
+              "Add control near the worst points and along the longest stretches without any, adjust again, and check the "
+              "survey of those points.");
+    return true;
+  };
+  const bool missedH = missed("Horizontal", hasFlat, flat, criteria.targetH);
+  const bool missedV = missed("Vertical", hasUp, up, criteria.targetV);
+  const bool tested = out.check.points > 0 && out.unmeasured == 0 && blunders.empty() && (criteria.targetH <= 0 || hasFlat) &&
+                      (criteria.targetV <= 0 || hasUp);
+  out.verdict = missedH || missedV                             ? Verdict::Misses
+                : !tested                                      ? Verdict::NotVerified
+                : criteria.targetH > 0 || criteria.targetV > 0 ? Verdict::Meets
+                                                               : Verdict::Measured;
+
+  if (map.origin && map.trajectory.size() > 1) {
+    if (const auto doubt = doubtfulPoint(map))
+      deficient("A surveyed point is contradicted by the others.", doubt->name,
+                "Check its survey and where it was marked before adjusting to it.");
+    for (const auto& advice : coverageAdvice(map))
+      deficient("Weakness in the layout of the control.",
+                advice.keyframe ? "near position " + std::to_string(*advice.keyframe + 1) + " of the path" : "", advice.text);
+  }
+  return out;
+}
+
+}  // namespace lio_sam_offline

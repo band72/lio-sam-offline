@@ -274,61 +274,10 @@ std::string plan(const Map& map, const LengthUnit& unit) {
 }
 
 // What the ASPRS standard asks to be said. `a` in metres, from check points.
-std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double surveyHeight) {
-  constexpr std::size_t kFull = 30;
-  const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, Edition 2, Version 2 (2024)";
-  const auto statement = [&](std::size_t points, double metres, const char* symbol, const char* kind, const char* found) {
-    const double cm = 100 * metres;
-    const std::string accuracyClass = format("%.0f", std::max(1.0, std::ceil(cm - 0.05))), value = format("%.1f", cm);
-    const std::string of = "RMSE<sub>" + std::string(symbol) + "</sub>";
-    if (points >= kFull)
-      return "This data set was tested to meet " + std::string(name) + " for a " + accuracyClass + " cm " + of + " " + kind +
-             " Accuracy Class. The " + found + " was found to be " + of + " = " + value + " cm.";
-    return "This data set was tested as required by " + std::string(name) +
-           ". Although the Standards call for a minimum of thirty (30) checkpoints, this test was performed using ONLY " +
-           std::to_string(points) + (points == 1 ? " checkpoint" : " checkpoints") + ". This data set was produced to meet a " +
-           accuracyClass + " cm " + of + " " + kind + " Accuracy Class. The " + found + " was found to be " + of + " = " + value +
-           " cm using the reduced number of checkpoints.";
-  };
-  const double flat = std::hypot(a.horizontal, surveyHorizontal), up = std::hypot(a.height, surveyHeight);
-  std::string out = "<blockquote><p>" +
-                    statement(a.points, flat, "H", "Horizontal Positional", "tested horizontal positional accuracy") + "</p>\n";
-  if (a.heights > 0) {
-    out += "<p>" + statement(a.heights, up, "V", "Vertical", "Non-Vegetated Vertical Accuracy (NVA)") + "</p>\n";
-    out += "<p>" +
-           statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "Three-Dimensional Positional",
-                     "tested three-dimensional accuracy") +
-           "</p>\n";
-  }
-  out +=
-      "</blockquote>\n<p class=note>The class is the tested value rounded up to a whole centimetre; compare it with the one your project asks for. ";
-  out +=
-      surveyHorizontal > 0 || surveyHeight > 0
-          ? format("The accuracy of the check points' own survey is included: %.1f cm horizontal, %.1f cm in height. ",
-                   100 * surveyHorizontal, 100 * surveyHeight)
-          : std::string(
-                "The accuracy of the check points' own survey was not given, so it is not included, although the standard asks for that. ");
-  return out +
-         (a.heights > 0
-              ? "Vertical accuracy holds for open, hard ground, if that is where the check points are: the standard wants them on even "
-                "ground, preferably three metres or more from walls, poles and other abrupt changes of height. "
-              : "") +
-         "</p>\n";
-}
 
 // The error that 95 of 100 points stay below, as seen from above.
 // NSSDA (FGDC-STD-007.3-1998), appendix 3-A: 1.7308 RMSE_r if both axes are equally good, and 2.4477 times their mean if the
 // better one has at least 0.6 of the RMSE of the other. Beyond that it has none; 1.96 RMSE_r is then the most it can be.
-struct Horizontal95 {
-  double value;
-  bool uneven;
-};
-Horizontal95 horizontal95(const Accuracy& a) {
-  const double low = std::min(a.x, a.y), high = std::max(a.x, a.y);
-  if (low >= 0.6 * high) return {2.4477 * 0.5 * (a.x + a.y), false};
-  return {1.96 * a.horizontal, true};
-}
-
 // Whoever holds this report can tell whether a trail that is shown later is the same up to here.
 std::string trailText(const AuditTrail& trail) {
   if (trail.empty()) return "";
@@ -718,6 +667,66 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
 
 }  // namespace
 
+std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double surveyHeight) {
+  constexpr std::size_t kFull = 30;
+  const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, Edition 2, Version 2 (2024)";
+  const auto statement = [&](std::size_t points, double metres, const char* symbol, const char* kind, const char* found) {
+    const double cm = 100 * metres;
+    const std::string accuracyClass = std::to_string(asprsClass(metres)), value = format("%.1f", cm);
+    const std::string of = "RMSE<sub>" + std::string(symbol) + "</sub>";
+    if (points >= kFull)
+      return "This data set was tested to meet " + std::string(name) + " for a " + accuracyClass + " cm " + of + " " + kind +
+             " Accuracy Class. The " + found + " was found to be " + of + " = " + value + " cm.";
+    return "This data set was tested as required by " + std::string(name) +
+           ". Although the Standards call for a minimum of thirty (30) checkpoints, this test was performed using ONLY " +
+           std::to_string(points) + (points == 1 ? " checkpoint" : " checkpoints") + ". This data set was produced to meet a " +
+           accuracyClass + " cm " + of + " " + kind + " Accuracy Class. The " + found + " was found to be " + of + " = " + value +
+           " cm using the reduced number of checkpoints.";
+  };
+  const double flat = std::hypot(a.horizontal, surveyHorizontal), up = std::hypot(a.height, surveyHeight);
+  std::string out = "<blockquote><p>" +
+                    statement(a.points, flat, "H", "Horizontal Positional", "tested horizontal positional accuracy") + "</p>\n";
+  if (a.heights > 0) {
+    out += "<p>" + statement(a.heights, up, "V", "Vertical", "Non-Vegetated Vertical Accuracy (NVA)") + "</p>\n";
+    out += "<p>" +
+           statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "Three-Dimensional Positional",
+                     "tested three-dimensional accuracy") +
+           "</p>\n";
+  }
+  out +=
+      "</blockquote>\n<p class=note>The class is the tested value rounded up to a whole centimetre; compare it with the one your project asks for. ";
+  out +=
+      surveyHorizontal > 0 || surveyHeight > 0
+          ? format("The accuracy of the check points' own survey is included: %.1f cm horizontal, %.1f cm in height. ",
+                   100 * surveyHorizontal, 100 * surveyHeight)
+          : std::string(
+                "The accuracy of the check points' own survey was not given, so it is not included, although the standard asks for that. ");
+  return out +
+         (a.heights > 0
+              ? "Vertical accuracy holds for open, hard ground, if that is where the check points are: the standard wants them on even "
+                "ground, preferably three metres or more from walls, poles and other abrupt changes of height. "
+              : "") +
+         "</p>\n";
+}
+
+Horizontal95 horizontal95(const Accuracy& a) {
+  const double low = std::min(a.x, a.y), high = std::max(a.x, a.y);
+  if (low >= 0.6 * high) return {2.4477 * 0.5 * (a.x + a.y), false};
+  return {1.96 * a.horizontal, true};
+}
+
+int asprsClass(double metres) { return int(std::max(1.0, std::ceil(100 * metres - 0.05))); }
+
+bool farBeyond(double error, double rmse, std::size_t n) {
+  if (n < 3) return false;
+  const double others = std::sqrt(std::max(0.0, rmse * rmse * double(n) - error * error) / double(n - 1));
+  return (error > 3 * rmse && error > 0.001) || (error > 6 * others && error > 0.01);
+}
+
+bool leans(double mean, double rmse, std::size_t n) {
+  return n >= 5 && rmse > 0.001 && std::abs(mean) > rmse * std::max(0.25, 2 / std::sqrt(double(n)));
+}
+
 Accuracy accuracy(const Map& map, bool checkPoints) {
   Accuracy out;
   Vector3d sum = Vector3d::Zero(), total = Vector3d::Zero();
@@ -898,9 +907,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
     // far beyond the others.
     std::string blunders;
     const auto far = [&](double error, double rmse, std::size_t n) {
-      if (n < 3) return false;
-      const double others = std::sqrt(std::max(0.0, rmse * rmse * double(n) - error * error) / double(n - 1));
-      return (error > 3 * rmse && error > 0.001 / unit.metres) || (error > 6 * others && error > 0.01 / unit.metres);
+      return farBeyond(error * unit.metres, rmse * unit.metres, n);
     };
     for (const auto& l : all) {
       if (!isSurveyed(l, true)) continue;
@@ -914,12 +921,9 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
            ". The ASPRS standard asks to find out why before stating an accuracy: look at the survey of the point, at its name, "
            "and at where it was placed in the map.");
     if (independent && blunders.empty()) out += asprsStatements(metres, details.surveyHorizontal, details.surveyHeight);
-    // A mean that is clearly not chance, and more than the quarter of the RMSE that ASPRS recommends as the most.
-    const auto leans = [&](double mean, double rmse, std::size_t n) {
-      return n >= 5 && rmse > 0.001 / unit.metres && std::abs(mean) > rmse * std::max(0.25, 2 / std::sqrt(double(n)));
-    };
-    if (leans(check.mean.x(), check.x, check.points) || leans(check.mean.y(), check.y, check.points) ||
-        leans(check.mean.z(), check.height, check.heights))
+    const auto off = [&](double mean, double rmse, std::size_t n) { return leans(mean * unit.metres, rmse * unit.metres, n); };
+    if (off(check.mean.x(), check.x, check.points) || off(check.mean.y(), check.y, check.points) ||
+        off(check.mean.z(), check.height, check.heights))
       warn("The check points are off in the same direction, on average ΔE " + difference(check.mean.x()) + ", ΔN " +
            difference(check.mean.y()) + (check.heights > 0 ? ", ΔH " + difference(check.mean.z()) : "") + m +
            ". Find the cause of this systematic error, such as another height system or a wrong antenna offset.");

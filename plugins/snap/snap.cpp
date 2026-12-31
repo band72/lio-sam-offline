@@ -1,3 +1,4 @@
+#include "shapes.hpp"
 #include "snap.hpp"
 
 #include <Eigen/Dense>
@@ -10,6 +11,11 @@
 #include <unordered_map>
 
 namespace lio_sam_offline {
+
+using shapes::Cell;
+using shapes::Circle;
+using shapes::Line;
+
 namespace {
 
 using P = Eigen::Vector2d;
@@ -22,19 +28,6 @@ constexpr double kNearLine = 0.06, kOfLine = 0.08;   // of a wall's points from 
 constexpr double kNoisy = 0.15;                      // the same in a bad recording
 constexpr double kRun = 0.6, kStep = 0.1;            // of wall that must be there next to a corner
 constexpr std::size_t kFewest = 8, kMostWalls = 12;  // squares; walls
-
-struct Cell {
-  P at;
-  double points;
-};
-struct Line {
-  P at, along;
-  double off(const P& p) const { return std::abs(along.x() * (p.y() - at.y()) - along.y() * (p.x() - at.x())); }
-};
-struct Circle {
-  P centre;
-  double radius;
-};
 
 // What stands within `radius` of `at`.
 std::vector<Cell> standing(const P& at, double radius, const MapCloud& cloud, const std::function<bool(std::size_t)>& shown) {
@@ -59,6 +52,12 @@ std::vector<Cell> standing(const P& at, double radius, const MapCloud& cloud, co
   for (auto& [key, c] : cells) out.push_back({at + c.at / c.points, c.points});
   return out;
 }
+
+}  // namespace
+
+namespace shapes {
+
+using P = Eigen::Vector2d;
 
 // Those that touch, or nearly.
 std::vector<std::vector<Cell>> groupsOf(const std::vector<Cell>& cells) {
@@ -90,6 +89,10 @@ std::vector<std::vector<Cell>> groupsOf(const std::vector<Cell>& cells) {
   return out;
 }
 
+}  // namespace shapes
+
+namespace {
+
 // Through the middle of them, along their longest way. `flatness`: 0 for a straight line, 1 if as wide as long.
 Line lineThrough(const std::vector<Cell>& cells, double* flatness = nullptr) {
   P middle(0, 0);
@@ -102,6 +105,10 @@ Line lineThrough(const std::vector<Cell>& cells, double* flatness = nullptr) {
   if (flatness) *flatness = std::sqrt(std::max(0.0, axes.eigenvalues()[0]) / std::max(1e-12, axes.eigenvalues()[1]));
   return {middle, axes.eigenvectors().col(1)};
 }
+
+}  // namespace
+
+namespace shapes {
 
 // Something round, of which at least half was seen; or something thin that stands alone, whatever its shape.
 std::optional<Circle> circleOf(const std::vector<Cell>& group) {
@@ -142,6 +149,10 @@ std::optional<Circle> circleOf(const std::vector<Cell>& group) {
   return Circle{middle, size / 2};
 }
 
+}  // namespace shapes
+
+namespace {
+
 // The line again, through what lies within `near` of it. Then closer, as far as the noise of the wall allows.
 Line settled(Line line, const std::vector<Cell>& cells, double near) {
   for (int i = 0; i < 6; ++i) {
@@ -155,6 +166,10 @@ Line settled(Line line, const std::vector<Cell>& cells, double near) {
   }
   return line;
 }
+
+}  // namespace
+
+namespace shapes {
 
 P crossing(const Line& a, const Line& b) {
   const P between = b.at - a.at;
@@ -185,6 +200,10 @@ std::vector<Line> wallsIn(std::vector<Cell> left) {
   }
   return out;
 }
+
+}  // namespace shapes
+
+namespace {
 
 // Whether the wall on this line reaches `at`, from either side.
 bool reaches(const Line& line, const P& at, const std::vector<Cell>& cells) {

@@ -24,6 +24,7 @@ New here? Start with those, or read the first four pages in order.
 16. [Troubleshooting](troubleshooting.md): messages and bad maps
 
 **Board review:** what to hand in, [the list](submittals.md), [making each file](submittals-files.md) and
-[how it is checked](submittals-review.md).
+[how it is checked](submittals-review.md), and
+[checking a folder of submittals automatically](certifying-map.md).
 
 For programmers: [Development](development.md)
