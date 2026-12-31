@@ -1,3 +1,4 @@
+#include "lio_sam_offline/las_read.hpp"
 #include "main_window.hpp"
 #include "submittal.hpp"
 #include "measure_overlay.hpp"
@@ -41,6 +42,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QStandardPaths>
+#include <QStandardItemModel>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolButton>
@@ -220,6 +222,8 @@ MainWindow::MainWindow() {
   connect(poll_, &QTimer::timeout, this, &MainWindow::showProgress);
   openFolder_ = action("openFolder", "Map folder…", &MainWindow::chooseMapFolder);
   openFile_ = action("openFile", "PCD or PLY file…", &MainWindow::chooseMapFile);
+  openLas_ = action("openLas", "LAS or LAZ file…", &MainWindow::chooseLas);
+  openLas_->setToolTip("To look at and measure a finished model; nothing is changed or written");
   save_ = action("saveMap", "Save map", &MainWindow::save);
   saveAs_ = action("saveMapAs", "Save map as…", &MainWindow::chooseSave);
   saveAs_->setToolTip("Save to a new folder. From then on, Save map goes there.");
@@ -282,8 +286,9 @@ MainWindow::MainWindow() {
     column->addWidget(layers_[i]);
   }
   heading("Color by");
-  auto* color = new QComboBox;
-  color->addItems({"Height", "Intensity"});
+  auto* color = colorBox_ = new QComboBox;
+  color->setObjectName("colorBy");
+  color->addItems({"Height", "Intensity", "Class", "File colour"});
   connect(color, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int i) {
     scene_.setColorBy(static_cast<ColorBy>(i));
     redraw();
@@ -597,8 +602,10 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
 template void MainWindow::inBackground<Summary>(const QString&, std::function<Summary()>, std::function<void(Summary)>);
 
 void MainWindow::openMapAt(const QString& path) {
+  const QString ext = QFileInfo(path).suffix().toLower();
+  const bool las = !QFileInfo(path).isDir() && (ext == "las" || ext == "laz");
   inBackground<Map>(
-      "Opening " + path + " …", [p = path.toStdString()] { return openMap(p); },
+      "Opening " + path + " …", [p = path.toStdString(), las] { return las ? openLas(p) : openMap(p); },
       [this, path](Map map) {
         setMap(std::move(map), QFileInfo(path).fileName(), false);
         if (QFileInfo(path).isDir()) folder_ = path;
@@ -708,7 +715,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   folder_.clear();
   exports_.clear();
   trail_ = map_.audit;
-  if (map_.cloud && trail_.empty())
+  if (map_.cloud && !map_.las && trail_.empty())
     record(trail_, {"start", "This map had no audit trail. What was done to it before is not known", "", "", {}, {}});
   for (auto* m : {&map_, &base_, &original_}) m->audit = {};  // trail_ is the one that counts
   reasons_->ask({});
@@ -718,6 +725,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   play_->setChecked(false);
   scene_.setAlong(0);
   map_.trajectory.empty() ? time_->clear() : showTime(map_.trajectory.front());
+  showLas();
   showMap(true);
   measure_->setFeet(unit().metres != 1);
 }
@@ -888,6 +896,7 @@ void MainWindow::showProgress() {
 }
 
 void MainWindow::exportMapTo(const QString& path, const ElevationFilter& filter) {
+  if (map_.las) return;
   if (!map_.cloud) return;
   struct Written {
     std::size_t points;
@@ -973,6 +982,10 @@ void MainWindow::nameSystem(int epsg) {
 
 void MainWindow::setUnits(Units units) {
   if (busy_) return units_->setUnits(map_.units);
+  if (map_.las) {  // a file is shown in its own unit; the choice counts for what is opened next
+    config_.units = units;
+    return units_->setUnits(map_.units);
+  }
   const bool changed = map_.cloud && map_.units != units;
   config_.units = map_.units = base_.units = original_.units = units;
   if (changed) {  // a map folder records them
@@ -1308,6 +1321,7 @@ void MainWindow::exportPointErrorsTo(const QString& path) {
 }
 
 void MainWindow::saveMapTo(const QString& folder) {
+  if (map_.las) return;  // only looked at; and only part of it may be loaded
   inBackground<AuditTrail>(
       "Saving " + folder + " …", [map = withTrail(), p = folder.toStdString()] { return saveMap(map, p); },
       [this, folder](AuditTrail trail) {
@@ -1636,7 +1650,7 @@ void MainWindow::useFlatOnce() {
 void MainWindow::showSlice() {
   const bool on = scene_.isFlat() && slice_->isChecked();
   if (on)
-    scene_.setSlice(std::pair{float(sliceFrom_->value()), float(sliceTo_->value())});
+    scene_.setSlice(std::pair{float(sliceFrom_->value() * sliceUnit_), float(sliceTo_->value() * sliceUnit_)});
   else
     scene_.setSlice({});
   redraw();
@@ -1935,6 +1949,36 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
   path_->stopSelecting();
 }
 
+void MainWindow::showLas() {
+  const LasInfo* las = map_.las.get();
+  scene_.setLooks(map_.las);
+  // Colours that the file has; the others cannot be chosen.
+  auto* items = qobject_cast<QStandardItemModel*>(colorBox_->model());
+  const bool has[] = {true, true, las && !las->classes.empty(), las && !las->colors.empty()};
+  for (int i = 0; items && i < colorBox_->count(); ++i) items->item(i)->setEnabled(has[i]);
+  if (!has[colorBox_->currentIndex()]) colorBox_->setCurrentIndex(0);
+
+  // A map's slice is measured from its path; a file's is its own elevations, in its own unit.
+  if (!las && !lasSlice_) return;
+  lasSlice_ = las != nullptr;
+  slice_->setChecked(false);
+  sliceUnit_ = las ? unit().metres : 1;
+  double low = -3, high = 1;
+  if (las) {
+    float least = std::numeric_limits<float>::max(), most = std::numeric_limits<float>::lowest();
+    for (const auto& p : *map_.cloud) least = std::min(least, p.z), most = std::max(most, p.z);
+    low = std::floor(least / sliceUnit_), high = std::ceil(most / sliceUnit_);
+  }
+  for (auto* box : {sliceFrom_, sliceTo_}) {
+    const QSignalBlocker quiet(box);
+    box->setRange(las ? -100000 : -1000, las ? 100000 : 10000);
+    box->setSuffix(QString(" ") + (las ? unit().label : "m"));
+    box->setValue(box == sliceFrom_ ? low : high);
+  }
+  slice_->setToolTip(las ? "Hides roofs and trees, or the ground. Heights are the file's elevations."
+                         : "Hides roofs and trees, or the ground. Heights are measured from the path nearby.");
+}
+
 void MainWindow::showMap(bool frame) {
   map_.cloud ? scene_.setMap(map_.cloud, heightsAbovePath(map_)) : scene_.setMap(MapCloud::Ptr(new MapCloud));
   if (measuredIn_ != map_.cloud) measure_->clear();  // the map has moved from under them
@@ -1953,6 +1997,18 @@ void MainWindow::showMap(bool frame) {
 
 void MainWindow::showInfo() {
   if (!map_.cloud) return mapInfo_->setText("None open");
+  if (const LasInfo* las = map_.las.get()) {
+    const QLocale english(QLocale::English);
+    QString text = english.toString(qulonglong(map_.cloud->size())) + " points";
+    if (las->every > 1) text += QString(", 1 in %1 of %2").arg(las->every).arg(english.toString(qulonglong(las->total)));
+    text += "\nView only\n" + title_;
+    if (!las->system.empty()) text += "\n" + QString::fromStdString(las->system);
+    text += QString("\nIn ") + unit().name;
+    if (las->noise > 0) text += "\n" + english.toString(qulonglong(las->noise)) + " noise or withheld points left out";
+    if (!las->classes.empty()) text += "\nClass colours: ground brown, vegetation green, building red, water blue, other grey";
+    if (!las->note.empty()) text += "\n" + QString::fromStdString(las->note);
+    return mapInfo_->setText(text);
+  }
   const QString title = title_ + (edited_ ? " (path edited)" : "") + (adjusted_ ? " (adjusted)" : "");
   const std::string gap = edited_ || adjusted_ ? "" : gapOf(map_, unit());
   mapInfo_->setText(QLocale(QLocale::English).toString(qulonglong(map_.cloud->size())) + " points\n" +
@@ -2157,14 +2213,19 @@ void MainWindow::setBusy(const QString& what) {
 }
 
 void MainWindow::updateControls() {
-  for (auto* a : {import_, record_, openFolder_, openFile_}) a->setEnabled(!busy_);
-  export_->setEnabled(!busy_ && map_.cloud);
+  for (auto* a : {import_, record_, openFolder_, openFile_, openLas_}) a->setEnabled(!busy_);
+  // A LAS or LAZ file is only looked at and measured.
+  const bool viewOnly = map_.las != nullptr;
+  export_->setEnabled(!busy_ && map_.cloud && !viewOnly);
+  landmarks_->setEnabled(!viewOnly);
+  trajectory_->setEnabled(!viewOnly);
+  path_->setEnabled(!viewOnly);
   sealAction_->setEnabled(!busy_), checkSealAction_->setEnabled(!busy_);
   run_->setEnabled(run_state_ || (!busy_ && bag_));
   run_->setText(run_state_ ? "Stop" : "Run");
   settings_->setEnabled(!busy_ && bag_);
   rebuild_->setEnabled(!busy_ && !map_.trajectory.empty());
-  units_->setEnabled(!busy_);
+  units_->setEnabled(!busy_ && !viewOnly);
   units_->setUnits(map_.units);
   undoAction_->setEnabled(!busy_ && !undo_.empty());
   for (auto* w : std::initializer_list<QWidget*>{slice_, sliceFrom_, sliceTo_}) w->setEnabled(scene_.isFlat());
@@ -2188,8 +2249,8 @@ void MainWindow::updateControls() {
   viewButtons_[int(View::Fpv)]->setEnabled(scene_.pathSize() > 1);
   viewButtons_[int(scene_.view())]->setChecked(true);
   showRide();
-  save_->setEnabled(!busy_ && map_.cloud && unsaved_);
-  saveAs_->setEnabled(!busy_ && map_.cloud);
+  save_->setEnabled(!busy_ && map_.cloud && !map_.las && unsaved_);
+  saveAs_->setEnabled(!busy_ && map_.cloud && !viewOnly);
   closeMap_->setEnabled(!busy_ && map_.cloud);
   save_->setToolTip(!map_.cloud ? "Ready once a map is open or Run has made one"
                     : !unsaved_ ? "Everything is saved"
@@ -2235,6 +2296,12 @@ void MainWindow::updateControls() {
 void MainWindow::chooseMapFolder() {
   if (!mayDiscard()) return;
   const auto path = QFileDialog::getExistingDirectory(this, "Open map folder");
+  if (!path.isEmpty()) openMapAt(path);
+}
+
+void MainWindow::chooseLas() {
+  if (!mayDiscard()) return;
+  const auto path = QFileDialog::getOpenFileName(this, "Open LAS or LAZ file", {}, "LiDAR points (*.las *.laz *.LAS *.LAZ)");
   if (!path.isEmpty()) openMapAt(path);
 }
 

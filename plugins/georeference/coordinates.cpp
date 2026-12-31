@@ -101,6 +101,35 @@ int utmZone(double latitude, double longitude) {
   return (latitude < 0 ? 32700 : 32600) + zone;
 }
 
+std::optional<SystemUnits> unitsOfSystem(const std::string& definition) {
+  const Context c = quietContext();
+  Object crs(proj_create(c.get(), definition.c_str()));
+  if (!crs) return std::nullopt;
+  if (proj_get_type(crs.get()) == PJ_TYPE_BOUND_CRS) crs.reset(proj_get_source_crs(c.get(), crs.get()));
+  if (!crs) return std::nullopt;
+  SystemUnits out;
+  out.name = proj_get_name(crs.get());
+  const auto axisUnit = [&](const PJ* one) {
+    const Object cs(proj_crs_get_coordinate_system(c.get(), one));
+    double factor = 1;
+    if (cs) proj_cs_get_axis_info(c.get(), cs.get(), 0, nullptr, nullptr, nullptr, &factor, nullptr, nullptr, nullptr);
+    return factor;
+  };
+  Object flat, up;
+  if (proj_get_type(crs.get()) == PJ_TYPE_COMPOUND_CRS) {
+    flat.reset(proj_crs_get_sub_crs(c.get(), crs.get(), 0)), up.reset(proj_crs_get_sub_crs(c.get(), crs.get(), 1));
+    if (flat && proj_get_type(flat.get()) == PJ_TYPE_BOUND_CRS) flat.reset(proj_get_source_crs(c.get(), flat.get()));
+    if (up && proj_get_type(up.get()) == PJ_TYPE_BOUND_CRS) up.reset(proj_get_source_crs(c.get(), up.get()));
+  }
+  const PJ* across = flat ? flat.get() : crs.get();
+  const PJ_TYPE type = proj_get_type(across);
+  out.degrees = type == PJ_TYPE_GEOGRAPHIC_2D_CRS || type == PJ_TYPE_GEOGRAPHIC_3D_CRS;
+  if (out.degrees) return out;
+  out.horizontal = axisUnit(across);
+  out.vertical = up ? axisUnit(up.get()) : out.horizontal;
+  return out;
+}
+
 std::string crsName(int epsg) {
   const Context c = quietContext();
   return proj_get_name(open(c.get(), epsg).get());

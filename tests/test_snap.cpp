@@ -3,6 +3,7 @@
 #include <random>
 
 #include "snap_landmark.hpp"
+#include "lio_sam_offline/las_read.hpp"
 using namespace lio_sam_offline;
 using P = Eigen::Vector2d;
 
@@ -238,6 +239,21 @@ TEST(SnapLandmark, LeavesWallsGroundAndMapsWithoutScansAlone) {
   map.sizes.clear();
   EXPECT_FALSE(snapLandmark(map, {1, -0.5}, 0.6, kAll));
   EXPECT_FALSE(snapLandmark(Map{}, {1, -0.5}, 0.6, kAll));
+}
+
+TEST(SnapLandmark, FindsFeetInALasFileWhichHasNoScans) {
+  Site site;
+  site.wall({1, -0.5}, {5, -0.5}), site.wall({1, -0.5}, {1, 3.5}), site.round({-6, 2}, 0.1, 8);
+  Map map;
+  map.cloud.reset(new MapCloud(site.cloud));
+  map.las = std::make_shared<LasInfo>();
+  const auto corner = snapLandmark(map, {1.2, -0.3}, 0.6, kAll), pole = snapLandmark(map, {-5.8, 2}, 0.6, kAll);
+  ASSERT_TRUE(corner && pole);
+  EXPECT_EQ(int(corner->kind), int(SnapKind::Corner));
+  EXPECT_LT((corner->at - Eigen::Vector3d(1, -0.5, 0)).norm(), 0.03) << corner->at.transpose();
+  EXPECT_EQ(int(pole->kind), int(SnapKind::Centre));
+  EXPECT_LT((pole->at - Eigen::Vector3d(-6, 2, 0)).norm(), 0.03) << pole->at.transpose();
+  EXPECT_FALSE(snapLandmark(map, {3.5, -0.4}, 0.6, kAll));
 }
 
 TEST(SnapLandmark, PrefersThePassThatCameClose) {

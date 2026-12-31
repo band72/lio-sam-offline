@@ -138,8 +138,9 @@ With Snap on, a marker shows what a click would take:
 | Square **Corner** or circle **Centre** | The place at the foot of a building corner or of something round. Point at the foot: higher up you get the point |
 | Diamond, **Landmark** | A landmark you placed, or a place of the unfinished measurement |
 
-**Corner** and **Centre** are only there for maps made from a recording, which know which scan saw each point. A point cloud that was
-imported from a file offers **Point**. In a map of several million points the marker follows the mouse with a slight delay.
+**Corner** and **Centre** are there for maps made from a recording, which know which scan saw each point, and for
+[LAS and LAZ files](#las-and-laz-files). A `.pcd` or `.ply` file offers **Point**. In a map of several million points the marker follows
+the mouse with a slight delay.
 
 ### Snap
 **Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. It works in the Top view while you measure, in
@@ -195,6 +196,23 @@ While mapping it is the time of the current scan; otherwise, of the path positio
 ## Opening maps
 **Open map** takes a map folder made by this program, or a single `.pcd` or `.ply` file. Single files can be viewed and
 exported, but not edited: they do not say which scan each point came from.
+
+### LAS and LAZ files
+**File → Open map → LAS or LAZ file…** opens a finished cloud, such as an aerial survey or a delivery from someone else, to look at and
+measure. A `.las` or `.laz` file chosen elsewhere is recognised by its name. LAS 1.2 to 1.4; LAZ with point formats 0 to 3 and 6 to 8.
+
+- **View only.** Adjust, landmarks, editing, saving and export are switched off. The file is never changed.
+- **Views and measuring:** Top, Side and Perspective, and [Measure](#measuring) in 2D and 3D with Snap. A foot of a corner or pole is
+  found only where the file has points up its sides, which aerial surveys mostly do not.
+- **Colour by** height or intensity, and by **class** or the points' own **colour** where the file has them. Classes: ground brown,
+  vegetation green, building red, water blue, bridge deck yellow, every other class grey.
+- **Height slice** takes the file's own elevations.
+- **Units** are those the file states, metres or US survey feet, for distances, coordinates and heights. A file in another unit, or
+  that states none, is shown in metres, and the window says so. A file in longitude and latitude cannot be opened.
+  Where heights are in another unit than positions, they are shown in the positions' unit, and the window says so.
+- **Large files:** at most 20 million points are drawn, taken evenly: every second, third or fourth one and so on. The window says
+  which, such as "1 in 4 of 72,082,368". Points marked as noise or withheld are left out and counted.
+- A file of 72 million points (430 MB LAZ) took about half a minute to open.
 
 ## Undo
 **Undo** goes back up to 10 steps, fewer with very large maps, so that memory does not run out. **Reset** in the Landmarks panel

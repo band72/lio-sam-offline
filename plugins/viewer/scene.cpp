@@ -1,5 +1,6 @@
 #include "scene.hpp"
 
+#include <limits>
 #include <vtkAxesActor.h>
 #include <vtkCallbackCommand.h>
 #include <vtkCamera.h>
@@ -308,9 +309,39 @@ void Scene::setSlice(std::optional<std::pair<float, float>> slice) {
   showPoints();
 }
 
+// Of the classes of the LAS standard. Others are grey.
+static std::array<unsigned char, 3> colorOfClass(std::uint8_t kind) {
+  switch (kind) {
+    case 2: return {170, 130, 90};   // ground
+    case 3: return {150, 200, 110};  // low, medium and high vegetation
+    case 4: return {90, 170, 70};
+    case 5: return {40, 130, 50};
+    case 6: return {225, 90, 60};    // building
+    case 9: return {70, 140, 230};   // water
+    case 17: return {230, 200, 80};  // bridge
+  }
+  return {150, 150, 160};
+}
+
 void Scene::colorMap() {
   if (!cloud_ || cloud_->empty()) return;
   const auto n = static_cast<vtkIdType>(cloud_->size());
+  // By class or in the file's own colours: each point has its colour, not a number.
+  const bool byClass = colorBy_ == ColorBy::Class && looks_ && looks_->classes.size() == cloud_->size();
+  const bool own = colorBy_ == ColorBy::File && looks_ && looks_->colors.size() == cloud_->size();
+  if (byClass || own) {
+    vtkNew<vtkUnsignedCharArray> rgb;
+    rgb->SetNumberOfComponents(3);
+    rgb->SetNumberOfTuples(n);
+    for (vtkIdType i = 0; i < n; ++i)
+      rgb->SetTypedTuple(i,
+                         byClass ? colorOfClass(looks_->classes[std::size_t(i)]).data() : looks_->colors[std::size_t(i)].data());
+    auto* mapper = mapperOf(actor(Layer::Map));
+    mapper->GetInput()->GetPointData()->SetScalars(rgb);
+    mapper->SetColorModeToDirectScalars();
+    mapper->SetScalarVisibility(!backdrop_);
+    return;
+  }
   vtkNew<vtkFloatArray> values;
   values->SetNumberOfValues(n);
   for (vtkIdType i = 0; i < n; ++i) values->SetValue(i, colorBy_ == ColorBy::Height ? (*cloud_)[i].z : (*cloud_)[i].intensity);
@@ -331,6 +362,7 @@ void Scene::colorMap() {
 
   auto* mapper = mapperOf(actor(Layer::Map));
   mapper->GetInput()->GetPointData()->SetScalars(values);
+  mapper->SetColorModeToMapScalars();
   mapper->SetLookupTable(colors);
   mapper->UseLookupTableScalarRangeOn();
   mapper->SetScalarVisibility(!backdrop_);
@@ -400,16 +432,37 @@ std::optional<std::size_t> Scene::pick(int x, int y) const {
   const int* size = window_->GetSize();
   const double width = size[0], height = size[1];
   const auto view = projection();
-  std::optional<std::size_t> best;
-  double nearest = 1;  // 1: the far end of the view
-  for (std::size_t i = 0; i < cloud_->size(); ++i) {
-    const auto& p = (*cloud_)[i];
-    const Eigen::Vector4d q = view * Eigen::Vector4d(p.x, p.y, p.z, 1);
-    if (q.w() <= 0 || !within(i)) continue;
-    const double dx = (q.x() / q.w() + 1) * width / 2 - x, dy = (q.y() / q.w() + 1) * height / 2 - y, depth = q.z() / q.w();
-    if (dx * dx + dy * dy <= kReach * kReach && depth >= -1 && depth < nearest) nearest = depth, best = i;
+  // The mouse as the view counts, from -1 to 1, so that most points are passed over after two sums and no division.
+  const double mouseX = 2 * x / width - 1, mouseY = 2 * y / height - 1;
+  struct Found {
+    double depth = 1;  // 1: the far end of the view
+    std::size_t point = std::numeric_limits<std::size_t>::max();
+    void offer(const Found& other) {  // of equally near ones, the first
+      if (other.depth < depth || (other.depth == depth && other.point < point)) *this = other;
+    }
+  } best;
+  const auto points = static_cast<std::ptrdiff_t>(cloud_->size());
+#pragma omp parallel
+  {
+    Found own;
+#pragma omp for nowait
+    for (std::ptrdiff_t i = 0; i < points; ++i) {
+      const auto& p = (*cloud_)[static_cast<std::size_t>(i)];
+      const Eigen::Vector4d v(p.x, p.y, p.z, 1);
+      const double w = view.row(3).dot(v);
+      if (w <= 0) continue;
+      const double dx = (view.row(0).dot(v) - mouseX * w) * width / 2;  // pixels, times w
+      if (std::abs(dx) > kReach * w) continue;
+      const double dy = (view.row(1).dot(v) - mouseY * w) * height / 2;
+      if (dx * dx + dy * dy > kReach * kReach * w * w) continue;
+      const double depth = view.row(2).dot(v) / w;
+      if (depth >= -1 && depth < 1 && within(static_cast<std::size_t>(i))) own.offer({depth, static_cast<std::size_t>(i)});
+    }
+#pragma omp critical
+    best.offer(own);
   }
-  return best;
+  if (best.depth >= 1) return std::nullopt;
+  return best.point;
 }
 
 Eigen::Matrix<double, 4, 4, Eigen::RowMajor> Scene::projection() const {

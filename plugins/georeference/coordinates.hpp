@@ -1,6 +1,7 @@
 #pragma once
 // Map coordinate systems, by EPSG code.
 #include <Eigen/Core>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,14 @@ struct LengthUnit {
   const char* name;
 };
 LengthUnit unitOf(Units units, int epsg);  // `epsg` 0: none
+
+// What a system given as WKT or "EPSG:code" counts in: metres in one of its units. Nothing if it cannot be understood.
+struct SystemUnits {
+  double horizontal = 1, vertical = 1;
+  bool degrees = false;  // longitude and latitude
+  std::string name;
+};
+std::optional<SystemUnits> unitsOfSystem(const std::string& definition);
 
 // All of these throw std::runtime_error unless `epsg` is a system as in coordinateSystems(); it may be a retired one.
 std::string crsName(int epsg);
