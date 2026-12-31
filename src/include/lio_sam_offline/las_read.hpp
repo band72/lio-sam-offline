@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -22,5 +23,16 @@ struct LasInfo {
 // Reads .las or .laz: no path, `las` set, and x and y near zero with the rest in `origin`. At most `mostPoints` are kept,
 // taken evenly from the whole file. Throws std::runtime_error if it cannot be read.
 Map openLas(const std::string& path, std::size_t mostPoints = 20'000'000);
+
+struct LasFrame {
+  double horizontal = 1, vertical = 1;  // metres in one of the file's units
+  std::string system, note;             // as in LasInfo
+};
+// Throws std::runtime_error if the file cannot be read, or is in longitude and latitude.
+LasFrame lasFrame(const std::string& path);
+
+// Every point of the file but noise and withheld ones, in metres with its full coordinates, one at a time.
+void forEachLasPoint(const std::string& path,
+                     const std::function<void(const Eigen::Vector3d&, std::uint8_t classOfPoint)>& point);
 
 }  // namespace lio_sam_offline
