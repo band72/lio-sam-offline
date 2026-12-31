@@ -216,6 +216,7 @@ class MainWindow : public QMainWindow {
   std::optional<Snap> snap3At(int x, int y) const;              // the same from the map alone. In plugins/snap
   double snapReach(int x, int y) const;                         // metres
   std::optional<SnappedLandmark> objectAt(int x, int y) const;  // that a landmark placed here would go to
+  double pixelsPerMetre(const Eigen::Vector3d& place) const;    // across the line of sight. In plugins/snap
   void placeHover(int x, int y);
   void placeLandmark(const std::function<Sighting()>& seen, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
                      bool hasHeight);

@@ -38,6 +38,8 @@ without surveyed coordinates.
 **Place landmark** turns [Snap](viewer.md#snap) on. In the Top view, a marker appears when the mouse is near a building corner (square)
 or the centre of a pole, trunk or column (circle), and a click places the landmark there:
 
+- **In 3D** (Side, Perspective and FPV), click a corner or a pole anywhere up its height: the landmark goes to its foot. On open
+  ground or a plain wall it goes to the point you click.
 - **Its height is that of the ground at the foot**, where such points are usually surveyed. If yours was surveyed higher up, or the
   ground there is hidden, untick **V** for it.
 - **Where the map shows the object twice,** once for each visit, the landmark goes to the one you point at. Zoom in until you can tell

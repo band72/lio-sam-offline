@@ -27,7 +27,7 @@ void MainWindow::setSnapping(bool on) {
       : scene_.isEditor()      ? "Snap is on: the node under the mouse is marked, and a dragged node lands on another"
       : isMeasuring3d()        ? "Snap is on: to the foot of corners and round things, landmarks, and the point under the mouse"
       : measuring_             ? "Snap is on: to building corners, the centre of round things, landmarks and walls"
-                               : "Snap is on. It works while you measure or place landmarks, seen from above");
+                               : "Snap is on. It works while you measure or place landmarks");
 }
 
 double MainWindow::snapReach(int x, int y) const {
@@ -35,9 +35,25 @@ double MainWindow::snapReach(int x, int y) const {
   return kReach * (scene_.fromAbove(x + 1, y) - scene_.fromAbove(x, y)).norm();
 }
 
+// How many pixels 1 m across the line of sight takes at `place`.
+double MainWindow::pixelsPerMetre(const Eigen::Vector3d& place) const {
+  auto* camera = scene_.renderer()->GetActiveCamera();
+  const Eigen::Vector3d way(camera->GetDirectionOfProjection()), up(camera->GetViewUp());
+  return (scene_.toPixels(place + way.cross(up).normalized()) - scene_.toPixels(place)).norm();
+}
+
 std::optional<SnappedLandmark> MainWindow::objectAt(int x, int y) const {
-  if (!snapping() || !scene_.isFlat() || !scene_.isVisible(Layer::Map)) return std::nullopt;
-  return snapLandmark(map_, scene_.fromAbove(x, y), snapReach(x, y), [this](std::size_t i) { return scene_.shows(i); });
+  constexpr double kReach = 10;  // pixels
+  if (!snapping() || !scene_.isVisible(Layer::Map)) return std::nullopt;
+  const auto shown = [this](std::size_t i) { return scene_.shows(i); };
+  if (scene_.isFlat()) return snapLandmark(map_, scene_.fromAbove(x, y), snapReach(x, y), shown);
+  // In 3D: the corner or centre that the point under the mouse belongs to, at whatever height it was pointed at.
+  const auto point = scene_.pick(x, y);
+  if (!point) return std::nullopt;
+  const auto& p = (*map_.cloud)[*point];
+  const double pixels = pixelsPerMetre({p.x, p.y, p.z});
+  if (pixels <= 0) return std::nullopt;
+  return snapLandmark(map_, {p.x, p.y}, kReach / pixels, shown);
 }
 
 std::optional<Snap> MainWindow::snap3At(int x, int y) const {
@@ -58,9 +74,7 @@ std::optional<Snap> MainWindow::snap3At(int x, int y) const {
   const Eigen::Vector3d pointed(p.x, p.y, p.z);
   if (snapping()) {
     // A corner or centre counts where its foot is under the mouse, not higher up.
-    auto* camera = scene_.renderer()->GetActiveCamera();
-    const Eigen::Vector3d way(camera->GetDirectionOfProjection()), up(camera->GetViewUp());
-    const double pixels = (scene_.toPixels(pointed + way.cross(up).normalized()) - scene_.toPixels(pointed)).norm();  // of 1 m
+    const double pixels = pixelsPerMetre(pointed);
     if (pixels > 0) {
       const auto object =
           snapLandmark(map_, pointed.head<2>(), kReach / pixels, [this](std::size_t i) { return scene_.shows(i); });
@@ -85,7 +99,8 @@ void MainWindow::placeHover(int x, int y) {
   if (!landmarks_->placing() || busy_) return;
   const auto object = objectAt(x, y);
   if (!object && snapMarker_->label().empty()) return;
-  snapMarker_->show(object ? std::optional(Snap{object->at.head<2>(), object->kind}) : std::nullopt);
+  snapMarker_->show(object ? std::optional(Snap{object->at.head<2>(), object->kind, {}, scene_.isFlat() ? 0 : object->at.z()})
+                           : std::nullopt);
   redraw();
 }
 
