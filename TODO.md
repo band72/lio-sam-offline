@@ -71,6 +71,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [ ] Say so if there was no memory to look for a wrong point; at present it then looks as if there were none
 - [x] Insert a node in the trajectory editor where a scan was taken ([guide](docs/guide/editing.md#edit-single-nodes))
 - [x] Snap to nodes in the trajectory editor ([guide](docs/guide/viewer.md#snap))
+- [x] Measure in 3D with snap: slope, horizontal distance and height difference ([guide](docs/guide/viewer.md#measuring-in-3d))
 - [ ] Read an inserted node's scan from the recording, so that it has points of its own at once
 - [x] `adjust` on the command line
 - [x] Check points, and adjusting or running again with the same landmarks

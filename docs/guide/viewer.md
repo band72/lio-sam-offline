@@ -100,7 +100,7 @@ then see how it turned and bent. Maps that were adjusted and saved earlier can b
 
 ## Measuring
 **Tools → Measure in 2D** (Ctrl+M) shows the map from above and measures between the places you click. Distances are horizontal:
-heights do not count.
+heights do not count. For heights and slopes, use [Measure in 3D](#measuring-in-3d).
 
 | Measure | For | How |
 |---|---|---|
@@ -120,9 +120,30 @@ heights do not count.
 In survey coordinates you also see the azimuth from grid north, and how far east and north. Distances are then grid distances: in UTM they
 differ from those on the ground by up to 4 cm per 100 m, and more at greater heights.
 
+### Measuring in 3D
+**Tools → Measure in 3D** (Ctrl+Shift+M) measures between places in any view: Perspective, Side, FPV or Top. From the view from above
+it goes to Perspective first. Click to take a place, and drag to turn or move the view, as always.
+
+- **Distance** and **Path** only. There is no Area: places at different heights do not lie flat.
+- A distance shows the straight length, along the slope; **Horizontal**, as seen from above; and **Height**, the second place minus
+  the first. A path adds up its legs, and its height is the end over the start.
+- The list and **Copy** are shared with Measure in 2D, where these are marked **3D**. Each tool draws only its own on the map.
+- A click takes a scanned point. Where there is none, nothing is taken.
+
+With Snap on, a marker shows what a click would take:
+
+| Marker | Takes |
+|---|---|
+| Plus, **Point** | The scanned point under the mouse: a roof edge, a wire, the top of a pole |
+| Square **Corner** or circle **Centre** | The place at the foot of a building corner or of something round. Point at the foot: higher up you get the point |
+| Diamond, **Landmark** | A landmark you placed, or a place of the unfinished measurement |
+
+**Corner** and **Centre** are only there for maps made from a recording, which know which scan saw each point. A point cloud that was
+imported from a file offers **Point**. In a map of several million points the marker follows the mouse with a slight delay.
+
 ### Snap
 **Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. It works in the Top view while you measure or
-place landmarks: a marker shows what a click within 10 pixels would take.
+place landmarks, and in every view with [Measure in 3D](#measuring-in-3d). In the Top view a marker shows what a click within 10 pixels would take.
 
 | Marker | Takes |
 |---|---|

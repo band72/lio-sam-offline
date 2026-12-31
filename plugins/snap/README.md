@@ -1,14 +1,14 @@
 # Snap
 
-Finds the building corner, or the centre of a pole or other round thing, near a click in the map seen from above. The
+Finds the building corner, or the centre of a pole or other round thing, near a click in the map. The
 [measuring tool](../measure/) and **Place landmark** use it. In the viewer: **Tools → Snap to corners and centres** (F3).
 
 | File | Purpose |
 |---|---|
 | [snap](snap.hpp) | `snapTo()`: what a click takes. No Qt or VTK |
 | [snap_landmark](snap_landmark.hpp) | `snapLandmark()`: the same for a landmark, with its height and the scan that saw it. No Qt or VTK |
-| [snap_marker](snap_marker.hpp) | Shows that over the map: square, circle, diamond or cross. VTK |
-| [snap_window](snap_window.cpp) | The switch in the viewer's window, and the mouse while placing landmarks |
+| [snap_marker](snap_marker.hpp) | Shows that over the map: square, circle, diamond, cross or plus. VTK |
+| [snap_window](snap_window.cpp) | The switch in the viewer's window, the mouse while placing landmarks, and what a click takes in 3D |
 
 The mouse while measuring is in [measure_window](../measure/measure_window.cpp). How to use it:
 [docs/guide/viewer.md](../../docs/guide/viewer.md#snap).
@@ -22,6 +22,10 @@ The mouse while measuring is in [measure_window](../measure/measure_window.cpp).
 
 The same click always gives the same place: the random numbers in the fit start from a fixed seed.
 
+## In 3D
+On screen, within 10 pixels of the mouse: a landmark; otherwise the corner or centre whose foot is there; otherwise the scanned point
+under the mouse. The corner or centre is looked for around that point with `snapLandmark()`, so it needs a map with scan records.
+
 ## Landmarks
 - **Only corners and centres.** A place on a plain wall cannot be found again.
 - **One visit at a time.** Drift can show an object once per visit, and a landmark on both is what lets Adjust close the gap. So the
@@ -31,5 +35,5 @@ The same click always gives the same place: the random numbers in the fit start 
 - **Height:** the lowest around the foot where at least 5 points lie within 10 cm, also if the height slice hides them.
 
 Tests: [test_snap.cpp](../../tests/test_snap.cpp) and `measuringSnapsToCornersAndCentres`, `landmarksSnapToCornersAndCentres`,
-`snapMarkerSaysWhatItFound` in the viewer's
+`snapsIn3d`, `snapMarkerSaysWhatItFound` in the viewer's
 tests.
