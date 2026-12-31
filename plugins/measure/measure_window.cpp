@@ -75,9 +75,13 @@ std::optional<Snap> MainWindow::measure3At(int x, int y) const {
   // The places of the unfinished measurement come first, so that a path can end where it is.
   if (measure_->measuring()) {
     const Measurement& own = measure_->all().back();
-    for (std::size_t i = 0; i < own.height.size(); ++i)
-      if ((scene_.toPixels({own.at[i].x(), own.at[i].y(), own.height[i]}) - Eigen::Vector2d(x, y)).norm() <= 5)
-        return Snap{own.at[i], SnapKind::Mark, {}, own.height[i]};
+    std::optional<Snap> nearest;
+    double least = 5;                                    // pixels
+    for (std::size_t i = 0; i < own.height.size(); ++i)  // of equally near ones, the latest
+      if (const double d = (scene_.toPixels({own.at[i].x(), own.at[i].y(), own.height[i]}) - Eigen::Vector2d(x, y)).norm();
+          d <= least)
+        least = d, nearest = Snap{own.at[i], SnapKind::Mark, {}, own.height[i]};
+    if (nearest) return nearest;
   }
   return snap3At(x, y);
 }

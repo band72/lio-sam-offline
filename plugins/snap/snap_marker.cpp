@@ -1,6 +1,8 @@
 #include "snap_marker.hpp"
 
+#include <vtkCamera.h>
 #include <vtkCellArray.h>
+#include <vtkCommand.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper2D.h>
@@ -54,7 +56,8 @@ vtkSmartPointer<vtkPolyData> shapeOf(SnapKind kind) {
 
 }  // namespace
 
-SnapMarker::SnapMarker(vtkRenderer* renderer) {
+SnapMarker::SnapMarker(vtkRenderer* renderer) : renderer_(renderer) {
+  watching_ = renderer->AddObserver(vtkCommand::StartEvent, this, &SnapMarker::hideBehind);
   const auto add = [&](vtkActor2D* actor, double r, double g, double b, float width) {
     vtkNew<vtkPolyDataMapper2D> mapper;
     vtkNew<vtkPolyData> empty;
@@ -83,7 +86,19 @@ SnapMarker::SnapMarker(vtkRenderer* renderer) {
   renderer->AddViewProp(text_);
 }
 
+SnapMarker::~SnapMarker() { renderer_->RemoveObserver(watching_); }
+
+void SnapMarker::hideBehind() {
+  if (!wanted_) return;
+  auto* camera = renderer_->GetActiveCamera();
+  const Eigen::Vector3d at(place_->GetValue()), eye(camera->GetPosition()), way(camera->GetDirectionOfProjection());
+  const bool seen = camera->GetParallelProjection() || (at - eye).dot(way) > 0;
+  for (auto* a : {edge_.Get(), shape_.Get()}) a->SetVisibility(seen);
+  text_->SetVisibility(seen);
+}
+
 void SnapMarker::show(const std::optional<Snap>& snap) {
+  wanted_ = snap.has_value();
   for (auto* a : {edge_.Get(), shape_.Get()}) {
     a->SetVisibility(snap.has_value());
     if (!snap) continue;

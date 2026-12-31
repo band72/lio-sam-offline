@@ -64,7 +64,18 @@ std::optional<Snap> MainWindow::snap3At(int x, int y) const {
     if (pixels > 0) {
       const auto object =
           snapLandmark(map_, pointed.head<2>(), kReach / pixels, [this](std::size_t i) { return scene_.shows(i); });
-      if (object && away(object->at) <= kReach) return Snap{object->at.head<2>(), object->kind, {}, object->at.z()};
+      // Its height comes from the ground there, which the height slice may hide: then it is not to be had.
+      const auto footShown = [&] {
+        for (std::size_t i = 0; i < map_.cloud->size(); ++i) {
+          const auto& q = (*map_.cloud)[i];
+          if (std::abs(q.z - object->at.z()) <= 0.1 && scene_.shows(i) &&
+              (Eigen::Vector2d(q.x, q.y) - object->at.head<2>()).norm() <= 1.5)
+            return true;
+        }
+        return false;
+      };
+      if (object && away(object->at) <= kReach && footShown())
+        return Snap{object->at.head<2>(), object->kind, {}, object->at.z()};
     }
   }
   return Snap{pointed.head<2>(), SnapKind::Point, {}, pointed.z()};

@@ -2024,6 +2024,77 @@ class ViewerTest : public QObject {
     }
     m.show({});
     QCOMPARE(m.label(), std::string());
+    // Turned away from its place, it is not drawn mirrored; turned back, it is there again.
+    auto* camera = renderer->GetActiveCamera();
+    const auto drawn = [&] {
+      renderer->InvokeEvent(vtkCommand::StartEvent);
+      return m.label();
+    };
+    camera->SetPosition(1, -20, 3), camera->SetFocalPoint(1, 2, 0);
+    m.show(Snap{{1, 2}, SnapKind::Point});
+    QCOMPARE(drawn(), std::string("Point"));
+    camera->SetFocalPoint(1, -40, 3);
+    QCOMPARE(drawn(), std::string());
+    camera->SetFocalPoint(1, 2, 0);
+    QCOMPARE(drawn(), std::string("Point"));
+    m.show({});
+    QCOMPARE(drawn(), std::string());
+  }
+
+  // In the view from above, what the height slice hides is not taken in 3D either.
+  void sliceHidesFromMeasuringIn3d() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    w.findChild<QAction*>("measure3d")->trigger();
+    w.setView(View::Top);
+    s.lookAt({15, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    const auto hover = [&] {
+      const Eigen::Vector2d at = s.toPixels({10, 5, 0});
+      mouse->SetEventInformation(int(at.x()), int(at.y()));
+      mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+      return w.snapShown();
+    };
+    QCOMPARE(hover(), std::string("Corner"));
+    s.setSlice(std::pair{1.f, 2.f});  // without the ground, and so without the foot
+    QCOMPARE(hover(), std::string("Point"));
+  }
+
+  // Of two places close together on screen, a click takes the nearer one.
+  void pathIn3dEndsAtItsLastPlace() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QCOMPARE(result(w, [&] { w.openMapAt(cornerFolder()); }), QString());
+    w.setSnapping(false);
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    w.findChild<QAction*>("measure3d")->trigger();
+    w.findChild<QComboBox*>("measureKind")->setCurrentIndex(1);
+    s.lookAt({15, 4, 1});
+    auto* mouse = s.window()->GetInteractor();
+    auto* panel = w.findChild<MeasurePanel*>();
+    for (const double x : {12., 15.}) {
+      const Eigen::Vector2d at = s.toPixels({x, 0, 0});
+      drag(mouse, at, at);
+      QTest::qWait(1);
+    }
+    const auto place = [&](int i) {
+      const Measurement& m = panel->all().back();
+      return s.toPixels({m.at[std::size_t(i)].x(), m.at[std::size_t(i)].y(), m.height[std::size_t(i)]});
+    };
+    QCOMPARE(int(panel->all().back().at.size()), 2);
+    for (int i = 0; i < 200 && (place(0) - place(1)).norm() > 3; ++i) s.renderer()->GetActiveCamera()->Dolly(0.97);
+    s.renderer()->ResetCameraClippingRange();
+    const Eigen::Vector2d last = place(1);
+    drag(mouse, last, last);
+    QTest::qWait(1);
+    QVERIFY(!panel->measuring());
+    QCOMPARE(int(panel->all().back().at.size()), 2);
   }
 
   void overlayDraws3dAtItsHeights() {
