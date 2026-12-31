@@ -171,6 +171,17 @@ corners and centres, and **Place landmark** always starts with Snap on.
   within 4 cm, also with the whole site in view. The corners lay within 1 cm of the map's own walls: the rest is the map's error.
   Real scans are noisier.
 
+## Edges and lines
+**Tools → Edges and lines…** draws the lines of a PLY file over the open map or cloud, such as the `edges-and-lines.ply` that
+[Certifying map](certifying-map.md) writes, or lines drawn in other software. Opening such a file with **File → Open map file**
+does the same while a map is open.
+
+- Wall feet are blue, wall tops violet, corners red and poles green; lines of an unknown kind are white.
+- With [Snap](#snap) on, both Measure tools take the end of a line near the mouse.
+- The file must be in the same coordinate system as the map. One that does not say its unit is read in the map's unit.
+- Choose the menu item again to take the lines off. They also go when the map is changed or closed.
+- The trajectory editor does not show them. Lines are not saved with the map.
+
 ## Mouse
 
 | | Perspective | Top and Side |

@@ -124,6 +124,7 @@ void MainWindow::makeMenu() {
   snapAction_->setShortcut(QKeySequence("F3"));
   tools->addAction(snapAction_);
   tools->addAction(areaAction_);
+  tools->addAction(edgesAction_);
   tools->addSeparator();
   press(tools, named("adjust"), "Adjust map");
   press(tools, named("moveWhole"), "Last step: move whole map to control");

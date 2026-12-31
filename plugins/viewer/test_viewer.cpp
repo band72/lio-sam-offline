@@ -56,6 +56,7 @@
 #include <vtkPolyData.h>
 #include <vtkUnsignedCharArray.h>
 
+#include "lines.hpp"
 #include "../../tests/bag_writer.hpp"
 #include "../../tests/made_up_ouster.hpp"
 #include "../../tests/map_maker.hpp"
@@ -2517,6 +2518,61 @@ class ViewerTest : public QObject {
     QVERIFY(QFileInfo::exists(out + "/summary.csv"));
     // Not over results that are there.
     QVERIFY(result(w, [&] { w.runCertifyingMapAt(in, out); }).contains("already holds files"));
+  }
+
+  void showsEdgesAndLinesAndSnapsToTheirEnds() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    auto* action = w.findChild<QAction*>("edgesAndLines");
+    QVERIFY(action && !action->isEnabled());
+    // The map of cornerFolder() in survey coordinates, and lines in the same: a wall's foot and the corner above its end.
+    const Eigen::Vector3d origin(436500, 3352200, 0);
+    Map map = openMap(cornerFolder().toStdString());
+    map.origin = origin;
+    saveMap(map, at("surveyed").toStdString());
+    const auto ply = at("lines.ply");
+    writeLines({{{4, 5, 0}, {10, 5, 0}, SegmentKind::Ground}, {{10, 5, 0}, {10, 5, 4}, SegmentKind::Corner}}, origin, 32617,
+               ply.toStdString());
+    // Opening them as a map says where they go instead of showing nothing.
+    QVERIFY(result(w, [&] { w.openMapAt(ply); }).contains("Open the map"));
+    QCOMPARE(result(w, [&] { w.openMapAt(at("surveyed")); }), QString());
+    QVERIFY(action->isEnabled() && !action->isChecked());
+    QCOMPARE(result(w, [&] { w.openMapAt(ply); }), QString());  // onto the map that is open
+    QCOMPARE(int(w.linesShown()), 2);
+    QVERIFY(action->isChecked());
+    // Measure takes the end of a line, also where no map point is shown.
+    w.setSnapping(true);
+    w.setMeasuring(true);
+    Scene& s = w.scene();
+    s.window()->SetSize(1000, 600);
+    w.scene().setVisible(Layer::Map, false);
+    s.lookAt({7, 5, 0});
+    s.window()->Render();
+    const Eigen::Vector2d end = s.toPixels({4, 5, 0});
+    auto* mouse = s.window()->GetInteractor();
+    mouse->SetEventInformation(int(std::lround(end.x())) + 3, int(std::lround(end.y())));
+    mouse->InvokeEvent(vtkCommand::MouseMoveEvent);
+    QCOMPARE(w.snapShown(), std::string("line end"));
+    w.setMeasuring(false);
+    // The trajectory editor shows the path only.
+    w.setEditor(true);
+    QCOMPARE(int(w.linesShown()), 0);
+    w.setEditor(false);
+    QCOMPARE(int(w.linesShown()), 2);
+    // Hidden, and nothing to snap to.
+    action->trigger();
+    QCOMPARE(int(w.linesShown()), 0);
+    // Lines from somewhere else are refused.
+    writeLines({{{4, 5, 0}, {10, 5, 0}, SegmentKind::Ground}}, origin + Eigen::Vector3d(5000, 0, 0), 32617,
+               at("elsewhere.ply").toStdString());
+    QVERIFY(result(w, [&] { w.openLinesAt(at("elsewhere.ply")); }).contains("nowhere near"));
+    QCOMPARE(int(w.linesShown()), 0);
+    // They go with the map.
+    QCOMPARE(result(w, [&] { w.openLinesAt(ply); }), QString());
+    w.closeMap();
+    QCOMPARE(int(w.linesShown()), 0);
+    QVERIFY(!action->isEnabled());
   }
 
   void drawsAnApprovedArea() {
