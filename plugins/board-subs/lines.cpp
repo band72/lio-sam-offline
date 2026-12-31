@@ -218,4 +218,19 @@ void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin
   if (!out) throw std::runtime_error("cannot write " + path);
 }
 
+void writePoints(const MapCloud& cloud, std::size_t count, const Eigen::Vector3d& origin, int epsg, const std::string& path) {
+  std::ofstream out(path, std::ios::binary);
+  out << "ply\nformat ascii 1.0\ncomment edge points, metres\n";
+  if (epsg != 0) out << "comment EPSG " << epsg << "\n";
+  out << "element vertex " << count << "\nproperty double x\nproperty double y\nproperty double z\nend_header\n";
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto& p = cloud[i];
+    char text[120];
+    std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", p.x + origin.x(), p.y + origin.y(), p.z + origin.z());
+    out << text;
+  }
+  out.flush();
+  if (!out) throw std::runtime_error("cannot write " + path);
+}
+
 }  // namespace lio_sam_offline

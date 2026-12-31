@@ -3,10 +3,13 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <random>
 #include <sstream>
 
+#include "board_report.hpp"
 #include "lines.hpp"
+#include "submittal.hpp"
 #include "verify.hpp"
 
 using namespace lio_sam_offline;
@@ -188,4 +191,110 @@ TEST(BoardSubs, FindsAnUnmarkedCorner) {
   EXPECT_FALSE(near.points[1].offset);
   EXPECT_EQ(near.check.points, 1u);
   EXPECT_TRUE(says(near, "far"));
+}
+
+namespace {
+
+namespace fs = std::filesystem;
+
+std::string contents(const fs::path& p) {
+  std::ifstream in(p, std::ios::binary);
+  std::stringstream s;
+  s << in.rdbuf();
+  return s.str();
+}
+
+std::map<std::string, std::string> everything(const fs::path& folder) {
+  std::map<std::string, std::string> out;
+  for (const auto& e : fs::recursive_directory_iterator(folder))
+    if (e.is_regular_file()) out[e.path().string()] = contents(e.path());
+  return out;
+}
+
+void write(const fs::path& p, const std::string& text) {
+  fs::create_directories(p.parent_path());
+  std::ofstream(p, std::ios::binary) << text;
+}
+
+// Two submittals and one that cannot be opened. The first has more of what is asked for.
+fs::path threeSubmittals() {
+  static int count = 0;
+  const fs::path in = fs::temp_directory_path() / ("board_subs_in_" + std::to_string(getpid()) + "_" + std::to_string(++count));
+  fs::remove_all(in);
+  Map map = surveyed(kOffsets);
+  map.trajectory.push_back({1, V(1, 0, 0)});
+  map.sizes = {{100, map.sizes[0].surfaces - 100}, {0, 0}};
+  fs::create_directories(in / "alpha");
+  fs::create_directories(in / "beta");
+  saveMap(map, (in / "alpha" / "map").string());
+  saveMap(map, (in / "beta").string());
+  std::string csv = "name,x,y,z,use\n";
+  for (const auto& l : map.landmarks) {
+    char line[160];
+    std::snprintf(line, sizeof line, "%s,%.4f,%.4f,%.4f,check\n", l.name.c_str(), l.surveyed->x(), l.surveyed->y(),
+                  l.surveyed->z());
+    csv += line;
+  }
+  write(in / "alpha" / "control-points.csv", csv);
+  write(in / "alpha" / "board-subs.yaml", "project: Alpha <Park>\ntarget_horizontal_cm: 4\ntarget_vertical_cm: 3\n");
+  write(in / "alpha" / "imagery" / "front.jpg", "x");
+  write(in / "alpha" / "metadata.txt", "datum");
+  write(in / "broken" / "GlobalMap.pcd", "not a cloud");
+  return in;
+}
+
+}  // namespace
+
+TEST(BoardSubs, RunsThroughAFolderOfSubmittalsWithoutChangingIt) {
+  const auto in = threeSubmittals();
+  const fs::path out = in.string() + "_out";
+  fs::remove_all(out);
+  const auto before = everything(in);
+  const auto summary = runBoardSubs(in.string(), out.string());
+  EXPECT_EQ(everything(in), before);
+  ASSERT_EQ(summary.results.size(), 3u);
+  EXPECT_EQ(summary.results[0].name, "alpha");
+  EXPECT_EQ(summary.results[0].verification.verdict, Verdict::Misses);
+  EXPECT_EQ(summary.results[1].verification.verdict, Verdict::Measured);
+  EXPECT_TRUE(summary.results[2].failed());
+  const auto csv = contents(out / "summary.csv");
+  EXPECT_EQ(std::count(csv.begin(), csv.end(), '\n'), 4) << csv;
+  EXPECT_NE(csv.find("broken,failed"), std::string::npos) << csv;
+  for (const char* name : {"board-report.html", "edges-and-lines.ply", "edge-points.ply", "survey-report.html",
+                           "trajectory-adjusted.csv", "cloud.las"})
+    EXPECT_TRUE(fs::exists(out / "alpha" / name)) << name;
+  EXPECT_FALSE(fs::exists(out / "alpha" / "trajectory-before.csv"));
+  EXPECT_TRUE(fs::exists(out / "broken" / "board-report.html"));
+  EXPECT_TRUE(fs::exists(out / "summary.html"));
+  const auto report = contents(out / "alpha" / "board-report.html");
+  EXPECT_NE(report.find("Alpha &lt;Park&gt;"), std::string::npos);
+  EXPECT_NE(report.find("ASPRS"), std::string::npos);
+  EXPECT_NE(report.find("NSSDA"), std::string::npos);
+  EXPECT_NE(report.find("Certification"), std::string::npos);
+  std::map<std::string, bool> has;
+  for (const auto& item : summary.results[0].items) has[item.name] = !item.found.empty();
+  EXPECT_TRUE(has["Control and check points (CSV)"]);
+  EXPECT_TRUE(has["Imagery"]);
+  EXPECT_TRUE(has["Datum and metadata statement"]);
+  EXPECT_TRUE(has["Audit trail"]);
+  EXPECT_FALSE(has["Certification"]);
+  EXPECT_FALSE(has["3D edges and lines (PLY)"]);
+  fs::remove_all(in), fs::remove_all(out);
+}
+
+TEST(BoardSubs, RefusesAnOutputFolderThatHoldsFilesAndSkipsItsOwnOutput) {
+  const auto in = threeSubmittals();
+  write(in / "out" / "keep.txt", "x");
+  EXPECT_THROW(runBoardSubs(in.string(), (in / "out").string()), std::runtime_error);
+  fs::remove_all(in / "out");
+  runBoardSubs(in.string(), (in / "checked").string());
+  EXPECT_EQ(submittalsIn(in.string()).size(), 3u);  // the output is no submittal
+  fs::remove_all(in);
+}
+
+TEST(BoardSubs, TakesAFolderWithItsOwnControlFileAsOneSubmittal) {
+  const auto in = threeSubmittals();
+  ASSERT_EQ(submittalsIn((in / "alpha").string()).size(), 1u);
+  EXPECT_EQ(submittalsIn((in / "beta").string()).size(), 1u);
+  fs::remove_all(in);
 }

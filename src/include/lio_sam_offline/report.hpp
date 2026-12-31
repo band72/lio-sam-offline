@@ -46,6 +46,9 @@ bool farBeyond(double errorMetres, double rmseMetres, std::size_t n);
 // Whether a mean is clearly not chance, and more than the quarter of the RMSE that ASPRS recommends as the most.
 bool leans(double meanMetres, double rmseMetres, std::size_t n);
 
+// The statements that ASPRS Edition 2 words, as HTML, for the accuracy `check` in metres; `survey`: that of the check points.
+std::string asprsStatements(const Accuracy& check, double surveyHorizontal, double surveyHeight);
+
 // A web page that needs no other files, in the map's units: summary, the landmarks used to place and correct the map
 // with their errors before and after, plan, path, control and check points, the errors along the path, and
 // what weakens the result. Made to be printed.

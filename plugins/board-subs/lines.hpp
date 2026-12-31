@@ -19,4 +19,7 @@ std::vector<Segment> linesOf(const MapCloud& cloud);
 // PLY with `element edge`, in full coordinates: `origin` is added. Throws std::runtime_error if it cannot be written.
 void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin, int epsg, const std::string& path);
 
+// The first `count` points of `cloud` as PLY, in full coordinates.
+void writePoints(const MapCloud& cloud, std::size_t count, const Eigen::Vector3d& origin, int epsg, const std::string& path);
+
 }  // namespace lio_sam_offline

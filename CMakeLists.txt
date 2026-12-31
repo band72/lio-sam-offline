@@ -63,7 +63,9 @@ add_library(lio_sam STATIC src/adjustment.cpp src/advice.cpp src/audit.cpp src/b
   src/feature_extraction.cpp src/gnss.cpp src/image_projection.cpp src/imu.cpp
   src/imu_preintegration.cpp src/landmarks.cpp src/las.cpp src/loop_closure.cpp src/map_io.cpp src/map_optimization.cpp src/mapper.cpp src/misclosure.cpp src/mcap_impl.cpp
   plugins/georeference/coordinates.cpp plugins/georeference/georeference.cpp plugins/measure/measure.cpp plugins/recorder/ouster_recording.cpp plugins/shift/shift.cpp plugins/snap/snap.cpp plugins/snap/snap_landmark.cpp
+  plugins/board-subs/board_report.cpp
   plugins/board-subs/lines.cpp
+  plugins/board-subs/submittal.cpp
   plugins/board-subs/verify.cpp
   plugins/trajectory/control_lines.cpp plugins/trajectory/point_errors.cpp plugins/trajectory/profile.cpp plugins/trajectory/track.cpp plugins/trajectory/track_check.cpp plugins/trajectory/track_file.cpp
   plugins/sensors/sensors.cpp plugins/sensors/velodyne/velodyne.cpp plugins/sensors/ouster/ouster.cpp
