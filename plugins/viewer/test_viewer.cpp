@@ -805,6 +805,7 @@ class ViewerTest : public QObject {
     menuLine(w, {"Help", "About"})->trigger();
     auto* about = w.findChild<QMessageBox*>("aboutBox");
     QVERIFY(about && about->text().contains("Version " LIO_SAM_VERSION));
+    QVERIFY(about->text().contains("Developed by DS.Banks"));
     QVERIFY(w.windowTitle().endsWith("LIO-SAM Offline Viewer " LIO_SAM_VERSION));
     about->close();
   }
