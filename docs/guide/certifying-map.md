@@ -10,7 +10,8 @@ On the command line:
 lio-sam-offline certifying-map FOLDER --out RESULTS
 ```
 
-Nothing in the folder of submittals is changed.
+Nothing in the folder of submittals is changed. To try it first, follow the
+[example](certifying-map-example.md).
 
 The report also says when a control file could not be read, when two disagree, when the map was changed outside the program,
 and which maps of the submittal were not checked. The columns of a control file are name, easting, northing, height, in that

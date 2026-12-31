@@ -21,10 +21,12 @@
     <file alias="submittals-files.md">../../docs/guide/submittals-files.md</file>
     <file alias="submittals-review.md">../../docs/guide/submittals-review.md</file>
     <file alias="certifying-map.md">../../docs/guide/certifying-map.md</file>
+    <file alias="certifying-map-example.md">../../docs/guide/certifying-map-example.md</file>
     <file alias="command-line.md">../../docs/guide/command-line.md</file>
     <file alias="troubleshooting.md">../../docs/guide/troubleshooting.md</file>
   </qresource>
   <qresource prefix="/images">
+    <file alias="certifying-map-example.png">../../docs/images/certifying-map-example.png</file>
     <file alias="example-targets.png">../../docs/images/example-targets.png</file>
     <file alias="height-grips.png">../../docs/images/height-grips.png</file>
     <file alias="imu-mounting.png">../../docs/images/imu-mounting.png</file>
