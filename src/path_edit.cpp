@@ -16,6 +16,9 @@ void check(const Map& map, const Stretch& s) {
   if (s.last() >= map.trajectory.size()) throw std::runtime_error("the stretch is not on the path");
 }
 
+std::int64_t timeOf(const TrajectoryPoint& p) { return p.timeNs != 0 ? p.timeNs : std::llround(p.time * 1e9); }
+bool sameTime(std::int64_t a, std::int64_t b) { return std::abs(a - b) < 1000; }  // older maps kept only a rounded time
+
 // 1 on the stretch, falling smoothly to 0 at `fade` metres of travel from it.
 std::vector<double> weights(const std::vector<TrajectoryPoint>& path, const Stretch& s, double fade) {
   std::vector<double> out(path.size(), 0);
@@ -219,6 +222,116 @@ Map deleteStretch(const Map& map, const Stretch& s) {
       if (x.keyframe > first) x.keyframe -= count;
   }
   rememberEdit(out, map, gone);
+  return out;
+}
+
+std::vector<Eigen::Isometry3d> scanPoses(const Map& map) {
+  const auto& path = map.trajectory;
+  std::vector<Eigen::Isometry3d> out(map.scans.size(), Eigen::Isometry3d::Identity());
+  for (std::size_t from = 0, to = 0; from < map.scans.size(); from = to) {
+    const std::size_t k = map.scans[from].after;
+    while (to < map.scans.size() && map.scans[to].after == k) ++to;
+    if (k >= path.size()) continue;
+    const auto& last = map.scans[to - 1];
+    const bool meets = k + 1 < path.size() && sameTime(last.timeNs, timeOf(path[k + 1]));
+    const Eigen::Isometry3d left =
+        meets ? last.pose.inverse() * path[k].transform().inverse() * path[k + 1].transform() : Eigen::Isometry3d::Identity();
+    const Eigen::AngleAxisd turn(left.linear());
+    const double begin = double(timeOf(path[k])), span = double(last.timeNs) - begin;
+    for (std::size_t i = from; i < to; ++i) {
+      const double part = span > 0 ? (double(map.scans[i].timeNs) - begin) / span : 0;
+      out[i] = path[k].transform() * map.scans[i].pose * Eigen::Translation3d(part * left.translation()) *
+               Eigen::AngleAxisd(part * turn.angle(), turn.axis());
+    }
+    if (meets) out[to - 1] = path[k + 1].transform();
+  }
+  return out;
+}
+
+bool isNode(const Map& map, std::size_t scan) {
+  const auto& s = map.scans.at(scan);
+  const std::size_t next = std::size_t(s.after) + 1;
+  return next < map.trajectory.size() && sameTime(s.timeNs, timeOf(map.trajectory[next]));
+}
+
+Map insertNode(const Map& map, std::size_t scan) {
+  check(map, {0, 0});
+  if (map.scans.empty())
+    throw std::runtime_error("this map did not record its scans; process the recording again to insert nodes");
+  if (scan >= map.scans.size() || map.scans[scan].after >= map.trajectory.size())
+    throw std::runtime_error("there is no such scan");
+  if (isNode(map, scan)) throw std::runtime_error("this scan is a node already");
+  const std::vector<Eigen::Isometry3d> at = scanPoses(map);
+  const std::size_t k = map.scans[scan].after;
+  const auto pointAt = [&](const Eigen::Isometry3d& pose) {
+    const std::int64_t ns = map.scans[scan].timeNs;
+    return TrajectoryPoint{double(ns) * 1e-9, pose.translation(), rollPitchYawOf(pose.linear()), ns};
+  };
+
+  Map out = map;
+  out.trajectory.insert(out.trajectory.begin() + long(k + 1), pointAt(at[scan]));
+  out.sizes.insert(out.sizes.begin() + long(k + 1), KeyframeSize{0, 0});
+  if (!out.unadjusted.empty()) {  // where the scan is on that path, so that nothing of Adjust's bend goes with it
+    Map was = map;
+    was.trajectory = map.unadjusted;
+    out.unadjusted.insert(out.unadjusted.begin() + long(k + 1), pointAt(scanPoses(was)[scan]));
+  }
+  out.accuracy.clear();  // there is none for the new node
+  const Eigen::Isometry3d before = out.trajectory[k].transform().inverse(), node = out.trajectory[k + 1].transform().inverse();
+  for (std::size_t i = 0; i < out.scans.size(); ++i) {
+    auto& s = out.scans[i];
+    if (s.after > k) {
+      ++s.after;
+    } else if (s.after == k) {
+      if (i > scan) s.after = std::uint32_t(k + 1);
+      s.pose = (i > scan ? node : before) * at[i];
+    }
+  }
+  for (auto& l : out.landmarks)
+    for (auto& s : l.seen)
+      if (s.keyframe > k) ++s.keyframe;
+  for (auto& l : out.loops)
+    for (auto* n : {&l.now, &l.before})
+      if (*n > k) ++*n;
+  return out;
+}
+
+bool isInsertedNode(const Map& map, std::size_t node) {
+  if (node == 0 || node >= map.trajectory.size() || map.sizes.size() != map.trajectory.size()) return false;
+  if (map.sizes[node].corners + map.sizes[node].surfaces != 0) return false;
+  return std::any_of(map.scans.begin(), map.scans.end(),
+                     [&](const ScanPose& s) { return s.after + 1 == node && sameTime(s.timeNs, timeOf(map.trajectory[node])); });
+}
+
+Map removeNode(const Map& map, std::size_t node) {
+  if (!isInsertedNode(map, node)) throw std::runtime_error("only a node that was inserted can be removed like this");
+  const std::size_t k = node - 1;
+  Map out = map;
+  const Eigen::Isometry3d before = map.trajectory[k].transform().inverse();
+  // The scans are chained as they were recorded, not taken from where the node is: it may have been dragged since.
+  Eigen::Isometry3d inserted = Eigen::Isometry3d::Identity();
+  for (auto& s : out.scans) {
+    if (s.after == k && sameTime(s.timeNs, timeOf(map.trajectory[node]))) inserted = s.pose;
+    if (s.after == node)
+      s.pose = inserted * s.pose, s.after = std::uint32_t(k);
+    else if (s.after > node)
+      --s.after;
+  }
+  for (auto& l : out.landmarks)
+    for (auto& s : l.seen) {
+      if (s.keyframe == node) s.local = before * (map.trajectory[node].transform() * s.local);
+      if (s.keyframe >= node) --s.keyframe;
+    }
+  out.loops.erase(
+      std::remove_if(out.loops.begin(), out.loops.end(), [&](const LoopLink& l) { return l.now == node || l.before == node; }),
+      out.loops.end());
+  for (auto& l : out.loops)
+    for (auto* n : {&l.now, &l.before})
+      if (*n > node) --*n;
+  out.trajectory.erase(out.trajectory.begin() + long(node));
+  out.sizes.erase(out.sizes.begin() + long(node));
+  if (!out.unadjusted.empty()) out.unadjusted.erase(out.unadjusted.begin() + long(node));
+  out.accuracy.clear();
   return out;
 }
 

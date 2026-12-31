@@ -1,9 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <filesystem>
+
+#include "../src/platform.hpp"
+#include "lio_sam_offline/adjustment.hpp"
 #include "lio_sam_offline/path_edit.hpp"
 #include "map_maker.hpp"
 using namespace lio_sam_offline;
 using Eigen::Vector3d;
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -129,4 +135,93 @@ TEST(PathEdit, SmoothsJitterButKeepsBends) {
   }
   expectPointsFollow(out);
   EXPECT_THROW(smoothStretch(m, {10, 90}, 0), std::runtime_error);
+}
+namespace {
+// straight(), with four scans along each metre, the last of them the next keyframe's own.
+Map scanned() {
+  Map m = straight();
+  for (std::size_t k = 0; k < m.trajectory.size(); ++k) m.trajectory[k].timeNs = std::int64_t(k) * 1000000000;
+  for (std::size_t k = 0; k + 1 < m.trajectory.size(); ++k)
+    for (int j = 1; j <= 4; ++j) {
+      Eigen::Isometry3d rel = m.trajectory[k].transform().inverse() * m.trajectory[k + 1].transform();
+      if (j < 4) rel = Eigen::Translation3d(j / 4.0, 0.1, 0) * Eigen::Isometry3d::Identity();
+      m.scans.push_back({std::int64_t(k) * 1000000000 + j * 250000000, std::uint32_t(k), rel});
+    }
+  return m;
+}
+void expectSamePlaces(const Map& a, const Map& b) {
+  const auto x = scanPoses(a), y = scanPoses(b);
+  ASSERT_EQ(x.size(), y.size());
+  for (std::size_t i = 0; i < x.size(); ++i) ASSERT_LT((x[i].matrix() - y[i].matrix()).norm(), 1e-9) << i;
+}
+}  // namespace
+
+TEST(PathEdit, InsertsANodeAtAScanAndMovesNothing) {
+  Map m = scanned();
+  m.trajectory[11].position.z() += 0.4;  // as if Adjust had moved it otherwise than node 10
+  m.landmarks = {{"A", {sightingOf(m, 50)}, {}}};
+  m.loops = {{60, 5}};
+  m.unadjusted = m.trajectory;
+  const std::size_t scan = 41;  // the second scan after node 10
+  const Map out = insertNode(m, scan);
+  ASSERT_EQ(out.trajectory.size(), 102u);
+  EXPECT_EQ(out.trajectory[11].timeNs, m.scans[scan].timeNs);
+  EXPECT_LT((out.trajectory[11].position - scanPoses(m)[scan].translation()).norm(), 1e-9);
+  EXPECT_EQ(out.sizes[11].corners + out.sizes[11].surfaces, 0u);
+  EXPECT_EQ(out.cloud->size(), m.cloud->size());
+  EXPECT_EQ(out.unadjusted.size(), 102u);
+  EXPECT_EQ(out.loops[0].now, 61u);
+  EXPECT_EQ(out.loops[0].before, 5u);
+  EXPECT_EQ(out.landmarks[0].seen[0].keyframe, 51u);
+  EXPECT_LT((positionOf(out, out.landmarks[0].seen[0]) - positionOf(m, m.landmarks[0].seen[0])).norm(), 1e-9);
+  EXPECT_FALSE(out.history.edited);
+  EXPECT_TRUE(isNode(out, scan));
+  EXPECT_TRUE(isInsertedNode(out, 11));
+  EXPECT_FALSE(isInsertedNode(out, 10));
+  expectSamePlaces(m, out);
+  expectSamePlaces(m, insertNode(out, 40));  // a second one beside it
+}
+TEST(PathEdit, RemovingAnInsertedNodeGivesBackThePath) {
+  const Map m = scanned(), in = insertNode(m, 41), out = removeNode(in, 11);
+  ASSERT_EQ(out.trajectory.size(), 101u);
+  EXPECT_EQ(out.scans.size(), m.scans.size());
+  EXPECT_EQ(out.sizes.size(), 101u);
+  expectSamePlaces(m, out);
+  EXPECT_THROW(removeNode(m, 11), std::runtime_error);  // an ordinary node
+}
+TEST(PathEdit, RefusesToInsertWhereItCannot) {
+  const Map m = scanned();
+  EXPECT_THROW(insertNode(m, 3), std::runtime_error);  // node 1's own scan
+  EXPECT_THROW(insertNode(m, m.scans.size()), std::runtime_error);
+  EXPECT_THROW(insertNode(straight(), 0), std::runtime_error);  // no scans recorded
+}
+TEST(PathEdit, AnInsertedNodeCanBeMovedSavedAndAdjusted) {
+  const Map in = insertNode(scanned(), 41);
+  const Map moved = moveStretch(in, {11, 11}, {{0, 1, 0}, {0, 0, 0}}, 2);
+  EXPECT_NEAR(moved.trajectory[11].position.y() - in.trajectory[11].position.y(), 1, 1e-9);
+  EXPECT_GT(moved.trajectory[10].position.y() - in.trajectory[10].position.y(), 0.1);
+  const auto to = fs::temp_directory_path() / ("lio_insert_" + std::to_string(platform::processId()));
+  fs::remove_all(to);
+  saveMap(moved, to.string());
+  Map again = openMap(to.string());
+  fs::remove_all(to);
+  EXPECT_EQ(again.trajectory.size(), 102u);
+  EXPECT_EQ(again.scans.size(), moved.scans.size());
+  EXPECT_EQ(again.sizes.size(), 102u);
+  again.landmarks = {{"A", {sightingOf(again, 20), sightingOf(again, 80)}, {}}};  // Adjust needs something to do
+  EXPECT_NO_THROW(adjust(again));
+}
+TEST(PathEdit, AnInsertedNodeTakesNothingOfAnOldAdjustmentWithIt) {
+  Map m = scanned();
+  m.unadjusted = m.trajectory;
+  m.trajectory[11].position.z() += 0.4;  // Adjust bent the step from node 10 to 11
+  const Map out = insertNode(m, 41);
+  Map was = m;
+  was.trajectory = m.unadjusted;
+  EXPECT_LT((out.unadjusted[11].position - scanPoses(was)[41].translation()).norm(), 1e-9);
+}
+TEST(PathEdit, RemovingADraggedInsertedNodePutsItsScansBack) {
+  const Map m = scanned(), in = insertNode(m, 41);
+  const Map dragged = moveStretch(in, {11, 11}, {{0, 2, 0}, {0, 0, 0}}, 0);
+  expectSamePlaces(m, removeNode(dragged, 11));
 }

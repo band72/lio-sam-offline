@@ -43,6 +43,16 @@ Map smoothStretch(const Map& map, const Stretch& stretch, double metres);
 // Removes the keyframes, their points and what they saw of landmarks. At least two keyframes must remain.
 Map deleteStretch(const Map& map, const Stretch& stretch);
 
+// Where each entry of map.scans is, in the map's coordinates. Adjusting moved the next keyframe otherwise than the one
+// before: that is shared out over the scans between them.
+std::vector<Eigen::Isometry3d> scanPoses(const Map& map);
+bool isNode(const Map& map, std::size_t scan);  // this scan is a keyframe already
+// Makes a scan a keyframe of its own, without points, number map.scans[scan].after + 1. No point, pose or scan moves.
+// Throws std::runtime_error if it cannot.
+Map insertNode(const Map& map, std::size_t scan);
+bool isInsertedNode(const Map& map, std::size_t node);  // no points, not the first, and its scan is recorded
+Map removeNode(const Map& map, std::size_t node);       // undoes insertNode(); the scans stay where they are
+
 // Height of every map point above the path position it was seen from. Empty if the map does not record its scans.
 std::vector<float> heightsAbovePath(const Map& map);
 

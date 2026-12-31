@@ -20,20 +20,23 @@ class NodePanel : public QWidget {
   // `place`: full coordinates in metres.
   void show(int node, int nodes, const Eigen::Vector3d& place, const LengthUnit& unit);
   void setUsable(bool usable);
-  double fade() const;  // metres
+  void setScan(const QString& about);  // the chosen scan, which Insert node makes a node; empty: none
+  double fade() const;                 // metres
 
  signals:
   void nodeChosen(int node);
   void moveRequested(const Eigen::Vector3d& place);  // full coordinates in metres
   void deleteRequested();
+  void insertRequested();
   void gridToggled(bool on);
   void closeRequested();
 
  private:
   QSpinBox* node_;
   QDoubleSpinBox *at_[3], *fade_;
-  QLabel *labels_[3], *of_;
-  QPushButton *move_, *delete_;
+  QLabel *labels_[3], *of_, *scan_;
+  QPushButton *move_, *delete_, *insert_;
+  bool usable_ = true;
   Eigen::Vector3d place_{0, 0, 0};
   double shown_[3] = {0, 0, 0};
   double unit_ = 1;

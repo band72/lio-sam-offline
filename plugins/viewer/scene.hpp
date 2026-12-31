@@ -57,6 +57,10 @@ class Scene {
   void setTies(const std::vector<Tie>& ties);
   // A node of the path is dragged this far, in metres; with `done` when it is let go. No distance: it was only clicked.
   void onNode(std::function<void(std::size_t, const Eigen::Vector2d&, bool done)> callback) { onNode_ = std::move(callback); }
+  // Places of the editor's scans: ticks on the path that can be clicked, to choose one.
+  void setScans(const std::vector<Eigen::Vector3d>& places);
+  // One of those was clicked: its number in that list. A node within reach comes first.
+  void onScan(std::function<void(std::size_t)> callback) { onScan_ = std::move(callback); }
   vtkIdType pointCount(Layer layer);
   void setColorBy(ColorBy mode);
   // For something drawn in colours of its own: the map turns dark grey, and the path is left out.
@@ -139,12 +143,14 @@ class Scene {
   std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> names_;
   bool wanted_[kLayers] = {true, true, true, true, true};  // by the user; the editor hides some all the same
   bool editor_ = false, grid_ = true, backdrop_ = false;
-  vtkNew<vtkActor> nodes_, leads_, differences_, controls_, checks_;
+  vtkNew<vtkActor> scans_, nodes_, leads_, differences_, controls_, checks_;
   vtkNew<vtkActor2D> gridLines_;
   std::vector<vtkSmartPointer<vtkTextActor>> gridTexts_;
   double gridStep_ = 0, metres_ = 1;
   Eigen::Vector3d origin_{0, 0, 0};
-  std::optional<std::size_t> heldNode_;
+  std::vector<Eigen::Vector3d> scanPlaces_;
+  std::optional<std::size_t> heldNode_, heldScan_;
+  std::function<void(std::size_t)> onScan_;
   std::function<void(std::size_t, const Eigen::Vector2d&, bool)> onNode_;
   std::function<void(int, int)> onClick_, onHover_;
   std::function<void(const PathChange&, bool)> onDrag_;

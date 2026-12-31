@@ -67,7 +67,7 @@ In 2D, **Height slice** hides what is in the way. Tick **Show only heights** and
 
 ## Trajectory editor
 **View → Trajectory editor** (Ctrl+E) shows only the path, the control points and their lines, from above and over a grid. Every
-position of the path is a node that you can move. See [Editing single nodes](editing.md#edit-single-nodes).
+position of the path is a node that you can move. See [Editing single nodes](editing.md#edit-single-nodes). Small ticks are the scans between the nodes, where you can [insert a node](editing.md#edit-single-nodes).
 
 ## Path shift
 **View → Path shift** (Ctrl+D) shows how a correction moved the path. It opens by itself after **Adjust map**, the last step,

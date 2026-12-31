@@ -61,6 +61,14 @@ NodePanel::NodePanel(QWidget* parent) : QWidget(parent) {
   row->addWidget(move_);
   row->addWidget(delete_);
   column->addLayout(row);
+  scan_ = new QLabel;
+  scan_->setObjectName("scan");
+  scan_->setWordWrap(true);
+  insert_ = button("insertNode", "Insert node", "Make the chosen scan a node");
+  insert_->setEnabled(false);
+  column->addWidget(scan_);
+  column->addWidget(insert_);
+  scan_->setText("Click a tick between two nodes to insert a node there.");
   auto* lines = new QCheckBox("Grid lines");
   lines->setObjectName("gridLines");
   lines->setChecked(true);
@@ -82,6 +90,7 @@ NodePanel::NodePanel(QWidget* parent) : QWidget(parent) {
     emit moveRequested(to);
   });
   connect(delete_, &QPushButton::clicked, this, &NodePanel::deleteRequested);
+  connect(insert_, &QPushButton::clicked, this, &NodePanel::insertRequested);
   connect(lines, &QCheckBox::toggled, this, &NodePanel::gridToggled);
   connect(close, &QPushButton::clicked, this, &NodePanel::closeRequested);
 }
@@ -100,7 +109,15 @@ void NodePanel::show(int node, int nodes, const Eigen::Vector3d& place, const Le
   }
 }
 
+void NodePanel::setScan(const QString& about) {
+  scan_->setText(about.isEmpty() ? "Click a tick between two nodes to insert a node there." : about);
+  scan_->setProperty("chosen", !about.isEmpty());
+  insert_->setEnabled(usable_ && !about.isEmpty());
+}
+
 void NodePanel::setUsable(bool usable) {
+  usable_ = usable;
+  insert_->setEnabled(usable && scan_->property("chosen").toBool());
   for (auto* w : std::initializer_list<QWidget*>{move_, delete_, at_[0], at_[1], at_[2], fade_}) w->setEnabled(usable);
 }
 

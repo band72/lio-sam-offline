@@ -16,7 +16,9 @@ double PathShift::moved(std::size_t i, ShiftPart part) const {
 std::optional<PathShift> pathShift(const std::vector<TrajectoryPoint>& before, const std::optional<Vector3d>& originBefore,
                                    const std::vector<TrajectoryPoint>& after, const std::optional<Vector3d>& originAfter) {
   std::map<double, std::size_t> at;
-  const bool byTime = before.size() != after.size();
+  // As many nodes need not be the same ones: one may have been inserted and another deleted.
+  const bool byTime = !std::equal(before.begin(), before.end(), after.begin(), after.end(),
+                                  [](const TrajectoryPoint& a, const TrajectoryPoint& b) { return a.time == b.time; });
   if (byTime)
     for (std::size_t k = 0; k < before.size(); ++k) at.emplace(before[k].time, k);
   PathShift out;
@@ -40,6 +42,14 @@ std::optional<PathShift> pathShift(const std::vector<TrajectoryPoint>& before, c
   }
   if (out.keyframe.size() < 2) return std::nullopt;
   return out;
+}
+
+bool pathMoved(const std::vector<TrajectoryPoint>& before, const std::optional<Vector3d>& originBefore,
+               const std::vector<TrajectoryPoint>& after, const std::optional<Vector3d>& originAfter) {
+  if (originBefore != originAfter) return true;
+  const auto s = pathShift(before, originBefore, after, originAfter);
+  if (!s) return before.size() != after.size();
+  return s->before != s->after;
 }
 
 ShiftSummary summarize(const PathShift& shift, ShiftPart part) {

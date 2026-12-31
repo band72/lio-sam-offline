@@ -112,3 +112,16 @@ TEST(PathShift, LinesStandSquareToThePath) {
   const std::vector<TrajectoryPoint> parked(3, path[0]);
   EXPECT_NEAR(besideAt(*pathShift(parked, {}, parked, {}), 1).norm(), 1, 1e-9);
 }
+TEST(PathShift, MatchesByTimeWhenAsManyNodesWereInsertedAsDeleted) {
+  const auto before = line(10);
+  auto after = before;
+  after.insert(after.begin() + 3, {2.5, {2.5, 0, 0}, {0, 0, 0}});
+  after.erase(after.begin() + 7);
+  ASSERT_EQ(after.size(), before.size());
+  const auto s = pathShift(before, {}, after, {});
+  ASSERT_TRUE(s);
+  EXPECT_EQ(summarize(*s, ShiftPart::Total).largest, 0);
+  EXPECT_FALSE(pathMoved(before, {}, after, {}));  // inserting and deleting move nothing
+  after[1].position.y() = 1;
+  EXPECT_TRUE(pathMoved(before, {}, after, {}));
+}

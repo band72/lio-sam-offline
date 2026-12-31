@@ -448,6 +448,10 @@ MainWindow::MainWindow() {
       moveNode(node_, to - map_.origin.value_or(Eigen::Vector3d::Zero()) - map_.trajectory[node_].position);
   });
   connect(nodes_, &NodePanel::deleteRequested, this, &MainWindow::deleteNode);
+  connect(nodes_, &NodePanel::insertRequested, this, &MainWindow::insertNodeThere);
+  scene_.onScan([this](std::size_t tick) {
+    if (tick < ticks_.size()) selectScan(ticks_[tick]);
+  });
   connect(nodes_, &NodePanel::gridToggled, this, [this](bool on) { scene_.setGrid(on), redraw(); });
   connect(nodes_, &NodePanel::closeRequested, this, [this] { setEditor(false); });
   scene_.onNode([this](std::size_t node, const Eigen::Vector2d& shift, bool done) { dragNode(node, shift, done); });
@@ -1548,8 +1552,10 @@ void MainWindow::undo() {
   if (busy_ || undo_.empty()) return;
   State s = std::move(undo_.back());
   undo_.pop_back();
-  const bool elsewhere = s.map.origin != map_.origin, moved = s.map.cloud != map_.cloud || s.map.epsg != map_.epsg;
-  if (s.map.trajectory.size() != map_.trajectory.size()) selection_.reset();
+  // An inserted node changes the path and no point of the cloud.
+  const bool resized = s.map.trajectory.size() != map_.trajectory.size();
+  const bool elsewhere = s.map.origin != map_.origin, moved = s.map.cloud != map_.cloud || s.map.epsg != map_.epsg || resized;
+  if (resized) selection_.reset();
   const Units units = map_.units;
   Map gone = std::move(map_);
   map_ = std::move(s.map);
@@ -1669,14 +1675,14 @@ void MainWindow::dragging(const PathChange& change, bool done) {
 }
 
 void MainWindow::changePath(const QString& what, std::function<Map()> work, const QString& done, std::optional<Stretch> selected,
-                            const QString& step, const QString& details) {
-  inBackground<Map>(what, std::move(work), [this, done, selected, step, details](Map map) {
+                            const QString& step, const QString& details, bool shapes) {
+  inBackground<Map>(what, std::move(work), [this, done, selected, step, details, shapes](Map map) {
     remember();
     base_ = map_ = std::move(map);
     errors_.clear();
     doubt_.reset();
-    adjusted_ = false;
-    edited_ = unsaved_ = true;
+    if (shapes) adjusted_ = false, edited_ = true;
+    unsaved_ = true;
     selection_ = selected;
     note(step, details);
     reasons_->ask(withoutReason(trail_));
@@ -1960,6 +1966,7 @@ void MainWindow::showLandmarks() {
   scene_.setLandmarks(marks);
   showTies(map_.trajectory);
   showNode();
+  showScans();
   landmarks_->show(map_, errors_);
   if (trajectory_) showProfile();
   auto advice = coverageAdvice(map_);

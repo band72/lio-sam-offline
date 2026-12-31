@@ -184,6 +184,7 @@ Scene::Scene() {
   extra(differences_, 1.0, 0.25, 0.25, 3, 1);
   extra(controls_, 0.25, 0.9, 0.4, 1, 13);
   extra(checks_, 0.2, 0.85, 0.95, 1, 13);
+  extra(scans_, 0.75, 0.75, 0.75, 1, 4);
   extra(nodes_, 0.55, 0.8, 1.0, 1, 7);
   vtkNew<vtkPolyDataMapper2D> flat;
   vtkNew<vtkPolyData> none;
@@ -226,6 +227,14 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
   };
   style->grab = [this](int x, int y) { return grab(x, y); };
   style->dragged = [this](int x, int y, bool done) {
+    if (heldScan_) {
+      if (done) {
+        const std::size_t scan = *heldScan_;
+        heldScan_.reset();
+        if ((Eigen::Vector2d(x, y) - heldAt_).norm() <= 3 && onScan_) onScan_(scan);
+      }
+      return;
+    }
     if (heldNode_) {
       const std::size_t node = *heldNode_;
       Eigen::Vector2d moved = Eigen::Vector2d(x, y) - heldAt_;
@@ -530,13 +539,19 @@ void Scene::setHandles(std::optional<Eigen::Vector3d> centre) {
 bool Scene::grab(int x, int y) {
   held_.reset();
   heldNode_.reset();
+  heldScan_.reset();
   if (editor_) {
     double nearest = 9;  // pixels
     const Eigen::Vector2d mouse(x, y);
     for (std::size_t i = 0; i < track_.size(); ++i)
       if (const double d = (toPixels(track_[i]) - mouse).norm(); d < nearest) nearest = d, heldNode_ = i;
     heldAt_ = mouse;
-    return heldNode_.has_value();
+    if (!heldNode_ && isVisible(Layer::Path)) {
+      nearest = 9;
+      for (std::size_t i = 0; i < scanPlaces_.size(); ++i)
+        if (const double d = (toPixels(scanPlaces_[i]) - mouse).norm(); d < nearest) nearest = d, heldScan_ = i;
+    }
+    return heldNode_.has_value() || heldScan_.has_value();
   }
   if (!centre_ || view_ == View::Fpv) return false;
   const double size = handleSize();
@@ -748,6 +763,7 @@ void Scene::showLayers() {
                               !(backdrop_ && layer == Layer::Path));
   }
   for (auto& n : names_) n->SetVisibility(isVisible(Layer::Landmarks));
+  scans_->SetVisibility(editor_ && isVisible(Layer::Path));
   nodes_->SetVisibility(editor_ && isVisible(Layer::Path));
   for (auto* a : {leads_.Get(), differences_.Get(), controls_.Get(), checks_.Get()})
     a->SetVisibility(editor_ && isVisible(Layer::Landmarks));
@@ -756,6 +772,7 @@ void Scene::showLayers() {
 void Scene::setEditor(bool on) {
   editor_ = on;
   heldNode_.reset();
+  heldScan_.reset();
   if (on) showNodes();
   showLayers();
 }
@@ -771,6 +788,21 @@ void Scene::showNodes() {
   data->SetPoints(points);
   data->SetVerts(cells);
   mapperOf(nodes_)->SetInputData(data);
+}
+
+void Scene::setScans(const std::vector<Eigen::Vector3d>& places) {
+  scanPlaces_ = places;
+  heldScan_.reset();
+  vtkNew<vtkPoints> points;
+  vtkNew<vtkCellArray> cells;
+  for (const auto& p : places) {
+    const vtkIdType id = points->InsertNextPoint(p.data());
+    cells->InsertNextCell(1, &id);
+  }
+  vtkNew<vtkPolyData> data;
+  data->SetPoints(points);
+  data->SetVerts(cells);
+  mapperOf(scans_)->SetInputData(data);
 }
 
 void Scene::setTies(const std::vector<Tie>& ties) {

@@ -58,7 +58,13 @@ points. Where a map is good, the pink dots and red lines are hidden under the gr
 - **Drag a node** to move it. Drag beside the path to move the view; the wheel zooms. Zoom in where the nodes touch.
 - **Click a node** to choose it, or type its number. Then type its X, Y or Z and click **Move node**.
 - **Blend** is how much of the path on each side follows. With 0 only that node moves, which leaves a kink.
-- **Delete node** removes that position and the map points it recorded.
+- **Insert node** adds a node where a scan was taken. The small ticks between the nodes are those scans: zoom in, click one,
+  then click **Insert node**. Nothing moves when you insert it. It has no map points of its own, so dragging it moves the
+  points of its neighbours as far as **Blend** reaches; with Blend 0 no point moves until you
+  [rebuild from the recording](#rebuild-from-the-recording). A map that did not record its scans has no ticks: process
+  the recording again.
+- **Delete node** removes that position and the map points it recorded. On a node that you inserted, and that has no
+  points, it only takes the node away again.
 
 The map points move along, and **Undo** goes back. **Close editor**, Ctrl+E or another view returns to the map.
 

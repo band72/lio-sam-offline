@@ -311,6 +311,8 @@ std::string titleOf(const AuditStep& s) {
                                                             {"heights", "Heights changed by hand"},
                                                             {"smooth", "Path smoothed by hand"},
                                                             {"delete", "Part of the path deleted by hand"},
+                                                            {"insert", "Node inserted"},
+                                                            {"remove-node", "Inserted node removed"},
                                                             {"undo", "Undone"},
                                                             {"reset", "Reset to the map as opened"},
                                                             {"system", "Coordinate system named"},

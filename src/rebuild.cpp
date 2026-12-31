@@ -1,4 +1,5 @@
 #include "lio_sam_offline/rebuild.hpp"
+#include "lio_sam_offline/path_edit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -32,27 +33,10 @@ std::vector<ScanPlace> placesOf(const Map& map) {
   std::vector<ScanPlace> out;
   const auto& path = map.trajectory;
   for (std::size_t k = 0; k < path.size(); ++k) out.push_back({timeOf(path[k]), std::uint32_t(k), path[k].transform(), true});
-  for (auto from = map.scans.begin(); from != map.scans.end();) {
-    const std::size_t k = from->after;
-    auto to = from;
-    while (to != map.scans.end() && to->after == k) ++to;
-    if (k < path.size()) {
-      // Adjusting moved the next keyframe otherwise than this one: that is spread over the scans between them, as trackOf() does.
-      const auto& last = *(to - 1);
-      const bool meets = k + 1 < path.size() && std::abs(last.timeNs - timeOf(path[k + 1])) < 1000;
-      const Isometry3d left =
-          meets ? last.pose.inverse() * path[k].transform().inverse() * path[k + 1].transform() : Isometry3d::Identity();
-      const Eigen::AngleAxisd turn(left.linear());
-      const double begin = double(timeOf(path[k])), span = double(last.timeNs) - begin;
-      for (auto s = from; s != (meets ? to - 1 : to); ++s) {
-        const double part = span > 0 ? (double(s->timeNs) - begin) / span : 0;
-        const Isometry3d share =
-            Eigen::Translation3d(part * left.translation()) * Eigen::AngleAxisd(part * turn.angle(), turn.axis());
-        out.push_back({s->timeNs, std::uint32_t(k), path[k].transform() * s->pose * share, false});
-      }
-    }
-    from = to;
-  }
+  const auto poses = scanPoses(map);
+  for (std::size_t i = 0; i < map.scans.size(); ++i)
+    if (map.scans[i].after < path.size() && !isNode(map, i))
+      out.push_back({map.scans[i].timeNs, map.scans[i].after, poses[i], false});
   std::stable_sort(out.begin(), out.end(), [](const ScanPlace& a, const ScanPlace& b) { return a.timeNs < b.timeNs; });
   return out;
 }

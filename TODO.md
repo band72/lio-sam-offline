@@ -69,6 +69,8 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Edit the path by hand in 2D or 3D: move, rotate or delete a stretch, with Undo ([design](docs/superpowers/specs/2026-12-24-2d-3d-editing-design.md))
 - [x] Recommend where control is missing and which point looks wrong
 - [ ] Say so if there was no memory to look for a wrong point; at present it then looks as if there were none
+- [x] Insert a node in the trajectory editor where a scan was taken ([guide](docs/guide/editing.md#edit-single-nodes))
+- [ ] Read an inserted node's scan from the recording, so that it has points of its own at once
 - [x] `adjust` on the command line
 - [x] Check points, and adjusting or running again with the same landmarks
 - [x] Choose for each point whether it corrects horizontally, vertically or both ([guide](docs/guide/control-points.md#horizontal-vertical-or-both))

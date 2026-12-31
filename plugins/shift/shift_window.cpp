@@ -19,12 +19,7 @@ std::optional<PathShift> MainWindow::shiftSince(ShiftSince since) const {
   const auto& now = map_.trajectory;
   if (since == ShiftSince::Adjust)
     return map_.unadjusted.size() == now.size() ? pathShift(map_.unadjusted, map_.origin, now, map_.origin) : std::nullopt;
-  const auto moved = [&](const Map& before) {
-    if (before.trajectory.size() != now.size() || before.origin != map_.origin) return true;
-    for (std::size_t k = 0; k < now.size(); ++k)
-      if (before.trajectory[k].position != now[k].position) return true;
-    return false;
-  };
+  const auto moved = [&](const Map& before) { return pathMoved(before.trajectory, before.origin, now, map_.origin); };
   if (since == ShiftSince::Opened)
     return moved(original_) ? pathShift(original_.trajectory, original_.origin, now, map_.origin) : std::nullopt;
   for (auto s = undo_.rbegin(); s != undo_.rend(); ++s)  // not every step moves the path
