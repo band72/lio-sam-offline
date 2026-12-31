@@ -127,6 +127,13 @@ std::optional<SystemUnits> unitsOfSystem(const std::string& definition) {
   if (out.degrees) return out;
   out.horizontal = axisUnit(across);
   out.vertical = up ? axisUnit(up.get()) : out.horizontal;
+  out.verticalStated = up != nullptr;
+  // A projected system may itself have three axes.
+  if (const Object cs(proj_crs_get_coordinate_system(c.get(), across));
+      !up && cs && proj_cs_get_axis_count(c.get(), cs.get()) > 2) {
+    proj_cs_get_axis_info(c.get(), cs.get(), 2, nullptr, nullptr, nullptr, &out.vertical, nullptr, nullptr, nullptr);
+    out.verticalStated = true;
+  }
   return out;
 }
 

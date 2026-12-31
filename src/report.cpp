@@ -686,12 +686,13 @@ std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double s
   const double flat = std::hypot(a.horizontal, surveyHorizontal), up = std::hypot(a.height, surveyHeight);
   std::string out = "<blockquote>";
   if (a.horizontals > 0)
-    out += "<p>" + statement(a.points, flat, "H", "Horizontal Positional", "tested horizontal positional accuracy") + "</p>\n";
+    out +=
+        "<p>" + statement(a.horizontals, flat, "H", "Horizontal Positional", "tested horizontal positional accuracy") + "</p>\n";
   if (a.heights > 0) {
     out += "<p>" + statement(a.heights, up, "V", "Vertical", "Non-Vegetated Vertical Accuracy (NVA)") + "</p>\n";
     if (a.horizontals > 0)
       out += "<p>" +
-             statement(std::min(a.points, a.heights), std::hypot(flat, up), "3D", "Three-Dimensional Positional",
+             statement(std::min(a.horizontals, a.heights), std::hypot(flat, up), "3D", "Three-Dimensional Positional",
                        "tested three-dimensional accuracy") +
              "</p>\n";
   }
@@ -924,7 +925,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
            "and at where it was placed in the map.");
     if (independent && blunders.empty()) out += asprsStatements(metres, details.surveyHorizontal, details.surveyHeight);
     const auto off = [&](double mean, double rmse, std::size_t n) { return leans(mean * unit.metres, rmse * unit.metres, n); };
-    if (off(check.mean.x(), check.x, check.points) || off(check.mean.y(), check.y, check.points) ||
+    if (off(check.mean.x(), check.x, check.horizontals) || off(check.mean.y(), check.y, check.horizontals) ||
         off(check.mean.z(), check.height, check.heights))
       warn("The check points are off in the same direction, on average ΔE " + difference(check.mean.x()) + ", ΔN " +
            difference(check.mean.y()) + (check.heights > 0 ? ", ΔH " + difference(check.mean.z()) : "") + m +

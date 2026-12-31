@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -57,10 +58,15 @@ struct Folder {
   }
 };
 
-Verification judged(const std::vector<P>& points, const std::vector<Landmark>& surveyed, Criteria criteria = {0.05, 0.05, 0, 0}) {
+Verification judged(const std::vector<P>& points, const std::vector<Landmark>& surveyed, Criteria criteria = {0.05, 0.05, 0, 0},
+                    bool corners = false) {
   Folder f;
-  const auto m = measureCloud({f.write("a.las", las_file::las(points))}, surveyed);
-  return verify(m.map, surveyed, criteria);
+  CloudOptions options;
+  options.allCorners = corners;
+  const auto m = measureCloud({f.write("a.las", las_file::las(points))}, surveyed, options);
+  auto v = verify(m.map, m.points, criteria);
+  judgeCloud(m, criteria, v);
+  return v;
 }
 
 std::string csv(const std::vector<Landmark>& points, double unit = 1) {
@@ -154,7 +160,7 @@ TEST(CertifyingCloud, CornersAndPolesGiveTheHorizontalError) {
   surveyed[0].name = "corner", surveyed[0].surveyed = V(1010.05, 2010, ground(1010, 2010));
   surveyed[1].name = "pole", surveyed[1].surveyed = V(1025.05, 2025, ground(1025, 2025));
   surveyed[0].check = surveyed[1].check = true;
-  const auto v = judged(cloud, surveyed);
+  const auto v = judged(cloud, surveyed, {0.05, 0.05, 0, 0}, true);
   ASSERT_EQ(v.check.horizontals, 2u);
   for (const auto& p : v.points) {
     EXPECT_TRUE(p.hasFlat) << p.name;
@@ -189,6 +195,7 @@ TEST(CertifyingCloud, ChecksASubmittalOfTilesInFeet) {
   in.write("lidar/east.las", las_file::las(east, wkt));
   in.write("control.csv", csv(surveyed, foot));
   in.write("imagery/a.jpg", "x");
+  in.write("certifying-map.yaml", "height_unit: us_survey_foot\n");
   ASSERT_EQ(submittalsIn(in.path.string()).size(), 1u);
   const auto summary = runCertifyingMap(in.path.string(), (out.path / "r").string());
   const Result& r = summary.results.at(0);
@@ -210,4 +217,184 @@ TEST(CertifyingCloud, SaysWhyACloudCannotBeUsed) {
   in.write("control.csv", csv(grid()));
   const auto summary = runCertifyingMap(in.path.string(), (out.path / "r").string());
   EXPECT_NE(summary.results.at(0).error.find("cloud.laz"), std::string::npos) << summary.results.at(0).error;
+}
+
+// The whole check, of a submittal with these files. `yaml`: its certifying-map.yaml, beside 5 cm targets.
+namespace {
+
+struct Run {
+  Result result;
+  std::string report, csv, html;
+};
+
+Run run(const std::vector<std::pair<std::string, std::string>>& files, const std::string& yaml = "") {
+  Folder in, out;
+  in.write("certifying-map.yaml", "target_horizontal_cm: 5\ntarget_vertical_cm: 5\n" + yaml);
+  for (const auto& [name, text] : files) in.write(name, text);
+  const auto summary = runCertifyingMap(in.path.string(), (out.path / "r").string());
+  EXPECT_EQ(summary.results.size(), 1u);
+  return {summary.results.at(0), contents(out.path / "r" / in.path.filename() / "board-report.html"),
+          contents(out.path / "r" / "summary.csv"), contents(out.path / "r" / "summary.html")};
+}
+
+// 22 thin poles on open ground, and their surveyed places, `shift` metres in x from where the cloud has the first `shifted`.
+std::vector<Landmark> poles(std::vector<P>& cloud, int shifted = 0, double shift = 0.8) {
+  std::vector<Landmark> out;
+  for (int i = 0; i < 22; ++i) {
+    const double x = 1004 + 6.5 * (i % 6), y = 2004 + 9 * (i / 6);
+    for (double z = 0.05; z < 3; z += 0.1)
+      for (int k = 0; k < 24; ++k)
+        cloud.push_back({x + 0.1 * std::cos(k * M_PI / 12), y + 0.1 * std::sin(k * M_PI / 12), ground(x, y) + z, 1});
+    Landmark l;
+    l.name = "P" + std::to_string(i + 1), l.check = true;
+    l.surveyed = V(x + (i < shifted ? shift : 0), y, ground(x + (i < shifted ? shift : 0), y));
+    out.push_back(l);
+  }
+  return out;
+}
+
+const std::string kFeet =
+    "PROJCS[\"feet\",GEOGCS[\"g\",DATUM[\"d\",SPHEROID[\"s\",6378137,298.257]],PRIMEM[\"Greenwich\",0],"
+    "UNIT[\"degree\",0.0174532925199433]],PROJECTION[\"Transverse_Mercator\"],PARAMETER[\"central_meridian\",-81],"
+    "UNIT[\"US survey foot\",0.304800609601219]]";
+
+}  // namespace
+
+TEST(CertifyingCloudReview, ControlWinsWhateverTheFilesAreCalled) {
+  auto check = grid(), control = grid();
+  for (auto& l : control) l.check = false;
+  for (const char* name : {"check.csv", "points-check.csv"}) {
+    const auto r = run({{"a.las", las_file::las(field())}, {name, csv(check)}, {"control.csv", csv(control)}});
+    EXPECT_EQ(r.result.verification.check.points, 0u) << name;
+    EXPECT_EQ(r.result.verification.verdict, Verdict::NotVerified) << name;
+    EXPECT_NE(r.report.find("control and as check"), std::string::npos) << name;
+  }
+}
+
+TEST(CertifyingCloudReview, AControlFileThatCannotBeReadStopsAPass) {
+  const auto r = run({{"a.las", las_file::las(field())}, {"check.csv", csv(grid())}, {"control.csv", "name,x,y,z\nCP1,a,b,c\n"}});
+  EXPECT_EQ(r.result.verification.verdict, Verdict::NotVerified);
+}
+
+TEST(CertifyingCloudReview, ListedCornersThatAreNotThereStopAPass) {
+  auto cloud = field();
+  const auto good = poles(cloud);
+  auto r = run({{"a.las", las_file::las(cloud)}, {"check.csv", csv(good)}}, "corners_and_poles: all\n");
+  EXPECT_EQ(r.result.verification.verdict, Verdict::Meets);
+  EXPECT_FALSE(r.result.verification.heightOnly);
+  EXPECT_NE(r.report.find("ONLY 22 checkpoints"), std::string::npos) << r.report;
+
+  cloud = field();
+  const auto bad = poles(cloud, 8);
+  r = run({{"a.las", las_file::las(cloud)}, {"check.csv", csv(bad)}}, "corners_and_poles: all\n");
+  EXPECT_EQ(r.result.verification.verdict, Verdict::NotVerified);
+  EXPECT_FALSE(r.result.verification.classH);
+  EXPECT_NE(r.report.find("within 0.5 m"), std::string::npos);
+}
+
+TEST(CertifyingCloudReview, ObjectsThatAreNotListedGiveNoHorizontalError) {
+  auto cloud = field();
+  auto points = poles(cloud, 22, 0.3);
+  const auto r = run({{"a.las", las_file::las(cloud)}, {"check.csv", csv(points)}});
+  EXPECT_EQ(r.result.verification.check.horizontals, 0u);
+  EXPECT_TRUE(r.result.verification.heightOnly);
+}
+
+TEST(CertifyingCloudReview, AnUnstatedHeightUnitStopsAPass) {
+  constexpr double foot = 1200.0 / 3937;
+  auto points = grid();
+  for (auto& l : points) *l.surveyed *= foot;
+  const std::vector<std::pair<std::string, std::string>> files = {{"a.las", las_file::las(field(), kFeet)},
+                                                                  {"check.csv", csv(points, foot)}};
+  auto r = run(files);
+  EXPECT_EQ(r.result.verification.verdict, Verdict::NotVerified);
+  EXPECT_NE(r.report.find("does not state the unit of its heights"), std::string::npos);
+  r = run(files, "height_unit: us_survey_foot\n");
+  EXPECT_EQ(r.result.verification.verdict, Verdict::Meets);
+  EXPECT_NE(r.report.find("US survey feet"), std::string::npos);
+  // Metres after all: the heights were not what their numbers were taken for.
+  auto metric = grid();
+  for (auto& l : metric) l.surveyed->x() *= foot, l.surveyed->y() *= foot;
+  r = run({{"a.las", las_file::las(field(), kFeet)},
+           {"check.csv", "name,x,y,z,use\n" +
+                             [&] {
+                               std::string out;
+                               for (const auto& l : metric)
+                                 out += l.name + "," + std::to_string(l.surveyed->x() / foot) + "," +
+                                        std::to_string(l.surveyed->y() / foot) + "," + std::to_string(l.surveyed->z()) +
+                                        ",check\n";
+                               return out;
+                             }()}},
+          "height_unit: m\n");
+  EXPECT_EQ(r.result.verification.verdict, Verdict::Meets);
+}
+
+TEST(CertifyingCloudReview, FilesThatDisagreeAreNotAveragedIntoAPass) {
+  auto high = field(), low = field();
+  for (auto& p : high) p.z += 0.1;
+  for (auto& p : low) p.z -= 0.1;
+  const auto r = run({{"v1.las", las_file::las(high)}, {"v2.las", las_file::las(low)}, {"check.csv", csv(grid())}});
+  EXPECT_EQ(r.result.verification.verdict, Verdict::NotVerified);
+  EXPECT_NE(r.report.find("files disagree"), std::string::npos);
+}
+
+TEST(CertifyingCloudReview, NeitherTreesNorRoofsAreTheGround) {
+  // Classified: no ground return within 1 m of the point, and leaves that are not classified lower down than a roof.
+  auto cloud = field();
+  const auto at = [](const P& p) { return std::hypot(p.x - 1005, p.y - 2005); };
+  cloud.erase(std::remove_if(cloud.begin(), cloud.end(), [&](const P& p) { return at(p) < 1.2; }), cloud.end());
+  for (double x = 1004.2; x < 1005.8; x += 0.1)
+    for (double y = 2004.2; y < 2005.8; y += 0.1) cloud.push_back({x, y, ground(x, y) + 2.7, 1});
+  auto v = judged(cloud, grid());
+  ASSERT_TRUE(v.points.at(0).hasHeight);
+  EXPECT_NEAR(v.points.at(0).offset->z(), 0, 0.02);
+  // Not classified, under a wide roof 8 m up with nothing below it: not measured.
+  cloud = field(1);
+  cloud.erase(std::remove_if(cloud.begin(), cloud.end(), [&](const P& p) { return at(p) < 3; }), cloud.end());
+  for (double x = 1002; x < 1008; x += 0.2)
+    for (double y = 2002; y < 2008; y += 0.2)
+      if (std::hypot(x - 1005, y - 2005) < 3) cloud.push_back({x, y, ground(x, y) + 8, 1});
+  v = judged(cloud, grid());
+  EXPECT_FALSE(v.points.at(0).hasHeight) << v.points.at(0).offset->z();
+  EXPECT_EQ(v.verdict, Verdict::NotVerified);
+}
+
+TEST(CertifyingCloudReview, TooFewOrCrowdedCheckPointsDoNotPass) {
+  auto few = grid();
+  few.resize(19);
+  EXPECT_EQ(run({{"a.las", las_file::las(field())}, {"check.csv", csv(few)}}).result.verification.verdict, Verdict::NotVerified);
+  std::vector<Landmark> crowd = grid();
+  for (int i = 0; i < 25; ++i) {
+    const double x = 1005 + 0.07 * (i % 5), y = 2005 + 0.07 * (i / 5);
+    crowd[std::size_t(i)].surveyed = V(x, y, ground(x, y));
+  }
+  auto r = run({{"a.las", las_file::las(field())}, {"check.csv", csv(crowd)}});
+  EXPECT_EQ(r.result.verification.check.points, 1u);
+  EXPECT_EQ(r.result.verification.verdict, Verdict::NotVerified);
+  // Far enough apart, but all in one corner of the site.
+  for (int i = 0; i < 25; ++i) {
+    const double x = 1002 + 1.5 * (i % 5), y = 2002 + 1.5 * (i / 5);
+    crowd[std::size_t(i)].surveyed = V(x, y, ground(x, y));
+  }
+  r = run({{"a.las", las_file::las(field())}, {"check.csv", csv(crowd)}});
+  EXPECT_EQ(r.result.verification.verdict, Verdict::NotVerified);
+  EXPECT_NE(r.report.find("one part of the site"), std::string::npos);
+}
+
+TEST(CertifyingCloudReview, TheSummarySaysThatIndependenceIsOnlyDeclared) {
+  const auto r = run({{"a.las", las_file::las(field())}, {"check.csv", csv(grid())}});
+  EXPECT_NE(r.csv.find("independence declared"), std::string::npos) << r.csv;
+  EXPECT_NE(r.html.find("independence declared"), std::string::npos);
+  EXPECT_EQ(r.report.find("independent check points</h2>"), std::string::npos);
+}
+
+TEST(CertifyingCloudReview, CloudAndControlInFoldersOfTheirOwnAreOneSubmittal) {
+  const auto r = run({{"lidar/c.las", las_file::las(field())}, {"survey/control.csv", csv(grid())}});
+  EXPECT_FALSE(r.result.failed()) << r.result.error;
+  EXPECT_EQ(r.result.verification.check.points, 25u);
+}
+
+TEST(CertifyingCloudReview, SaysWhatWasNotLookedAt) {
+  const auto r = run({{"a.las", las_file::las(field())}, {"check.csv", csv(grid())}, {".old/b.las", "x"}});
+  EXPECT_NE(r.report.find(".old"), std::string::npos);
 }

@@ -81,6 +81,19 @@ std::vector<fs::path> filesIn(const fs::path& dir, const fs::path& map = {}, int
   return out;
 }
 
+// What filesIn() leaves out, so that the report can say it.
+void skippedIn(const fs::path& root, const fs::path& dir, int depth, std::string& out) {
+  for (const auto& p : sorted(dir)) {
+    if (!isFolder(p)) continue;
+    std::error_code ec;
+    const bool link = fs::is_symlink(p, ec);
+    if (link || depth >= 4 || starts(p.filename().string(), ".") || p.filename() == "previous-version" || isOutput(p))
+      out += (out.empty() ? "" : ", ") + p.lexically_relative(root).string();
+    else
+      skippedIn(root, p, depth + 1, out);
+  }
+}
+
 // A file that saving a map writes, in a map folder: part of the map, not something handed in beside it.
 bool ofTheMap(const fs::path& p) {
   return isMap(p.parent_path()) && std::find(mapFiles().begin(), mapFiles().end(), p.filename().string()) != mapFiles().end();
@@ -131,7 +144,7 @@ fs::path mapIn(const fs::path& submittal) {
   return best;
 }
 
-void readSettings(const fs::path& file, Result& r) {
+void readSettings(const fs::path& file, Result& r, CloudOptions& cloud) {
   if (!isFile(file)) return;
   try {
     const auto y = YAML::LoadFile(file.string());
@@ -143,6 +156,20 @@ void readSettings(const fs::path& file, Result& r) {
     if (y["surveyor"]) r.surveyor = y["surveyor"].as<std::string>();
     r.criteria = {metres("target_horizontal_cm"), metres("target_vertical_cm"), metres("survey_horizontal_cm"),
                   metres("survey_vertical_cm")};
+    // These two are for LAS and LAZ files only.
+    if (const auto list = y["corners_and_poles"]) {
+      if (list.IsSequence())
+        for (const auto& name : list) cloud.corners.insert(name.as<std::string>());
+      else if (lower(list.as<std::string>()) == "all")
+        cloud.allCorners = true;
+      else
+        r.problems.push_back("certifying-map.yaml: corners_and_poles must be all, or a list of point names.");
+    }
+    if (y["height_unit"]) {
+      const std::string unit = lower(y["height_unit"].as<std::string>());
+      cloud.heightUnit = unit == "m" ? 1 : unit == "ft" ? 0.3048 : unit == "us_survey_foot" ? kUsSurveyFoot : 0;
+      if (cloud.heightUnit == 0) r.problems.push_back("certifying-map.yaml: height_unit must be m, ft or us_survey_foot.");
+    }
   } catch (const YAML::Exception& e) {
     r.problems.push_back("certifying-map.yaml could not be read, so no target was applied: " + std::string(e.what()));
   }
@@ -154,7 +181,8 @@ bool isCloud(const fs::path& p) {
 }
 
 // The surveyed points of all control files; `heights`: what one of their unit of height is in units of x and y.
-std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path& map, double metres, double heights, Result& r) {
+std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path& map, double metres, double heights, Result& r,
+                                      std::string* unread = nullptr) {
   std::vector<Landmark> submitted;
   std::map<std::string, std::string> from;  // the file that each point was taken from
   for (const auto& file : filesIn(submittal, map)) {
@@ -163,34 +191,58 @@ std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path&
     for (auto l : pointsOf(file, metres, &why)) {
       l.surveyed->z() *= heights;
       const auto same = std::find_if(submitted.begin(), submitted.end(), [&](const Landmark& s) { return s.name == l.name; });
-      if (same == submitted.end())
+      if (same == submitted.end()) {
         submitted.push_back(l), from[l.name] = relative;
-      else if ((*same->surveyed - *l.surveyed).norm() >= 0.001)
+        continue;
+      }
+      if ((*same->surveyed - *l.surveyed).norm() >= 0.001)
         r.problems.push_back(from[l.name] + " and " + relative + " give different coordinates for " + l.name + "; those of " +
                              from[l.name] + " were used.");
+      // What was control anywhere cannot check the map, whichever file is read first.
+      if (same->check != l.check) {
+        r.problems.push_back(l.name + " is given both as control and as check point (" + from[l.name] + ", " + relative +
+                             "); it was taken as control.");
+        same->check = false;
+      }
     }
     // The reader names the file by its full path.
     for (std::size_t at = why.find(file.string()); at != std::string::npos; at = why.find(file.string()))
       why.replace(at, file.string().size(), relative);
-    if (!why.empty()) r.problems.push_back(relative + " could not be read, so its points were not used: " + why);
+    if (why.empty()) continue;
+    r.problems.push_back(relative + " could not be read, so its points were not used: " + why);
+    if (unread) *unread += (unread->empty() ? "" : ", ") + relative;
   }
   return submitted;
 }
 
 // A submittal without a map folder: its LAS and LAZ files are checked.
-void checkCloud(const fs::path& submittal, Result& r) {
+void checkCloud(const fs::path& submittal, const CloudOptions& options, Result& r) {
   std::vector<std::string> clouds;
   for (const auto& p : filesIn(submittal))
     if (isCloud(p)) clouds.push_back(p.string());
   if (clouds.empty()) throw std::runtime_error("no map folder (one with GlobalMap.pcd) and no LAS or LAZ file was found");
   r.fromCloud = true;
   for (const auto& c : clouds) r.map += (r.map.empty() ? "" : ", ") + fs::path(c).lexically_relative(submittal).string();
-  // The control files are taken to be in the units of the first cloud.
+  // The control files are taken to be in the units of the first cloud; their heights in those of the first that states them.
   const LasFrame frame = lasFrame(clouds.front());
-  const auto submitted = submittedPoints(submittal, {}, frame.horizontal, frame.vertical / frame.horizontal, r);
-  const CloudMeasure measured = measureCloud(clouds, submitted);
+  double up = options.heightUnit;
+  for (const auto& c : clouds)
+    if (const LasFrame f = lasFrame(c); f.verticalStated) {
+      up = f.vertical;
+      break;
+    }
+  if (up <= 0) up = frame.vertical;
+  std::string unread;
+  const auto submitted = submittedPoints(submittal, {}, frame.horizontal, up / frame.horizontal, r, &unread);
+  CloudMeasure measured = measureCloud(clouds, submitted, options);
+  if (!unread.empty())
+    measured.blocks.push_back({{"A file of surveyed points could not be read, so it is not known which points are control.",
+                                unread, "Correct the file and submit it again."},
+                               true,
+                               true});
   r.problems.insert(r.problems.end(), measured.notes.begin(), measured.notes.end());
-  r.verification = verify(measured.map, submitted, r.criteria);
+  r.verification = verify(measured.map, measured.points, r.criteria);
+  judgeCloud(measured, r.criteria, r.verification);
 }
 
 void check(const fs::path& submittal, const fs::path& to, Result& r) {
@@ -199,9 +251,13 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
   if (unreadable) throw std::runtime_error("the folder cannot be read: " + unreadable.message());
   const fs::path folder = mapIn(submittal);
   r.map = folder.empty() ? "" : folder == submittal ? "." : folder.filename().string();
-  readSettings(submittal / "certifying-map.yaml", r);
+  CloudOptions options;
+  readSettings(submittal / "certifying-map.yaml", r, options);
+  std::string skipped;
+  skippedIn(submittal, submittal, 0, skipped);
+  if (!skipped.empty()) r.problems.push_back("Folders that were not looked into: " + skipped + ".");
   r.items = completeness(submittal.string(), folder.string());
-  if (folder.empty()) return checkCloud(submittal, r);
+  if (folder.empty()) return checkCloud(submittal, options, r);
   const Map map = openMap(folder.string());
 
   const double metres = unitOf(map.units, map.epsg).metres;
@@ -278,12 +334,22 @@ std::vector<std::string> submittalsIn(const std::string& folder) {
   const auto isControl = [](const fs::path& p) { return !pointsOf(p, 1).empty(); };
   const bool tiles = std::any_of(subs.begin(), subs.end(), [&](const fs::path& s) { return holds(s, isCloud); }) &&
                      std::none_of(subs.begin(), subs.end(), [&](const fs::path& s) { return holds(s, isControl); });
+  // A cloud and its control files in folders of their own, with no folder holding both.
+  bool cloudApart = false, controlApart = false, both = false;
+  for (const auto& sub : subs) {
+    const auto files = filesIn(sub);
+    const bool cloud = std::any_of(files.begin(), files.end(), isCloud);
+    const bool control = std::any_of(files.begin(), files.end(), isControl);
+    cloudApart = cloudApart || (cloud && !control), controlApart = controlApart || (control && !cloud);
+    both = both || (cloud && control);
+  }
+  own = own || (!maps && !both && cloudApart && controlApart);
   if (!own)
     for (const auto& p : sorted(dir)) {
       if (!isFile(p)) continue;
       const std::string name = lower(p.filename().string()), ext = lower(p.extension().string());
-      own = own || isCloud(p) || (maps && (name == "certifying-map.yaml" || ext == ".ply" || isControl(p))) ||
-            (tiles && isControl(p));
+      own = own || isCloud(p) || (name == "certifying-map.yaml" && (maps || !both)) ||
+            (maps && (ext == ".ply" || isControl(p))) || (tiles && isControl(p));
     }
   if (own || subs.empty()) return {folder};
   std::vector<std::string> out;

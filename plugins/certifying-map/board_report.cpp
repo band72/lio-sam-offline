@@ -41,6 +41,13 @@ std::string cm(double metres) {
   return text;
 }
 
+const char* verdictOf(const Result& r);
+
+// As the summaries give it: a point cloud's check points are only said to be independent.
+std::string resultOf(const Result& r) {
+  return verdictOf(r) + std::string(r.fromCloud && !r.failed() ? "; independence declared, not verified" : "");
+}
+
 const char* verdictOf(const Result& r) {
   if (r.failed()) return "failed";
   if (r.verification.heightOnly) switch (r.verification.verdict) {
@@ -90,13 +97,14 @@ std::string boardReport(const Result& r) {
   if (r.fromCloud)
     out +=
         "<p><b>Independence of the check points is declared by the submitter, not verified.</b> Heights are of the ground "
-        "around each point, and x and y of a building corner or pole there.</p>\n";
+        "around each point. x and y are tested only at the points that certifying-map.yaml lists as building corners or "
+        "poles.</p>\n";
   for (const auto& p : r.problems) out += "<p>" + safe(p) + "</p>\n";
 
   const Verification& v = r.verification;
   if (!r.failed() && v.check.points > 0) {
-    out += "<h2>Accuracy, from " + std::to_string(v.check.points) + " independent check points</h2>\n<table>" +
-           row({"", "Horizontal", "Vertical"}, "th");
+    out += "<h2>Accuracy, from " + std::to_string(v.check.points) + (r.fromCloud ? " declared" : " independent") +
+           " check points</h2>\n<table>" + row({"", "Horizontal", "Vertical"}, "th");
     const bool flat = v.check.horizontals > 0, up = v.check.heights > 0;
     const auto target = [](double t) { return t > 0 ? cm(t) + " cm" : std::string("not given"); };
     out += row({"RMSE", flat ? cm(v.check.horizontal) + " cm" : "–", up ? cm(v.check.height) + " cm" : "–"});
@@ -157,7 +165,7 @@ std::string summaryCsv(const Summary& summary) {
     std::replace(name.begin(), name.end(), ',', ' ');
     const Verification& v = r.verification;
     const bool flat = v.check.horizontals > 0, up = v.check.heights > 0;
-    out += name + "," + verdictOf(r) + ",";
+    out += name + "," + resultOf(r) + ",";
     if (r.failed()) {
       out += ",,,,,,,,,\n";
       continue;
@@ -184,7 +192,7 @@ std::string summaryHtml(const Summary& summary) {
       continue;
     }
     out +=
-        row({report, verdictOf(r),
+        row({report, resultOf(r),
              std::to_string(v.check.points) + (v.unmeasured ? " (" + std::to_string(v.unmeasured) + " not measured)" : ""),
              (v.classH ? std::to_string(*v.classH) + " cm" : "–") + " / " + (v.classV ? std::to_string(*v.classV) + " cm" : "–"),
              (v.check.horizontals ? cm(v.nssdaH) + " cm" : "–") + " / " + (v.check.heights ? cm(v.nssdaV) + " cm" : "–"),

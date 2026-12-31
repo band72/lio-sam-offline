@@ -27,6 +27,7 @@ Map openLas(const std::string& path, std::size_t mostPoints = 20'000'000);
 struct LasFrame {
   double horizontal = 1, vertical = 1;  // metres in one of the file's units
   std::string system, note;             // as in LasInfo
+  bool verticalStated = false;          // else `vertical` is taken to be `horizontal`
 };
 // Throws std::runtime_error if the file cannot be read, or is in longitude and latitude.
 LasFrame lasFrame(const std::string& path);

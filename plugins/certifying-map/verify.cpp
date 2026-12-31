@@ -77,7 +77,7 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     if (same == handed.end())
       handed.push_back(s);
     else
-      append(renamed, same->name + " and " + s.name), same->check = same->check || s.check;
+      append(renamed, same->name + " and " + s.name), same->check = same->check && s.check;  // control wins
   }
   // Names first, so that a neighbour does not take the place of the point of that name.
   std::vector<const Landmark*> match(map.landmarks.size(), nullptr);
@@ -97,7 +97,7 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     if (same == all.end())
       all.push_back(std::move(l));
     else
-      append(renamed, same->name + " and " + l.name), same->check = same->check || l.check;
+      append(renamed, same->name + " and " + l.name), same->check = same->check && l.check;
   };
   for (std::size_t i = 0; i < map.landmarks.size(); ++i) {
     Landmark merged = map.landmarks[i];
@@ -195,13 +195,14 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
   std::string blunders;
   for (const auto& p : out.points)
     if (p.counted && p.check &&
-        (farBeyond(p.offset->head<2>().norm(), out.check.horizontal, out.check.points) ||
+        (farBeyond(p.offset->head<2>().norm(), out.check.horizontal, out.check.horizontals) ||
          (p.hasHeight && farBeyond(std::abs(p.offset->z()), out.check.height, out.check.heights))))
       append(blunders, p.name);
   if (!blunders.empty())
     deficient("Errors far beyond those of the other check points; no accuracy class is stated.", blunders,
               "Find out why: check the survey of the point, its name, and where it was marked in the map.");
-  if (leans(out.check.mean.x(), out.check.x, out.check.points) || leans(out.check.mean.y(), out.check.y, out.check.points) ||
+  if (leans(out.check.mean.x(), out.check.x, out.check.horizontals) ||
+      leans(out.check.mean.y(), out.check.y, out.check.horizontals) ||
       leans(out.check.mean.z(), out.check.height, out.check.heights))
     deficient(
         "The check points are off in the same direction (a systematic error).",

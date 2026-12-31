@@ -87,6 +87,7 @@ struct Frame {
   double horizontal = 1, vertical = 1;  // metres in one of the file's units
   Units units = Units::Metres;
   std::string system, note;
+  bool verticalStated = false;
 };
 
 Frame frameOf(const Header& h) {
@@ -103,16 +104,17 @@ Frame frameOf(const Header& h) {
       return code == 9001 ? 1.0 : code == 9002 ? 0.3048 : code == 9003 ? kUsSurveyFoot : 0.0;
     };
     if (const int epsg = key(3072); epsg > 0 && epsg < 32767) found = unitsOfSystem("EPSG:" + std::to_string(epsg));
-    if (!found && key(1024) == 2) found = SystemUnits{1, 1, true, ""};
+    if (!found && key(1024) == 2) found = SystemUnits{1, 1, true, "", false};
     if (const double unit = metresOf(key(3076)); unit > 0) {
-      if (!found) found = SystemUnits{unit, unit, false, ""};
+      if (!found) found = SystemUnits{unit, unit, false, "", false};
       found->horizontal = found->vertical = unit;
     }
     // The heights may say their own unit, or name a vertical system that has one.
     if (const double unit = metresOf(key(4099)); unit > 0 && found) {
-      found->vertical = unit;
+      found->vertical = unit, found->verticalStated = true;
     } else if (const int epsg = key(4096); found && epsg > 0 && epsg < 32767) {
-      if (const auto up = unitsOfSystem("EPSG:" + std::to_string(epsg)); up && !up->degrees) found->vertical = up->vertical;
+      if (const auto up = unitsOfSystem("EPSG:" + std::to_string(epsg)); up && !up->degrees)
+        found->vertical = up->vertical, found->verticalStated = true;
     }
   }
   Frame out;
@@ -123,6 +125,7 @@ Frame frameOf(const Header& h) {
   if (found->degrees)
     throw std::runtime_error("its points are in longitude and latitude; convert it to a projected system, such as UTM, first");
   out.horizontal = found->horizontal, out.vertical = found->vertical, out.system = found->name;
+  out.verticalStated = found->verticalStated;
   if (std::abs(out.horizontal - kUsSurveyFoot) < 1e-10)
     out.units = Units::UsSurveyFeet;
   else if (std::abs(out.horizontal - 1) > 1e-12)
@@ -207,7 +210,7 @@ Place placeOf(const char* p, const Header& h, const Frame& frame) {
 LasFrame lasFrame(const std::string& path) {
   LasFrame out;
   withLas(path, [&](const Header&, const Frame& frame, std::ifstream&) {
-    out = {frame.horizontal, frame.vertical, frame.system, frame.note};
+    out = {frame.horizontal, frame.vertical, frame.system, frame.note, frame.verticalStated};
   });
   return out;
 }

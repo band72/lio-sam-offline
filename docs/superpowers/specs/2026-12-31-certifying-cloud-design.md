@@ -26,5 +26,15 @@ point picking.
 - A file in longitude and latitude, or that cannot be read, fails with the reason. One that states no units says so.
 - Not in it: intensity targets, vegetated accuracy, DXF, checking a submitted LAS against a map folder, edges-and-lines from a LAS.
 
+## Changed after the review (2026-12-31)
+The review got a false "meets the target" from ordinary submittals. These replace what differs above.
+- **Horizontal only at listed points** (`corners_and_poles: all` or names). Finding them unasked let displaced corners drop out and
+  matched other objects. A listed check point not found within 0.5 m stops a pass.
+- A file that does not state its height unit, with x and y not in metres, stops a pass unless `height_unit` is given.
+- Ground is class 2 wherever the file has class 2 nearby; the lowest surface is refused if over 1 m above the low ground around.
+- Ground is measured per file too: over 5 cm apart, the point is unmeasured.
+- A pass needs 20 heights, check points over 1 m apart, not all in one part of the site, and every control file readable.
+- Control wins over check.
+
 ## Left to the builder
 How points are streamed and held.
