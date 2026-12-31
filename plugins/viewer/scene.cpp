@@ -208,6 +208,8 @@ Scene::Scene() {
 void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
   vtkNew<ClickableStyle> style;
   style->clicked = [this](int x, int y) {
+    // A tick is not taken hold of, so that dragging from one moves the view.
+    if (const auto scan = pickScan(x, y); scan && onScan_) return onScan_(*scan);
     if (onClick_) onClick_(x, y);
   };
   style->hovered = [this](int x, int y) {
@@ -227,14 +229,6 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
   };
   style->grab = [this](int x, int y) { return grab(x, y); };
   style->dragged = [this](int x, int y, bool done) {
-    if (heldScan_) {
-      if (done) {
-        const std::size_t scan = *heldScan_;
-        heldScan_.reset();
-        if ((Eigen::Vector2d(x, y) - heldAt_).norm() <= 3 && onScan_) onScan_(scan);
-      }
-      return;
-    }
     if (heldNode_) {
       const std::size_t node = *heldNode_;
       Eigen::Vector2d moved = Eigen::Vector2d(x, y) - heldAt_;
@@ -536,22 +530,26 @@ void Scene::setHandles(std::optional<Eigen::Vector3d> centre) {
   drawHandles();
 }
 
+std::optional<std::size_t> Scene::pickScan(int x, int y) {
+  std::optional<std::size_t> best;
+  if (!editor_ || !isVisible(Layer::Path)) return best;
+  double nearest = 9;  // pixels
+  const Eigen::Vector2d mouse(x, y);
+  for (std::size_t i = 0; i < scanPlaces_.size(); ++i)
+    if (const double d = (toPixels(scanPlaces_[i]) - mouse).norm(); d < nearest) nearest = d, best = i;
+  return best;
+}
+
 bool Scene::grab(int x, int y) {
   held_.reset();
   heldNode_.reset();
-  heldScan_.reset();
   if (editor_) {
     double nearest = 9;  // pixels
     const Eigen::Vector2d mouse(x, y);
     for (std::size_t i = 0; i < track_.size(); ++i)
       if (const double d = (toPixels(track_[i]) - mouse).norm(); d < nearest) nearest = d, heldNode_ = i;
     heldAt_ = mouse;
-    if (!heldNode_ && isVisible(Layer::Path)) {
-      nearest = 9;
-      for (std::size_t i = 0; i < scanPlaces_.size(); ++i)
-        if (const double d = (toPixels(scanPlaces_[i]) - mouse).norm(); d < nearest) nearest = d, heldScan_ = i;
-    }
-    return heldNode_.has_value() || heldScan_.has_value();
+    return heldNode_.has_value();
   }
   if (!centre_ || view_ == View::Fpv) return false;
   const double size = handleSize();
@@ -772,7 +770,6 @@ void Scene::showLayers() {
 void Scene::setEditor(bool on) {
   editor_ = on;
   heldNode_.reset();
-  heldScan_.reset();
   if (on) showNodes();
   showLayers();
 }
@@ -792,7 +789,6 @@ void Scene::showNodes() {
 
 void Scene::setScans(const std::vector<Eigen::Vector3d>& places) {
   scanPlaces_ = places;
-  heldScan_.reset();
   vtkNew<vtkPoints> points;
   vtkNew<vtkCellArray> cells;
   for (const auto& p : places) {

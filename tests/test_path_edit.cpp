@@ -225,3 +225,13 @@ TEST(PathEdit, RemovingADraggedInsertedNodePutsItsScansBack) {
   const Map dragged = moveStretch(in, {11, 11}, {{0, 2, 0}, {0, 0, 0}}, 0);
   expectSamePlaces(m, removeNode(dragged, 11));
 }
+TEST(PathEdit, DeletingTheNodeBeforeAnInsertedOneLeavesItRemovable) {
+  const Map m = scanned(), in = insertNode(m, 41);  // node 11
+  const Map cut = deleteStretch(in, {10, 10});
+  ASSERT_TRUE(isInsertedNode(cut, 10));
+  const Map out = removeNode(cut, 10);
+  // What followed the inserted node is still there, where it was.
+  EXPECT_EQ(out.scans.size(), cut.scans.size());
+  const auto was = scanPoses(cut), is = scanPoses(out);
+  for (std::size_t i = 0; i < was.size(); ++i) ASSERT_LT((was[i].matrix() - is[i].matrix()).norm(), 1e-9) << i;
+}

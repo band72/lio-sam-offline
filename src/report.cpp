@@ -860,9 +860,15 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   std::string early;  // check points that rebuilding did not test
   std::size_t earlyCount = 0;
   for (const auto& l : all) {
-    if (!map.rebuilt || !l.check || !l.surveyed ||
-        std::none_of(l.seen.begin(), l.seen.end(), [](const Sighting& s) { return s.beforeRebuild; }))
+    if (!map.rebuilt || !l.check || !l.surveyed) continue;
+    const auto marked = std::count_if(l.seen.begin(), l.seen.end(), [](const Sighting& s) { return s.beforeRebuild; });
+    if (marked == 0) continue;
+    if (std::size_t(marked) < l.seen.size()) {
+      warn("Some of what " + safe(l.name) +
+           " saw was marked before the points were rebuilt, so its error only partly tests them. To test the rebuilt points, "
+           "remove it and place it again.");
       continue;
+    }
     early += (early.empty() ? "" : ", ") + safe(l.name);
     ++earlyCount;
   }

@@ -1679,9 +1679,7 @@ void MainWindow::changePath(const QString& what, std::function<Map()> work, cons
   inBackground<Map>(what, std::move(work), [this, done, selected, step, details, shapes](Map map) {
     remember();
     base_ = map_ = std::move(map);
-    errors_.clear();
-    doubt_.reset();
-    if (shapes) adjusted_ = false, edited_ = true;
+    if (shapes) errors_.clear(), doubt_.reset(), adjusted_ = false, edited_ = true;
     unsaved_ = true;
     selection_ = selected;
     note(step, details);

@@ -28,7 +28,7 @@ metres or US survey feet, and says which.
 | Method of adjustment | How Adjust works, its fixed standard deviations, the numbers for this map and the [global test](methodology.md#global-test). For the whole method see [Method and mathematics](methodology.md) |
 | Plan | The path, the points, and their errors as enlarged red lines |
 | Path shift | How far Adjust moved each part of the path: figures, a graph, and two pictures with a coloured line at each keyframe, one for all movement and one for heights. The same as [in the viewer](viewer.md#path-shift). Only for maps whose last correction of the path was Adjust |
-| Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS. If the points were [rebuilt from the recording](editing.md#rebuild-from-the-recording): how many scans were used, and how far they were thinned, and whether the path was changed afterwards, so that they should be rebuilt again. Graphs of the height, the estimated accuracy and the difference from the reference |
+| Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS. If the points were [rebuilt from the recording](editing.md#rebuild-from-the-recording): how many scans were used and how far they were thinned. It also says if the path was changed afterwards, so that they should be rebuilt again. Graphs of the height, the estimated accuracy and the difference from the reference |
 | Control points, check points | Surveyed coordinates and the differences ΔE, ΔN, ΔH for each |
 | [Trajectory errors at surveyed points](#trajectory-errors-at-surveyed-points) | The same differences each time the scanner passed a point: when, how far along the path, from how far away. With graphs |
 | Landmarks seen more than once | How well the map agrees with itself |
@@ -75,7 +75,8 @@ A control point that corrects [only horizontally or only the height](control-poi
 such. Its other error is still shown in the point's own line, but it is not counted in the totals and graphs.
 
 If the points were [rebuilt](editing.md#rebuild-from-the-recording), the report names the check points that were marked before that.
-Their errors stay with the keyframes that saw them, so they test the path, not the rebuilt points.
+Their errors stay with the keyframes that saw them, so they test the path, not the rebuilt points. A point with marks from both
+before and after is named too: remove it and place it again to test the rebuilt points.
 
 ### ASPRS statements
 The report also states the accuracy in the words of the *ASPRS Positional Accuracy Standards for Digital Geospatial Data*, Edition 2,
