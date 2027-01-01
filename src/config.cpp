@@ -16,7 +16,7 @@ namespace {
 // clang-format off
 const std::set<std::string> kUnused = {
     "use_sim_time", "odomTopic", "gpsTopic", "lidarFrame", "baselinkFrame", "odometryFrame", "mapFrame",
-    "useGpsElevation", "gpsCovThreshold", "poseCovThreshold", "gpsSampleDistance", "landmarkVariance",
+    "poseCovThreshold", "landmarkVariance",
     "savePCD", "savePCDDirectory", "globalMapVisualizationSearchRadius", "globalMapVisualizationPoseDensity",
     "globalMapVisualizationLeafSize"};
 // clang-format on
@@ -129,6 +129,7 @@ static Config readConfig(const std::string& path, const std::function<YAML::Node
   READ(loopClosureEnableFlag); READ(loopClosureForce); READ(loopClosureFrequency); READ(surroundingKeyframeSize);
   READ(historyKeyframeSearchRadius); READ(historyKeyframeSearchTimeDiff); READ(historyKeyframeSearchNum);
   READ(historyKeyframeFitnessScore);
+  READ(selfBox); READ(gpsFactors); READ(gpsFixTopic); READ(useGpsElevation); READ(gpsCovThreshold); READ(gpsSampleDistance); READ(gpsAntenna);
 #undef READ
   // clang-format on
 
@@ -185,6 +186,10 @@ void checkConfig(const Config& c) {
   NOT_NEGATIVE(historyKeyframeSearchTimeDiff);
   NOT_NEGATIVE(historyKeyframeSearchNum);
   POSITIVE(historyKeyframeFitnessScore);
+  NOT_NEGATIVE(gpsCovThreshold);
+  NOT_NEGATIVE(gpsSampleDistance);
+  need(c.selfBox.allFinite(), "selfBox", "must be six numbers");
+  need(c.gpsAntenna.allFinite(), "gpsAntenna", "must be three numbers");
   need(c.misclosure.allFinite(), "misclosure", "must be three numbers");
   need(!c.misclosureDistribute || !c.misclosure.isZero(), "misclosure", "is 0, so there is nothing to spread; Run measures it");
   need(!c.misclosureDistribute || !c.loopClosureForce, "misclosureDistribute",
@@ -224,6 +229,9 @@ std::string configText(const Config& c) {
   WRITE(loopClosureEnableFlag); WRITE(loopClosureForce); WRITE(loopClosureFrequency); WRITE(surroundingKeyframeSize);
   WRITE(historyKeyframeSearchRadius); WRITE(historyKeyframeSearchTimeDiff); WRITE(historyKeyframeSearchNum);
   WRITE(historyKeyframeFitnessScore);
+  WRITE(gpsFactors); WRITE(gpsFixTopic); WRITE(useGpsElevation); WRITE(gpsCovThreshold); WRITE(gpsSampleDistance);
+  matrix("gpsAntenna", c.gpsAntenna);
+  matrix("selfBox", c.selfBox.transpose());
 #undef WRITE
   // clang-format on
   out << YAML::EndMap << YAML::EndMap << YAML::EndMap;

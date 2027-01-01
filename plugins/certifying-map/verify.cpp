@@ -7,10 +7,51 @@
 
 #include "area.hpp"
 #include "lio_sam_offline/adjustment.hpp"
+#include <Eigen/Dense>
+#include <limits>
 #include "snap_landmark.hpp"
 
 namespace lio_sam_offline {
 namespace {
+
+// The ground at `at`, seen from above, as a sighting there, if the map shows open ground: points low down, and nothing
+// rising from it within half a metre. A corner that was not found has walls there, and is not taken for ground.
+std::optional<Sighting> openGround(const Map& map, const Eigen::Vector2d& at) {
+  constexpr double kNear = 0.5, kSlope = 0.2, kRising = 1.2;  // metres
+  std::vector<std::size_t> near;
+  double low = std::numeric_limits<double>::infinity();
+  for (std::size_t i = 0; i < map.cloud->size(); ++i) {
+    const auto& p = (*map.cloud)[i];
+    if (!((Eigen::Vector2d(p.x, p.y) - at).squaredNorm() <= kNear * kNear)) continue;
+    near.push_back(i), low = std::min(low, double(p.z));
+  }
+  std::vector<Eigen::Vector3d> ground;
+  std::size_t lowest = 0;
+  for (const std::size_t i : near) {
+    const auto& p = (*map.cloud)[i];
+    // Something rises from here: a wall, a pole, a bush. A roof, a wire or a branch leaves a gap below it.
+    if (p.z > low + kSlope && p.z < low + kRising) return std::nullopt;
+    if (p.z <= low + kSlope) ground.emplace_back(p.x, p.y, p.z), lowest = i;
+  }
+  if (ground.size() < 5 || map.sizes.empty() || map.sizes.size() != map.trajectory.size()) return std::nullopt;
+  // A plane through them, read at `at`: the ground may slope.
+  Eigen::MatrixXd a(ground.size(), 3);
+  Eigen::VectorXd z(ground.size());
+  for (std::size_t i = 0; i < ground.size(); ++i)
+    a.row(Eigen::Index(i)) << ground[i].x() - at.x(), ground[i].y() - at.y(), 1, z(Eigen::Index(i)) = ground[i].z();
+  const Eigen::Vector3d target(at.x(), at.y(), a.colPivHouseholderQr().solve(z).z());
+  // A sighting is a place relative to a keyframe: start from a point's, and move it to the target.
+  Sighting seen = sightingOf(map, lowest);
+  const Eigen::Vector3d from = positionOf(map, seen);
+  Eigen::Matrix3d turn;
+  for (int i = 0; i < 3; ++i) {
+    Sighting moved = seen;
+    moved.local += Eigen::Vector3d::Unit(i);
+    turn.col(i) = positionOf(map, moved) - from;
+  }
+  seen.local += turn.transpose() * (target - from);
+  return seen;
+}
 
 constexpr double kBeside = 0.5;     // metres: how far from its surveyed place an unmarked corner or pole may be
 constexpr double kSame = 0.001;     // metres: coordinates that agree
@@ -125,6 +166,7 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
   for (Landmark& l : all) {
     PointResult point;
     point.name = l.name, point.check = l.check, point.hasHeight = l.hasHeight;
+    bool onGround = false;
     point.at = l.surveyed->head<2>();
     point.outside = !criteria.area.empty() && !insideOutline(criteria.area, point.at);
     // A point cloud was measured before, by plugins/certifying-cloud.
@@ -137,6 +179,10 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
       if (const auto found = snapLandmark(map, at.head<2>(), kBeside, [](std::size_t) { return true; })) {
         l.seen = {found->seen};
         point.automatic = true;
+      } else if (const auto ground = l.hasHeight && l.vertical ? openGround(map, at.head<2>()) : std::nullopt) {
+        l.seen = {*ground};
+        l.horizontal = point.hasFlat = false;  // open ground says nothing about x and y
+        point.automatic = onGround = true;
       }
     }
     point.offset = surveyOffset(map, l);
@@ -153,7 +199,9 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
       append(shaped, l.name);
     } else {
       point.counted = true;
-      point.note = !map.las ? point.automatic ? "found automatically as a corner or pole" : "marked in the map"
+      point.note = !map.las                           ? onGround          ? "open ground: height only"
+                                                        : point.automatic ? "found automatically as a corner or pole"
+                                                                          : "marked in the map"
                    : point.hasFlat && point.hasHeight ? "corner or pole, and ground height"
                    : point.hasFlat                    ? "corner or pole only"
                                                       : "ground height only";

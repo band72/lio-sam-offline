@@ -36,6 +36,10 @@ class QDockWidget;
 class QFrame;
 class QSlider;
 
+class QDialog;
+class QPushButton;
+class QTableWidget;
+
 namespace lio_sam_offline {
 
 class AreaTool;
@@ -110,6 +114,13 @@ class MainWindow : public QMainWindow {
   void moveWholeMap();  // the last step: onto the control points, without bending the path
   // Turns, shifts and if asked scales the finished map onto its surveyed points. In plugins/localize.
   void localizeMap(const LocalizeOptions& options);
+  // The warnings of the run that made the map, and their export. In plugins/slam-log.
+  void exportSlamLogTo(const QString& path);
+  std::size_t slamStretchesShown() const;
+  // The vehicle and moving things taken out of the map. In plugins/clean-map.
+  void cleanTheMap();
+  // The steps from recording to report. In plugins/guide.
+  void showGuide();
   void adjustMap();  // starts from the map before the last adjustment, with any path edits
   void resetMap();   // back to the map as opened, keeping the landmarks
 
@@ -239,6 +250,9 @@ class MainWindow : public QMainWindow {
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
+  void makeSlamLogTool();  // once, with the other tools
+  void showSlamLog(bool on);
+  void placeSlamLog();   // the list and the coloured stretches, or neither if the map is another
   void makeEdgesTool();  // once, with the other tools
   void showEdges(bool on);
   void placeEdges();  // drawn, or dropped if the map is another
@@ -336,6 +350,18 @@ class MainWindow : public QMainWindow {
   std::unique_ptr<MeasureOverlay> overlay_;
   std::unique_ptr<SnapMarker> snapMarker_;
   bool measuring_ = false, measureHid_ = false;  // the panel for stretches
+  QAction* slamAction_ = nullptr;
+  void updateGuide();
+  void doGuideStep(const QString& action);
+  QAction *cleanAction_ = nullptr, *guideAction_ = nullptr;
+  QDialog* guideDialog_ = nullptr;
+  QTableWidget* guideTable_ = nullptr;
+  QPushButton* guideNext_ = nullptr;
+  QDialog* slamDialog_ = nullptr;
+  QTableWidget* slamTable_ = nullptr;
+  vtkSmartPointer<vtkActor> slamActor_;
+  std::size_t slamStretches_ = 0;
+  MapCloud::Ptr slamOn_;
   QAction* edgesAction_ = nullptr;
   vtkSmartPointer<vtkActor> edgesActor_, gridActor_;
   std::vector<std::pair<Eigen::Vector3d, Eigen::Vector3d>> edges_;  // in the map's own frame

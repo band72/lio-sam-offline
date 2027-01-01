@@ -271,6 +271,7 @@ Map open(const std::string& path, bool withCloud) {
       map.misclosure.corrected = {value(4), value(5), value(6)};
       map.misclosure.length = value(7);
     });
+  if (fs::exists(dir / "slam-log.csv")) map.slam = readSlamLog((dir / "slam-log.csv").string());
   if (fs::exists(dir / "loops.csv"))
     readLines((dir / "loops.csv").string(), [&](std::size_t n, const std::string& line) {
       if (n == 1) return;
@@ -369,7 +370,7 @@ Eigen::Vector3d rollPitchYawOf(const Eigen::Matrix3d& r) {
 const std::vector<std::string>& mapFiles() {
   static const std::vector<std::string> all = {"GlobalMap.pcd",  "transformations.pcd", "keyframes.csv",  "origin.csv",
                                                "misclosure.csv", "loops.csv",           "unadjusted.pcd", "scans.csv",
-                                               "accuracy.csv",   "history.csv",         "landmarks.csv"};
+                                               "accuracy.csv",   "history.csv",         "landmarks.csv",  "slam-log.csv"};
   return all;
 }
 
@@ -458,6 +459,7 @@ AuditTrail saveAs(const Map& map, const std::string& dir, const std::string& wha
     if (text.size() > nothing || !map.landmarks.empty()) writeFile(at("history.csv"), text);
   }
   if (!map.landmarks.empty()) writeLandmarks(map, at("landmarks.csv"));
+  if (map.slam) writeSlamLog(*map.slam, at("slam-log.csv"));
   exportCloud(*map.cloud, at("GlobalMap.partial.pcd"));
   AuditNote note{"save", what, "", "", {}, {}};
   for (const auto& name : mapFiles()) {

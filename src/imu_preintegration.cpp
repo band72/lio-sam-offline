@@ -145,6 +145,8 @@ struct ImuPreintegration::Impl {
     return std::pair(ahead.predict(state, bias).pose() * imuToLidar, *last);
   }
 
+  std::string restart;  // why the estimate was last started again, until taken
+
   bool plausible() const { return state.v().norm() <= 100 && bias.accelerometer().norm() <= 1 && bias.gyroscope().norm() <= 1; }
 };
 
@@ -167,10 +169,16 @@ void ImuPreintegration::correct(std::int64_t stampNs, const Pose& lidarPose, boo
     if (s.key == kRestartAfter) s.restartGraph();
     s.advance(stampNs, imuPose, degenerate);
     s.ready = s.plausible();
-  } catch (const std::exception&) {
+    if (!s.ready)
+      s.restart = "implausible estimate: speed " + std::to_string(s.state.v().norm()) + " m/s, accelerometer bias " +
+                  std::to_string(s.bias.accelerometer().norm()) + ", gyroscope bias " + std::to_string(s.bias.gyroscope().norm());
+  } catch (const std::exception& e) {
+    s.restart = std::string("the solver failed: ") + e.what();
   }
   if (!s.ready) s.key = 0;  // start again from the next correction
 }
+
+std::string ImuPreintegration::takeRestart() { return std::exchange(impl_->restart, {}); }
 
 std::optional<Pose> ImuPreintegration::predict(std::int64_t stampNs) {
   const auto at = impl_->lidarAt(stampNs);

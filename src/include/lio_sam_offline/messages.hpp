@@ -33,6 +33,7 @@ struct GnssFix {
   std::int64_t stampNs = 0;
   int status = -1;  // < 0: no fix
   double latitude = 0, longitude = 0, altitude = 0;
+  double varianceEast = 0, varianceNorth = 0, varianceUp = 0;  // m²; 0: not stated
 };
 
 // Decode message payloads. Throw std::runtime_error on truncated or unusable data.

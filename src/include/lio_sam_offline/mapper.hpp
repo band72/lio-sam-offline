@@ -7,6 +7,7 @@
 #include "lio_sam_offline/imu.hpp"
 #include "lio_sam_offline/imu_preintegration.hpp"
 #include "lio_sam_offline/map_optimization.hpp"
+#include "lio_sam_offline/slam_log.hpp"
 
 namespace lio_sam_offline {
 
@@ -18,6 +19,10 @@ class Mapper {
 
   void addImu(const ImuSample& raw);
   void addScan(LidarScan scan);
+  // Kept if gpsFactors is set; finish() then holds the path to them.
+  void addGnss(const GnssFix& fix) {
+    if (config_.gpsFactors) fixes_.push_back(fix);
+  }
   // Handles scans still waiting for IMU data, then measures the misclosure and applies loopClosureForce or
   // misclosureDistribute. Not `complete`: the recording was not read to its end, so there is no closure.
   void finish(bool complete = true);
@@ -31,17 +36,24 @@ class Mapper {
   MapCloud globalMap() const { return map_.globalMap(); }
   std::size_t mapped() const { return mapped_; }
   std::size_t skipped() const { return skipped_; }  // for example, scans without IMU data around them
+  const SlamLog& slamLog() const { return log_; }
+  void setRecording(const std::string& name) { log_.recording = name; }
 
  private:
   void processReady();
-  void process(const LidarScan& scan);
+  void process(const LidarScan& scan, std::size_t number);
+  void holdToGps();
+  std::vector<GnssFix> fixes_;
+  void noteScan(SlamEvent::Kind kind, std::int64_t stampNs, std::size_t number, std::string detail);
 
   Config config_;
   ImuPreparer prepare_;
   ImageProjection projection_;
   ImuPreintegration preintegration_;
   MapOptimization map_;
-  std::deque<LidarScan> waiting_;
+  std::deque<std::pair<std::size_t, LidarScan>> waiting_;  // with their numbers
+  std::size_t read_ = 0;
+  SlamLog log_;
   std::int64_t lastImuNs_ = INT64_MIN;
   ForcedClosure forced_;
   Misclosure misclosure_;

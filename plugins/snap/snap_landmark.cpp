@@ -1,5 +1,7 @@
 #include "snap_landmark.hpp"
 
+#include "shapes.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -87,13 +89,14 @@ std::optional<SnappedLandmark> snapLandmark(const Map& map, const Eigen::Vector2
   MapCloud cloud;
   std::vector<std::size_t> from;  // which keyframe
   std::vector<bool> visible;
-  float ground = std::numeric_limits<float>::infinity();
+  std::vector<float> all;
   for (std::size_t i = 0; i < map.cloud->size(); ++i) {
     const auto& p = (*map.cloud)[i];
     if (!((flat(p) - at).squaredNorm() <= (reach + kAround) * (reach + kAround))) continue;
     cloud.push_back(p), from.push_back(origins.of(i)), visible.push_back(shown(i));
-    ground = std::min(ground, p.z);
+    all.push_back(p.z);
   }
+  const float ground = shapes::groundOf(std::move(all));
   const auto find = [&](const Visit* visit) {
     auto s = snapTo(at, reach, {}, cloud, [&](std::size_t i) { return visible[i] && (!visit || visit->has(from[i])); });
     if (s && s->kind != SnapKind::Corner && s->kind != SnapKind::Centre) s.reset();

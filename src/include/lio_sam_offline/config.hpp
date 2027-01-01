@@ -45,6 +45,16 @@ struct Config {
   int historyKeyframeSearchNum = 25;
   float historyKeyframeFitnessScore = 0.3f;
 
+  // GPS inside SLAM, in plugins/gps-slam. gpsFactors and gpsFixTopic and gpsAntenna are not in LIO-SAM-V2.
+  bool gpsFactors = false, useGpsElevation = false;
+  std::string gpsFixTopic;  // NavSatFix; empty: any
+  float gpsCovThreshold = 2.0f, gpsSampleDistance = 5.0f;
+  Eigen::Vector3d gpsAntenna = Eigen::Vector3d::Zero();  // in the lidar's frame
+
+  // Returns in this box, in the scanner's frame, are the recording vehicle and are dropped: xmin xmax ymin ymax zmin
+  // zmax, metres. All 0: none. Not in LIO-SAM-V2.
+  Eigen::Matrix<double, 6, 1> selfBox = Eigen::Matrix<double, 6, 1>::Zero();
+
   // Keys in the file that nothing recognises (probably typos).
   std::vector<std::string> unknownKeys;
 };

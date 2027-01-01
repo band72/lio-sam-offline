@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "lio_sam_offline/slam_log.hpp"
 #include "lio_sam_offline/audit.hpp"
 #include "lio_sam_offline/landmarks.hpp"
 #include "lio_sam_offline/misclosure.hpp"
@@ -115,6 +116,7 @@ struct Map {
   std::optional<RebuildRecord> rebuilt;  // empty if not, or by a version that did not record it
   Misclosure misclosure;                 // of the run that made the map; stays as it was measured, whatever is done to the map
   std::vector<LoopLink> loops;           // of that run. Empty in older maps
+  std::optional<SlamLog> slam;           // warnings of that run. Not set in older maps
   AuditTrail audit;                      // what was done up to now. Whoever changes the map adds to it: see record()
   // Set if this is a LAS or LAZ file that was opened: it has no path, and is only for looking at and measuring.
   std::shared_ptr<const LasInfo> las;

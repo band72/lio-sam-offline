@@ -2521,6 +2521,55 @@ class ViewerTest : public QObject {
     QVERIFY(result(w, [&] { w.runCertifyingMapAt(in, out); }).contains("already holds files"));
   }
 
+  void listsSlamWarningsColoursTheStretchAndExportsThem() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    auto* action = w.findChild<QAction*>("slamWarnings");
+    QVERIFY(action && !action->isEnabled());
+    Map map = openMap(cornerFolder().toStdString());
+    SlamLog log;
+    const auto& path = map.trajectory;
+    log.events = {{SlamEvent::WeakGeometry, path.front().timeNs, path.back().timeNs, 2, 5, "2 directions"}};
+    map.slam = log;
+    saveMap(map, at("warned").toStdString());
+    QCOMPARE(result(w, [&] { w.openMapAt(at("warned")); }), QString());
+    QVERIFY(action->isEnabled());
+    action->trigger();
+    auto* table = w.findChild<QTableWidget*>("slamWarningsTable");
+    QVERIFY(table && table->isVisible());
+    QCOMPARE(table->rowCount(), 1);
+    QCOMPARE(table->item(0, 3)->text(), QString("Weak geometry"));
+    QVERIFY(w.slamStretchesShown() > 0);
+    QCOMPARE(result(w, [&] { w.exportSlamLogTo(at("warnings.csv")); }), QString());
+    QVERIFY(QFile::exists(at("warnings.csv")));
+    action->trigger();
+    QVERIFY(!table->isVisible());
+    QCOMPARE(int(w.slamStretchesShown()), 0);
+  }
+
+  void listsTheSurveyStepsAndCleansTheMapAsOne() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    auto* guide = w.findChild<QAction*>("guide");
+    auto* clean = w.findChild<QAction*>("cleanMap");
+    QVERIFY(guide && clean && !clean->isEnabled());
+    guide->trigger();
+    auto* table = w.findChild<QTableWidget*>("guideTable");
+    auto* next = w.findChild<QPushButton*>("guideNext");
+    QVERIFY(table && table->isVisible());
+    QCOMPARE(table->rowCount(), 7);
+    QVERIFY(next->text().contains("recording"));
+    saveMap(openMap(cornerFolder().toStdString()), at("guided").toStdString());
+    QCOMPARE(result(w, [&] { w.openMapAt(at("guided")); }), QString());
+    QVERIFY(clean->isEnabled());
+    QCOMPARE(table->item(0, 1)->text(), QString("Done"));
+    QVERIFY(next->text().contains("moving"));
+    QCOMPARE(result(w, [&] { next->click(); }), QString());
+    QVERIFY(w.statusBar()->currentMessage().startsWith("Removed "));
+  }
+
   void showsEdgesAndLinesAndSnapsToTheirEnds() {
     MainWindow w;
     w.resize(1400, 900);

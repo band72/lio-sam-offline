@@ -168,7 +168,8 @@ confirm it is the area meant.
 - **Several clouds** must agree within 5 cm at a point, or it is not measured.
 - **x and y:** the building corner or pole within 0.5 m of the surveyed place.
 - **Map submittal:** where the point is marked in the map, else the corner or pole within 0.5 m, which counts and is listed as
-  found automatically.
+  found automatically. Else, for a point with a height on open ground (nothing rising from it within 0.5 m), the ground there,
+  which tests the height only.
 
 The figures, from the differences (map minus survey) at the independent check points:
 
