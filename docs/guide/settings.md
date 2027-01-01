@@ -163,6 +163,26 @@ to fit something that is not true. Stopping the mapping early never forces a clo
 
 The two misspelled names are LIO-SAM's own, kept so that its files still work.
 
+## Vehicle box
+`selfBox: [xmin, xmax, ymin, ymax, zmin, zmax]`, in metres as the lidar sees it, drops the returns from your own vehicle while
+mapping. In Settings: **Box around the vehicle**, on the Lidar tab. All 0, the default, drops none. Maps already made can be
+[cleaned](viewer.md#clean-map).
+
+## GPS while mapping
+Holds the path to the recording's GPS fixes (`NavSatFix`), which limits drift. It is no more accurate than the GPS. Off unless
+you turn it on, on the GPS tab of Settings.
+
+| In the file | Default | Meaning |
+|---|---|---|
+| `gpsFactors` | `false` | Use the GPS |
+| `gpsFixTopic` | empty | The fix topic; empty takes any |
+| `gpsCovThreshold` | 2.0 m² | A fix less certain than this is left out |
+| `gpsSampleDistance` | 5.0 m | One fix is used every so many metres |
+| `useGpsElevation` | `false` | Hold heights to the GPS too |
+| `gpsAntenna` | `[0, 0, 0]` | The antenna, in the lidar's frame, metres |
+
+The map keeps its own frame: [georeference](georeference.md) it afterwards as before.
+
 ## Your own settings file
 Start from a model and change what you need:
 

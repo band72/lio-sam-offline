@@ -8,7 +8,8 @@ Build the map in a desktop viewer or on the command line, correct it with contro
 [LIO-SAM](https://github.com/TixiaoShan/LIO-SAM), rebuilt for processing recordings: the same recording and settings always give
 the same map.
 
-> **Early development.** Checked on one real recording, from a Velodyne VLP-16, and on an Ouster OS1-64 standing still.
+> **Early development.** Checked on two real recordings, from a Velodyne VLP-16 and from a driven Ouster with a separate IMU, and on an Ouster
+> OS1-64 standing still.
 > Livox support is tested only with made-up data. What is planned: [TODO.md](TODO.md).
 
 ## Start here
@@ -41,6 +42,8 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | ✅ | **lio-sam-offline** (this one): Linux, Ubuntu 24.04. Needs no ROS or ROS 2 | [Install](docs/guide/install.md) |
 | ✅ | **lio-sam-win**: the same programs for Windows 10 and 11. Needs no ROS, ROS 2 or WSL | [lio-sam-win](https://github.com/band72/lio-sam-win) |
 | ✅ | **lio-sam-wsl**: LIO-SAM Studio, a different program, for Windows 11 through WSL2. Uses ROS 2 Jazzy, which comes with it | [lio-sam-wsl](https://github.com/band72/lio-sam-wsl) |
+| ✅ | **SLAM warnings, clean map, survey steps**: where mapping had trouble, the vehicle and moving things removed, and what to do next | [The viewer](docs/guide/viewer.md#slam-warnings) |
+| ✅ | **GPS while mapping** (not yet tried on a real recording) and **merging two drives** (tried only on one drive split in two) | [Settings](docs/guide/settings.md#gps-while-mapping) · [Command line](docs/guide/command-line.md#merging-two-drives) |
 
 ✅ done. The full list is in [TODO.md](TODO.md).
 

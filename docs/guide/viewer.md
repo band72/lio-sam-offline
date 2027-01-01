@@ -22,7 +22,7 @@
 | **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
 | **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor), the [path shift](#path-shift); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
-| **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Settings, Undo, [measuring](#measuring), [snap](#snap), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
+| **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Settings, Undo, [measuring](#measuring), [snap](#snap), [SLAM warnings](#slam-warnings), [Clean map](#clean-map), [Survey steps](#survey-steps), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
 
 A grey line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
@@ -227,6 +227,30 @@ measure. A `.las` or `.laz` file chosen elsewhere is recognised by its name. LAS
 - **Large files:** at most 20 million points are drawn, taken evenly: every second, third or fourth one and so on. The window says
   which, such as "1 in 4 of 72,082,368". Points marked as noise or withheld are left out and counted.
 - A file of 72 million points (430 MB LAZ) took about half a minute to open.
+
+## SLAM warnings
+**Tools → SLAM warnings** lists where the run that made the map had trouble. Those stretches of the path are orange.
+Double-click a warning to go there; **Export log…** saves the list as CSV or a web page.
+
+| Warning | What happened |
+|---|---|
+| IMU restarted | The IMU estimate became implausible and was started again |
+| Too few features | A scan had too few edges or flat surfaces to be matched; its position is the IMU's guess |
+| Weak geometry | The surroundings did not fix every direction, as on open ground or along a long wall |
+| Scan skipped | A scan had no points, or no IMU data around it |
+| GPS not used, GPS disagrees | With [GPS while mapping](settings.md#gps-while-mapping) turned on |
+
+Maps made by version 0.3.0 or earlier have no log: process the recording again.
+
+## Clean map
+**Tools → Clean map** removes what is not part of the place. It asks for the box around the vehicle or whoever carried the
+scanner, as the lidar sees it: x from, x to, y from, y to, z from, z to, in metres. It also removes things that moved, such as
+passing cars and people, where scans made at other times see past them. A car that stood still during the recording stays.
+**Undo** takes it back.
+
+## Survey steps
+**Tools → Survey steps** lists what stands between a recording and a certified map, marks what the open map has behind it, and
+has a button for the next step. Double-click any step to do it.
 
 ## Undo
 **Undo** goes back up to 10 steps, fewer with very large maps, so that memory does not run out. **Reset** in the Landmarks panel
