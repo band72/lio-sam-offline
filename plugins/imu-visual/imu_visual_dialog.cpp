@@ -270,14 +270,15 @@ ImuVisualDialog::ImuVisualDialog(ImuTrace trace, const Mounting& page, QWidget* 
   connect(close, &QPushButton::clicked, this, &QDialog::reject);
   connect(copy_, &QPushButton::clicked, this, [this] {
     const Eigen::Matrix3d r = chosenRot();
-    QApplication::clipboard()->setText("extrinsicRot: [" + cells(r, round_->isChecked()) + "]\nextrinsicRPY: [" +
-                                       cells(r.transpose(), round_->isChecked()) + "]\n");
+    const bool exact = round_->isChecked();
+    QApplication::clipboard()->setText("extrinsicRot: [" + cells(r, exact) + "]\nextrinsicRPY: [" +
+                                       (keepsAttitude() ? cells(page_.rpy, true) : cells(r.transpose(), exact)) + "]\n");
   });
   connect(use_, &QPushButton::clicked, this, [this] {
     Eigen::Matrix3d r = chosenRot();
     if (!round_->isChecked()) r = ((r * 1e6).array().round() / 1e6).matrix();
     r = r.array() + 0.0;
-    emit chosen(r, r.transpose());
+    emit chosen(r, keepsAttitude() ? page_.rpy : Eigen::Matrix3d(r.transpose()));
     accept();
   });
 
@@ -291,6 +292,11 @@ ImuVisualDialog::ImuVisualDialog(ImuTrace trace, const Mounting& page, QWidget* 
 
 Eigen::Matrix3d ImuVisualDialog::chosenRot() const {
   return round_->isChecked() && solved_.canRound ? solved_.roundedRot : solved_.rot;
+}
+
+bool ImuVisualDialog::keepsAttitude() const {
+  return page_.hasOrientation && rotationProblem(page_.rot).empty() && rotationProblem(page_.rpy).empty() &&
+         attitudeDisagreement(page_) > 1;
 }
 
 Eigen::Matrix3d ImuVisualDialog::shownRot() const {
@@ -313,9 +319,14 @@ void ImuVisualDialog::solve() {
     text +=
         QString(" Up is steady to ±%1°, forward to ±%2°.").arg(solved_.spreadUp, 0, 'f', 1).arg(solved_.spreadForward, 0, 'f', 1);
     if (round_->isChecked()) text += QString(" Rounded by %1°.").arg(solved_.roundingOff, 0, 'f', 1);
+    if (keepsAttitude())
+      text +=
+          " The attitude rotation on the IMU page differs from its rotation, as for IMUs that report orientation "
+          "in other axes: it cannot be measured here, so it is kept. Check it in Angles and directions.";
     words_->setText(text);
     matrices_->setText("IMU rotation to lidar (extrinsicRot): " + cells(r, round_->isChecked()) +
-                       "\nIMU attitude rotation (extrinsicRPY): " + cells(r.transpose(), round_->isChecked()));
+                       "\nIMU attitude rotation (extrinsicRPY): " +
+                       (keepsAttitude() ? cells(page_.rpy, true) + " (kept)" : cells(r.transpose(), round_->isChecked())));
   }
   showTime();
 }

@@ -34,6 +34,7 @@ class ImuVisualDialog : public QDialog {
   void solve();
   void showTime();
   Eigen::Matrix3d shownRot() const;  // what the arrows follow
+  bool keepsAttitude() const;        // the page's attitude differs from its rotation on purpose, so it is kept
 
   ImuTrace trace_;
   Mounting page_;

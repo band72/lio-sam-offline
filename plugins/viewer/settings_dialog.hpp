@@ -1,5 +1,6 @@
 #pragma once
 #include <QDialog>
+#include <QPointer>
 #include <functional>
 #include <map>
 #include <vector>
@@ -13,6 +14,8 @@ class QLabel;
 class QLineEdit;
 
 namespace lio_sam_offline {
+
+class AnglesWindow;
 
 // The SLAM settings as a form. Every field's object name is its name in the settings file. Leaves out
 // surroundingKeyframeSize, which changes nothing here.
@@ -42,6 +45,7 @@ class SettingsDialog : public QDialog {
   std::map<std::string, double> factor_;  // of the fields not shown as stored: meters, or m², in one
   Config base_;                           // carries what the form does not show
   QString recording_;
+  QPointer<AnglesWindow> angles_;  // Angles and directions, while open
   std::vector<std::function<void(const Config&)>> fill_;
   std::vector<std::function<void(Config&)>> read_;
   std::vector<TuningPreset> presets_;

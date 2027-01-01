@@ -77,6 +77,7 @@
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
 #include "snap_marker.hpp"
+#include "angles.hpp"
 #include "imu_view.hpp"
 #include "imu_visual_dialog.hpp"
 #include "rebuild_dialog.hpp"
@@ -1685,6 +1686,9 @@ class ViewerTest : public QObject {
       d.openPage("IMU");
       d.findChild<QLineEdit*>("imuTopic")->setText("/imu");
       emit d.findChild<ImuView*>("imuView")->pictureClicked();
+      auto* angles = d.findChild<QDialog*>("imuAngles");
+      if (!angles) return static_cast<QDialog*>(nullptr);
+      angles->findChild<QPushButton*>("checkImu")->click();
       return d.findChild<QDialog*>("imuVisual");
     };
 
@@ -1752,11 +1756,64 @@ class ViewerTest : public QObject {
     QVERIFY(!nothing->findChild<QPushButton*>("imuUse")->isEnabled());
     QVERIFY(nothing->findChild<QLabel*>("imuVisualWords")->text().contains("no push"));
 
+    // An attitude that differs from the rotation on purpose (LIO-SAM's example) is kept: it cannot be measured here.
+    SettingsDialog keep(Config{}, Config{});
+    keep.setRecording(moving);
+    keep.openPage("IMU");
+    keep.findChild<QPushButton*>("lioSamExample")->click();
+    auto* kept = open(keep);
+    QVERIFY(kept);
+    QVERIFY(kept->findChild<QLabel*>("imuVisualWords")->text().contains("attitude"));
+    kept->findChild<QPushButton*>("imuUse")->click();
+    QCOMPARE(keep.findChild<QLineEdit*>("extrinsicRot")->text(), QString("0, 0, 1, 1, 0, 0, 0, 1, 0"));
+    QCOMPARE(keep.findChild<QLineEdit*>("extrinsicRPY")->text(), QString("0, 1, 0, -1, 0, 0, 0, 0, 1"));
+
     SettingsDialog none(Config{}, Config{});  // no recording: says what to do
     emit none.findChild<ImuView*>("imuView")->pictureClicked();
+    none.findChild<QDialog*>("imuAngles")->findChild<QPushButton*>("checkImu")->click();
     auto* box = none.findChild<QMessageBox*>("imuVisualMessage");
     QVERIFY(box && box->text().contains("Import a recording"));
     QVERIFY(!none.findChild<QDialog*>("imuVisual"));
+  }
+
+  void anglesInWordsFollowTheRotations() {
+    QCOMPARE(QString::fromStdString(anglesInWords(Eigen::Matrix3d::Identity())),
+             QString("IMU roll+ is lidar roll+; pitch+ is lidar pitch+; yaw+ is lidar yaw+"));
+    Eigen::Matrix3d rot, rpy;  // LIO-SAM's example: the IMU under the lidar, x axes the same way
+    rot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
+    rpy << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+    QCOMPARE(QString::fromStdString(measuredInWords(rot)), QString("IMU x points back; y left; z down"));
+    QCOMPARE(QString::fromStdString(anglesInWords(rpy)),
+             QString("IMU roll+ is lidar pitch+; pitch+ is lidar roll−; yaw+ is lidar yaw+"));
+    Eigen::Matrix3d tilted = Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+    QVERIFY(QString::fromStdString(anglesInWords(tilted)).contains("17° off"));
+  }
+
+  void anglesWindowShowsTheLioSamExample() {
+    SettingsDialog d(Config{}, Config{});
+    d.openPage("IMU");
+    auto* rot = d.findChild<QLineEdit*>("extrinsicRot");
+    auto* rpy = d.findChild<QLineEdit*>("extrinsicRPY");
+    d.findChild<QPushButton*>("lioSamExample")->click();
+    QCOMPARE(rot->text(), QString("-1, 0, 0, 0, 1, 0, 0, 0, -1"));
+    QCOMPARE(rpy->text(), QString("0, 1, 0, -1, 0, 0, 0, 0, 1"));
+    QVERIFY(!d.findChild<QLabel*>("imuProblem")->text().contains("mistake"));
+    emit d.findChild<ImuView*>("imuView")->pictureClicked();
+    auto* angles = d.findChild<QDialog*>("imuAngles");
+    QVERIFY(angles && angles->isVisible());
+    auto* words = angles->findChild<QLabel*>("anglesWords");
+    QVERIFY2(words->text().contains("IMU x points back; y left; z down"), qPrintable(words->text()));
+    QVERIFY(words->text().contains("IMU roll+ is lidar pitch+; pitch+ is lidar roll−; yaw+ is lidar yaw+"));
+    auto* picture = angles->findChild<QWidget*>("anglesPicture");
+    const QImage example = picture->grab().toImage();
+    rpy->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");  // follows the page
+    QVERIFY(words->text().contains("IMU roll+ is lidar roll+"));
+    QVERIFY(picture->grab().toImage() != example);
+    rot->setText("1, 2, 3, 4, 5, 6, 7, 8, 9");  // not a rotation
+    QVERIFY2(words->text().contains("IMU rotation to lidar"), qPrintable(words->text()));
+    rot->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");
+    d.findChild<QCheckBox*>("imuHasOrientation")->setChecked(false);
+    QVERIFY2(words->text().contains("gravity"), qPrintable(words->text()));
   }
 
   void imuPictureFollowsTheNumbers() {

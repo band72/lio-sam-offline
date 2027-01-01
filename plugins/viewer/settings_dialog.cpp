@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "angles_window.hpp"
 #include "imu_view.hpp"
 #include "imu_visual_dialog.hpp"
 #include "sensors.hpp"
@@ -280,16 +281,26 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   auto* view = new ImuView;
   view->setUnit(unit);
   row->addSpacing(12);
-  row->addWidget(view, 1);
+  auto* viewColumn = new QVBoxLayout;
+  viewColumn->addWidget(view, 1);
+  auto* example = new QPushButton("LIO-SAM example: IMU under the lidar, x axes the same way");
+  example->setObjectName("lioSamExample");
+  example->setAutoDefault(false);
+  example->setToolTip("Both rotations of LIO-SAM's params.yaml, for its MicroStrain 3DM-GX5 mounted under the lidar");
+  viewColumn->addWidget(example);
+  row->addLayout(viewColumn, 1);
   const std::vector<std::function<void(Config&)>> mounting(read_.end() - 3, read_.end());
   auto* measures = findChild<QCheckBox*>("imuHasOrientation");
   const auto draw = [=] {
     Config c = base_;
     try {
       for (const auto& read : mounting) read(c);
-      view->setMounting({c.extrinsicRot, c.extrinsicRPY, c.extrinsicTrans, measures->isChecked()});
+      const Mounting m{c.extrinsicRot, c.extrinsicRPY, c.extrinsicTrans, measures->isChecked()};
+      view->setMounting(m);
+      if (angles_) angles_->setMounting(m);
     } catch (const std::exception& e) {
       view->setProblem(QString::fromUtf8(e.what()));
+      if (angles_) angles_->setProblem(QString::fromUtf8(e.what()));
     }
   };
   connect(measures, &QCheckBox::toggled, view, draw);
@@ -304,10 +315,17 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
     put("extrinsicRot", m.rot);
     put("extrinsicRPY", m.rpy);
   });
+  connect(example, &QPushButton::clicked, this, [put] {
+    Eigen::Matrix3d rot, rpy;
+    rot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
+    rpy << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+    put("extrinsicRot", rot);
+    put("extrinsicRPY", rpy);
+  });
   view->picture()->setToolTip(
-      "Drag to look from another side. Double-click to go back. Click for IMU visual: what the "
-      "IMU measured in the recording, and its rotation solved from it.");
-  connect(view, &ImuView::pictureClicked, this, [=] {
+      "Drag to look from another side. Double-click to go back. Click for Angles and directions: the lidar's and the "
+      "IMU's axes with their roll, pitch and yaw.");
+  const auto openVisual = [=] {
     if (recording_.isEmpty()) {
       auto* box = new QMessageBox(QMessageBox::Information, "IMU visual",
                                   "Import a recording first: IMU visual shows what its IMU measured and solves the "
@@ -347,6 +365,16 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
       put("extrinsicRPY", rpy);
     });
     visual->open();
+  };
+  connect(view, &ImuView::pictureClicked, this, [=] {
+    if (!angles_) {
+      angles_ = new AnglesWindow(this);
+      angles_->setAttribute(Qt::WA_DeleteOnClose);
+      connect(angles_, &AnglesWindow::checkAsked, this, openVisual);
+    }
+    draw();
+    angles_->show();
+    angles_->raise();
   });
 
   page("GPS");
