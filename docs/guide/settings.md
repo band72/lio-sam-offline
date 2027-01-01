@@ -2,7 +2,7 @@
 
 [Guide](README.md) · Before: [Sensors](sensors.md) · Next: [The viewer](viewer.md)
 
-In the viewer, import a bag and choose **Tools → Settings…** Changes apply to the next **Run**, not to a map already made. Point at a
+In the viewer, import a bag and choose **Settings…** on the menu bar. Changes apply to the next **Run**, not to a map already made. Point at a
 field for an explanation and its name in the settings file.
 
 - **Restore** goes back to the settings the bag was imported with.
