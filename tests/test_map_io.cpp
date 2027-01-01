@@ -122,3 +122,17 @@ TEST_F(MapIo, FailedReplacementLeavesTheMap) {
   EXPECT_EQ(endOf(job), 1);
   for (const auto& e : fs::directory_iterator(job)) EXPECT_EQ(e.path().filename().string().find(".saving"), std::string::npos);
 }
+
+// Headers that promise far more than the file holds ended the program inside PCL.
+TEST_F(MapIo, RefusesAPcdWhoseHeaderCannotBeTrue) {
+  const auto write = [&](const std::string& size, const std::string& count, const std::string& points) {
+    std::ofstream(at("bad.pcd")) << "VERSION 0.7\nFIELDS x y z\nSIZE " << size << "\nTYPE F F F\nCOUNT " << count << "\nWIDTH "
+                                 << points << "\nHEIGHT 1\nPOINTS " << points << "\nDATA ascii\n1 2 3\n";
+    return at("bad.pcd");
+  };
+  EXPECT_EQ(openMap(write("4 4 4", "1 1 1", "1")).cloud->size(), 1u);
+  EXPECT_THROW(openMap(write("4 4 4", "1 1 2000000000", "1")), std::runtime_error);
+  EXPECT_THROW(openMap(write("4 4 4", "1 1 -1", "1")), std::runtime_error);
+  EXPECT_THROW(openMap(write("4 4 9999999", "1 1 1", "1")), std::runtime_error);
+  EXPECT_THROW(openMap(write("4 4 4", "1 1 1", "4000000000")), std::runtime_error);
+}

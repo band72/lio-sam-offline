@@ -152,9 +152,10 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [ ] CLI: `densify`
 - [x] ROS 1 `.bag` and ROS 2 `.db3`, compressed and split recordings ([guide](docs/guide/recordings.md))
 - [ ] Check `.db3` and split recordings from a real recorder; so far only the campus recording converted
-- [ ] Refuse damaged files cleanly. Fuzzing with address and undefined behaviour checks found nothing with good files, but: the
-      MCAP library reads freed memory if a message index points at the end of its chunk (`IndexedMessageReader::next()`); PCL crashes
-      on a `.pcd` header with an absurd `COUNT`; and absurd qualities, dates, rings and times overflow their types unnoticed
+- [x] Refuse damaged files cleanly: PCD headers that cannot be true, message indices that point past their chunk (patched in the
+      MCAP library), and impossible qualities, dates, rings and times. CI runs the unit tests with address and undefined behaviour
+      checks (`-DLIO_SAM_SANITIZE=ON`)
+- [ ] Fuzz the readers again, LAS, LAZ and PLY above all. Leaks are not checked
 - [ ] The Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
 
 ## Later

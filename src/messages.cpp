@@ -117,10 +117,14 @@ LidarScan decodePointCloud2(const std::byte* data, std::size_t size, Encoding en
       out.z = static_cast<float>(z.read(p));
       if (!std::isfinite(out.x) || !std::isfinite(out.y) || !std::isfinite(out.z)) continue;
       out.intensity = static_cast<float>(intensity.read(p));
-      out.ring = static_cast<std::uint16_t>(ring.read(p));
+      const double number = ring.read(p);
+      if (!(number >= 0 && number <= 65535)) continue;  // also refuses NaN
+      out.ring = static_cast<std::uint16_t>(number);
       if (tag.type && !sensor->keep(static_cast<std::uint8_t>(tag.read(p)))) continue;
       const double when = time.read(p) - (sensor->absoluteTime ? double(scan.stampNs) : 0);
-      out.time = static_cast<float>(when * sensor->secondsPerUnit);
+      const double seconds = when * sensor->secondsPerUnit;
+      if (!(std::abs(seconds) < 1e6)) continue;  // no scan lasts so long
+      out.time = static_cast<float>(seconds);
       scan.points.push_back(out);
     }
   }

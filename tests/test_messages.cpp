@@ -98,3 +98,20 @@ TEST(Messages, DecodesTheNavSatFixVariances) {
   EXPECT_DOUBLE_EQ(g.varianceNorth, 2.5);
   EXPECT_DOUBLE_EQ(g.varianceUp, 9.0);
 }
+
+// A ring or a time that no lidar could give would overflow what it is kept in.
+TEST(Messages, DropsPointsWithImpossibleRingsAndTimes) {
+  const auto cloud = [](float ring, float time) {
+    std::vector<std::byte> d(24);
+    poke(d, 0, 1.f), poke(d, 16, ring), poke(d, 20, time);
+    return cloudMessage(1, {{"x", 0, 7}, {"y", 4, 7}, {"z", 8, 7}, {"intensity", 12, 7}, {"ring", 16, 7}, {"time", 20, 7}}, 24,
+                        d);
+  };
+  const auto points = [](const std::vector<std::byte>& b) { return decodePointCloud2(b.data(), b.size()).points.size(); };
+  EXPECT_EQ(points(cloud(5, 0.05f)), 1u);
+  EXPECT_EQ(points(cloud(1e9f, 0.05f)), 0u);
+  EXPECT_EQ(points(cloud(-3, 0.05f)), 0u);
+  EXPECT_EQ(points(cloud(std::numeric_limits<float>::quiet_NaN(), 0.05f)), 0u);
+  EXPECT_EQ(points(cloud(5, 1e30f)), 0u);
+  EXPECT_EQ(points(cloud(5, std::numeric_limits<float>::quiet_NaN())), 0u);
+}

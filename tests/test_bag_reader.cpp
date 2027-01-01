@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <mcap/writer.hpp>
 
 #include "bag_formats.hpp"
@@ -303,4 +305,28 @@ TEST_F(Formats, FindsTopicsInAnyFormat) {
   findTopics(at("a.bag"), c);
   EXPECT_EQ(c.pointCloudTopic, "/points");
   EXPECT_EQ(c.imuTopic, "/imu");
+}
+
+// An index that points just past its chunk made the MCAP library read what is not there.
+TEST_F(BagReader, RefusesAnIndexThatPointsPastItsChunk) {
+  std::string bytes;
+  {
+    std::ifstream in(dir / "a.mcap", std::ios::binary);
+    bytes.assign(std::istreambuf_iterator<char>(in), {});
+  }
+  const auto number = [&](std::size_t at, int size) {
+    std::uint64_t v = 0;
+    std::memcpy(&v, bytes.data() + at, std::size_t(size));
+    return v;
+  };
+  std::uint64_t chunk = 0;
+  int changed = 0;
+  for (std::size_t at = 8; at + 9 <= bytes.size() - 8; at += 9 + number(at + 1, 8)) {
+    if (bytes[at] == 6) chunk = number(at + 9 + 16, 8);  // its size, unpacked
+    if (bytes[at] != 7) continue;                        // a message index
+    for (std::size_t i = 0; i < number(at + 11, 4); i += 16, ++changed) std::memcpy(&bytes[at + 15 + i + 8], &chunk, 8);
+  }
+  ASSERT_GT(changed, 0);
+  std::ofstream(dir / "bad.mcap", std::ios::binary) << bytes;
+  EXPECT_THROW(seconds((dir / "bad.mcap").string()), std::runtime_error);
 }

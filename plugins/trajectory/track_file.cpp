@@ -56,6 +56,9 @@ std::vector<std::string> words(const std::string& line, const char* between = " 
 }
 
 double unixDays(int year, int month, int day) {  // days_from_civil, by Howard Hinnant
+  if (year < 1900 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31)
+    throw std::runtime_error("the date " + std::to_string(year) + "-" + std::to_string(month) + "-" + std::to_string(day) +
+                             " cannot be");
   year -= month <= 2;
   const int era = (year >= 0 ? year : year - 399) / 400;
   const int yoe = year - era * 400, doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
@@ -187,7 +190,9 @@ Track readRtklib(const std::string& path) {
       return number(cells[it->second + 1]);
     };
     p.position = {value("latitude(deg)").value(), value("longitude(deg)").value(), value("height(m)").value()};
-    p.quality = int(value("Q").value_or(0));
+    const double quality = value("Q").value_or(0);
+    if (!(std::abs(quality) <= 1000)) throw std::runtime_error("a quality of " + std::to_string(quality) + " cannot be");
+    p.quality = int(quality);
     p.sigma = {value("sde(m)").value_or(0), value("sdn(m)").value_or(0), value("sdu(m)").value_or(0)};
     out.points.push_back(p);
   });

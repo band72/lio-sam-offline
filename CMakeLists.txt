@@ -17,6 +17,16 @@ else()
   set(LIO_SAM_WARNINGS -Wall -Wextra -Werror)
 endif()
 
+# Stops at the first read or write out of bounds, use after free or undefined behaviour. CI runs the unit tests this way.
+option(LIO_SAM_SANITIZE "Build with address and undefined behaviour checks (GCC or Clang)" OFF)
+if(LIO_SAM_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -D_GLIBCXX_ASSERTIONS)
+  # Otherwise Eigen allocates in its own way here and the system libraries, built without the checks, cannot free it.
+  add_compile_definitions(EIGEN_MALLOC_ALREADY_ALIGNED=1)
+  add_link_options(-fsanitize=address,undefined)
+  set(LIO_SAM_WARNINGS -Wall -Wextra)  # the checks mislead the compiler into warnings that are not there
+endif()
+
 find_package(OpenMP REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(PCL REQUIRED COMPONENTS common io filters kdtree search registration)
@@ -35,6 +45,7 @@ include(FetchContent)
 FetchContent_Declare(mcap
   URL https://github.com/foxglove/mcap/archive/9b4d3e36c7f7742541df33e0cff35c95de6af2a1.tar.gz
   URL_HASH SHA256=8143569e8a641200b8ff64a90ababbcd53cbc1e0f49d910c1aae32808847acda
+  PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-mcap.cmake
   SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(mcap)
 
@@ -52,6 +63,9 @@ target_include_directories(lazperf SYSTEM PUBLIC ${lazperf_SOURCE_DIR}/cpp)
 target_compile_definitions(lazperf PRIVATE NDEBUG)
 if(NOT MSVC)
   target_compile_options(lazperf PRIVATE -w)
+endif()
+if(LIO_SAM_SANITIZE)
+  target_compile_options(lazperf PRIVATE -fno-sanitize=undefined)  # its arithmetic wraps on purpose; memory is still checked
 endif()
 
 # Compile the settings of every sensor model in, as folder/file.
