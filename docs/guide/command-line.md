@@ -31,6 +31,7 @@ lio-sam-offline check-seal SIGNATURE.txt [--expect SHA256]
 lio-sam-offline systems TEXT
 lio-sam-offline sensors
 lio-sam-offline settings MODEL --out PARAMS.yaml
+lio-sam-offline certifying-map FOLDER --out RESULTS
 lio-sam-viewer [MAP]
 ```
 
@@ -57,6 +58,7 @@ lio-sam-viewer [MAP]
 | `seal` | Writes a [signature file](audit.md#sealing-files) for files to deliver, and the page to print, sign and seal |
 | `check-seal` | Checks the files beside a signature file. `--expect` is the SHA-256 on the signed page |
 | `systems` | Lists coordinate systems by name, place or code, such as `systems texas` |
+| `certifying-map` | Checks each submitted map in a folder against [ASPRS 2024 and NSSDA](certifying-map.md), and writes the reports |
 | `sensors` | Lists the models |
 | `settings` | Writes a model's settings to a file, for you to change |
 
