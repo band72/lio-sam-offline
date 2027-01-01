@@ -370,7 +370,7 @@ Eigen::Vector3d rollPitchYawOf(const Eigen::Matrix3d& r) {
 const std::vector<std::string>& mapFiles() {
   static const std::vector<std::string> all = {"GlobalMap.pcd",  "transformations.pcd", "keyframes.csv",  "origin.csv",
                                                "misclosure.csv", "loops.csv",           "unadjusted.pcd", "scans.csv",
-                                               "accuracy.csv",   "history.csv",         "landmarks.csv", "slam-log.csv"};
+                                               "accuracy.csv",   "history.csv",         "landmarks.csv",  "slam-log.csv"};
   return all;
 }
 
