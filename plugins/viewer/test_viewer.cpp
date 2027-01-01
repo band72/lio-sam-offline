@@ -2812,17 +2812,38 @@ class ViewerTest : public QObject {
     MainWindow w;
     QStringList names;
     for (auto* a : w.menuBar()->actions()) names << a->text().remove('&');
-    QCOMPARE(names, QStringList({"File", "Edit", "View", "Export", "Tools", "Help"}));
+    QCOMPARE(names, QStringList({"File", "Edit", "View", "Export", "Tools", "Settings…", "Help"}));
+    // Settings is on the bar itself, not inside a menu.
+    QCOMPARE(w.menuBar()->actions().at(5)->objectName(), QString("settings"));
     const auto menuOf = [&](const char* name) {
       for (auto* m : w.findChildren<QMenu*>())
         for (auto* a : m->actions())
           if (a->objectName() == name && !qobject_cast<QToolButton*>(m->parent())) return std::pair{m, a};
       return std::pair<QMenu*, QAction*>{};
     };
-    for (const char* name : {"import", "openFolder", "openFile",         "saveMap",         "saveMapAs",   "closeMap",
-                             "exit",   "export",     "exportTrajectory", "exportLandmarks", "exportLines", "exportErrors",
-                             "report", "run",        "settings",         "georeference",    "undo",        "measure",
-                             "snap",   "pathShift",  "measure3d",        "certifyingMap",   "openLas",     "localize"})
+    for (const char* name : {"import",
+                             "openFolder",
+                             "openFile",
+                             "saveMap",
+                             "saveMapAs",
+                             "closeMap",
+                             "exit",
+                             "export",
+                             "exportTrajectory",
+                             "exportLandmarks",
+                             "exportLines",
+                             "exportErrors",
+                             "report",
+                             "run",
+                             "georeference",
+                             "undo",
+                             "measure",
+                             "snap",
+                             "pathShift",
+                             "measure3d",
+                             "certifyingMap",
+                             "openLas",
+                             "localize"})
       QVERIFY2(menuOf(name).first, name);
     // Those that stand for a button follow it.
     const auto [menu, place] = menuOf("menu_placeLandmark");

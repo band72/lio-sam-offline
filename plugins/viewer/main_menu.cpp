@@ -114,7 +114,6 @@ void MainWindow::makeMenu() {
   run_->setShortcut(QKeySequence("F5"));
   tools->addAction(run_);
   tools->addAction(rebuild_);
-  tools->addAction(settings_);
   tools->addAction(undoAction_);
   tools->addSeparator();
   measureAction_->setShortcut(QKeySequence("Ctrl+M"));
@@ -147,6 +146,8 @@ void MainWindow::makeMenu() {
   board->setObjectName("certifyingMap");
   board->setToolTip("Check a folder of submitted maps against ASPRS and NSSDA and write a report for each");
   connect(tools, &QMenu::aboutToShow, board, [this, board] { board->setEnabled(!busy_); });
+
+  menuBar()->addAction(settings_);  // on the bar itself: it is used before every run
 
   auto* help = menuBar()->addMenu("&Help");
   const auto topic = [this](QMenu* to, const QString& text, const QString& place) {

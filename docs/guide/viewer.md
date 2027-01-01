@@ -22,7 +22,8 @@
 | **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
 | **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor), the [path shift](#path-shift); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
-| **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Settings, Undo, [measuring](#measuring), [snap](#snap), [SLAM warnings](#slam-warnings), [Clean map](#clean-map), [Survey steps](#survey-steps), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
+| **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Undo, [measuring](#measuring), [snap](#snap), [SLAM warnings](#slam-warnings), [Clean map](#clean-map), [Survey steps](#survey-steps), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
+| **Settings…** | Opens [Settings](settings.md) straight from the menu bar, once a bag is imported |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
 
 A gray line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
