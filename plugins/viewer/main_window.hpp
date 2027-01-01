@@ -81,8 +81,7 @@ class MainWindow : public QMainWindow {
   void georeferenceMap(int epsg, const Eigen::Vector3d& antenna);
   void exportMapTo(const QString& path, const ElevationFilter& filter = {});  // .las, .ply or .pcd
   void exportReportTo(const QString& path, const ReportDetails& details);     // what is known here is filled in
-  void nameSystem(int epsg);   // of control point coordinates; for files, it moves nothing
-  void setUnits(Units units);  // of everything shown, exported and reported; nothing moves
+  void nameSystem(int epsg);  // of control point coordinates; for files, it moves nothing
   // By extension, see writeTrack().
   void exportTrajectoryTo(const QString& path, const Sampling& sampling = {}, bool closed = false);
   // A trajectory to compare the path with. It stays until another is imported or it is cleared, also for other maps.
@@ -298,6 +297,7 @@ class MainWindow : public QMainWindow {
   void choosePointErrorExport();
   void chooseControlLineExport();
   std::optional<Place> place() const;  // of the imported bag
+  void useUnits(Units units);          // those its source gives the map; nothing moves
   LengthUnit unit() const { return unitOf(map_.units, map_.epsg); }
   bool askSystem();  // false if canceled
   void chooseTrajectoryExport();
@@ -407,7 +407,7 @@ class MainWindow : public QMainWindow {
   bool busy_ = false;
   Map map_;   // as shown
   Map base_;  // what Adjust starts from: as opened, plus path edits
-  UnitsBox* units_;
+  QLabel* unitSource_;
   void showRide();  // the controls of the first person view
   void play(bool on);
   bool rideKey(int key);

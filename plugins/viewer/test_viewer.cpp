@@ -222,6 +222,11 @@ class ViewerTest : public QObject {
     saveMap(map, folder);
     return QString::fromStdString(folder);
   }
+  // A surveyed point from a file in US survey feet, which makes the map a feet map.
+  void giveFeetControl(MainWindow& w) {
+    std::ofstream(at("feet-control.csv").toStdString()) << "F1,100,200,30\n";
+    QCOMPARE(result(w, [&] { w.importLandmarksFrom(at("feet-control.csv"), 0, Units::UsSurveyFeet); }), QString());
+  }
   void addThree(MainWindow& w) {
     for (int k : {0, 50, 100})
       QCOMPARE(result(w, [&] { w.addLandmark(k, "P" + QString::number(k), Eigen::Vector3d(k, 1, 0)); }), QString());
@@ -1106,7 +1111,7 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.findChild<QAction*>("saveMap")->trigger(); }), QString());
     QCOMPARE(int(openMap(at("elsewhere").toStdString()).landmarks.size()), 2);
     QCOMPARE(int(openMap(folder.toStdString()).landmarks.size()), 3);
-    w.setUnits(Units::UsSurveyFeet);  // which the folder records
+    giveFeetControl(w);  // whose unit the folder records
     QVERIFY(ready(true, true));
   }
 
@@ -1512,9 +1517,7 @@ class ViewerTest : public QObject {
     d.findChild<QLineEdit*>("extrinsicTrans")->setText("1, 2, 3.5");
     d.findChild<QCheckBox*>("loopClosureEnableFlag")->setChecked(false);
     d.findChild<QCheckBox*>("loopClosureForce")->setChecked(true);
-    auto* units = d.findChild<UnitsBox*>("units")->findChild<QComboBox*>();
-    units->setCurrentIndex(units->findText("US survey feet"));
-    QVERIFY(d.config().units == Units::UsSurveyFeet);
+    QVERIFY(!d.findChild<UnitsBox*>("units"));  // not a setting
     QCOMPARE(d.config().mappingSurfLeafSize, 0.25f);
     QCOMPARE(d.config().extrinsicTrans.z(), 3.5);
     QVERIFY(!d.config().loopClosureEnableFlag && d.config().loopClosureForce && ok->isEnabled());
@@ -1745,7 +1748,7 @@ class ViewerTest : public QObject {
     auto* tool = w.findChild<QAction*>("measure");
     auto* panel = w.findChild<MeasurePanel*>();
     auto* kind = w.findChild<QComboBox*>("measureKind");
-    auto* unit = w.findChild<QComboBox*>("measureUnit");
+    QVERIFY(!w.findChild<QComboBox*>("measureUnit"));  // the map says
     auto* list = w.findChild<QTableWidget*>("measureList");
     tool->trigger();
     QVERIFY(w.isMeasuring() && tool->isChecked() && s.view() == View::Top && panel->isVisible());
@@ -1771,13 +1774,12 @@ class ViewerTest : public QObject {
     QVERIFY(std::abs(lengthOf(panel->all()[0]) - (b - a).head<2>().norm()) < 1e-9);
     if (qEnvironmentVariableIsSet("MEASURE_PICTURE")) w.grab().save(qEnvironmentVariable("MEASURE_PICTURE"));
 
-    // Feet change only what the tool shows.
+    // Control in feet makes it a feet map, and the tool follows.
     const QString meters = list->item(0, 1)->text();
     QVERIFY(meters.startsWith("50.00 m"));
-    unit->setCurrentIndex(1);
-    QVERIFY(list->item(0, 1)->text().startsWith("164.05 US ft"));
-    QVERIFY(w.map().units == Units::System);
-    unit->setCurrentIndex(0);
+    giveFeetControl(w);
+    QVERIFY2(list->item(0, 1)->text().startsWith("164.05 US ft"), qPrintable(list->item(0, 1)->text()));
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
     QCOMPARE(list->item(0, 1)->text(), meters);
 
     // A path ends where its last place is clicked again, and an area at its first.
@@ -2695,7 +2697,7 @@ class ViewerTest : public QObject {
     QVERIFY((tool.corners()[2] - Eigen::Vector2d(40, 20)).norm() < 0.01);
     // It is saved in the map's unit of the moment, also when that changes with the tool on.
     w.setDrawingArea(true);
-    w.setUnits(Units::UsSurveyFeet);
+    giveFeetControl(w);
     tool.clear();
     for (const auto& c : {Eigen::Vector2d(0, 0), Eigen::Vector2d(100, 0), Eigen::Vector2d(100, 100)}) tool.add(c);
     tool.save(at("feet-area.csv"));
@@ -2818,8 +2820,7 @@ class ViewerTest : public QObject {
     w.exportMapTo(at("not-exported.las"));
     QVERIFY(!QFileInfo::exists(at("not-saved")) && !QFileInfo::exists(at("not-exported.las")));
 
-    // It keeps its own unit, whatever is chosen or a settings file says.
-    w.setUnits(Units::Meters);
+    // It keeps its own unit.
     QCOMPARE(w.map().units, Units::UsSurveyFeet);
     QVERIFY(!w.findChild<QAction*>("saveMap")->isEnabled());
 
@@ -2950,13 +2951,13 @@ class ViewerTest : public QObject {
     QVERIFY(graph->isVisible() && graph->height() >= 60 + 4 * graph->fontMetrics().height());  // room for the graph itself
     QVERIFY(graph->mapTo(&w, QPoint(0, graph->height())).y() <= w.height());
     // Scrolling over a box leaves its value alone.
-    auto* units = w.findChild<UnitsBox*>("units")->findChild<QComboBox*>();
-    const int before = units->currentIndex();
+    auto* units = w.findChild<QDoubleSpinBox*>("sliceFrom");
+    const double before = units->value();
     const QPointF at(5, 5);
     QWheelEvent wheel(at, units->mapToGlobal(at.toPoint()), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase,
                       false);
     QApplication::sendEvent(units, &wheel);
-    QCOMPARE(units->currentIndex(), before);
+    QCOMPARE(units->value(), before);
   }
   void misclosureIsOfferedAndSpread() {
     Misclosure found;
@@ -3240,10 +3241,9 @@ class ViewerTest : public QObject {
     auto* table = w.findChild<QTableWidget*>("landmarkTable");
     const Eigen::Vector3d known = *w.map().landmarks[1].surveyed;
     const double before = w.map().trajectory[30].position.x();
-    auto* units = w.findChild<UnitsBox*>("units");
-    auto* box = units->findChild<QComboBox*>();
-    box->setCurrentIndex(box->findText("US survey feet"));
-    QVERIFY(w.map().units == Units::UsSurveyFeet && w.config().units == Units::UsSurveyFeet);
+    giveFeetControl(w);
+    QVERIFY(w.map().units == Units::UsSurveyFeet);
+    QVERIFY(w.findChild<QLabel*>("unitSource")->text().startsWith("US survey feet, from the control points"));
     QVERIFY(std::abs(table->item(1, 4)->text().section(',', 0, 0).toDouble() - known.x() * 3937 / 1200) < 0.001);
     QVERIFY(table->horizontalHeaderItem(2)->text().contains("US ft"));
     QVERIFY(*w.map().landmarks[1].surveyed == known);
@@ -3268,7 +3268,6 @@ class ViewerTest : public QObject {
 
     // A file in feet, in a system in feet.
     std::ofstream(at("feet.csv").toStdString()) << "S1,775000,2960000,10\n";
-    w.setUnits(Units::System);
     QVERIFY(result(w, [&] { w.importLandmarksFrom(at("feet.csv"), 2222); }).contains("feet"));
     MainWindow other;
     QCOMPARE(result(other, [&] { other.openMapAt(driftedFolder()); }), QString());
@@ -3278,6 +3277,32 @@ class ViewerTest : public QObject {
     QVERIFY(other.findChild<QTableWidget*>("landmarkTable")->item(0, 4)->text().startsWith("775000.000"));
     QCOMPARE(result(other, [&] { other.undo(); }), QString());
     QCOMPARE(other.map().epsg, 0);
+  }
+
+  void aRosbagMapIsInMeters() {
+    MainWindow w;
+    importBox(w);
+    QVERIFY(!w.findChild<UnitsBox*>());
+    QVERIFY(w.findChild<QLabel*>("unitSource")->text().startsWith("meters"));
+    Config c = w.config();
+    c.units = Units::UsSurveyFeet;
+    w.setConfig(c);
+    QVERIFY(unitOf(w.map().units, w.map().epsg).meters == 1);
+    QVERIFY2(w.statusBar()->currentMessage().contains("rosbag map is in meters"), qPrintable(w.statusBar()->currentMessage()));
+  }
+
+  void removingAllControlGoesBackAndUndoRestores() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    const auto feet = [&] { return unitOf(w.map().units, w.map().epsg).meters != 1; };
+    giveFeetControl(w);
+    QVERIFY(feet() && w.map().landmarks.size() == 1);
+    QCOMPARE(result(w, [&] { w.removeLandmark(0); }), QString());
+    QVERIFY(!feet());
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(feet() && w.map().landmarks.size() == 1);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(!feet() && w.map().landmarks.empty());
   }
 
   void checkPointsAndAdjustingAgain() {

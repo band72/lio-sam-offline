@@ -17,6 +17,7 @@ class SystemDialog : public QDialog {
                const QString& none, QWidget* parent = nullptr);
   int epsg() const { return picker_->epsg().value_or(0); }
   Units units() const { return units_->units(); }
+  void hideUnits();  // where no file is read, there is nothing to state
 
  protected:
   QFormLayout* form_;  // the buttons are its last row

@@ -27,6 +27,11 @@ SystemDialog::SystemDialog(const QString& title, const QString& about, int epsg,
           [this, ok = buttons->button(QDialogButtonBox::Ok)] { ok->setEnabled(picker_->epsg().has_value()); });
 }
 
+void SystemDialog::hideUnits() {
+  units_->hide();
+  form_->labelForField(units_)->hide();
+}
+
 GeoreferenceDialog::GeoreferenceDialog(int epsg, Units units, const std::optional<Place>& place, const Eigen::Vector3d& antenna,
                                        QWidget* parent)
     : SystemDialog("Georeference with GPS",
@@ -37,6 +42,7 @@ GeoreferenceDialog::GeoreferenceDialog(int epsg, Units units, const std::optiona
                        ? QString("Automatic: %1").arg(QString::fromStdString(crsName(utmZone(place->latitude, place->longitude))))
                        : "Automatic: UTM",
                    parent) {
+  hideUnits();  // the system chosen says the unit
   const char* labels[] = {"Antenna x from lidar", "Antenna y from lidar", "Antenna z from lidar"};
   for (int i = 0; i < 3; ++i) {
     at_[i] = new QDoubleSpinBox;

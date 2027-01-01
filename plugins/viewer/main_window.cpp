@@ -1,6 +1,7 @@
 #include "las_read.hpp"
 #include "localize_las_dialog.hpp"
 #include "main_window.hpp"
+#include "map_unit.hpp"
 #include "clean.hpp"
 #include "submittal.hpp"
 #include "measure_overlay.hpp"
@@ -316,11 +317,11 @@ MainWindow::MainWindow() {
   });
   column->addWidget(size);
   heading("Units");
-  units_ = new UnitsBox;
-  units_->setObjectName("units");
-  units_->setToolTip("Of coordinates and errors on screen, in exported files and in the survey report. Nothing moves.");
-  connect(units_, &UnitsBox::changed, this, &MainWindow::setUnits);
-  column->addWidget(units_);
+  unitSource_ = new QLabel;
+  unitSource_->setObjectName("unitSource");
+  unitSource_->setWordWrap(true);
+  unitSource_->setToolTip("From where the data came: see Settings, Units");
+  column->addWidget(unitSource_);
   heading("Height slice (2D)");
   slice_ = new QCheckBox("Show only heights");
   slice_->setObjectName("slice");
@@ -675,8 +676,8 @@ void MainWindow::importWith(const QString& bag, std::function<Config()> settings
         bag_ = std::move(in.summary);
         bagPath_ = bag;
         config_ = std::move(in.config);
-        // A settings file may ask for units; otherwise those chosen here stay.
-        config_.units == Units::System ? void(config_.units = map_.units) : setUnits(config_.units);
+        const bool asked = unitOf(config_.units, 0).meters != 1;
+        config_.units = Units::System;  // a rosbag map is in meters
         QString text = QString("%1\n%2 lidar scans, %3 s\n%4 IMU samples\n%5 GPS fixes")
                            .arg(QFileInfo(bag).fileName())
                            .arg(bag_->scans)
@@ -685,6 +686,7 @@ void MainWindow::importWith(const QString& bag, std::function<Config()> settings
                            .arg(bag_->fixes.size());
         if (in.files > 1) text += QString("\nIn %1 files, read as one recording").arg(in.files);
         for (const auto& key : in.unknownKeys) text += "\nUnknown setting: " + QString::fromStdString(key);
+        if (asked) text += "\nThe settings file's units are not used: a rosbag map is in meters.";
         bagInfo_->setText(text);
         showGps();
         if (!map_.cloud) scene_.frameAll();
@@ -701,11 +703,14 @@ void MainWindow::setConfig(const Config& config) {
     emit failed(e.what());
     return;
   }
-  if (config.units != config_.units) setUnits(config.units);
-  const QString message = "Settings changed: Run uses them. Save them in Settings to use them again.";
+  Config used = config;
+  used.units = Units::System;  // a rosbag map is in meters: the unit is not a setting
+  const QString message = unitOf(config.units, 0).meters != 1
+                              ? "Settings changed. The units are not used: a rosbag map is in meters."
+                              : "Settings changed: Run uses them. Save them in Settings to use them again.";
   if (config.pointCloudTopic != config_.pointCloudTopic || config.imuTopic != config_.imuTopic || config.sensor != config_.sensor)
-    return importWith(bagPath_, [config] { return config; }, message);
-  config_ = config;
+    return importWith(bagPath_, [used] { return used; }, message);
+  config_ = used;
   statusBar()->showMessage(message);
   emit finished();
 }
@@ -754,7 +759,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   map_.trajectory.empty() ? time_->clear() : showTime(map_.trajectory.front());
   showLas();
   showMap(true);
-  measure_->setFeet(unit().meters != 1);
+  measure_->setUnit(unit());
 }
 
 void MainWindow::runOrStop() {
@@ -798,7 +803,7 @@ void MainWindow::runMapping() {
         map.landmarks = carryLandmarks(map_, map);  // from the last run, to try other settings with the same points
         const bool carried = !map.landmarks.empty();
         if (std::any_of(map.landmarks.begin(), map.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); }))
-          map.epsg = map_.epsg;  // of the surveyed coordinates
+          map.epsg = map_.epsg, map.units = map_.units;  // of the surveyed coordinates
         if (carried)
           record(map.audit, {"landmarks", describeLandmarkChange(bare, map), "", operatorName().toStdString(), {}, {}});
         const Misclosure closure = map.misclosure;
@@ -1011,20 +1016,15 @@ void MainWindow::nameSystem(int epsg) {
   emit finished();
 }
 
-void MainWindow::setUnits(Units units) {
-  if (busy_) return units_->setUnits(map_.units);
-  if (map_.las) {  // a file is shown in its own unit; the choice counts for what is opened next
-    config_.units = units;
-    return units_->setUnits(map_.units);
-  }
-  const bool changed = map_.cloud && map_.units != units;
-  config_.units = map_.units = base_.units = original_.units = units;
+void MainWindow::useUnits(Units units) {
+  if (map_.las) return;  // a file is shown in its own unit
+  const bool changed = map_.cloud && unit().meters != unitOf(units, map_.epsg).meters;
+  map_.units = base_.units = units;
   if (changed) {  // a map folder records them
     unsaved_ = true;
-    note("units", QString("Shown and exported in: ") + textOf(units) + ". Nothing moved", {}, false);
+    note("units", QString("Units: ") + QString::fromStdString(describeUnit(map_)) + ". Nothing moved", {}, false);
   }
-  units_->setUnits(units);
-  measure_->setFeet(unit().meters != 1);
+  measure_->setUnit(unit());
   if (!map_.cloud) return;
   showMap(false);
   updateControls();
@@ -1387,9 +1387,7 @@ void MainWindow::saved(const QString& folder, const QString& message) {
 void MainWindow::closeMap() {
   if (busy_ || !map_.cloud) return;
   if (scene_.view() == View::Fpv) setView(View::Perspective);
-  Map none;
-  none.units = map_.units;
-  setMap(std::move(none), {}, false);
+  setMap({}, {}, false);
   updateControls();
   redraw();
   statusBar()->showMessage("Closed the map. Open a map or import a bag in the File menu.");
@@ -1400,12 +1398,18 @@ void MainWindow::changeLandmarks(const std::function<void(std::vector<Landmark>&
   try {
     if (map_.sizes.empty())
       throw std::runtime_error("process the bag again to use landmarks: this map does not record its scans");
+    const auto surveyed = [](const std::vector<Landmark>& all) {
+      return std::any_of(all.begin(), all.end(), [](const Landmark& l) { return l.surveyed.has_value(); });
+    };
     auto landmarks = map_.landmarks;
+    const bool had = surveyed(landmarks);
     change(landmarks);
+    const bool gone = had && !surveyed(landmarks);
     auto files = file.isEmpty() ? std::vector<AuditFile>{} : fingerprint(file.toStdString());
     remember();
     map_.landmarks = std::move(landmarks);
     note("landmarks", QString::fromStdString(describeLandmarkChange(undo_.back().map, map_)), std::move(files), false);
+    if (gone) useUnits(unitsOfSystem(map_.epsg));
   } catch (const std::exception& e) {
     statusBar()->showMessage(e.what());
     emit failed(e.what());
@@ -1470,17 +1474,21 @@ void MainWindow::removeLandmark(int landmark) {
 
 void MainWindow::importLandmarksFrom(const QString& path, int epsg, Units units) {
   int system = map_.epsg;
+  std::optional<Units> stated;  // set if the file was read
   changeLandmarks(
       [&](std::vector<Landmark>& all) {
         Map with;  // without the points
         with.landmarks = all, with.origin = map_.origin, with.epsg = map_.epsg;
         importControl(with, path.toStdString(), epsg, units);
         all = std::move(with.landmarks);
-        system = with.epsg;
+        system = with.epsg, stated = with.units;
       },
       path);
-  if (system == map_.epsg) return;
+  if (!stated) return;
+  const bool named = system != map_.epsg;
   map_.epsg = system;
+  useUnits(*stated);
+  if (!named) return;
   note("system", "The coordinates of the control file are in EPSG:" + QString::number(system), {}, false);
   showMap(false);
   updateControls();
@@ -1572,8 +1580,10 @@ void MainWindow::resetMap() {
   const bool surveyed = std::any_of(landmarks.begin(), landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); });
   if (original_.unadjusted.empty())
     for (auto& l : landmarks) l.used = false;
+  const Units units = map_.units;
   map_ = original_;
   map_.landmarks = std::move(landmarks);
+  if (surveyed) map_.units = units;
   if (!map_.origin && surveyed) map_.epsg = system;
   base_ = map_;
   errors_.clear();
@@ -1610,11 +1620,9 @@ void MainWindow::undo() {
   const bool resized = s.map.trajectory.size() != map_.trajectory.size();
   const bool elsewhere = s.map.origin != map_.origin, moved = s.map.cloud != map_.cloud || s.map.epsg != map_.epsg || resized;
   if (resized) selection_.reset();
-  const Units units = map_.units;
   Map gone = std::move(map_);
   map_ = std::move(s.map);
   base_ = std::move(s.base);
-  map_.units = base_.units = units;
   errors_ = std::move(s.errors);
   doubt_ = std::move(s.doubt);
   adjusted_ = s.adjusted;
@@ -2224,8 +2232,8 @@ void MainWindow::updateControls() {
   run_->setText(run_state_ ? "Stop" : "Run");
   settings_->setEnabled(!busy_ && bag_);
   rebuild_->setEnabled(!busy_ && !map_.trajectory.empty());
-  units_->setEnabled(!busy_ && !viewOnly);
-  units_->setUnits(map_.units);
+  unitSource_->setText(QString::fromStdString(describeUnit(map_)));
+  measure_->setUnit(unit());
   undoAction_->setEnabled(!busy_ && !undo_.empty());
   cleanAction_->setEnabled(!busy_ && map_.cloud && !map_.sizes.empty() && !viewOnly);
   updateGuide();
@@ -2368,16 +2376,15 @@ bool MainWindow::askSystem() {
   SystemDialog dialog("Coordinate system",
                       "Which system are your control points' coordinates in? It is written into the file. Nothing moves.", 0,
                       map_.units, place(), "Not stated", this);
+  dialog.hideUnits();
   if (dialog.exec() != QDialog::Accepted) return false;
   if (dialog.epsg() != 0) nameSystem(dialog.epsg());
-  setUnits(dialog.units());
   return true;
 }
 
 void MainWindow::chooseGeoreference() {
   GeoreferenceDialog dialog(map_.epsg, map_.units, place(), antenna_, this);
   if (dialog.exec() != QDialog::Accepted) return;
-  setUnits(dialog.units());
   georeferenceMap(dialog.epsg(), dialog.antenna());
 }
 
@@ -2515,7 +2522,6 @@ void MainWindow::chooseLandmarkImport() {
                       map_.epsg, map_.units, place(), "Not stated", this);
   if (dialog.exec() != QDialog::Accepted) return;
   importLandmarksFrom(path, dialog.epsg(), dialog.units());
-  if (dialog.units() != Units::System) setUnits(dialog.units());
 }
 
 void MainWindow::chooseSave() {
