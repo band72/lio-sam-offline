@@ -237,7 +237,8 @@ TEST(CertifyingMap, ReportsCoordinatesThatDifferFromTheSubmittedOnes) {
 }
 
 TEST(CertifyingMap, FindsAnUnmarkedCorner) {
-  const auto near = verify(surveyed({}), {point("near", V(10.2, 5.1, 0)), point("far", V(12, 5, 0))}, {});
+  // "far" is against a plain wall: no corner or pole to find, and no open ground either.
+  const auto near = verify(surveyed({}), {point("near", V(10.2, 5.1, 0)), point("far", V(7, 5, 0))}, {});
   ASSERT_EQ(near.points.size(), 2u);
   EXPECT_TRUE(near.points[0].automatic);
   ASSERT_TRUE(near.points[0].offset);
@@ -246,6 +247,38 @@ TEST(CertifyingMap, FindsAnUnmarkedCorner) {
   EXPECT_FALSE(near.points[1].offset);
   EXPECT_EQ(near.check.points, 1u);
   EXPECT_TRUE(says(near, "far"));
+}
+
+TEST(CertifyingMap, MeasuresTheHeightOfAPointOnOpenGround) {
+  // The map has its ground at height 0; the survey says 3 cm higher.
+  const auto v = verify(surveyed({}), {point("road", V(18, 10, 0.03))}, {});
+  ASSERT_EQ(v.points.size(), 1u);
+  ASSERT_TRUE(v.points[0].offset);
+  EXPECT_NEAR(v.points[0].offset->z(), -0.03, 0.005);
+  EXPECT_FALSE(v.points[0].hasFlat);  // nothing there says where it is in x and y
+  EXPECT_TRUE(v.points[0].hasHeight);
+  EXPECT_TRUE(v.points[0].automatic);
+  EXPECT_EQ(v.check.heights, 1u);
+  EXPECT_EQ(v.check.horizontals, 0u);
+  EXPECT_FALSE(says(v, "road"));
+}
+
+// Wires, branches, and what trails a recording vehicle hang over the ground without standing on it.
+TEST(CertifyingMap, GroundUnderSomethingOverheadIsMeasured) {
+  Map map = surveyed({});
+  for (double x = 17.5; x <= 18.5; x += 0.1) add(*map.cloud, x, 10, 1.7);
+  map.sizes = {{0, std::uint32_t(map.cloud->size())}};
+  const auto v = verify(map, {point("road", V(18, 10, 0))}, {});
+  ASSERT_TRUE(v.points[0].offset);
+  EXPECT_NEAR(v.points[0].offset->z(), 0, 0.005);
+  EXPECT_FALSE(v.points[0].hasFlat);
+}
+
+TEST(CertifyingMap, GroundIsNotMeasuredWithoutAHeightOrBesideSomethingStanding) {
+  Landmark flat = point("flat", V(18, 10, 0));
+  flat.hasHeight = false;
+  const auto v = verify(surveyed({}), {flat, point("wall", V(7, 5.2, 0)), point("nowhere", V(60, 60, 0))}, {});
+  for (const auto& p : v.points) EXPECT_FALSE(p.offset) << p.name;
 }
 
 namespace {

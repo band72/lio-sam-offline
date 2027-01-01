@@ -88,3 +88,13 @@ TEST(Messages, DecodesNavSatFix) {
   EXPECT_DOUBLE_EQ(g.longitude, -71.25);
   EXPECT_DOUBLE_EQ(g.altitude, 30.0);
 }
+
+TEST(Messages, DecodesTheNavSatFixVariances) {
+  CdrWriter w;
+  w.header(3, 0, "gps").put<std::int8_t>(0).put<std::uint16_t>(1).put(42.5).put(-71.25).put(30.0);
+  for (int i = 0; i < 9; ++i) w.put(i == 0 ? 1.5 : i == 4 ? 2.5 : i == 8 ? 9.0 : 0.0);
+  const auto g = decodeNavSatFix(w.bytes.data(), w.bytes.size());
+  EXPECT_DOUBLE_EQ(g.varianceEast, 1.5);
+  EXPECT_DOUBLE_EQ(g.varianceNorth, 2.5);
+  EXPECT_DOUBLE_EQ(g.varianceUp, 9.0);
+}

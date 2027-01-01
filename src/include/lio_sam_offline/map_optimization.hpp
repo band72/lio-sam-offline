@@ -32,6 +32,9 @@ struct MappingResult {
   Pose incremental;         // scan matching only, free of jumps; feeds IMU preintegration
   bool degenerate = false;  // the surroundings did not constrain every direction
   bool isKeyframe = false;
+  bool matched = true;            // false: too few features, so the position is the prediction
+  int corners = 0, surfaces = 0;  // features of this scan, thinned
+  int weakDirections = 0;         // of 6, that the surroundings did not constrain
 };
 
 struct Keyframe {
@@ -72,6 +75,10 @@ class MapOptimization {
   // Takes `misclosure` out of the end of the path, and out of each earlier keyframe in proportion to the distance
   // travelled (the compass rule). Only for when all scans have been added.
   void distribute(const Eigen::Vector3d& misclosure);
+
+  // Holds keyframes to places from GPS, and corrects the whole path. Returns how far each stays from its place,
+  // in multiples of its sigma, horizontally.
+  std::vector<double> holdToGps(const std::vector<struct GpsPlace>& places);
 
   // Closing a loop corrects the poses of earlier keyframes.
   const std::vector<Keyframe>& keyframes() const;

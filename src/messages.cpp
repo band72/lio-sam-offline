@@ -136,6 +136,13 @@ GnssFix decodeNavSatFix(const std::byte* data, std::size_t size, Encoding encodi
   fix.latitude = in.get<double>();
   fix.longitude = in.get<double>();
   fix.altitude = in.get<double>();
+  try {
+    double covariance[9];
+    for (double& c : covariance) c = in.get<double>();
+    fix.varianceEast = covariance[0], fix.varianceNorth = covariance[4], fix.varianceUp = covariance[8];
+  } catch (const std::runtime_error&) {
+    // Cut short after the place: nothing is stated about how good it is.
+  }
   return fix;
 }
 

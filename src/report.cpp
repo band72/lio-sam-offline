@@ -1008,6 +1008,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   if (details.comparison)
     out += comparisonSection(*details.comparison, details.reference, details.referenceSystem, travelled, unit);
   out += "<h3>Misclosure</h3>\n" + misclosureTable(map.misclosure, unit);
+  out += "<p>" + (map.slam ? describe(*map.slam) : std::string("SLAM warnings: not recorded for this map")) + "</p>\n";
   if (details.gps) {
     GpsFit g = *details.gps;
     for (double* v :

@@ -304,6 +304,8 @@ std::string titleOf(const AuditStep& s) {
                                                             {"rebuild", "Points rebuilt"},
                                                             {"gps", "Placed by GPS"},
                                                             {"landmarks", "Landmarks changed"},
+                                                            {"clean", "Map cleaned"},
+                                                            {"merge", "Maps merged"},
                                                             {"adjust", "Adjust map"},
                                                             {"move-whole", "Whole map moved to control"},
                                                             {"localize", "Localized"},

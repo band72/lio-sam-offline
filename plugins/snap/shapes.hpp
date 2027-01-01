@@ -1,4 +1,7 @@
 #pragma once
+#include <algorithm>
+#include <cstddef>
+#include <algorithm>
 #include <Eigen/Core>
 #include <functional>
 #include <optional>
@@ -8,6 +11,15 @@
 
 // What snapping is made of, for others that look for walls and round things.
 namespace lio_sam_offline::shapes {
+
+// The height of the ground under points of these heights. Not the lowest: echoes from glass and water come from far below,
+// and twenty in a thousand would have to before one of them is taken.
+inline float groundOf(std::vector<float> heights) {
+  if (heights.empty()) return 0;
+  const auto at = heights.begin() + std::ptrdiff_t(heights.size() / 50);
+  std::nth_element(heights.begin(), at, heights.end());
+  return *at;
+}
 
 struct Cell {
   Eigen::Vector2d at;

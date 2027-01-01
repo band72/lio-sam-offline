@@ -1,6 +1,8 @@
+#include "../plugins/gps-slam/gps_slam.hpp"
 #include "lio_sam_offline/map_optimization.hpp"
 
 #include <gtsam/geometry/Pose3.h>
+#include <gtsam/navigation/GPSFactor.h>
 #include <gtsam/nonlinear/ISAM2.h>
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 #include <gtsam/nonlinear/PriorFactor.h>
@@ -190,16 +192,23 @@ struct MapOptimization::Impl {
     corners = thin(cornerGrid, input.features.corners);
     surfaces = thin(surfaceGrid, input.features.surfaces);
     degenerate = false;
+    weakDirections = 0;
+    bool matched = true;
     if (!first) {
       buildSubmap(time);
       if (int(corners->size()) > config.edgeFeatureMinValidNum && int(surfaces->size()) > config.surfFeatureMinValidNum)
         matchToSubmap();
+      else
+        matched = false;
     }
     if (!first) constrain(input);
     const Eigen::Affine3f after = pose.transform();
 
     MappingResult result;
     result.degenerate = degenerate;
+    result.matched = matched;
+    result.corners = int(corners->size()), result.surfaces = int(surfaces->size());
+    result.weakDirections = weakDirections;
     result.isKeyframe = first || movedEnough();
     if (result.isKeyframe) {
       addKeyframe(input.stampNs);
@@ -341,6 +350,7 @@ struct MapOptimization::Impl {
       for (int i = 5; i >= 0 && values.at<float>(i) < 10; --i) {
         kept.row(i).setTo(0);
         degenerate = true;
+        ++weakDirections;
       }
       if (degenerate) projection = vectors.inv() * kept;
     }
@@ -429,6 +439,11 @@ struct MapOptimization::Impl {
       for (int i = 0; i < 6; ++i) graph.update();
       all = graph.calculateEstimate();
     });
+    moveTo(all);
+    loops.push_back({now, before});
+  }
+
+  void moveTo(const gtsam::Values& all) {
     for (std::size_t i = 0; i < keyframes.size(); ++i) {
       keyframes[i].pose = fromGtsam(all.at<gtsam::Pose3>(i));
       auto& p = (*positions)[i];
@@ -436,7 +451,27 @@ struct MapOptimization::Impl {
     }
     pose = keyframes.back().pose;
     inMap.clear();
-    loops.push_back({now, before});
+  }
+
+  std::vector<double> holdToGps(const std::vector<GpsPlace>& places) {
+    gtsam::NonlinearFactorGraph factors;
+    for (const auto& p : places) {
+      factors.add(
+          gtsam::GPSFactor(p.keyframe, gtsam::Point3(p.at), gtsam::noiseModel::Diagonal::Sigmas(gtsam::Vector3(p.sigma))));
+    }
+    gtsam::Values all;
+    withBigStack([&] {
+      graph.update(factors);
+      for (int i = 0; i < 10; ++i) graph.update();
+      all = graph.calculateEstimate();
+    });
+    moveTo(all);
+    std::vector<double> off;
+    for (const auto& p : places) {
+      const Pose& k = keyframes[p.keyframe].pose;
+      off.push_back(std::hypot((k.x - p.at.x()) / p.sigma.x(), (k.y - p.at.y()) / p.sigma.y()));
+    }
+    return off;
   }
 
   // Which keyframes make up the start and the end of the path.
@@ -574,6 +609,7 @@ struct MapOptimization::Impl {
 
   std::optional<double> lastTime, lastLoopSearch;
   Pose pose;
+  int weakDirections = 0;
   bool degenerate = false;
   Eigen::Affine3f incremental = Eigen::Affine3f::Identity(), lastImu = Eigen::Affine3f::Identity();
   std::optional<Eigen::Affine3f> lastPredicted;
@@ -584,6 +620,7 @@ struct MapOptimization::Impl {
 
 MapOptimization::MapOptimization(const Config& config) : impl_(std::make_unique<Impl>(config)) {}
 MapOptimization::~MapOptimization() = default;
+std::vector<double> MapOptimization::holdToGps(const std::vector<GpsPlace>& places) { return impl_->holdToGps(places); }
 std::optional<MappingResult> MapOptimization::add(const MappingInput& input) { return impl_->add(input); }
 const std::vector<Keyframe>& MapOptimization::keyframes() const { return impl_->keyframes; }
 const std::vector<Loop>& MapOptimization::loops() const { return impl_->loops; }

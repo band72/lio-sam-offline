@@ -10,11 +10,15 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "clean.hpp"
 #include "lio_sam_offline/audit.hpp"
+#include "merge.hpp"
+#include "guide.hpp"
 #include "lio_sam_offline/bag_summary.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "coordinates.hpp"
@@ -50,6 +54,10 @@ constexpr const char* kUsage =
     "       lio-sam-offline move-to-control MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [--source POINTS.csv] [--scale yes] [--again yes]\n"
     "                              [--epsg CODE] [--units UNITS]   the very last step; see localize --help\n"
+    "       lio-sam-offline clean MAP --out FOLDER [--self-box XMIN,XMAX,YMIN,YMAX,ZMIN,ZMAX] [--moving no]\n"
+    "       lio-sam-offline merge FIRST SECOND --out FOLDER   one map from two drives over overlapping ground\n"
+    "       lio-sam-offline status MAP   which survey steps the map has behind it\n"
+    "       lio-sam-offline slam-log MAP --out FILE.csv|.html   the warnings of the run that made the map\n"
     "       lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]\n"
     "                              [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]\n"
@@ -171,6 +179,7 @@ int process(const std::string& bag, const Config& config, const std::string& out
   saveMap(map, out);
   std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n",
               mapper.mapped(), mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
+  std::printf("%s\n", describe(mapper.slamLog()).c_str());
   if (const auto text = describe(mapper.misclosure(), unitOf(config.units, 0)); !text.empty()) std::printf("%s\n", text.c_str());
   if (const auto& k = mapper.keyframes(); !k.empty()) {
     const double apart = (k.back().pose.transform().translation() - k.front().pose.transform().translation()).norm();
@@ -732,8 +741,9 @@ int run(const std::vector<std::string>& args) {
       args[0] == "seal"
           ? std::size_t(std::find_if(args.begin() + 2, args.end(), [](const auto& a) { return a.rfind("--", 0) == 0; }) -
                         args.begin())
-      : args[0] == "georeference" || args[0] == "rebuild" || args[0] == "compare" || args[0] == "correct" ? 3
-                                                                                                          : 2;  // of the options
+      : args[0] == "merge" || args[0] == "georeference" || args[0] == "rebuild" || args[0] == "compare" || args[0] == "correct"
+          ? 3
+          : 2;  // of the options
   if (args.size() < first || (args.size() - first) % 2 != 0) return -1;
   for (std::size_t i = first; i < args.size(); i += 2)
     if (!options.emplace(args[i], args[i + 1]).second) return -1;
@@ -744,6 +754,54 @@ int run(const std::vector<std::string>& args) {
     return std::all_of(options.begin(), options.end(), [&](const auto& o) { return names.count(o.first) == 1; });
   };
   const auto only = [&](const std::set<std::string>& names) { return known(names) && has("--out"); };
+  if (args[0] == "clean") {
+    if (!only({"--out", "--self-box", "--moving", "--by", "--reason"})) return -1;
+    CleanOptions clean;
+    if (has("--self-box")) {
+      std::stringstream text(options["--self-box"]);
+      std::string value;
+      std::size_t n = 0;
+      while (std::getline(text, value, ',') && n < 6) clean.selfBox[n++] = std::stod(value);
+      if (n != 6 || std::getline(text, value, ',')) throw std::runtime_error("--self-box: expected six numbers in metres");
+    }
+    if (has("--moving")) {
+      if (options["--moving"] != "no") throw std::runtime_error("--moving: only no is possible");
+      clean.moving = false;
+    }
+    checkOutputFolder(options["--out"]);
+    const Map map = openMap(args[1]);
+    Cleaned done = cleanMap(map, clean);
+    record(done.map.audit, noteOf(options, "clean",
+                                  "Removed " + std::to_string(done.removed) + " points of " + std::to_string(map.cloud->size())));
+    saveMap(done.map, options["--out"]);
+    std::printf("removed %zu of %zu points\nmap: %s\n", done.removed, map.cloud->size(), options["--out"].c_str());
+    return 0;
+  }
+  if (args[0] == "status") {
+    if (!options.empty()) return -1;
+    const Map map = openMap(args[1]);
+    static const char* const kStates[] = {"to do", "done", "read it", "not known"};
+    const auto steps = surveySteps(map, map.audit);
+    for (const auto& s : steps) std::printf("%-10s %s. %s\n", kStates[s.state], s.title.c_str(), s.detail.c_str());
+    if (const auto* next = nextStep(steps)) std::printf("next: %s\n", next->title.c_str());
+    return 0;
+  }
+  if (args[0] == "merge") {
+    if (!only({"--out", "--by", "--reason"})) return -1;
+    checkOutputFolder(options["--out"]);
+    Merged done = mergeMaps(openMap(args[1]), openMap(args[2]));
+    char apart[64];
+    std::snprintf(apart, sizeof apart, "%.3f m RMS apart over %zu points", done.rms, done.overlap);
+    record(done.map.audit, noteOf(options, "merge", "Merged " + args[2] + " into " + args[1] + ", " + apart));
+    saveMap(done.map, options["--out"]);
+    std::printf("the two are %s where they overlap\nmap: %s\n", apart, options["--out"].c_str());
+    return 0;
+  }
+  if (args[0] == "slam-log") {
+    if (!only({"--out"})) return -1;
+    exportSlamLog(openMap(args[1]), options["--out"]);
+    return 0;
+  }
   if (args[0] == "audit") return known({"--out", "--recording", "--file", "--expect"}) ? audit(args[1], options) : -1;
   if (args[0] == "certifying-map") {
     if (!only({"--out"})) return -1;

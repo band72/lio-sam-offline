@@ -271,3 +271,22 @@ TEST(SnapLandmark, PrefersThePassThatCameClose) {
     EXPECT_LT((s->at - Eigen::Vector3d(other ? 2 + shift : 2, 1, 0)).norm(), 0.03) << s->at.transpose();
   }
 }
+
+// A few echoes from far below the ground, as glass and puddles give, must not lower the ground and with it all that is looked at.
+TEST(Snap, FindsACornerDespiteStrayPointsBelowTheGround) {
+  MapCloud cloud;
+  const auto add = [&](double x, double y, double z) {
+    pcl::PointXYZI p;
+    p.x = float(x), p.y = float(y), p.z = float(z);
+    cloud.push_back(p);
+  };
+  for (double x = 0; x < 12; x += 0.25)
+    for (double y = 0; y < 12; y += 0.25) add(x, y, 0);
+  for (double z = 0.05; z < 3; z += 0.1)
+    for (double s = 0; s < 4; s += 0.03) add(6 - s, 6, z), add(6, 6 + s, z);
+  add(6.3, 5.7, -5), add(5.2, 6.8, -4.6);
+  const auto snap = lio_sam_offline::snapTo({6.1, 5.9}, 0.5, {}, cloud, [](std::size_t) { return true; });
+  ASSERT_TRUE(snap);
+  EXPECT_EQ(snap->kind, lio_sam_offline::SnapKind::Corner);
+  EXPECT_LT((snap->at - Eigen::Vector2d(6, 6)).norm(), 0.05);
+}

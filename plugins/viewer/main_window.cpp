@@ -1,5 +1,6 @@
 #include "las_read.hpp"
 #include "main_window.hpp"
+#include "clean.hpp"
 #include "submittal.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
@@ -258,6 +259,8 @@ MainWindow::MainWindow() {
   settings_ = action("settings", "Settings…", &MainWindow::chooseSettings);
   settings_->setToolTip("Change how the next Run builds the map");
   undoAction_ = action("undo", "Undo", &MainWindow::undo);
+  cleanAction_ = action("cleanMap", "Clean map", &MainWindow::cleanTheMap);
+  guideAction_ = action("guide", "Survey steps…", &MainWindow::showGuide);
   undoAction_->setShortcut(QKeySequence::Undo);
   view2d_ = action("view2d", "2D", nullptr);
   view2d_->setToolTip("From straight above. Editing changes only x, y and heading, never height or tilt.");
@@ -474,6 +477,7 @@ MainWindow::MainWindow() {
   measureDock_->setWidget(new ScrollPanel(measure_));
   addDockWidget(Qt::RightDockWidgetArea, measureDock_);
   measureDock_->hide();
+  makeSlamLogTool();
   makeEdgesTool();
   makeAreaTool();
   overlay_ = std::make_unique<MeasureOverlay>(scene_.renderer());
@@ -607,6 +611,8 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
 
 // For plugins/certifying-map, whose part of this window is in another file.
 template void MainWindow::inBackground<Summary>(const QString&, std::function<Summary()>, std::function<void(Summary)>);
+// For plugins/clean-map, likewise.
+template void MainWindow::inBackground<Cleaned>(const QString&, std::function<Cleaned()>, std::function<void(Cleaned)>);
 // For plugins/localize, likewise.
 using Localized = std::pair<LocalizePlan, Map>;
 template void MainWindow::inBackground<Localized>(const QString&, std::function<Localized()>, std::function<void(Localized)>);
@@ -790,12 +796,16 @@ void MainWindow::runMapping() {
         const Misclosure closure = map.misclosure;
         if (closure.measured() && !config_.misclosureDistribute)  // ready to be spread by the next run
           config_.misclosure = (closure.error * 1e4).array().round() / 1e4 + 0.0;
+        const QString warned = map.slam && !map.slam->events.empty()
+                                   ? QString(" %1 (Tools → SLAM warnings).").arg(QString::fromStdString(describe(*map.slam)))
+                                   : QString();
         const QString gap = QString::fromStdString(gapOf(map, unit()));
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
         QString text = QString::fromStdString(describe(closure, unit()));
         if (!gap.isEmpty()) text += " " + gap;
         if (closure.worthSpreading()) text += " Settings can spread it along the path.";
+        text += warned;
         statusBar()->showMessage(QString("%1 after %2 s, %3 loops closed.%6%5%4 Use Save map to keep it.")
                                      .arg(stopped ? "Stopped" : "Finished")
                                      .arg(seconds, 0, 'f', 0)
@@ -1836,6 +1846,7 @@ void MainWindow::chooseSealCheck() {
 }
 
 void MainWindow::trailChanged() {
+  updateGuide();
   if (audit_ && audit_->isVisible()) audit_->show(trail_, !unsaved_ && !folder_.isEmpty());
 }
 
@@ -1970,6 +1981,7 @@ void MainWindow::showMap(bool frame) {
   measuredIn_ = map_.cloud;
   measure_->setOrigin(map_.origin);
   placeAreaTool();
+  placeSlamLog();
   placeEdges();
   scene_.setLine(Layer::Path, map_.trajectory);
   showGps();
@@ -2205,6 +2217,8 @@ void MainWindow::updateControls() {
   units_->setEnabled(!busy_ && !viewOnly);
   units_->setUnits(map_.units);
   undoAction_->setEnabled(!busy_ && !undo_.empty());
+  cleanAction_->setEnabled(!busy_ && map_.cloud && !map_.sizes.empty() && !viewOnly);
+  updateGuide();
   localize_->setEnabled(
       !busy_ && map_.cloud && !viewOnly &&
       std::count_if(map_.landmarks.begin(), map_.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); }) >= 2);
@@ -2267,6 +2281,8 @@ void MainWindow::updateControls() {
   editorAction_->setChecked(scene_.isEditor());
   areaAction_->setEnabled(!busy_ && map_.cloud);
   areaAction_->setChecked(drawingArea_);
+  slamAction_->setEnabled(!busy_ && map_.slam);
+  slamAction_->setChecked(slamDialog_ && slamDialog_->isVisible());
   edgesAction_->setEnabled(!busy_ && map_.cloud);
   edgesAction_->setChecked(!edges_.empty());
   measureAction_->setEnabled(!busy_ && map_.cloud);

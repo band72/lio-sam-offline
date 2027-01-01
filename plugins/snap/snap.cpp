@@ -32,13 +32,14 @@ constexpr std::size_t kFewest = 8, kMostWalls = 12;  // squares; walls
 // What stands within `radius` of `at`.
 std::vector<Cell> standing(const P& at, double radius, const MapCloud& cloud, const std::function<bool(std::size_t)>& shown) {
   std::vector<std::size_t> near;
-  float ground = std::numeric_limits<float>::infinity();
+  std::vector<float> heights;
   for (std::size_t i = 0; i < cloud.size(); ++i) {
     const double dx = cloud[i].x - at.x(), dy = cloud[i].y - at.y();
     if (!(dx * dx + dy * dy <= radius * radius) || !shown(i)) continue;
     near.push_back(i);
-    ground = std::min(ground, cloud[i].z);
+    heights.push_back(cloud[i].z);
   }
+  const float ground = shapes::groundOf(std::move(heights));
   std::map<std::pair<int, int>, Cell> cells;  // in order, so that the result does not depend on the computer
   for (const std::size_t i : near) {
     if (cloud[i].z < ground + kLowest || cloud[i].z > ground + kHighest) continue;
