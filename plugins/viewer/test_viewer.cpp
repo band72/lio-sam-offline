@@ -3344,6 +3344,54 @@ class ViewerTest : public QObject {
     QVERIFY(std::abs(d.config().lidarMaxRange - meters.config().lidarMaxRange) < 1e-3);
   }
 
+  // Everything written on `root` and its children that still speaks of meters.
+  static QStringList sayingMeters(const QWidget* root) {
+    const QRegularExpression meters("\\(m\\)|\\(m²\\)|\\bmeters\\b|^ m$|\\d m\\b");
+    QStringList texts, found;
+    for (const auto* w : root->findChildren<QWidget*>()) {
+      texts << w->toolTip();
+      if (const auto* l = qobject_cast<const QLabel*>(w)) texts << l->text();
+      if (const auto* b = qobject_cast<const QAbstractButton*>(w)) texts << b->text();
+      if (const auto* d = qobject_cast<const QDoubleSpinBox*>(w)) texts << d->suffix();
+      if (const auto* t = qobject_cast<const QTableWidget*>(w))
+        for (int c = 0; c < t->columnCount(); ++c)
+          if (t->horizontalHeaderItem(c)) texts << t->horizontalHeaderItem(c)->text();
+    }
+    for (const auto* a : root->findChildren<QAction*>()) texts << a->text() << a->toolTip();
+    for (const auto& text : texts)
+      if (text.contains(meters)) found << text;
+    return found;
+  }
+
+  void aFeetMapSaysNoMeters() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    addThree(w);
+    auto* shift = w.findChild<QDoubleSpinBox*>("shiftX");
+    auto* blend = w.findChild<QDoubleSpinBox*>("fade");
+    QCOMPARE(blend->value(), 10.0);
+    giveFeetControl(w);
+    QVERIFY2(sayingMeters(&w).isEmpty(), qPrintable(sayingMeters(&w).join(" | ")));
+    // The same lengths, now in feet.
+    QVERIFY(std::abs(blend->value() - 10 / kUsSurveyFoot) < 0.05);
+    shift->setValue(1);
+    GeoreferenceDialog place(0, Units::UsSurveyFeet, {}, {0, 0, 1});
+    QVERIFY2(sayingMeters(&place).isEmpty(), qPrintable(sayingMeters(&place).join(" | ")));
+    QVERIFY(std::abs(place.antenna().z() - 1) < 1e-3);
+    ReferenceSettings last;
+    last.lever = {0, 0, 1};
+    Track track;
+    track.points.resize(2);
+    ReferenceDialog reference("t", track, w.map(), last);
+    QVERIFY2(sayingMeters(&reference).isEmpty(), qPrintable(sayingMeters(&reference).join(" | ")));
+    QVERIFY(std::abs(reference.settings().lever.z() - 1) < 1e-3);
+    CorrectDialog correct(Track{}, nullptr, true, unitOf(Units::UsSurveyFeet, 0));
+    QVERIFY2(sayingMeters(&correct).isEmpty(), qPrintable(sayingMeters(&correct).join(" | ")));
+    // Back in meters when the control is undone.
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(std::abs(blend->value() - 10) < 0.05);
+  }
+
   void aRosbagMapIsInMeters() {
     MainWindow w;
     importBox(w);

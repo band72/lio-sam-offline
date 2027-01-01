@@ -241,6 +241,7 @@ class MainWindow : public QMainWindow {
   void dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done);
   void dragging(const PathChange& change, bool done);
   void showSlice();
+  void followUnit();  // tells every panel the unit of the map
   void measureAt(int x, int y);
   std::optional<Snap> snapAt(int x, int y) const;
   std::optional<Snap> measure3At(int x, int y) const;           // what a click would take in 3D, with its height

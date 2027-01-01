@@ -1,4 +1,5 @@
 #include "trajectory_dialogs.hpp"
+#include "map_unit.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -75,14 +76,16 @@ ReferenceDialog::ReferenceDialog(const QString& name, const Track& track, const 
   add("Time offset", offset_);
   add("", find_);
 
+  const LengthUnit shown = unitOf(map.units, map.epsg);
+  meters_ = shown.meters;
   const char* labels[] = {"Its point: x from lidar", "Its point: y from lidar", "Its point: z from lidar"};
   for (int i = 0; i < 3; ++i) {
     at_[i] = new QDoubleSpinBox;
     at_[i]->setObjectName(QString("lever%1").arg(i));
-    at_[i]->setRange(-100, 100);
+    at_[i]->setRange(-100 / meters_, 100 / meters_);
     at_[i]->setDecimals(3);
-    at_[i]->setSuffix(" m");
-    at_[i]->setValue(last.lever[i]);
+    at_[i]->setSuffix(QString(" ") + shown.label);
+    at_[i]->setValue(last.lever[i] / meters_);
     at_[i]->setToolTip(
         "Which point on the vehicle the file gives the positions of, such as the GNSS antenna or the IMU, along the lidar's axes "
         "(x forward, y left, z up)");
@@ -94,7 +97,7 @@ ReferenceSettings ReferenceDialog::settings() const {
   ReferenceSettings s;
   if (!places_) s.file.epsg = epsg(), s.file.units = units();
   s.file.clock = Clock(clock_->currentData().toInt());
-  s.lever = {at_[0]->value(), at_[1]->value(), at_[2]->value()};
+  s.lever = Eigen::Vector3d{at_[0]->value(), at_[1]->value(), at_[2]->value()} * meters_;
   s.findOffset = find_->isChecked();
   s.timeOffset = s.findOffset ? 0 : offset_->value();
   return s;
@@ -122,7 +125,8 @@ CorrectDialog::CorrectDialog(const Track& reference, const Comparison* compariso
   const bool graded = !reference.points.empty() && reference.points.front().quality != 0;
   own_ = new QRadioButton(known    ? "As the file says"
                           : graded ? "Usual for each position's kind of solution"
-                                   : "Usual for GPS without corrections: 2 m");
+                                   : "Usual for GPS without corrections: " +
+                                         QString::fromStdString(lengthText(2, unit, unit.meters == 1 ? 0 : 1)));
   own_->setObjectName("sigmaOwn");
   typed_ = new QRadioButton("One standard deviation is");
   typed_->setObjectName("sigmaTyped");

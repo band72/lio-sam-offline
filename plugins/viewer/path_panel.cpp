@@ -37,7 +37,9 @@ PathPanel::PathPanel(QWidget* parent) : QWidget(parent) {
     box->setRange(-limit, limit);
     box->setDecimals(decimals);
     box->setSingleStep(step);
-    grid->addWidget(new QLabel(label), row, col);
+    auto* named = new QLabel(label);
+    named->setObjectName(QString(name) + "Label");
+    grid->addWidget(named, row, col);
     grid->addWidget(box, row, col + 1);
     return box;
   };
@@ -60,6 +62,8 @@ PathPanel::PathPanel(QWidget* parent) : QWidget(parent) {
   smoothOver_->setValue(5);
   grid->addWidget(smooth_, 7, 2, 1, 2);
   column->addLayout(grid);
+  const char* lengths[] = {"shiftXLabel", "shiftYLabel", "shiftZLabel", "fadeLabel", "smoothOverLabel"};
+  for (int i = 0; i < 5; ++i) lengths_[i] = findChild<QLabel*>(lengths[i]);
 
   connect(select_, &QPushButton::toggled, this, &PathPanel::selectingToggled);
   connect(clear_, &QPushButton::clicked, this, &PathPanel::clearRequested);
@@ -87,9 +91,22 @@ void PathPanel::setState(bool usable, bool selected, bool flat, const QString& i
   info_->setText(info);
 }
 
+void PathPanel::setUnit(const LengthUnit& unit) {
+  if (unit.meters == unit_.meters) return;
+  const double by = unit_.meters / unit.meters;
+  for (auto* box : {shift_[0], shift_[1], shift_[2], fade_, smoothOver_}) {
+    const double value = box->value() * by, least = box->minimum() * by, most = box->maximum() * by;
+    box->setRange(least, most);
+    box->setValue(value);
+  }
+  const char* names[] = {"X", "Y", "Z", "Blend", "Over"};
+  for (int i = 0; i < 5; ++i) lengths_[i]->setText(QString("%1 (%2)").arg(names[i], unit.label));
+  unit_ = unit;
+}
+
 void PathPanel::showChange(const PathChange& c) {
   for (int i = 0; i < 3; ++i) {
-    shift_[i]->setValue(c.shift[i]);
+    shift_[i]->setValue(c.shift[i] / unit_.meters);
     turn_[i]->setValue(c.turn[i] * 180 / M_PI);
   }
 }
@@ -97,13 +114,13 @@ void PathPanel::showChange(const PathChange& c) {
 PathChange PathPanel::change() const {
   PathChange c;
   for (int i = 0; i < 3; ++i) {
-    c.shift[i] = shift_[i]->value();
+    c.shift[i] = shift_[i]->value() * unit_.meters;
     c.turn[i] = turn_[i]->value() * M_PI / 180;
   }
   return c;
 }
 
-double PathPanel::fade() const { return fade_->value(); }
-double PathPanel::smoothOver() const { return smoothOver_->value(); }
+double PathPanel::fade() const { return fade_->value() * unit_.meters; }
+double PathPanel::smoothOver() const { return smoothOver_->value() * unit_.meters; }
 
 }  // namespace lio_sam_offline

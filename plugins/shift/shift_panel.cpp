@@ -44,9 +44,8 @@ ShiftPanel::ShiftPanel(QWidget* parent) : QWidget(parent) {
       "shiftLines", "Lines",
       "Beside the path they can be seen from every side. The way it moved shows the direction, but from above no change of height.");
   lines_->addItems({"Beside the path", "The way it moved"});
-  enlarge_ =
-      box("shiftEnlarge", "Enlarge",
-          "Centimeters cannot be seen on a map of hundreds of meters, so the movement is drawn larger. The figures stay true.");
+  enlarge_ = box("shiftEnlarge", "Enlarge",
+                 "Small movements cannot be seen on a large map, so the movement is drawn larger. The figures stay true.");
   enlarge_->addItem("Automatic", 0);
   for (int k : {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000}) enlarge_->addItem(k == 1 ? "True to scale" : QString("%1×").arg(k), k);
   figures_ = new QLabel;

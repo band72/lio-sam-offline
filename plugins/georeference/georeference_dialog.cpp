@@ -43,18 +43,22 @@ GeoreferenceDialog::GeoreferenceDialog(int epsg, Units units, const std::optiona
                        : "Automatic: UTM",
                    parent) {
   hideUnits();  // the system chosen says the unit
+  const LengthUnit unit = unitOf(units, epsg);
+  meters_ = unit.meters;
   const char* labels[] = {"Antenna x from lidar", "Antenna y from lidar", "Antenna z from lidar"};
   for (int i = 0; i < 3; ++i) {
     at_[i] = new QDoubleSpinBox;
-    at_[i]->setRange(-100, 100);
+    at_[i]->setRange(-100 / meters_, 100 / meters_);
     at_[i]->setDecimals(3);
-    at_[i]->setSuffix(" m");
-    at_[i]->setValue(antenna[i]);
+    at_[i]->setSuffix(QString(" ") + unit.label);
+    at_[i]->setValue(antenna[i] / meters_);
     at_[i]->setToolTip("Along the lidar's axes. Without it, heights are off by the antenna's height above the lidar.");
     form_->insertRow(form_->rowCount() - 1, labels[i], at_[i]);
   }
 }
 
-Eigen::Vector3d GeoreferenceDialog::antenna() const { return {at_[0]->value(), at_[1]->value(), at_[2]->value()}; }
+Eigen::Vector3d GeoreferenceDialog::antenna() const {
+  return Eigen::Vector3d{at_[0]->value(), at_[1]->value(), at_[2]->value()} * meters_;
+}
 
 }  // namespace lio_sam_offline

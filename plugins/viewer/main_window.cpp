@@ -180,7 +180,6 @@ MainWindow::MainWindow() {
   play_->setText("Play");
   play_->setCheckable(true);
   play_->setFocusPolicy(Qt::NoFocus);
-  play_->setToolTip("Travel along the path at 5 m/s");
   rideSlider_ = new QSlider(Qt::Horizontal);
   rideSlider_->setObjectName("rideSlider");
   rideSlider_->setFocusPolicy(Qt::NoFocus);
@@ -506,7 +505,7 @@ MainWindow::MainWindow() {
   connect(measure_, &MeasurePanel::snapsToggled, this, &MainWindow::setSnapping);
   measureAction_ = action("measure", "Measure in 2D", nullptr);
   measureAction_->setCheckable(true);
-  measureAction_->setToolTip("Distances and areas seen from above, in meters or feet");
+  measureAction_->setToolTip("Distances and areas seen from above, in the map's unit");
   connect(measureAction_, &QAction::triggered, this, [this](bool on) { setMeasuring(on); });
   measure3Action_ = action("measure3d", "Measure in 3D", nullptr);
   measure3Action_->setCheckable(true);
@@ -781,7 +780,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   map_.trajectory.empty() ? time_->clear() : showTime(map_.trajectory.front());
   showLas();
   showMap(true);
-  measure_->setUnit(unit());
+  followUnit();
 }
 
 void MainWindow::runOrStop() {
@@ -1046,7 +1045,7 @@ void MainWindow::useUnits(Units units) {
     unsaved_ = true;
     note("units", QString("Units: ") + QString::fromStdString(describeUnit(map_)) + ". Nothing moved", {}, false);
   }
-  measure_->setUnit(unit());
+  followUnit();
   if (!map_.cloud) return;
   showMap(false);
   updateControls();
@@ -1709,6 +1708,21 @@ void MainWindow::useFlatOnce() {
   setFlat(true);
 }
 
+void MainWindow::followUnit() {
+  const LengthUnit u = unit();
+  measure_->setUnit(u);
+  path_->setUnit(u);
+  nodes_->setUnit(u);
+  play_->setToolTip("Travel along the path at " + QString::fromStdString(lengthText(5, u, u.meters == 1 ? 0 : 1)) + "/s");
+  for (auto* box : {sliceFrom_, sliceTo_}) {
+    const QSignalBlocker quiet(box);
+    const double meters = box->value() * sliceUnit_;
+    box->setSuffix(QString(" ") + u.label);
+    box->setValue(meters / u.meters);
+  }
+  sliceUnit_ = u.meters;
+}
+
 void MainWindow::showSlice() {
   const bool on = scene_.isFlat() && slice_->isChecked();
   if (on)
@@ -2256,7 +2270,7 @@ void MainWindow::updateControls() {
     if (a->objectName() != "settings_units") a->setEnabled(!busy_ && bag_);
   rebuild_->setEnabled(!busy_ && !map_.trajectory.empty());
   unitSource_->setText(QString::fromStdString(describeUnit(map_)));
-  measure_->setUnit(unit());
+  followUnit();
   undoAction_->setEnabled(!busy_ && !undo_.empty());
   cleanAction_->setEnabled(!busy_ && map_.cloud && !map_.sizes.empty() && !viewOnly);
   updateGuide();

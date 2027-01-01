@@ -33,6 +33,7 @@ class ReferenceDialog : public SystemDialog {
   bool places_;
   QComboBox* clock_;
   QDoubleSpinBox *offset_, *at_[3];
+  double meters_ = 1;  // in one of the lever numbers
   QCheckBox* find_;
 };
 

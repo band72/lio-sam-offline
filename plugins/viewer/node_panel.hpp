@@ -20,7 +20,8 @@ class NodePanel : public QWidget {
   // `place`: full coordinates in meters.
   void show(int node, int nodes, const Eigen::Vector3d& place, const LengthUnit& unit);
   void setUsable(bool usable);
-  void setTied(const QString& about);  // the control and check points that the shown node is tied to
+  void setUnit(const LengthUnit& unit);  // of the lengths shown; they stay the same lengths
+  void setTied(const QString& about);    // the control and check points that the shown node is tied to
   // The chosen scan, which Insert node makes a node; empty: none. `recorded`: the map has scans to choose.
   void setScan(const QString& about, bool recorded = true);
   double fade() const;  // meters
@@ -41,6 +42,7 @@ class NodePanel : public QWidget {
   bool usable_ = true;
   Eigen::Vector3d place_{0, 0, 0};
   double shown_[3] = {0, 0, 0};
+  QLabel* blend_;
   double unit_ = 1;
 };
 

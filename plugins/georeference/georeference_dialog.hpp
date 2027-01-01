@@ -35,6 +35,7 @@ class GeoreferenceDialog : public SystemDialog {
 
  private:
   QDoubleSpinBox* at_[3];
+  double meters_ = 1;  // in one of the numbers shown
 };
 
 }  // namespace lio_sam_offline
