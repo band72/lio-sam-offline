@@ -101,7 +101,10 @@ namespace {
 
 // The program's exit status; its output goes to `said`.
 int run(const std::string& arguments, std::string& said) {
-  const auto out = (std::filesystem::temp_directory_path() / "lio_units_said").string();
+  // One file for each test: ctest runs them at the same time.
+  const auto out = (std::filesystem::temp_directory_path() /
+                    (std::string("lio_units_said_") + ::testing::UnitTest::GetInstance()->current_test_info()->name()))
+                       .string();
   const int status = std::system((std::string("\"") + LIO_SAM_PROGRAM + "\" " + arguments + " > \"" + out + "\" 2>&1").c_str());
   std::stringstream text;
   text << std::ifstream(out).rdbuf();
