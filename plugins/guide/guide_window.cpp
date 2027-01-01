@@ -28,7 +28,8 @@ void MainWindow::showGuide() {
     guideNext_->setObjectName("guideNext");
     layout->addWidget(guideNext_, 0, Qt::AlignRight);
     connect(guideNext_, &QPushButton::clicked, this, [this] {
-      if (const auto* next = nextStep(surveySteps(map_, trail_))) doGuideStep(QString::fromStdString(next->action));
+      const auto steps = surveySteps(map_, trail_);  // kept: nextStep() points into it
+      if (const auto* next = nextStep(steps)) doGuideStep(QString::fromStdString(next->action));
     });
     connect(guideTable_, &QTableWidget::cellDoubleClicked, this,
             [this](int row) { doGuideStep(QString::fromStdString(surveySteps(map_, trail_).at(std::size_t(row)).action)); });

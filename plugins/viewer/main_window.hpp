@@ -122,6 +122,9 @@ class MainWindow : public QMainWindow {
   void chooseLocalizeLas();
   // The warnings of the run that made the map, and their export. In plugins/slam-log.
   void exportSlamLogTo(const QString& path);
+  // Every error, of the viewer and the command line, with what was being done. In plugins/error-log.
+  void showErrorLog();
+  void exportErrorLogTo(const QString& path);
   std::size_t slamStretchesShown() const;
   // The vehicle and moving things taken out of the map. In plugins/clean-map.
   void cleanTheMap();
@@ -411,6 +414,8 @@ class MainWindow : public QMainWindow {
   QLabel *mapInfo_, *bagInfo_, *time_;
   QProgressBar* progress_;
   bool busy_ = false;
+  QString doing_;  // what the work that just failed was doing, for the error log
+  void logFailure(const QString& message);
   Map map_;   // as shown
   Map base_;  // what Adjust starts from: as opened, plus path edits
   QLabel* unitSource_;
