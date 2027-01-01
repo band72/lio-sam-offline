@@ -231,8 +231,7 @@ AnglesWindow::AnglesWindow(QWidget* parent) : QDialog(parent) {
       "The IMU's axes (green) are where it measures acceleration and turning: IMU rotation to lidar, extrinsicRot. Its "
       "Roll+, Pitch+ and Yaw+ (yellow) turn about the axes of the orientation it reports: IMU attitude rotation, "
       "extrinsicRPY. Compare both with the labels on the IMU. They differ for IMUs that report orientation in other axes, "
-      "such as the MicroStrain 3DM-GX5 in LIO-SAM's example. There, with the x axes the same way, extrinsicRot still "
-      "says x back and z down: that IMU's acceleration has the other sign, and the words describe the numbers.");
+      "such as the MicroStrain 3DM-GX5 in LIO-SAM's example, which is turned over under the lidar: its x back, its z down.");
   note->setWordWrap(true);
   note->setStyleSheet("color: gray");
   layout->addWidget(note);

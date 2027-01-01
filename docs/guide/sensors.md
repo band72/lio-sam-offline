@@ -96,9 +96,11 @@ and its Roll+, Pitch+ and Yaw+ at the left, the IMU at the right.
 - Its yellow Roll+, Pitch+ and Yaw+ turn about the axes of the orientation it reports: **IMU attitude rotation** (`extrinsicRPY`).
 - Under the picture, in words: for example "IMU x points back; y left; z down" and "IMU roll+ is lidar pitch+; pitch+ is lidar
   roll−; yaw+ is lidar yaw+". Compare them with the labels on your IMU. The window follows the two rows as you type.
-- The two rotations differ for IMUs that report their orientation in other axes than their acceleration. **LIO-SAM example: IMU
-  under the lidar, x axes the same way**, under the picture on the IMU page, fills in the values from LIO-SAM's `params.yaml`
-  for its MicroStrain 3DM-GX5: `extrinsicRot: [-1, 0, 0, 0, 1, 0, 0, 0, -1]`, `extrinsicRPY: [0, 1, 0, -1, 0, 0, 0, 0, 1]`.
+- The two rotations differ for IMUs that report their orientation in other axes than their acceleration. **LIO-SAM
+  example: IMU turned over under the lidar (x back, z down)**, under the picture on the IMU page, fills in the values from
+  LIO-SAM's `params.yaml` for its MicroStrain 3DM-GX5: `extrinsicRot: [-1, 0, 0, 0, 1, 0, 0, 0, -1]`, `extrinsicRPY: [0, 1,
+  0, -1, 0, 0, 0, 0, 1]`. LIO-SAM's README says the x axes point the same way, but its picture and these numbers both have
+  the IMU's x back and its z down.
 - This program reads `extrinsicRPY` as LIO-SAM's ROS 2 version does. LIO-SAM's ROS 1 version inverts it, so its `params.yaml`
   writes the same mounting as `[0, -1, 0, 1, 0, 0, 0, 0, 1]`: an `extrinsicRPY` from a ROS 1 file must be transposed (rows
   written as columns) before use here.

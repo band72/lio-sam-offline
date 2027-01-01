@@ -1795,7 +1795,7 @@ class ViewerTest : public QObject {
   void anglesInWordsFollowTheRotations() {
     QCOMPARE(QString::fromStdString(anglesInWords(Eigen::Matrix3d::Identity())),
              QString("IMU roll+ is lidar roll+; pitch+ is lidar pitch+; yaw+ is lidar yaw+"));
-    Eigen::Matrix3d rot, rpy;  // LIO-SAM's example: the IMU under the lidar, x axes the same way
+    Eigen::Matrix3d rot, rpy;  // LIO-SAM's example: the IMU turned over under the lidar, x back and z down
     rot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
     rpy << 0, 1, 0, -1, 0, 0, 0, 0, 1;
     QCOMPARE(QString::fromStdString(measuredInWords(rot)), QString("IMU x points back; y left; z down"));

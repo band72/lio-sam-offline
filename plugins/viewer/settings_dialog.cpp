@@ -283,7 +283,7 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   row->addSpacing(12);
   auto* viewColumn = new QVBoxLayout;
   viewColumn->addWidget(view, 1);
-  auto* example = new QPushButton("LIO-SAM example: IMU under the lidar, x axes the same way");
+  auto* example = new QPushButton("LIO-SAM example: IMU turned over under the lidar (x back, z down)");
   example->setObjectName("lioSamExample");
   example->setAutoDefault(false);
   example->setToolTip("Both rotations of LIO-SAM's params.yaml, for its MicroStrain 3DM-GX5 mounted under the lidar");
