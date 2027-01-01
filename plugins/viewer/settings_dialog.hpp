@@ -25,6 +25,7 @@ class SettingsDialog : public QDialog {
   // Throws std::runtime_error naming the setting that cannot work.
   Config config() const;
   void show(const Config& config);
+  void openPage(const QString& title);  // the tab of that name
 
  private:
   void check();

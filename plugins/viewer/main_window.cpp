@@ -261,8 +261,18 @@ MainWindow::MainWindow() {
   localizeLas_ = action("localizeLas", "Localize LAS or LAZ file…", &MainWindow::chooseLocalizeLas);
   localizeLas_->setToolTip("Click points of the open file, give their coordinates, and save a new file");
 
-  settings_ = action("settings", "Settings…", &MainWindow::chooseSettings);
-  settings_->setToolTip("Change how the next Run builds the map");
+  // One line for each group: all but Units open the settings window there, which needs an imported rosbag.
+  for (const auto& [name, page] :
+       {std::pair{"mapping", "Mapping"}, std::pair{"units", "Units"}, std::pair{"loop", "Loop closure"},
+        std::pair{"lidar", "Lidar"}, std::pair{"imu", "IMU"}, std::pair{"gps", "GPS"}, std::pair{"limits", "Limits"}}) {
+    auto* a = new QAction(QString(page) + "…", this);
+    a->setObjectName(QString("settings_") + name);
+    const bool units = QString(name) == "units";
+    connect(a, &QAction::triggered, this, [this, units, title = QString(page)] { units ? showUnits() : chooseSettings(title); });
+    a->setToolTip(units ? "The unit of the map and where it comes from" : "Change how the next Run builds the map");
+    settings_.push_back(a);
+    if (!units) a->setEnabled(false);
+  }
   undoAction_ = action("undo", "Undo", &MainWindow::undo);
   cleanAction_ = action("cleanMap", "Clean map", &MainWindow::cleanTheMap);
   guideAction_ = action("guide", "Survey steps…", &MainWindow::showGuide);
@@ -725,8 +735,20 @@ std::string gapOf(const Map& map, const LengthUnit& unit) {
 
 }  // namespace
 
-void MainWindow::chooseSettings() {
+void MainWindow::showUnits() {
+  auto* box = new QMessageBox(QMessageBox::NoIcon, "Units",
+                              "This map is in " + QString::fromStdString(describeUnit(map_)) +
+                                  ".\n\nThe unit comes from the data: a LAS file keeps its own, survey control or a "
+                                  "coordinate system sets it, and a rosbag alone is in meters.",
+                              QMessageBox::Ok, this);
+  box->setObjectName("unitsBox");
+  box->setAttribute(Qt::WA_DeleteOnClose);
+  box->open();
+}
+
+void MainWindow::chooseSettings(const QString& page) {
   SettingsDialog dialog(config_, imported_, this, map_.misclosure, unit(), QString::fromStdString(gapOf(original_, unit())));
+  dialog.openPage(page);
   if (dialog.exec() == QDialog::Accepted) setConfig(dialog.config());
 }
 
@@ -2230,7 +2252,8 @@ void MainWindow::updateControls() {
   sealAction_->setEnabled(!busy_), checkSealAction_->setEnabled(!busy_);
   run_->setEnabled(run_state_ || (!busy_ && bag_));
   run_->setText(run_state_ ? "Stop" : "Run");
-  settings_->setEnabled(!busy_ && bag_);
+  for (auto* a : settings_)
+    if (a->objectName() != "settings_units") a->setEnabled(!busy_ && bag_);
   rebuild_->setEnabled(!busy_ && !map_.trajectory.empty());
   unitSource_->setText(QString::fromStdString(describeUnit(map_)));
   measure_->setUnit(unit());

@@ -148,7 +148,8 @@ void MainWindow::makeMenu() {
   board->setToolTip("Check a folder of submitted maps against ASPRS and NSSDA and write a report for each");
   connect(tools, &QMenu::aboutToShow, board, [this, board] { board->setEnabled(!busy_); });
 
-  menuBar()->addAction(settings_);  // on the bar itself: it is used before every run
+  auto* settings = menuBar()->addMenu("&Settings");
+  for (auto* a : settings_) settings->addAction(a);
 
   auto* help = menuBar()->addMenu("&Help");
   const auto topic = [this](QMenu* to, const QString& text, const QString& place) {

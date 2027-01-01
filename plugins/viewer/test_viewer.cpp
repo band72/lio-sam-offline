@@ -2873,9 +2873,11 @@ class ViewerTest : public QObject {
     MainWindow w;
     QStringList names;
     for (auto* a : w.menuBar()->actions()) names << a->text().remove('&');
-    QCOMPARE(names, QStringList({"File", "Edit", "View", "Export", "Tools", "Settings…", "Help"}));
-    // Settings is on the bar itself, not inside a menu.
-    QCOMPARE(w.menuBar()->actions().at(5)->objectName(), QString("settings"));
+    QCOMPARE(names, QStringList({"File", "Edit", "View", "Export", "Tools", "Settings", "Help"}));
+    // One line for each group of settings.
+    QStringList pages;
+    for (auto* a : w.menuBar()->actions().at(5)->menu()->actions()) pages << a->text().remove('&');
+    QCOMPARE(pages, QStringList({"Mapping…", "Units…", "Loop closure…", "Lidar…", "IMU…", "GPS…", "Limits…"}));
     const auto menuOf = [&](const char* name) {
       for (auto* m : w.findChildren<QMenu*>())
         for (auto* a : m->actions())
@@ -3147,9 +3149,9 @@ class ViewerTest : public QObject {
 
   void runUsesChangedSettings() {
     MainWindow w;
-    QVERIFY(!enabled(w, "settings"));
+    QVERIFY(!enabled(w, "settings_mapping"));
     importBox(w);
-    QVERIFY(enabled(w, "settings"));
+    QVERIFY(enabled(w, "settings_mapping"));
     Config c = w.config();
     c.surroundingkeyframeAddingDistThreshold = 1.0f;  // was 0.3
     QCOMPARE(result(w, [&] { w.setConfig(c); }), QString());
@@ -3277,6 +3279,34 @@ class ViewerTest : public QObject {
     QVERIFY(other.findChild<QTableWidget*>("landmarkTable")->item(0, 4)->text().startsWith("775000.000"));
     QCOMPARE(result(other, [&] { other.undo(); }), QString());
     QCOMPARE(other.map().epsg, 0);
+  }
+
+  void settingsMenuOpensEachPage() {
+    MainWindow w;
+    const char* others[] = {"mapping", "loop", "lidar", "imu", "gps", "limits"};
+    for (const char* page : others) QVERIFY(!enabled(w, (std::string("settings_") + page).c_str()));
+    QVERIFY(enabled(w, "settings_units"));
+    // Units says what the map is in, and needs no rosbag.
+    QString said;
+    const auto read = [&] {
+      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (box) said = box->text(), box->accept();
+    };
+    QTimer::singleShot(0, this, read);
+    w.findChild<QAction*>("settings_units")->trigger();
+    QTRY_VERIFY2(said.contains("meters, as the recording is"), qPrintable(said));
+    importBox(w);
+    QString page;
+    const auto look = [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      auto* tabs = dialog->findChild<QTabWidget*>();
+      page = tabs->tabText(tabs->currentIndex());
+      dialog->reject();
+    };
+    QTimer::singleShot(0, this, look);
+    w.findChild<QAction*>("settings_gps")->trigger();
+    QTRY_COMPARE(page, QString("GPS"));
   }
 
   void aRosbagMapIsInMeters() {

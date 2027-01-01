@@ -281,7 +281,8 @@ class MainWindow : public QMainWindow {
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
   void makeMenu();  // in main_menu.cpp
   void showAbout();
-  void chooseSettings();
+  void chooseSettings(const QString& page);
+  void showUnits();
   void runOrStop();
   void chooseCertifyingMap();
   void chooseLocalize();  // shows what localizing would do, before doing it
@@ -339,7 +340,7 @@ class MainWindow : public QMainWindow {
   QVTKOpenGLNativeWidget* view_;
   QAction *import_, *record_, *run_, *rebuild_, *openFolder_, *openFile_, *openLas_, *export_, *exportTrajectory_,
       *exportLandmarks_, *exportErrors_, *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_,
-      *settings_, *view2d_, *view3d_;
+      *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
@@ -408,7 +409,8 @@ class MainWindow : public QMainWindow {
   Map map_;   // as shown
   Map base_;  // what Adjust starts from: as opened, plus path edits
   QLabel* unitSource_;
-  void showRide();  // the controls of the first person view
+  std::vector<QAction*> settings_;  // the lines of the Settings menu
+  void showRide();                  // the controls of the first person view
   void play(bool on);
   bool rideKey(int key);
   QFrame* rideBar_;

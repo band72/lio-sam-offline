@@ -307,6 +307,12 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   show(current);
 }
 
+void SettingsDialog::openPage(const QString& title) {
+  auto* tabs = findChild<QTabWidget*>();
+  for (int i = 0; i < tabs->count(); ++i)
+    if (tabs->tabText(i) == title) tabs->setCurrentIndex(i);
+}
+
 Config SettingsDialog::config() const {
   Config c = base_;
   for (const auto& read : read_) read(c);
