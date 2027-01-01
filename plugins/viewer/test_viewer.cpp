@@ -1621,6 +1621,38 @@ class ViewerTest : public QObject {
     QCOMPARE(positionInWords({0.011, 0, -0.044}), std::string("0.011 m forward, 0.044 m down of the lidar"));
   }
 
+  void carClickOpensButDragDoesNot() {
+    ImuView view;
+    view.resize(500, 450);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto* picture = view.picture();
+    QSignalSpy clicks(&view, &ImuView::pictureClicked);
+    const QPoint middle = picture->rect().center();
+    const QPointF ahead = picture->arrow(0);
+    const int wait = QApplication::doubleClickInterval() + 150;
+    QTest::mouseClick(picture, Qt::LeftButton, {}, middle);
+    QTRY_COMPARE_WITH_TIMEOUT(clicks.count(), 1, wait * 2);
+    QTest::mousePress(picture, Qt::LeftButton, {}, middle);  // a drag turns the view and opens nothing
+    QMouseEvent move(QEvent::MouseMove, middle + QPoint(40, 0), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(picture, &move);
+    QTest::mouseRelease(picture, Qt::LeftButton, {}, middle + QPoint(40, 0));
+    QTest::qWait(wait);
+    QCOMPARE(clicks.count(), 1);
+    QVERIFY(picture->arrow(0) != ahead);
+    QTest::mouseDClick(picture, Qt::LeftButton, {}, middle);  // a double-click goes back and opens nothing
+    QTest::qWait(wait);
+    QCOMPARE(clicks.count(), 1);
+    QVERIFY((picture->arrow(0) - ahead).manhattanLength() < 1e-9);
+
+    // What the IMU measures, as arrows from it.
+    const QImage plain = picture->grab().toImage();
+    picture->setMotion(Eigen::Vector3d(1.5, 0, 9.81), Eigen::Vector3d(0, 0, 0.5));
+    QVERIFY(picture->grab().toImage() != plain);
+    picture->setMotion(std::nullopt, std::nullopt);
+    QCOMPARE(picture->grab().toImage(), plain);
+  }
+
   void imuPictureFollowsTheNumbers() {
     Config c;
     SettingsDialog d(c, c);
