@@ -132,14 +132,14 @@ above the ellipsoid, not above sea level. More: [Georeferencing](georeference.md
 ## Step 11: Move the whole map to control
 *The last step, after all editing and correcting.*
 
-1. **Tools → Last step: move whole map to control.** It shifts and turns the finished map as a whole onto the control points. It does not
+1. **Tools → Best fit map.** It shifts and turns the finished map as a whole onto the control points. It does not
    bend it.
 2. Read the message at the bottom: how far the map moved, and what is left at the points.
 3. Look at the errors in the table.
 
 **Check:** what is left is as small as you need. If not, a point is wrong, or the shape of the map is: go back to step 9. Do not adjust
 again after this step unless you want to bend the path again. More:
-[Move the whole map to control](control-points.md#5-last-step-move-the-whole-map-to-control).
+[Best fit map](control-points.md#5-best-fit-map-the-last-step).
 
 ## Step 12: Write the survey report
 1. **Export → Survey report…**

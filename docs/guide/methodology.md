@@ -217,7 +217,7 @@ crossing of two fitted walls, and the center of a pole from a fitted circle. **D
 those on even, open ground, preferably 3 m or more from walls and other abrupt changes of height [8].
 
 ### Moving the whole map last
-**Last step: move whole map to control** repeats only step 1 on the finished map. It does not bend it. What is left at the points then
+**Best fit map** repeats only step 1 on the finished map. It does not bend it. What is left at the points then
 shows errors of shape, survey and placing together.
 
 ### Known positions from GNSS or a reference trajectory

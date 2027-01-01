@@ -40,7 +40,7 @@ lio-sam-viewer [MAP]
 | `rebuild` | Puts all points of a recording on the path of its map, as corrected: [Rebuild](editing.md#rebuild-from-the-recording). `--spacing` thins them, 0.05 m unless you say otherwise; 0 keeps every point |
 | `georeference` | Puts a map in real coordinates with [GPS](georeference.md) |
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
-| `move-to-control` | The [last step](control-points.md#5-last-step-move-the-whole-map-to-control): shifts and turns the whole map onto the landmarks, without bending it, and lists what is left at each. Options as for `adjust` |
+| `move-to-control` | As [Best fit map](control-points.md#5-best-fit-map-the-last-step): shifts and turns the whole map onto the landmarks, without bending it, and lists what is left at each. Options as for `adjust` |
 | `localize` | The very last step: [turns, shifts and if asked scales](localize.md) the finished map so that points get given coordinates |
 | `clean` | Removes the vehicle and [things that moved](viewer.md#clean-map), into a new map folder |
 | `merge` | Makes one map from [two drives](#merging-two-drives) over the same ground |

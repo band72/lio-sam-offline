@@ -68,5 +68,5 @@ It warns when:
 - **A scale** makes distances in the map differ from those measured. It applies to positions and points, not heights.
   [Rebuild](editing.md#rebuild-from-the-recording) keeps it.
 - Reading the recording again with **Run** makes a new map, which is not localized.
-- To move onto control without leaving the coordinate system, [move the whole map to control](control-points.md#5-last-step-move-the-whole-map-to-control)
+- To move onto control without leaving the coordinate system, [Best fit map](control-points.md#5-best-fit-map-the-last-step)
   does much the same without a scale.

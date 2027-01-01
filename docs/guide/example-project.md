@@ -100,7 +100,7 @@ check points within about 0.1 m, and the typical height error of the path falls 
 The simulated scanner measures every distance 0.3% too long. That is why there is something left to correct although the loop closed.
 
 ## Exercise 6: Finish the job
-1. **Tools → Last step: move whole map to control**. After Adjust it should change next to nothing.
+1. **Tools → Best fit map**. After Adjust it should change next to nothing.
 2. **Export → Control and lead lines…** draws the control points, their ties to the path and the differences for CAD.
 3. **Export → Survey report…** writes the accuracy at the check points. With only three of them the report warns that they are too few.
 4. **Export → Map…** writes the points as LAS for your survey software. Import a landmark file there too: the points should lie on the targets.

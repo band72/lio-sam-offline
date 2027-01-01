@@ -22,7 +22,7 @@
 | **Edit** | Undo, Reset, landmarks, and parts of the path: select, smooth, delete |
 | **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor), the [path shift](#path-shift); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
-| **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Undo, [measuring](#measuring), [snap](#snap), [SLAM warnings](#slam-warnings), [Clean map](#clean-map), [Survey steps](#survey-steps), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
+| **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Undo, [measuring](#measuring), [snap](#snap), [SLAM warnings](#slam-warnings), [Clean map](#clean-map), [Survey steps](#survey-steps), Adjust map, Best fit map, [Georeference](georeference.md), and correcting the path to a reference |
 | **Settings…** | Opens [Settings](settings.md) straight from the menu bar, once a bag is imported |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
 
@@ -71,7 +71,7 @@ In 2D, **Height slice** hides what is in the way. Tick **Show only heights** and
 position of the path is a node that you can move. See [Editing single nodes](editing.md#edit-single-nodes). Small ticks are the scans between the nodes, where you can [insert a node](editing.md#edit-single-nodes).
 
 ## Path shift
-**View → Path shift** (Ctrl+D) shows how a correction moved the path. It opens by itself after **Adjust map**, the last step,
+**View → Path shift** (Ctrl+D) shows how a correction moved the path. It opens by itself after **Adjust map**, **Best fit map**,
 **Georeference** and correcting the path to a reference, and plays the movement once. Untick **Open this after each correction** if you
 do not want that.
 

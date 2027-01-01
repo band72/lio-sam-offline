@@ -129,7 +129,7 @@ void MainWindow::makeMenu() {
   tools->addAction(guideAction_);
   tools->addSeparator();
   press(tools, named("adjust"), "Adjust map");
-  press(tools, named("moveWhole"), "Last step: move whole map to control");
+  press(tools, named("moveWhole"), "Best fit map");
   tools->addAction(localize_);
   tools->addAction(georeference_);
   tools->addSeparator();

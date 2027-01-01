@@ -24,7 +24,7 @@ meters or US survey feet, and says which.
 |---|---|
 | Heading | Project, recording, coordinate system, units, method, whether the path was edited by hand, the fingerprint of the [audit trail](audit.md), and what placed the map on Earth: control points, a reference trajectory or GPS |
 | Accuracy | Root mean square errors at control and check points, the 95% figure, and the statements of the ASPRS standard |
-| Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place. If the whole map was [moved to control](control-points.md#5-last-step-move-the-whole-map-to-control) last, also what is left at each point |
+| Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place. If the whole map was [moved to control](control-points.md#5-best-fit-map-the-last-step) last, also what is left at each point |
 | Method of adjustment | How Adjust works, its fixed standard deviations, the numbers for this map and the [global test](methodology.md#global-test). For the whole method see [Method and mathematics](methodology.md) |
 | Plan | The path, the points, and their errors as enlarged red lines |
 | Path shift | How far Adjust moved each part of the path: figures, a graph, and two pictures with a colored line at each keyframe, one for all movement and one for heights. The same as [in the viewer](viewer.md#path-shift). Only for maps whose last correction of the path was Adjust |
