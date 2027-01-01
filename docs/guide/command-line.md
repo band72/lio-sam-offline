@@ -102,7 +102,9 @@ Each step writes a new folder or file and leaves its input as it was.
   for its kind of solution.
 - `correct --epsg` with a reference in latitude and longitude chooses the coordinate system of a map that has none.
 - `compare --fit yes` compares only the shapes, also if both are in the same place.
-- `report` uses `--units` for the report, not for the reference.
+- `--units` says what unit the input files are in. It never converts a map: if it differs from the map's unit, the command stops
+  and says why. For `convert`, and for exporting a path file, it is the unit written. See [Units](georeference.md#units).
+- `process` and `rebuild` make maps in meters, as recordings are.
 - `convert --epsg` says which system the file is in; for files with latitudes and longitudes, which one you want.
 
 ### Only some elevations

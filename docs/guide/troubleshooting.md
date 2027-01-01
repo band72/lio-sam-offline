@@ -6,7 +6,7 @@
 
 | Message | What to do |
 |---|---|
-| A topic is not in the recording | The message lists the topics there are. Set the right one in **Settings…** or your settings file |
+| A topic is not in the recording | The message lists the topics there are. Set the right one under **Settings** or your settings file |
 | `holds separate recordings` | The folder has several recordings. Choose the file itself |
 | `raw packets, which must be turned into point clouds first` | The scanner's driver was not running fully while recording. See [Recordings](recordings.md#what-must-be-in-it) |
 | `the end is missing` | The file was copied only in part. Copy it again |

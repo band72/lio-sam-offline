@@ -30,7 +30,9 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
   [how](docs/guide/localize.md#a-las-or-laz-file).
 - **Best fit map** is the new name of the last step, which shifts and turns the whole map onto control without bending it:
   [how](docs/guide/control-points.md#5-best-fit-map-the-last-step). The command is still `move-to-control`.
-- **Settings…** is on the menu bar, and the Landmarks buttons are in pairs.
+- **Settings** is a menu with one line for each group, and the Landmarks buttons are in pairs.
+- **Units come from the data** and everything follows them: a rosbag is in meters until survey control or a coordinate system
+  in US survey feet makes it a feet map; a LAS file keeps its own. [How](docs/guide/georeference.md#units).
 - **US English** throughout. Maps and settings saved earlier still open. Version 0.4.0 and earlier cannot read a map saved with
   its units written as `meters`.
 - **Help pages** corrected.

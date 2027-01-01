@@ -22,7 +22,7 @@ CP3,382260.430,4971011.905
 - The heading line is optional. Names cannot contain commas or quotes, or appear twice.
 
 ## 2. Bring them in
-Click **Import CSV…** in the Landmarks panel and choose the file, then its **coordinate system** and **units**. If the units are
+Click **Import CSV…** in the Landmarks panel and choose the file, then its **coordinate system** and **units**. The units you state here become the map's units. If they are
 wrong, the map cannot be made to fit. The points appear in the table, not yet placed in the map.
 
 ## 3. Show where they are

@@ -1,6 +1,6 @@
 # Measure
 
-Distances and areas on the map as seen from above, and distances in 3D, in meters or feet. In the viewer: **Tools → Measure in 2D** and
+Distances and areas on the map as seen from above, and distances in 3D, in the map's unit: meters or US survey feet. In the viewer: **Tools → Measure in 2D** and
 **Measure in 3D**.
 
 | File | Purpose |

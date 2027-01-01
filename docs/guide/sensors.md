@@ -35,7 +35,7 @@ columns; for 512 or 2048, change **Points per ring**. Scans need the `ring` and 
 
 **Ouster with an external IMU.** `os64-external-imu` reads `/points_raw` and `/imu_correct`, as
 [lio-sam-ros2](https://github.com/band72/lio-sam-ros2) records them: the IMU already turned into the lidar's axes, with its
-orientation. A raw IMU topic, such as `/imu/data` or `/ekf/imu/data`, needs its mounting set in **Settings… → IMU** first.
+orientation. A raw IMU topic, such as `/imu/data` or `/ekf/imu/data`, needs its mounting set in **Settings → IMU…** first.
 
 **Livox.** Both of the driver's message formats work: its own `CustomMsg`, and `PointCloud2`. The built-in IMU reports in g,
 which the settings allow for.
@@ -72,7 +72,7 @@ extrinsicRPY: [0.0, 1.0, 0.0,   -1.0, 0.0, 0.0,   0.0, 0.0, 1.0]
 `0, 0, +9.8`.
 
 ### See it in the viewer
-**Settings… → IMU** draws the lidar and the IMU on a car or a person with a backpack, and redraws them as you type:
+**Settings → IMU…** draws the lidar and the IMU on a car or a person with a backpack, and redraws them as you type:
 
 ![The IMU tab of the settings: the numbers at the left, and at the right a car with the IMU and its axes](../images/imu-mounting.png)
 

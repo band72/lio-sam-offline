@@ -41,8 +41,8 @@ CP2,382201.875,4971050.112,212.610
 **Check:** there are about 10 scans for each second, and 100 to 500 IMU samples. If one of them is 0, see [Troubleshooting](troubleshooting.md).
 
 ## Step 3: Check the settings
-1. **Settings…**, on the menu bar
-2. On the **IMU** tab, compare the picture with how your IMU is mounted. [Sensors](sensors.md#how-the-imu-is-mounted) explains it.
+1. **Settings → IMU…**, on the menu bar
+2. Compare the picture with how your IMU is mounted. [Sensors](sensors.md#how-the-imu-is-mounted) explains it.
 3. Leave the rest as it is for the first run. For narrow or indoor places, see [What to change first](settings.md#what-to-change-first).
 4. If the recording ended exactly where it started, you may turn on **Force closure**. See [Forcing the closure](settings.md#forcing-the-closure).
 5. Click **OK**.
@@ -74,7 +74,7 @@ important step, use **File → Save map as…** instead, to keep them all:
 
 1. **Tools → Georeference…**
 2. Choose the **coordinate system**, the same as that of your control points. **Automatic** takes the UTM zone.
-3. Choose the **units**.
+3. The system decides the **units**; if you have control points, theirs do.
 4. Enter the **antenna from lidar**: how far the GPS antenna is from the lidar, along the lidar's axes. Without it, heights are off by
    that much.
 5. Click **OK**.
