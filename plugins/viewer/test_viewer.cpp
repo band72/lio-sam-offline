@@ -496,6 +496,7 @@ class ViewerTest : public QObject {
       return (t[50].position - (t[0].position + t[100].position) / 2).norm();
     };
     const auto text = [&] { return w.statusBar()->currentMessage(); };
+    QCOMPARE(w.findChild<QPushButton*>("moveWhole")->text(), QString("Best fit map"));
     QVERIFY(!pressable(w, "moveWhole"));
     addThree(w);
     QVERIFY(pressable(w, "moveWhole") && !pressable(w, "reset"));
@@ -3062,20 +3063,26 @@ class ViewerTest : public QObject {
     QVERIFY(texts.contains("<b>Color by</b>"));
   }
 
-  void putsCheckAdjustAndResetOnOneLine() {
+  void stacksTheLandmarkButtonsInPairs() {
     MainWindow w;
     w.resize(1400, 900);
     w.show();
     QVERIFY(QTest::qWaitForWindowExposed(&w));
-    auto* check = w.findChild<QPushButton*>("checkOnly");
-    auto* adjust = w.findChild<QPushButton*>("adjust");
-    auto* reset = w.findChild<QPushButton*>("reset");
-    QVERIFY(check && adjust && reset);
-    QCOMPARE(adjust->y(), check->y());
-    QCOMPARE(reset->y(), check->y());
-    QVERIFY(check->x() < adjust->x() && adjust->x() < reset->x());
-    for (const auto* b : {check, adjust, reset}) QVERIFY2(b->width() >= b->sizeHint().width(), qPrintable(b->text()));
-    if (const auto path = qEnvironmentVariable("LANDMARK_SHOT"); !path.isEmpty()) check->parentWidget()->grab().save(path);
+    const auto named = [&](const char* name) { return w.findChild<QPushButton*>(name); };
+    int above = -1;
+    for (const auto& [left, right] : {std::pair{"placeLandmark", "importLandmarks"},
+                                      {"editLandmark", "removeLandmark"},
+                                      {"checkOnly", "reset"},
+                                      {"adjust", "moveWhole"}}) {
+      const auto *l = named(left), *r = named(right);
+      QVERIFY2(l && r, left);
+      QCOMPARE(r->y(), l->y());
+      QVERIFY2(l->y() > above && r->x() > l->x(), left);
+      QVERIFY2(l->width() >= l->sizeHint().width() && r->width() >= r->sizeHint().width(), left);
+      above = l->y();
+    }
+    if (const auto path = qEnvironmentVariable("LANDMARK_SHOT"); !path.isEmpty())
+      named("adjust")->parentWidget()->grab().save(path);
   }
 
   void runUsesChangedSettings() {

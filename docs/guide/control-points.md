@@ -97,14 +97,14 @@ The differences are surveyed minus mapped. In the [error table](report.md#trajec
 Maps from older versions do not hold their loop closures: **Run** again to draw them. On the command line:
 `lio-sam-offline export MAP --out lines.dxf --control-lines yes`.
 
-## 5. Last step: move the whole map to control
-When you have finished editing and correcting, click **Last step: move whole map to control**. It shifts and turns the finished map
+## 5. Best fit map, the last step
+When you have finished editing and correcting, click **Best fit map**. It shifts and turns the finished map
 as a whole onto the surveyed points. It does not bend the path, so the shape you have made stays exactly as it is. The table then
 shows what is left at each point, and so does the [report](report.md).
 
 - **How it differs from Adjust map:** Adjust also shifts and turns the map first, but then bends the path to the points. Use Adjust to
   correct the path, and this at the end, for example after moving a part by hand or correcting the path to a reference.
-- If you click **Adjust map** after it, the path is bent again. Repeat the last step then, if you still want it.
+- If you click **Adjust map** after it, the path is bent again. Press **Best fit map** again then, if you still want it.
 - It turns the map only as seen from above. The map stays level, because gravity has leveled it.
 - It uses the points with H or V ticked, as Adjust does. Check points are left out, so they stay a fair test.
 - Two points with H, more than 1 m apart, say where the map is and which way it points. If the map is placed already, one point is

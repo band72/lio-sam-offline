@@ -84,7 +84,7 @@ ShiftPanel::ShiftPanel(QWidget* parent) : QWidget(parent) {
   auto_ = new QCheckBox("Open this after each correction");
   auto_->setObjectName("shiftAuto");
   auto_->setChecked(true);
-  auto_->setToolTip("After Adjust map, the last step, Georeference and correcting the path to a reference");
+  auto_->setToolTip("After Adjust map, Best fit map, Georeference and correcting the path to a reference");
   controls->addWidget(auto_, line + 1, 0, 1, 2);
 
   auto* right = new QVBoxLayout;

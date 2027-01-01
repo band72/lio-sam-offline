@@ -6,7 +6,6 @@
 #include <QEvent>
 #include <QFormLayout>
 #include <QGridLayout>
-#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -64,18 +63,19 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   check_->setCheckable(true);
   adjust_ = button("adjust", "Adjust map", "Bend the path so that landmarks meet their surveyed coordinates");
   reset_ = button("reset", "Reset", "Go back to the map as opened. Landmarks are kept.");
-  whole_ = button("moveWhole", "Last step: move whole map to control",
-                  "After editing and correcting: shifts and turns the finished map as a whole onto the surveyed points, without "
-                  "bending it. The table then shows what is left at each point. Adjust map would bend it again.");
+  whole_ =
+      button("moveWhole", "Best fit map",
+             "Last, after editing and correcting: shifts and turns the finished map as a whole onto the surveyed points, without "
+             "bending it. The table then shows what is left at each point. Adjust map would bend it again.");
   auto* grid = new QGridLayout;
   grid->addWidget(place_, 0, 0);
   grid->addWidget(import_, 0, 1);
   grid->addWidget(edit_, 1, 0);
   grid->addWidget(remove_, 1, 1);
-  auto* three = new QHBoxLayout;
-  for (auto* b : {check_, adjust_, reset_}) three->addWidget(b);
-  grid->addLayout(three, 2, 0, 1, 2);
-  grid->addWidget(whole_, 3, 0, 1, 2);
+  grid->addWidget(check_, 2, 0);
+  grid->addWidget(reset_, 2, 1);
+  grid->addWidget(adjust_, 3, 0);
+  grid->addWidget(whole_, 3, 1);
   column->addLayout(grid);
   hint_ = new QLabel;
   hint_->setObjectName("landmarkHint");
