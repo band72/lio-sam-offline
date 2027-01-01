@@ -114,6 +114,61 @@ TEST(ImuVisual, ReadsTheRecording) {
   std::filesystem::remove(path);
 }
 
+// Like drive(), with Gaussian noise of `sigma` and a push of `pull`, at `hz`.
+std::vector<ImuSample> noisy(const Eigen::Matrix3d& turn, double stillFor, double pullFor, double pull, double sigma,
+                             unsigned seed, int hz = 100) {
+  std::mt19937 random(seed);
+  std::normal_distribution<double> noise(0, sigma);
+  std::vector<ImuSample> out;
+  const int still = int(stillFor * hz), all = int((stillFor + pullFor) * hz);
+  for (int i = 0; i < all; ++i) {
+    ImuSample s;
+    s.stampNs = 1'000'000'000'000LL + std::int64_t(i) * (1'000'000'000LL / hz);
+    const Eigen::Vector3d inVehicle(i < still ? 0.0 : pull, 0, 9.81);
+    s.linearAcceleration = turn.transpose() * inVehicle + Eigen::Vector3d(noise(random), noise(random), noise(random));
+    out.push_back(s);
+  }
+  return out;
+}
+
+double degreesOff(const Eigen::Matrix3d& a, const Eigen::Matrix3d& b) {
+  return Eigen::AngleAxisd(a * b.transpose()).angle() * 180 / M_PI;
+}
+
+// A gentle, steady pull-away looks as calm as standing still; the still stretch must still come before it.
+TEST(ImuVisual, FindsAGentlePullAwayInNoise) {
+  for (unsigned seed = 1; seed <= 8; ++seed) {
+    const auto t = traceOf(noisy(turnedMount(), 3, 5, 0.8, 0.1, seed), false, 9.81);
+    const ImuStretch still = findStill(t), away = findPullingAway(t, still);
+    ASSERT_FALSE(still.empty()) << seed;
+    EXPECT_LE(t.seconds[still.to - 1], 3.0) << seed;
+    const auto s = solveMounting(t, still, away);
+    ASSERT_EQ(s.problem, "") << seed;
+    EXPECT_LT(degreesOff(s.rot, turnedMount()), 2.0) << seed;
+  }
+  const auto t = traceOf(noisy(turnedMount(), 3, 3, 1.5, 0.3, 9, 200), false, 9.81);
+  const ImuStretch still = findStill(t);
+  EXPECT_LE(t.seconds[still.to - 1], 3.0);
+  EXPECT_LT(degreesOff(solveMounting(t, still, findPullingAway(t, still)).rot, turnedMount()), 2.0);
+}
+
+// Noise alone is no push: the search goes on to the real one.
+TEST(ImuVisual, NoiseIsNoPush) {
+  const auto t = traceOf(noisy(turnedMount(), 20, 2, 1.5, 0.3, 3), false, 9.81);
+  const ImuStretch still = findStill(t), away = findPullingAway(t, still);
+  ASSERT_FALSE(away.empty());
+  EXPECT_GE(t.seconds[away.from], 19.9);
+  EXPECT_EQ(solveMounting(t, still, away).problem, "");
+}
+
+TEST(ImuVisual, RefusesAGravityThatCannotBe) {
+  ImuSample s;
+  s.linearAcceleration = Eigen::Vector3d(0, 0, 1);
+  EXPECT_THROW(traceOf({s}, true, 0), std::runtime_error);
+  EXPECT_THROW(traceOf({s}, true, std::nan("")), std::runtime_error);
+  EXPECT_NO_THROW(traceOf({s}, false, std::nan("")));  // not used
+}
+
 TEST(ImuVisual, RoundsWithoutMinusZero) {
   const auto s = solve(traceOf(drive(turnedMount()), false, 9.81));
   for (int i = 0; i < 9; ++i) {

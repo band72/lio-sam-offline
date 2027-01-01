@@ -46,6 +46,7 @@ class ImuVisualDialog : public QDialog {
   QPushButton *playButton_, *use_, *copy_;
   QRadioButton *markStill_, *markPull_;
   QCheckBox* round_;
+  bool roundWanted_ = true;
   QComboBox* using_;
   QLabel *now_, *words_, *matrices_;
 };

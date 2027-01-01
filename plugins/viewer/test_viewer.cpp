@@ -1684,7 +1684,7 @@ class ViewerTest : public QObject {
     d.setRecording(moving);
     auto* visual = open(d);
     QVERIFY(visual && visual->isVisible());
-    auto* words = visual->findChild<QLabel*>("imuWords");
+    auto* words = visual->findChild<QLabel*>("imuVisualWords");
     QVERIFY2(words->text().contains("x left; y up; z forward"), qPrintable(words->text()));
     QVERIFY(visual->findChild<QCheckBox*>("imuRound")->isChecked());
     // The slider shows what was measured then, in the lidar's axes.
@@ -1693,20 +1693,33 @@ class ViewerTest : public QObject {
     time->setValue(400);
     QVERIFY2(now->text().contains("turning left"), qPrintable(now->text()));
     QVERIFY2(now->text().contains("forward 1.50"), qPrintable(now->text()));
+    // Marking by hand: a "pull" where it stood still is no push; marking still again finds the real pull again.
+    auto* plot = visual->findChild<QWidget*>("imuPlot");
+    const auto drag = [&](double from, double to) {
+      const auto x = [&](double s) { return int(40 + (plot->width() - 46) * s / 4.99); };
+      QTest::mousePress(plot, Qt::LeftButton, {}, QPoint(x(from), plot->height() / 2));
+      QTest::mouseRelease(plot, Qt::LeftButton, {}, QPoint(x(to), plot->height() / 2));
+    };
+    visual->findChild<QRadioButton*>("markPull")->setChecked(true);
+    drag(1.2, 2.2);
+    QVERIFY2(words->text().contains("no push across gravity"), qPrintable(words->text()));
+    visual->findChild<QRadioButton*>("markStill")->setChecked(true);
+    drag(0.2, 1.2);
+    QVERIFY2(words->text().contains("x left; y up; z forward"), qPrintable(words->text()));
     visual->findChild<QPushButton*>("imuCopy")->click();
     QVERIFY(QApplication::clipboard()->text().contains("extrinsicRot: [0, 0, 1, 1, 0, 0, 0, 1, 0]"));
     visual->findChild<QPushButton*>("imuUse")->click();
     QVERIFY(!visual->isVisible());
     QCOMPARE(d.findChild<QLineEdit*>("extrinsicRot")->text(), QString("0, 0, 1, 1, 0, 0, 0, 1, 0"));
     QCOMPARE(d.findChild<QLineEdit*>("extrinsicRPY")->text(), QString("0, 1, 0, 0, 0, 1, 1, 0, 0"));
-    QVERIFY(d.findChild<QLabel*>("imuWords")->text().contains("x left; y up; z forward"));
+    QVERIFY(d.findChild<ImuView*>("imuView")->findChild<QLabel*>("imuWords")->text().contains("x left; y up; z forward"));
 
     SettingsDialog calm(Config{}, Config{});  // never pulls away: nothing to use
     calm.setRecording(still);
     auto* nothing = open(calm);
     QVERIFY(nothing);
     QVERIFY(!nothing->findChild<QPushButton*>("imuUse")->isEnabled());
-    QVERIFY(nothing->findChild<QLabel*>("imuWords")->text().contains("no push"));
+    QVERIFY(nothing->findChild<QLabel*>("imuVisualWords")->text().contains("no push"));
 
     SettingsDialog none(Config{}, Config{});  // no recording: says what to do
     emit none.findChild<ImuView*>("imuView")->pictureClicked();

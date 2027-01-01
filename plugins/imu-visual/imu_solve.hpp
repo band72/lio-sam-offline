@@ -39,9 +39,9 @@ ImuTrace traceOf(const std::vector<ImuSample>& samples, bool inG, double gravity
 // The first `seconds` of the recording's IMU topic. Throws std::runtime_error if it cannot be read or has no IMU there.
 ImuTrace readImuTrace(const std::string& recording, const std::string& topic, bool inG, double gravity, double seconds = 120);
 
-// The calmest second.
+// The earliest calm second with a push after it, else the calmest.
 ImuStretch findStill(const ImuTrace& t);
-// The first half second after `still` with a clear push across gravity (over 0.3 m/s²), or an empty stretch.
+// The first second after `still` with a clear push across gravity (over 0.3 m/s², smoothed), or an empty stretch.
 ImuStretch findPullingAway(const ImuTrace& t, const ImuStretch& still);
 SolvedMounting solveMounting(const ImuTrace& t, const ImuStretch& still, const ImuStretch& away);
 

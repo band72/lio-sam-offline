@@ -51,6 +51,8 @@ bool snap(const Eigen::Vector3d& v, Eigen::Vector3d& out) {
 }  // namespace
 
 ImuTrace traceOf(const std::vector<ImuSample>& samples, bool inG, double gravity) {
+  if (inG && !(std::isfinite(gravity) && gravity > 0))
+    throw std::runtime_error("Gravity must be a number above 0 to turn readings in g into m/s².");
   ImuTrace t;
   for (const auto& s : samples) {
     t.seconds.push_back(double(s.stampNs - samples.front().stampNs) * 1e-9);
@@ -77,36 +79,43 @@ ImuTrace readImuTrace(const std::string& recording, const std::string& topic, bo
 }
 
 ImuStretch findStill(const ImuTrace& t) {
-  ImuStretch best;
-  double calmest = std::numeric_limits<double>::infinity();
-  if (t.seconds.empty()) return best;
+  if (t.seconds.empty()) return {};
+  // How restless a second is: the spread of the acceleration in every direction, and any turning. A steady push looks
+  // as calm as standing still, so the earliest calm second is taken, not the calmest: a recording starts standing.
+  std::vector<std::pair<ImuStretch, double>> seconds;
   for (double from = 0; from + 1 <= t.seconds.back() + 1e-9; from += 0.1) {
     const ImuStretch s{at(t, from), at(t, from + 1)};
     if (s.to - s.from < 2) continue;
-    double sum = 0, squares = 0;
-    for (std::size_t i = s.from; i < s.to; ++i) {
-      const double n = t.acceleration[i].norm();
-      sum += n, squares += n * n;
-    }
-    const double count = double(s.to - s.from), variance = squares / count - std::pow(sum / count, 2);
-    if (variance < calmest - 1e-12) calmest = variance, best = s;
+    const Eigen::Vector3d mean = meanOf(t.acceleration, s);
+    double score = 0;
+    for (std::size_t i = s.from; i < s.to; ++i)
+      score += (t.acceleration[i] - mean).squaredNorm() + 100 * t.angularVelocity[i].squaredNorm();
+    seconds.emplace_back(s, score / double(s.to - s.from));
   }
-  if (best.empty()) best = {0, t.seconds.size()};  // shorter than a second: all of it
-  return best;
+  if (seconds.empty()) return {0, t.seconds.size()};  // shorter than a second: all of it
+  const auto calmest =
+      std::min_element(seconds.begin(), seconds.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+  for (const auto& [s, score] : seconds)
+    if (score <= 2 * calmest->second + 1e-4) return findPullingAway(t, s).empty() ? calmest->first : s;
+  return calmest->first;
 }
 
 ImuStretch findPullingAway(const ImuTrace& t, const ImuStretch& still) {
   if (still.empty()) return {};
   const Eigen::Vector3d rest = meanOf(t.acceleration, still), up = rest.normalized();
-  // From the first reading of a run of 0.05 s that all push across gravity, for half a second.
+  const auto push = [&](const ImuStretch& s) { return across(meanOf(t.acceleration, s) - rest, up).norm(); };
+  // The readings are smoothed over the last 0.15 s. From the first of 0.1 s of them that push across gravity, for a
+  // second, if the push holds over it; otherwise the search goes on.
   std::size_t run = 0;
   for (std::size_t i = still.to; i < t.seconds.size(); ++i) {
-    run = across(t.acceleration[i] - rest, up).norm() > 0.3 ? run + 1 : 0;
+    const ImuStretch near{std::max(still.to, at(t, t.seconds[i] - 0.15)), i + 1};
+    run = push(near) > 0.3 ? run + 1 : 0;
     if (run == 0) continue;
     const std::size_t first = i + 1 - run;
-    if (t.seconds[i] - t.seconds[first] < 0.05) continue;
-    const ImuStretch s{first, at(t, t.seconds[first] + 0.5)};
-    return s.to - s.from >= 2 ? s : ImuStretch{};
+    if (t.seconds[i] - t.seconds[first] < 0.1) continue;
+    const ImuStretch s{first, at(t, t.seconds[first] + 1)};
+    if (s.to - s.from >= 2 && push(s) > 0.25) return s;
+    run = 0;
   }
   return {};
 }

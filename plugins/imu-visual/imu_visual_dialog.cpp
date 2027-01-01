@@ -185,7 +185,7 @@ ImuVisualDialog::ImuVisualDialog(ImuTrace trace, const Mounting& page, QWidget* 
 
   auto* result = new QVBoxLayout;
   words_ = new QLabel;
-  words_->setObjectName("imuWords");
+  words_->setObjectName("imuVisualWords");
   words_->setWordWrap(true);
   matrices_ = new QLabel;
   matrices_->setObjectName("imuMatrices");
@@ -250,12 +250,20 @@ ImuVisualDialog::ImuVisualDialog(ImuTrace trace, const Mounting& page, QWidget* 
     }
   });
   connect(time_, &QSlider::valueChanged, this, &ImuVisualDialog::showTime);
-  connect(round_, &QCheckBox::toggled, this, &ImuVisualDialog::solve);
+  connect(round_, &QCheckBox::clicked, this, [this](bool on) {
+    roundWanted_ = on;
+    solve();
+  });
   connect(using_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ImuVisualDialog::showTime);
   plot_->onPicked = [this](std::size_t i) { time_->setValue(int(i)); };
   plot_->onMarked = [this](ImuStretch s) {
-    (markStill_->isChecked() ? still_ : away_) = s;
-    if (markStill_->isChecked()) markPull_->setChecked(true);  // the next to mark
+    if (markStill_->isChecked()) {
+      still_ = s;
+      away_ = findPullingAway(trace_, still_);  // after the new still stretch
+      markPull_->setChecked(true);              // the next to mark, if that is wrong too
+    } else {
+      away_ = s;
+    }
     solve();
   };
   connect(close, &QPushButton::clicked, this, &QDialog::reject);
@@ -275,7 +283,6 @@ ImuVisualDialog::ImuVisualDialog(ImuTrace trace, const Mounting& page, QWidget* 
   still_ = findStill(trace_);
   away_ = findPullingAway(trace_, still_);
   solved_ = solveMounting(trace_, still_, away_);
-  round_->setChecked(solved_.canRound);  // solves
   solve();
   time_->setValue(away_.empty() ? int(still_.from) : int(away_.from));
   showTime();
@@ -292,7 +299,7 @@ Eigen::Matrix3d ImuVisualDialog::shownRot() const {
 void ImuVisualDialog::solve() {
   solved_ = solveMounting(trace_, still_, away_);
   round_->setEnabled(solved_.canRound);
-  if (!solved_.canRound && round_->isChecked()) round_->setChecked(false);  // solves again
+  round_->setChecked(solved_.canRound && roundWanted_);  // back on once it can be, unless it was turned off
   const bool ok = solved_.problem.empty();
   use_->setEnabled(ok);
   copy_->setEnabled(ok);

@@ -11,8 +11,10 @@ another orientation than the lidar. Opened by a click on the car on the IMU page
 How to use it: [docs/guide/sensors.md](../../docs/guide/sensors.md#solve-it-from-a-recording-imu-visual).
 
 ## How it solves
-- Standing still, the accelerometer reads gravity: its mean direction over the calmest second is **up**.
-- Pulling away adds a push across gravity: its mean over the first half second with more than 0.3 m/s² is **forward**.
+- Standing still, the accelerometer reads gravity: its mean direction over the earliest calm second (little spread in any
+  direction, no turning) that has a push after it is **up**.
+- Pulling away adds a push across gravity: its mean over the first second that holds more than 0.3 m/s² (smoothed over
+  0.15 s) is **forward**. Noise alone does not count.
 - The rows of `extrinsicRot` are forward, left (up × forward) and up in the IMU's axes, so `extrinsicRot` × a reading at rest
   is (0, 0, g). `extrinsicRPY` is its transpose, as in [imu-vision](../imu-vision/README.md#which-way-round).
 - When both directions are within 10° of an axis, rounding to right angles is offered.
