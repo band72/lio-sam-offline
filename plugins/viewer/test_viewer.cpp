@@ -3005,6 +3005,23 @@ class ViewerTest : public QObject {
     QVERIFY(text.contains("20 lidar scans") && text.contains("In 2 files"));
   }
 
+  void setsTheVehicleBoxAndGpsInTheSettings() {
+    SettingsDialog dialog(Config{}, Config{});
+    auto* box = dialog.findChild<QLineEdit*>("selfBox");
+    auto* gps = dialog.findChild<QCheckBox*>("gpsFactors");
+    auto* topic = dialog.findChild<QLineEdit*>("gpsFixTopic");
+    QVERIFY(box && gps && topic);
+    for (const char* name : {"useGpsElevation", "gpsCovThreshold", "gpsSampleDistance", "gpsAntenna"})
+      QVERIFY2(dialog.findChild<QWidget*>(name), name);
+    box->setText("-1, 3.5, -1.2, 1.2, -1, 0.3");
+    gps->setChecked(true);
+    topic->setText("/gnss1/fix");
+    const Config c = dialog.config();
+    QCOMPARE(c.selfBox[1], 3.5);
+    QVERIFY(c.gpsFactors);
+    QCOMPARE(c.gpsFixTopic, std::string("/gnss1/fix"));
+  }
+
   void runUsesChangedSettings() {
     MainWindow w;
     QVERIFY(!enabled(w, "settings"));

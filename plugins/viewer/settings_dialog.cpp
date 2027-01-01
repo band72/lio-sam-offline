@@ -229,6 +229,10 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   whole(AT(downsampleRate), "Use every n-th ring", "1 uses all of them.");
   real(AT(lidarMinRange), "Nearest point (m)", "Drops points closer than this, such as the vehicle or operator.");
   real(AT(lidarMaxRange), "Farthest point (m)", "Drops points farther than this.");
+  matrix(
+      AT(selfBox), "Box around the vehicle (m)",
+      "Points inside are the vehicle or whoever carries the scanner, and are dropped by Run and Clean map: x from, x to, y from, "
+      "y to, z from, z to, as the lidar sees it. All 0 drops none.");
   real(AT(edgeThreshold), "Edge threshold", "Points rougher than this count as edges.");
   real(AT(surfThreshold), "Surface threshold", "Points smoother than this count as surfaces.");
   whole(AT(edgeFeatureMinValidNum), "Fewest edge points", "A scan with fewer is not matched to the map.");
@@ -277,6 +281,15 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
     put("extrinsicRot", m.rot);
     put("extrinsicRPY", m.rpy);
   });
+
+  page("GPS");
+  yes(AT(gpsFactors), "Use GPS while mapping",
+      "Holds the path to the recording's GPS fixes, which limits drift. It is no more accurate than the GPS.");
+  text(AT(gpsFixTopic), "Topic", "The recording's GPS fix topic (NavSatFix).");
+  yes(AT(useGpsElevation), "Use GPS heights too", "GPS heights are usually much worse than its positions.");
+  real(AT(gpsCovThreshold), "Largest variance accepted (m²)", "Fixes less certain than this are left out.");
+  real(AT(gpsSampleDistance), "One fix every (m)", "Distance travelled between the fixes that are used.");
+  matrix(AT(gpsAntenna), "Antenna position from lidar (m)", "x, y, z");
 
   page("Limits");
   real(AT(z_tollerance), "Height limit (m)", "Keeps the path within this of its starting height. 1000 means no limit.");

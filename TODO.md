@@ -17,6 +17,17 @@ Goal: one ROS-free Linux command that turns a recorded bag into a repeatable sur
 - Stay on **GTSAM 4.2** to match LIO-SAM-V2. GTSAM 4.3 is a separate, later task.
 - No ROS 2 at runtime. ROS 2 is needed only to record the LIO-SAM-V2 baseline in Phase 1.
 
+## Next (recommended 2026-12-31)
+Test what is there on real data before adding features. In this order:
+
+- [ ] Process the Ouster drive again with GPS inside SLAM turned on: the first real test of that and of the SLAM log. Compare with
+      the map made without, above all where the drive comes back to the same place
+- [ ] Record a small site as two separate, overlapping drives, with RTK GPS if there is one, and survey at least 20 check points that
+      can be recognised in the scans (painted marks, building corners). This tests merging and gives a first real accuracy figure.
+      The sample dataset cannot: its points come from the map itself
+- [ ] Keep the box around the vehicle (`selfBox`) in the rig's settings file, so that it is not typed in before each cleaning
+- [ ] Find the building corners still missed or inaccurate (9 of 29), then draw a plan of the walls
+
 ## Phase 1: Baseline
 The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Velodyne** data: its points have `ring` (uint16) and `time` fields. LIO-SAM-V2 never reads the `sensor:` setting and always assumes Ouster, so it cannot read this bag correctly as is.
 
@@ -149,7 +160,7 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 ## Later
 - [x] Install for one user, with a desktop icon (`install-local.sh`)
 - [ ] Packaging: `.deb` and/or AppImage
-- [ ] GPS factor inside the optimizer. The start of the path must then be free to move (`addKeyframe()` holds it). It needs a NavSatFix-to-local conversion, which LIO-SAM-V2 leaves to an external node that it does not launch
+- [x] GPS factor inside the optimizer, off by default ([plugins/gps-slam/](plugins/gps-slam/README.md)). Not yet run on a real recording
 - [ ] `THIRD_PARTY_NOTICES.md` (GTSAM BSD, PCL BSD, OpenCV Apache-2.0, Eigen MPL2, PROJ MIT, laz-perf Apache-2.0, Qt LGPL if used)
 - [x] [User guide](docs/guide/README.md)
 - [ ] Migration note for LIO-SAM-V2 users
