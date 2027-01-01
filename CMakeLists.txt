@@ -157,7 +157,7 @@ if(BUILD_TESTING)
   target_compile_options(lio_sam_tests PRIVATE ${LIO_SAM_WARNINGS})
   # The tests of the command line run the program.
   add_dependencies(lio_sam_tests lio-sam-offline)
-  set_source_files_properties(tests/test_localize.cpp tests/test_localize_las.cpp PROPERTIES COMPILE_DEFINITIONS
+  set_source_files_properties(tests/test_localize.cpp tests/test_localize_las.cpp tests/test_units.cpp PROPERTIES COMPILE_DEFINITIONS
     "LIO_SAM_PROGRAM=\"$<TARGET_FILE:lio-sam-offline>\"")
   gtest_discover_tests(lio_sam_tests)
 

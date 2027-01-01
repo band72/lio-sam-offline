@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "map_unit.hpp"
 #include "clean.hpp"
 #include "lio_sam_offline/audit.hpp"
 #include "localize_las.hpp"
@@ -100,7 +101,7 @@ constexpr const char* kLocalizeHelp =
     "  --scale yes           also solve for a horizontal scale; takes 3 points with x and y, without it 2\n"
     "  --again yes           localize a map that already has been\n"
     "  --epsg CODE           the system of the --control points, if it is a named one other than the map's\n"
-    "  --units UNITS         of the files: meters, us-survey-feet or system\n"
+    "  --units UNITS         of the input files: meters, us-survey-feet or system. A map is not converted\n"
     "  --by NAME, --reason TEXT   for the audit trail\n";
 
 volatile std::sig_atomic_t interrupted = 0;
@@ -222,9 +223,11 @@ std::vector<GnssFix> readFixes(const std::string& bag, const Options& options) {
   return fixes;
 }
 
-void applyUnits(const Options& options, Map& map) {
-  if (options.count("--units")) map.units = unitsFrom(get(options, "--units"));
+// --units says what is in the files read. A map's own unit comes from its source and is not converted.
+Units statedUnits(const Options& options) {
+  return options.count("--units") ? unitsFrom(get(options, "--units")) : Units::System;
 }
+void checkUnits(const Options& options, const Map& map) { requireUnit(map, statedUnits(options)); }
 
 void print(const GpsFit& f, const LengthUnit& unit) {
   const char* m = unit.label;
@@ -238,8 +241,8 @@ int placeWithGps(const std::string& map, const std::string& bag, const Options& 
   const std::string out = get(options, "--out");
   checkOutputFolder(out);
   Map from = openMap(map);
-  applyUnits(options, from);
   auto result = georeference(from, readFixes(bag, options), epsgOf(options), antennaOf(options));
+  checkUnits(options, result.map);
   const Eigen::Vector3d antenna = antennaOf(options);
   result.map.audit = from.audit;
   record(result.map.audit,
@@ -261,10 +264,10 @@ int placeWithGps(const std::string& map, const std::string& bag, const Options& 
 Map openWithControl(const std::string& path, const Options& options) {
   const std::string control = get(options, "--control");
   Map map = openMap(path);
-  applyUnits(options, map);
+  if (control.empty()) checkUnits(options, map);
   if (!control.empty()) {
     const Map before = map;
-    importControl(map, control, epsgOf(options), map.units);
+    importControl(map, control, epsgOf(options), options.count("--units") ? statedUnits(options) : map.units);
     record(map.audit, noteOf(options, "landmarks", describeLandmarkChange(before, map), fingerprint(control)));
   } else if (options.count("--epsg"))
     throw std::runtime_error("--epsg says which system the --control points are in; without them, use export or georeference");
@@ -314,16 +317,20 @@ int localizeMap(const std::string& path, const Options& options) {
       throw std::runtime_error(std::string(name) + ": only yes is possible");
   checkOutputFolder(out);
   Map map = openMap(path);
-  applyUnits(options, map);
   LocalizeOptions o;
   o.scale = options.count("--scale") > 0, o.again = options.count("--again") > 0, o.epsg = epsgOf(options);
-  const double meters = unitOf(map.units, o.epsg ? o.epsg : map.epsg).meters;
+  // The source points are in the map's coordinates. The targets are the survey's, and their unit becomes the map's.
+  const double inMap = unitOf(map.units, map.epsg).meters;
+  const Units stated = options.count("--units") ? statedUnits(options) : map.units;
+  const double meters = unitOf(stated, o.epsg ? o.epsg : map.epsg).meters;
   std::vector<AuditFile> files = fingerprint(control);
   if (!source.empty()) {  // in the map's own coordinates, so in its own unit
-    o.sources = readLandmarks(source, unitOf(map.units, map.epsg).meters);
+    o.sources = readLandmarks(source, inMap);
     files.push_back(fingerprintFile(source));
   }
-  const LocalizePlan plan = planLocalization(map, readLandmarks(control, meters), o);
+  const auto targets = readLandmarks(control, meters);
+  map.units = unitsAfterControl(stated, o.epsg ? o.epsg : map.epsg);
+  const LocalizePlan plan = planLocalization(map, targets, o);
   Map result = applyLocalization(map, plan);
   result.audit = map.audit;
   std::string details = describeLocalization(plan, {1, "m", "meters"});  // the trail is in meters
@@ -449,7 +456,7 @@ double offsetOf(const Map& map, const Track& reference, const Options& options) 
 
 int report(const std::string& path, const Options& options) {
   Map map = openMap(path);
-  applyUnits(options, map);
+  checkUnits(options, map);
   ReportDetails d;
   d.project = get(options, "--project"), d.client = get(options, "--client"), d.surveyor = get(options, "--surveyor"),
   d.notes = get(options, "--notes");
@@ -597,7 +604,10 @@ int exportTo(const std::string& path, const Options& options) {
   if (control && (closed || options.count("--positions")))
     throw std::runtime_error("--control-lines draws the keyframes; leave out --positions and --close-outline");
   Map map = track ? openPath(path) : openMap(path);
-  applyUnits(options, map);
+  if (track && options.count("--units"))
+    map.units = statedUnits(options);  // a path file has no map: this is what to write
+  else
+    checkUnits(options, map);
   if (const int epsg = epsgOf(options)) {
     if (!map.origin)
       throw std::runtime_error(
@@ -858,9 +868,13 @@ int run(const std::vector<std::string>& args) {
                : -1;
   if (has("--config") == has("--sensor")) return -1;
   const auto settings = [&] {
+    if (has("--units") && unitOf(unitsFrom(options["--units"]), 0).meters != 1)
+      throw std::runtime_error("a rosbag map is in meters: give survey control or a coordinate system in feet instead");
     Config config = has("--config") ? load(options["--config"]) : presetConfig(options["--sensor"]);
     if (!has("--config")) findTopics(args[args[0] == "rebuild" ? 2 : 1], config);
-    if (has("--units")) config.units = unitsFrom(options["--units"]);
+    if (unitOf(config.units, 0).meters != 1)
+      std::fprintf(stderr, "The settings file's units are not used: a rosbag map is in meters.\n");
+    config.units = Units::System;
     return config;
   };
   if (args[0] == "rebuild")

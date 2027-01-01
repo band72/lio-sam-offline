@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 #include "coordinates.hpp"
 #include "georeference.hpp"
@@ -78,4 +79,45 @@ TEST(Units, ASystemGivenLaterKeepsTheControlUnit) {
 TEST(Units, WritesALength) {
   EXPECT_EQ(lengthText(0.5, unitOf(Units::UsSurveyFeet, 0), 3), "1.640 US ft");
   EXPECT_EQ(lengthText(0.5, unitOf(Units::Meters, 0), 2), "0.50 m");
+}
+
+namespace {
+
+// The program's exit status; its output goes to `said`.
+int run(const std::string& arguments, std::string& said) {
+  const auto out = (std::filesystem::temp_directory_path() / "lio_units_said").string();
+  const int status = std::system((std::string("\"") + LIO_SAM_PROGRAM + "\" " + arguments + " > \"" + out + "\" 2>&1").c_str());
+  std::stringstream text;
+  text << std::ifstream(out).rdbuf();
+  said = text.str();
+  return status;
+}
+
+}  // namespace
+
+TEST(UnitsCommandLine, StatesInputUnitsAndNeverConvertsAMap) {
+  const auto dir = std::filesystem::temp_directory_path() / "lio_units_cli";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const auto at = [&](const char* name) { return "\"" + (dir / name).string() + "\""; };
+  Map map;
+  map.cloud.reset(new MapCloud);
+  map.cloud->push_back({});
+  map.trajectory.resize(2);
+  map.trajectory[1].position = {30, 0, 0}, map.trajectory[1].time = 1;
+  map.sizes = {{1, 0}, {0, 0}};
+  map.landmarks = {{"F1", {{0, {0, 0, 0}}}, {}}, {"F2", {{1, {0, 0, 0}}}, {}}};
+  saveMap(map, (dir / "map").string());
+  std::ofstream(dir / "feet.csv") << "F1,100,200,30\nF2,198.425,200,30\n";
+  std::string said;
+
+  EXPECT_NE(run("process nothing.mcap --sensor ouster/os64 --out " + at("p") + " --units us-survey-feet", said), 0);
+  EXPECT_NE(said.find("a rosbag map is in meters"), std::string::npos) << said;
+  EXPECT_NE(run("export " + at("map") + " --out " + at("a.ply") + " --units us-survey-feet", said), 0);
+  EXPECT_NE(said.find("is not converted"), std::string::npos) << said;
+  EXPECT_EQ(run("export " + at("map") + " --out " + at("b.ply") + " --units meters", said), 0) << said;
+  ASSERT_EQ(run("adjust " + at("map") + " --control " + at("feet.csv") + " --units us-survey-feet --out " + at("f"), said), 0)
+      << said;
+  EXPECT_EQ(openMap((dir / "f").string()).units, Units::UsSurveyFeet);
+  std::filesystem::remove_all(dir);
 }
