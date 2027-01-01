@@ -200,7 +200,7 @@ void MainWindow::showAbout() {
                                   "<br>Built with Qt " + qVersion() +
                                   "</p><p>Makes survey maps from lidar and IMU recordings, without ROS.</p>"
                                   "<p>Developed by DS.Banks</p>"
-                                  "<p>Based on LIO-SAM by Tixiao Shan and others (BSD 3-Clause). New code: MIT licence.</p>",
+                                  "<p>Based on LIO-SAM by Tixiao Shan and others (BSD 3-Clause). New code: MIT license.</p>",
                               QMessageBox::Ok, this);
   box->setObjectName("aboutBox");
   box->setTextInteractionFlags(Qt::TextBrowserInteraction);  // to copy the version into a report

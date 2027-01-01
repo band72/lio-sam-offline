@@ -61,7 +61,7 @@ void MainWindow::placeAreaTool() {
     for (const auto& p : *map_.cloud) floor = std::min(floor, p.z);
   // A LAS or LAZ file is checked in its own unit, also one that is not shown, such as the international foot.
   LengthUnit counts = unit();
-  if (map_.las && std::abs(map_.las->horizontal - counts.metres) > 1e-10) counts = {map_.las->horizontal, "ft", "feet"};
+  if (map_.las && std::abs(map_.las->horizontal - counts.meters) > 1e-10) counts = {map_.las->horizontal, "ft", "feet"};
   area_->setMap(map_.origin, counts, floor == std::numeric_limits<float>::max() ? 0 : floor);
 }
 

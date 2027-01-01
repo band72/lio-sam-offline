@@ -7,7 +7,7 @@
 namespace lio_sam_offline {
 
 struct CleanOptions {
-  // A box in the scanner's frame, xmin xmax ymin ymax zmin zmax, metres: what is in it is the vehicle. All 0: none.
+  // A box in the scanner's frame, xmin xmax ymin ymax zmin zmax, meters: what is in it is the vehicle. All 0: none.
   std::array<double, 6> selfBox{};
   bool moving = true;  // remove what other positions of the path see through
 };

@@ -13,7 +13,7 @@ class TrackGraph : public QWidget {
   struct Series {
     QString name;
     std::vector<double> values;  // NaN: none here
-    bool quiet = false;          // dashed and grey, below the others
+    bool quiet = false;          // dashed and gray, below the others
   };
   // Where the first values should be at one position.
   struct Mark {
@@ -22,7 +22,7 @@ class TrackGraph : public QWidget {
     QString name;
     bool holds;  // a grip dragged close to it goes there
   };
-  static constexpr int kMostSeries = 3;  // as many colours as stay apart for everyone
+  static constexpr int kMostSeries = 3;  // as many colors as stay apart for everyone
 
   explicit TrackGraph(QWidget* parent = nullptr);
 

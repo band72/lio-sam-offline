@@ -94,22 +94,22 @@ std::string accuracyTable(const Accuracy& control, const Accuracy& check, bool a
   return table({std::string("RMSE in ") + unit.name, "Points", "Easting", "Northing", "Horizontal", "Height"}, rows);
 }
 
-// The same map with `metres` metres to each of its numbers.
-Map inUnits(const Map& map, double metres) {
+// The same map with `meters` meters to each of its numbers.
+Map inUnits(const Map& map, double meters) {
   Map out = map;
-  if (metres == 1) return out;
-  if (out.origin) *out.origin /= metres;
+  if (meters == 1) return out;
+  if (out.origin) *out.origin /= meters;
   for (auto* path : {&out.trajectory, &out.unadjusted})
-    for (auto& p : *path) p.position /= metres;
+    for (auto& p : *path) p.position /= meters;
   for (auto& l : out.landmarks) {
-    if (l.surveyed) *l.surveyed /= metres;
-    for (auto& s : l.seen) s.local /= metres;
+    if (l.surveyed) *l.surveyed /= meters;
+    for (auto& s : l.seen) s.local /= meters;
   }
-  for (auto* points : {&out.history.placedBy, &out.history.levelledBy, &out.history.landmarks, &out.history.lastAdjust,
+  for (auto* points : {&out.history.placedBy, &out.history.leveledBy, &out.history.landmarks, &out.history.lastAdjust,
                        &out.history.editedAt, &out.history.localizedFrom})
     for (auto& p : *points)
-      if (p.surveyed) *p.surveyed /= metres;
-  out.misclosure.error /= metres, out.misclosure.corrected /= metres, out.misclosure.length /= metres;
+      if (p.surveyed) *p.surveyed /= meters;
+  out.misclosure.error /= meters, out.misclosure.corrected /= meters, out.misclosure.length /= meters;
   return out;
 }
 
@@ -229,7 +229,7 @@ std::string plan(const Map& map, const LengthUnit& unit) {
   for (const auto& p : path) low = low.cwiseMin(p), high = high.cwiseMax(p);
   for (const auto& m : marks) low = low.cwiseMin(m.at), high = high.cwiseMax(m.at);
   const Vector2d size = (high - low).cwiseMax(1);
-  const double scale = std::min((kWidth - 2 * kMargin) / size.x(), 620 / size.y());  // pixels per metre
+  const double scale = std::min((kWidth - 2 * kMargin) / size.x(), 620 / size.y());  // pixels per meter
   const double height = size.y() * scale + 2 * kMargin + 30;
   const double left = (kWidth - size.x() * scale) / 2;
   const auto at = [&](const Vector2d& p) {
@@ -273,7 +273,7 @@ std::string plan(const Map& map, const LengthUnit& unit) {
   return caption + "</p>\n" + out;
 }
 
-// What the ASPRS standard asks to be said. `a` in metres, from check points.
+// What the ASPRS standard asks to be said. `a` in meters, from check points.
 
 // The error that 95 of 100 points stay below, as seen from above.
 // NSSDA (FGDC-STD-007.3-1998), appendix 3-A: 1.7308 RMSE_r if both axes are equally good, and 2.4477 times their mean if the
@@ -297,8 +297,8 @@ std::string rebuiltText(const RebuildRecord& r, const LengthUnit& unit) {
                                   "the recording again"
                                 : "";
   if (r.spacing <= 0) return out + ". Not thinned" + since;
-  return out + ". Thinned to one measured point in each cube with sides of " + number(r.spacing / unit.metres) + " " +
-         unit.label + (unit.metres == 1 ? "" : format(" (%g m)", r.spacing)) + ", the one measured from closest by" + since;
+  return out + ". Thinned to one measured point in each cube with sides of " + number(r.spacing / unit.meters) + " " +
+         unit.label + (unit.meters == 1 ? "" : format(" (%g m)", r.spacing)) + ", the one measured from closest by" + since;
 }
 
 // How Adjust works and with which numbers, for this map. The whole of it is in docs/guide/methodology.md.
@@ -319,17 +319,17 @@ std::string methodSection(const Map& map) {
     out += "<tr><th>" + what + "</th><td>" + formula + "</td><td>" + sigma + "</td></tr>\n";
   };
   row("Steps of the path", "Log(<b>Z</b><sub>k</sub><sup>−1</sup> <b>T</b><sub>k−1</sub><sup>−1</sup> <b>T</b><sub>k</sub>)",
-      format("σ = %.3f metres · √s and %.3f radians · √s, with s = step in metres + turn in radians + %.2f", trust::kStepMetres,
+      format("σ = %.3f meters · √s and %.3f radians · √s, with s = step in meters + turn in radians + %.2f", trust::kStepMeters,
              trust::kStepRadians, trust::kStepLeast));
   row("Landmarks seen by a scan", "<b>T</b><sub>k</sub><sup>−1</sup> <b>l</b><sub>i</sub> − <b>m</b><sub>ik</sub>",
-      format("σ = %.3f metres on each axis", trust::kSightingMetres));
+      format("σ = %.3f meters on each axis", trust::kSightingMeters));
   row("Surveyed control", "<b>l</b><sub>i</sub> − <b>p</b><sub>i</sub>, only the parts ticked: E and N, H, or all",
-      format("σ = %.3f metres on each axis", trust::kSurveyMetres));
+      format("σ = %.3f meters on each axis", trust::kSurveyMeters));
   row("Level of the first keyframe", "roll and pitch as mapped", format("σ = %.3f radians", trust::kLevelRadians));
   out +=
       "</table>\n<p><b>Z</b><sub>k</sub> is the step between two keyframes as mapped from lidar and IMU, <b>m</b><sub>ik</sub> where "
       "scan k saw landmark i, and <b>p</b><sub>i</sub> its surveyed coordinates. First the map is shifted and turned about the "
-      "vertical onto the control, without tilt or scale. Then the sum is minimised with the Levenberg-Marquardt method (GTSAM), "
+      "vertical onto the control, without tilt or scale. Then the sum is minimized with the Levenberg-Marquardt method (GTSAM), "
       "and every map point moves with the keyframe that measured it: <b>x</b>′ = <b>T</b>′<sub>k</sub> "
       "<b>T</b><sub>k</sub><sup>−1</sup> <b>x</b>. Check points take no part.</p>\n";
   if (map.unadjusted.empty())
@@ -379,7 +379,7 @@ struct Line {
 // Up to three lines over the distance along the path.
 std::string graph(const std::vector<Line>& lines, const std::string& about, const LengthUnit& unit) {
   constexpr double kWidth = 720, kHeight = 190, kLeft = 62, kRight = 708, kTop = 28, kBottom = 160;
-  constexpr const char* kColours[] = {"#257de0", "#f47230", "#00b894"};
+  constexpr const char* kColors[] = {"#257de0", "#f47230", "#00b894"};
   double low = 1e300, high = -1e300, from = 1e300, to = -1e300;
   for (const auto& l : lines)
     for (const auto& [x, y] : l.points)
@@ -404,17 +404,17 @@ std::string graph(const std::vector<Line>& lines, const std::string& about, cons
     out += format("<text x=%.1f y=%.0f text-anchor=middle>%.*f</text>\n", px(i * sx), kBottom + 16, digits(sx), i * sx);
   double at = kLeft;
   for (std::size_t n = 0; n < lines.size() && n < 3; ++n) {
-    out += format("<path d='M%.0f 12h14' stroke='%s' stroke-width=2 /><text x=%.0f y=16>%s</text>\n", at, kColours[n], at + 18,
+    out += format("<path d='M%.0f 12h14' stroke='%s' stroke-width=2 /><text x=%.0f y=16>%s</text>\n", at, kColors[n], at + 18,
                   lines[n].name);
     at += 110;
-    out += format("<polyline fill=none stroke='%s' stroke-width=1.4 points='", kColours[n]);
+    out += format("<polyline fill=none stroke='%s' stroke-width=1.4 points='", kColors[n]);
     const std::size_t every = lines[n].points.size() / 1500 + 1;
     for (std::size_t i = 0; i < lines[n].points.size(); i += every)
       out += format("%.1f,%.1f ", px(lines[n].points[i].first), py(lines[n].points[i].second));
     out += "'/>\n";
     if (lines[n].dots)
       for (const auto& [x, y] : lines[n].points)
-        out += format("<circle fill='%s' cx=%.1f cy=%.1f r=3 />", kColours[n], px(x), py(y));
+        out += format("<circle fill='%s' cx=%.1f cy=%.1f r=3 />", kColors[n], px(x), py(y));
   }
   return out +
          format("<text x=%.0f y=16 text-anchor=end>In %s, by %s along the path</text>\n</svg>\n", kRight, unit.label, unit.label);
@@ -425,7 +425,7 @@ std::string hex(const Vector3d& color) {  // each from 0 to 1
   return format("#%02x%02x%02x", part(0), part(1), part(2));
 }
 
-// The path with a line beside it at each keyframe, coloured by how far that moved.
+// The path with a line beside it at each keyframe, colored by how far that moved.
 std::string shiftPicture(const Map& map, const PathShift& shift, ShiftPart part, const LengthUnit& unit) {
   constexpr double kWidth = 720, kMargin = 50, kTallest = 270;  // two fit on a printed page
   constexpr std::size_t kMostLines = 800;                       // more could not be told apart
@@ -471,7 +471,7 @@ std::string shiftPicture(const Map& map, const PathShift& shift, ShiftPart part,
                    : format("<path class=control d='M%.1f %.1fl6 10h-12z'/>", p.x(), p.y() - 7);
     out += format("<text x=%.1f y=%.1f>", p.x() + 9, p.y() + 4) + safe(l.name) + "</text>\n";
   }
-  // The scale of the colours, at the bottom right.
+  // The scale of the colors, at the bottom right.
   constexpr double kLeft = 440, kLong = 240;
   const double y = height - 34;
   const std::string name = up ? "shift-height" : "shift-all";
@@ -496,7 +496,7 @@ std::string shiftSection(const Map& map, const LengthUnit& unit) {
   std::string out = "<h2>Path shift</h2>\n";
   const auto all = summarize(*shift, ShiftPart::Total), flat = summarize(*shift, ShiftPart::Horizontal),
              up = summarize(*shift, ShiftPart::Height);
-  if (all.largest * unit.metres < 5e-4) return out + "<p>Adjust left the path where it was.</p>\n";
+  if (all.largest * unit.meters < 5e-4) return out + "<p>Adjust left the path where it was.</p>\n";
   const auto row = [&](const char* name, const ShiftSummary& s, bool sign) {
     return std::vector<std::string>{name,
                                     sign ? difference(s.largest) : number(s.largest),
@@ -512,7 +512,7 @@ std::string shiftSection(const Map& map, const LengthUnit& unit) {
   const int enlarged = enlargementFor(*shift);
   const std::string larger = enlarged > 1 ? "drawn " + std::to_string(enlarged) + " times larger than true" : "true to scale";
   out += "<h3>All movement</h3>\n<p class=note>The line at each keyframe is as long as it moved, " + larger +
-         ", and coloured by the scale. Black: path now. Grey: path before Adjust, " + larger + ".</p>\n" +
+         ", and colored by the scale. Black: path now. Gray: path before Adjust, " + larger + ".</p>\n" +
          shiftPicture(map, *shift, ShiftPart::Total, unit);
   out +=
       "<h3>Change of height</h3>\n<p class=note>Red went up, blue went down. Along the way the scanner went, lines to the left are up "
@@ -528,37 +528,37 @@ std::string shiftSection(const Map& map, const LengthUnit& unit) {
          "jump, or one short stretch that moved far, can mean that a control point there is wrong.</p>\n";
 }
 
-// The path against a reference, with everything of `c` in metres.
+// The path against a reference, with everything of `c` in meters.
 std::string comparisonSection(const Comparison& c, const std::string& reference, const std::string& system,
-                              const std::vector<double>& travelled, const LengthUnit& unit) {
+                              const std::vector<double>& traveled, const LengthUnit& unit) {
   Rows rows;
   const auto add = [&](const char* name, const Spread& s, double of, int digits) {
     rows.push_back({name, number(s.mean / of, digits), number(s.median / of, digits), number(s.rmse / of, digits),
                     number(s.within95 / of, digits), number(s.largest / of, digits)});
   };
-  add("Horizontal", c.horizontal, unit.metres, 3);
-  add("Easting", c.east, unit.metres, 3);
-  add("Northing", c.north, unit.metres, 3);
-  add("Height", c.height, unit.metres, 3);
-  add("Along the path", c.along, unit.metres, 3);
-  add("Across the path", c.across, unit.metres, 3);
+  add("Horizontal", c.horizontal, unit.meters, 3);
+  add("Easting", c.east, unit.meters, 3);
+  add("Northing", c.north, unit.meters, 3);
+  add("Height", c.height, unit.meters, 3);
+  add("Along the path", c.along, unit.meters, 3);
+  add("Across the path", c.across, unit.meters, 3);
   if (std::any_of(c.at.begin(), c.at.end(), [](const Difference& d) { return std::isfinite(d.heading); }))
     add("Heading (°)", c.heading, M_PI / 180, 3);
   std::string out = "<h3>Compared with " + safe(reference.empty() ? "a reference" : reference) + "</h3>\n" +
                     table({std::string("In ") + unit.name, "Mean", "Median", "RMSE", "95%", "Largest"}, rows);
   std::vector<Line> lines{{"Easting", {}}, {"Northing", {}}, {"Height", {}}};
   for (const auto& d : c.at)
-    for (int i = 0; i < 3; ++i) lines[std::size_t(i)].points.emplace_back(travelled[d.keyframe], d.offset[i] / unit.metres);
+    for (int i = 0; i < 3; ++i) lines[std::size_t(i)].points.emplace_back(traveled[d.keyframe], d.offset[i] / unit.meters);
   out += graph(lines, "Difference from the reference along the path", unit);
   if (!c.drift.empty()) {
     Rows drift;
     for (const auto& d : c.drift)
       drift.push_back(
-          {number(d.metres / unit.metres, 0), number(d.change.median / unit.metres), number(d.change.within95 / unit.metres)});
+          {number(d.meters / unit.meters, 0), number(d.change.median / unit.meters), number(d.change.within95 / unit.meters)});
     out += table({"Drift over (" + std::string(unit.label) + ")", "Typical", "95%"}, drift);
   }
   return out + "<p class=note>Path minus reference, at " + std::to_string(c.at.size()) + " of " +
-         std::to_string(travelled.size()) + " positions. " +
+         std::to_string(traveled.size()) + " positions. " +
          (c.fitted ? "The path was first turned and shifted onto the reference, so this compares its shape only. " : "") +
          (system.empty() ? "" : "Its coordinates were converted from " + safe(system) + ". ") +
          "The difference includes the errors of the reference. It is not an independent check if the path was placed with or "
@@ -566,21 +566,21 @@ std::string comparisonSection(const Comparison& c, const std::string& reference,
          (c.drift.empty() ? "" : " Drift: how much the difference changes over so much of the path.") + "</p>\n";
 }
 
-// How far the scans are from the surveyed points, along the path. `errors` in metres.
+// How far the scans are from the surveyed points, along the path. `errors` in meters.
 std::string pointErrorSection(const std::vector<PointError>& errors, const PathHistory& history, const LengthUnit& unit) {
   if (errors.empty()) return "";
   const std::string label = std::string(" (") + unit.label + ")";
   const bool adjusted = errors.front().before.has_value();
   // Already before the last Adjust, or edited since.
   const bool bent = history.corrected || !history.landmarks.empty() || (!adjusted && !history.lastAdjust.empty());
-  const auto offset = [&](double v) { return difference(v / unit.metres); };
+  const auto offset = [&](double v) { return difference(v / unit.meters); };
   const auto height = [&](const PointError& e, double v) { return e.hasHeight ? offset(v) : std::string("–"); };
   const auto passOf = [](const PointError& e) {
     return e.passes == 1 ? safe(e.name) : safe(e.name) + ", pass " + std::to_string(e.pass);
   };
 
   Rows summary, rows;
-  const auto summarise = [&](const std::string& name, const auto& wanted, bool before) {
+  const auto summarize = [&](const std::string& name, const auto& wanted, bool before) {
     std::vector<double> flat, up;
     const PointError* worst = nullptr;
     double most = -1;
@@ -590,8 +590,8 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
       const Vector3d v = before ? *e.before : e.error;
       const double plan = v.head<2>().norm(), height = std::abs(v.z());
       ++passes;
-      if (e.horizontal) flat.push_back(plan / unit.metres);
-      if (e.countsHeight()) up.push_back(height / unit.metres);
+      if (e.horizontal) flat.push_back(plan / unit.meters);
+      if (e.countsHeight()) up.push_back(height / unit.meters);
       const double size = std::hypot(e.horizontal ? plan : 0, e.countsHeight() ? height : 0);
       if (size > most) most = size, worst = &e;
     }
@@ -605,10 +605,10 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
   const auto isCheck = [](const PointError& e) { return e.check && !e.shaped; };
   const auto isSpoiled = [](const PointError& e) { return e.check && e.shaped; };
   const auto isAny = [](const PointError&) { return true; };
-  if (adjusted) summarise(bent ? "The path before the last Adjust" : "The path itself, before Adjust", isAny, true);
-  summarise(adjusted ? "Control points, after Adjust" : "Control points", isControl, false);
-  summarise(adjusted ? "Check points, after Adjust" : "Check points", isCheck, false);
-  summarise("Check points that are not independent", isSpoiled, false);
+  if (adjusted) summarize(bent ? "The path before the last Adjust" : "The path itself, before Adjust", isAny, true);
+  summarize(adjusted ? "Control points, after Adjust" : "Control points", isControl, false);
+  summarize(adjusted ? "Check points, after Adjust" : "Check points", isCheck, false);
+  summarize("Check points that are not independent", isSpoiled, false);
   std::string out = "<h2>Trajectory errors at surveyed points</h2>\n" +
                     table({std::string("In ") + unit.name, "Passes", "Horizontal, typical", "Horizontal, largest",
                            "Height, typical", "Height, largest", "Largest at"},
@@ -622,7 +622,7 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
                     : e.shaped ? "Check, not independent"
                                : "Check",
                     e.passes == 1 ? "1" : std::to_string(e.pass) + " of " + std::to_string(e.passes), number(e.sinceStart, 1),
-                    number(e.distance / unit.metres, 1), number(e.range / unit.metres, 1), offset(e.error.x()),
+                    number(e.distance / unit.meters, 1), number(e.range / unit.meters, 1), offset(e.error.x()),
                     offset(e.error.y()), height(e, e.error.z()), offset(e.ahead), offset(e.left)});
   out += std::string(adjusted ? "<h3>After Adjust</h3>\n" : "") +
          table({"Point", "Used as", "Pass", "Time (s)", "Along path" + label, "Range" + label, "ΔE", "ΔN", "ΔH", "Ahead", "Left"},
@@ -630,8 +630,8 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
   if (adjusted) {
     Rows were;
     for (const auto& e : errors)
-      were.push_back({passOf(e), number(e.distance / unit.metres, 1), offset(e.before->x()), offset(e.before->y()),
-                      height(e, e.before->z()), number(e.before->head<2>().norm() / unit.metres)});
+      were.push_back({passOf(e), number(e.distance / unit.meters, 1), offset(e.before->x()), offset(e.before->y()),
+                      height(e, e.before->z()), number(e.before->head<2>().norm() / unit.meters)});
     out += "<h3>Before Adjust</h3>\n" + table({"Point", "Along path" + label, "ΔE", "ΔN", "ΔH", "Horizontal"}, were);
   }
 
@@ -639,9 +639,9 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
   if (adjusted) flat.push_back({"Before Adjust", {}, true}), up.push_back({"Before Adjust", {}, true});
   for (const auto& e : errors)
     for (std::size_t i = 0; i < flat.size(); ++i) {
-      const Vector3d v = (i == 0 ? e.error : *e.before) / unit.metres;
-      if (e.horizontal) flat[i].points.emplace_back(e.distance / unit.metres, v.head<2>().norm());
-      if (e.countsHeight()) up[i].points.emplace_back(e.distance / unit.metres, v.z());
+      const Vector3d v = (i == 0 ? e.error : *e.before) / unit.meters;
+      if (e.horizontal) flat[i].points.emplace_back(e.distance / unit.meters, v.head<2>().norm());
+      if (e.countsHeight()) up[i].points.emplace_back(e.distance / unit.meters, v.z());
     }
   if (const auto g = graph(flat, "Horizontal error at the surveyed points along the path", unit); !g.empty())
     out += "<h3>Horizontal error along the path</h3>\n" + g;
@@ -651,18 +651,17 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
   if (const auto g = growingError(errors))
     out += "<p class=warn>The " + std::string(g->height ? "height" : "horizontal") + " error " +
            (adjusted ? "before Adjust " : "") + "keeps growing from " + passOf(errors[g->first]) + " (" +
-           number(errors[g->first].distance / unit.metres, 0) + " " + unit.label + " along the path) to " +
-           passOf(errors[g->last]) + " (" + number(errors[g->last].distance / unit.metres, 0) + " " + unit.label + "): from " +
-           number(g->from / unit.metres) + " to " + number(g->to / unit.metres) + " " + unit.label +
+           number(errors[g->first].distance / unit.meters, 0) + " " + unit.label + " along the path) to " +
+           passOf(errors[g->last]) + " (" + number(errors[g->last].distance / unit.meters, 0) + " " + unit.label + "): from " +
+           number(g->from / unit.meters) + " to " + number(g->to / unit.meters) + " " + unit.label +
            ". That is how drift looks. More control points help most there.</p>\n";
   return out +
          "<p class=note>One line for each time that the scanner passed a point and it was placed in the map. Δ is map minus "
          "survey. Ahead and left: the same error seen in the direction of travel. Range: from the scanner to the point. " +
-         (adjusted
-              ? std::string("Before: with the map only turned and shifted into place") +
-                    (bent ? ". " : ", so this is the error of the path itself. ") +
-                    "Adjust pulls the map onto the control points; afterwards only independent check points are a fair test. "
-              : "") +
+         (adjusted ? std::string("Before: with the map only turned and shifted into place") +
+                         (bent ? ". " : ", so this is the error of the path itself. ") +
+                         "Adjust pulls the map onto the control points; afterward only independent check points are a fair test. "
+                   : "") +
          (history.corrected
               ? "The path had been corrected to a reference trajectory, so all these errors are what was left after that. "
           : bent ? "Earlier adjustments had already bent the path, so all these errors are what was left after them. "
@@ -677,9 +676,9 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
 std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double surveyHeight) {
   constexpr std::size_t kFull = 30;
   const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, Edition 2, Version 2 (2024)";
-  const auto statement = [&](std::size_t points, double metres, const char* symbol, const char* kind, const char* found) {
-    const double cm = 100 * metres;
-    const std::string accuracyClass = std::to_string(asprsClass(metres)), value = format("%.1f", cm);
+  const auto statement = [&](std::size_t points, double meters, const char* symbol, const char* kind, const char* found) {
+    const double cm = 100 * meters;
+    const std::string accuracyClass = std::to_string(asprsClass(meters)), value = format("%.1f", cm);
     const std::string of = "RMSE<sub>" + std::string(symbol) + "</sub>";
     if (points >= kFull)
       return "This data set was tested to meet " + std::string(name) + " for a " + accuracyClass + " cm " + of + " " + kind +
@@ -704,7 +703,7 @@ std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double s
              "</p>\n";
   }
   out +=
-      "</blockquote>\n<p class=note>The class is the tested value rounded up to a whole centimetre; compare it with the one your project asks for. ";
+      "</blockquote>\n<p class=note>The class is the tested value rounded up to a whole centimeter; compare it with the one your project asks for. ";
   out +=
       surveyHorizontal > 0 || surveyHeight > 0
           ? format("The accuracy of the check points' own survey is included: %.1f cm horizontal, %.1f cm in height. ",
@@ -714,7 +713,7 @@ std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double s
   return out +
          (a.heights > 0
               ? "Vertical accuracy holds for open, hard ground, if that is where the check points are: the standard wants them on even "
-                "ground, preferably three metres or more from walls, poles and other abrupt changes of height. "
+                "ground, preferably three meters or more from walls, poles and other abrupt changes of height. "
               : "") +
          "</p>\n";
 }
@@ -725,7 +724,7 @@ Horizontal95 horizontal95(const Accuracy& a) {
   return {1.96 * a.horizontal, true};
 }
 
-int asprsClass(double metres) { return int(std::max(1.0, std::ceil(100 * metres - 0.05))); }
+int asprsClass(double meters) { return int(std::max(1.0, std::ceil(100 * meters - 0.05))); }
 
 bool farBeyond(double error, double rmse, std::size_t n) {
   if (n < 3) return false;
@@ -760,22 +759,22 @@ Accuracy accuracy(const Map& map, bool checkPoints) {
   return out;
 }
 
-std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
-  if (inMetres.trajectory.size() < 2) throw std::runtime_error("this map has no path to report on; process the bag again");
-  const LengthUnit unit = unitOf(inMetres.units, inMetres.epsg);
+std::string surveyReport(const Map& inMeters, const ReportDetails& details) {
+  if (inMeters.trajectory.size() < 2) throw std::runtime_error("this map has no path to report on; process the bag again");
+  const LengthUnit unit = unitOf(inMeters.units, inMeters.epsg);
   const std::string m = std::string(" ") + unit.label;
-  const Map map = inUnits(inMetres, unit.metres);
+  const Map map = inUnits(inMeters, unit.meters);
   const auto& path = map.trajectory;
   const Vector3d origin = map.origin.value_or(Vector3d::Zero());
   const Accuracy control = accuracy(map, false), check = accuracy(map, true);
 
-  std::vector<double> travelled{0};
+  std::vector<double> traveled{0};
   Vector3d low = path[0].position, high = low;
   for (std::size_t k = 1; k < path.size(); ++k) {
-    travelled.push_back(travelled.back() + (path[k].position - path[k - 1].position).norm());
+    traveled.push_back(traveled.back() + (path[k].position - path[k - 1].position).norm());
     low = low.cwiseMin(path[k].position), high = high.cwiseMax(path[k].position);
   }
-  const double length = travelled.back(), duration = double(nanoseconds(path.back()) - nanoseconds(path[0])) * 1e-9;
+  const double length = traveled.back(), duration = double(nanoseconds(path.back()) - nanoseconds(path[0])) * 1e-9;
   double moved = 0;
   for (std::size_t k = 0; k < map.unadjusted.size(); ++k)
     moved = std::max(moved, (map.unadjusted[k].position - path[k].position).norm());
@@ -791,7 +790,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   const std::size_t placing = history.placedBy.size();
   const bool byHeight =
       std::any_of(history.placedBy.begin(), history.placedBy.end(), [](const ShapingPoint& p) { return p.hasHeight; });
-  const std::string none = history.levelledBy.empty() ? "; no landmarks" : "";
+  const std::string none = history.leveledBy.empty() ? "; no landmarks" : "";
   if (map.origin && placing > 0)
     placedBy = std::to_string(placing) + (placing == 1 ? " control point" : " control points") +
                (history.placed ? " and a reference trajectory" : "");
@@ -801,7 +800,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
     placedBy = "GPS in the recording" + none;
   else if (map.origin)
     placedBy = "Control points that have changed since";
-  if (const std::size_t n = history.levelledBy.size(); map.origin && n > 0)
+  if (const std::size_t n = history.leveledBy.size(); map.origin && n > 0)
     placedBy += (whole && byHeight ? "; heights also from " : "; heights from ") + std::to_string(n) +
                 (n == 1 ? " control point" : " control points");
   char written[40] = "";
@@ -819,14 +818,14 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                 {"Recording", safe(details.recording)},
                 {"Sensor", safe(details.sensor)},
                 {"Coordinate system", system},
-                {"Units", unit.metres == 1 ? "Metres" : "US survey feet (1 foot = 1200/3937 metre)"},
+                {"Units", unit.meters == 1 ? "Meters" : "US survey feet (1 foot = 1200/3937 meter)"},
                 {"Placed on Earth by", placedBy},
-                {"Heights", !map.origin                   ? ""
-                            : !history.levelledBy.empty() ? "Those of the control points"
-                            : history.placed && byHeight  ? "Those of the control points and the reference trajectory"
-                            : history.placed              ? "Those of the reference trajectory"
-                            : byHeight                    ? "Those of the control points"
-                            : placing > 0 && whole        ? "As they were before: no control point corrects them"
+                {"Heights", !map.origin                  ? ""
+                            : !history.leveledBy.empty() ? "Those of the control points"
+                            : history.placed && byHeight ? "Those of the control points and the reference trajectory"
+                            : history.placed             ? "Those of the reference trajectory"
+                            : byHeight                   ? "Those of the control points"
+                            : placing > 0 && whole       ? "As they were before: no control point corrects them"
                             : placing > 0   ? "Not measured: no control point had one, so they are as they were before Adjust"
                             : map.epsg != 0 ? "Above the WGS 84 ellipsoid, not sea level"
                                             : ""},
@@ -915,13 +914,13 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
     if (check.points < 20)
       warn("NSSDA asks for at least 20 check points and ASPRS for 30; this survey has " + std::to_string(check.points) +
            ", so treat the figures as an indication.");
-    Accuracy metres = check;
-    metres.horizontal *= unit.metres, metres.height *= unit.metres;
+    Accuracy meters = check;
+    meters.horizontal *= unit.meters, meters.height *= unit.meters;
     // No error can be more than three times the RMSE of nine points or fewer, as it is part of that. So also those that are
     // far beyond the others.
     std::string blunders;
     const auto far = [&](double error, double rmse, std::size_t n) {
-      return farBeyond(error * unit.metres, rmse * unit.metres, n);
+      return farBeyond(error * unit.meters, rmse * unit.meters, n);
     };
     for (const auto& l : all) {
       if (!isSurveyed(l, true)) continue;
@@ -934,8 +933,8 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
       warn("Off by more than three times the RMSE, or six times that of the other check points: " + blunders +
            ". The ASPRS standard asks to find out why before stating an accuracy: look at the survey of the point, at its name, "
            "and at where it was placed in the map.");
-    if (independent && blunders.empty()) out += asprsStatements(metres, details.surveyHorizontal, details.surveyHeight);
-    const auto off = [&](double mean, double rmse, std::size_t n) { return leans(mean * unit.metres, rmse * unit.metres, n); };
+    if (independent && blunders.empty()) out += asprsStatements(meters, details.surveyHorizontal, details.surveyHeight);
+    const auto off = [&](double mean, double rmse, std::size_t n) { return leans(mean * unit.meters, rmse * unit.meters, n); };
     if (off(check.mean.x(), check.x, check.horizontals) || off(check.mean.y(), check.y, check.horizontals) ||
         off(check.mean.z(), check.height, check.heights))
       warn("The check points are off in the same direction, on average ΔE " + difference(check.mean.x()) + ", ΔN " +
@@ -957,7 +956,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
              : "<p>None.</p>\n";
   out += movedOnto;
 
-  if (map.origin && fitted) out += methodSection(inMetres);
+  if (map.origin && fitted) out += methodSection(inMeters);
 
   out += "<h2>Plan</h2>\n" + plan(map, unit);
   out += shiftSection(map, unit);
@@ -979,7 +978,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
                 {"Largest correction by Adjust", map.unadjusted.empty() ? "" : number(moved) + m}});
   {
     Line height{"Height", {}};
-    for (std::size_t k = 0; k < path.size(); ++k) height.points.emplace_back(travelled[k], path[k].position.z() + origin.z());
+    for (std::size_t k = 0; k < path.size(); ++k) height.points.emplace_back(traveled[k], path[k].position.z() + origin.z());
     out += "<h3>Height</h3>\n" + graph({height}, "Height along the path", unit);
   }
   if (map.accuracy.size() == path.size()) {
@@ -988,9 +987,9 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
     const bool heights =
         std::any_of(map.accuracy.begin(), map.accuracy.end(), [](const PathAccuracy& p) { return p.position.z() > 0; });
     for (std::size_t k = 0; k < path.size(); ++k) {
-      flat.push_back(map.accuracy[k].position.head<2>().norm() / unit.metres),
-          up.push_back(map.accuracy[k].position.z() / unit.metres);
-      lines[0].points.emplace_back(travelled[k], flat[k]), lines[1].points.emplace_back(travelled[k], up[k]);
+      flat.push_back(map.accuracy[k].position.head<2>().norm() / unit.meters),
+          up.push_back(map.accuracy[k].position.z() / unit.meters);
+      lines[0].points.emplace_back(traveled[k], flat[k]), lines[1].points.emplace_back(traveled[k], up[k]);
     }
     const Spread h = spreadOf(flat), v = spreadOf(up);
     Rows typical{{"Horizontal", number(h.median), number(h.largest)}};
@@ -1006,16 +1005,16 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
            (heights ? "" : " Nothing measured heights.") + "</p>\n";
   }
   if (details.comparison)
-    out += comparisonSection(*details.comparison, details.reference, details.referenceSystem, travelled, unit);
+    out += comparisonSection(*details.comparison, details.reference, details.referenceSystem, traveled, unit);
   out += "<h3>Misclosure</h3>\n" + misclosureTable(map.misclosure, unit);
   out += "<p>" + (map.slam ? describe(*map.slam) : std::string("SLAM warnings: not recorded for this map")) + "</p>\n";
   if (details.gps) {
     GpsFit g = *details.gps;
     for (double* v :
          {&g.horizontalMedian, &g.horizontalRmse, &g.horizontal95, &g.horizontalMax, &g.verticalMedian, &g.verticalRmse})
-      *v /= unit.metres;
+      *v /= unit.meters;
     out += "<h3>Compared with GPS</h3>\n" +
-           table({unit.metres == 1 ? "Metres" : "US survey feet", "Median", "RMSE", "95%", "Largest"},
+           table({unit.meters == 1 ? "Meters" : "US survey feet", "Median", "RMSE", "95%", "Largest"},
                  {{"Horizontal", number(g.horizontalMedian, 2), number(g.horizontalRmse, 2), number(g.horizontal95, 2),
                    number(g.horizontalMax, 2)},
                   {"Height", number(g.verticalMedian, 2), number(g.verticalRmse, 2), "", ""}}) +
@@ -1033,7 +1032,7 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
       if (check.points > 0) out += "<h2>Check points</h2>\n" + pointTable(map, true) + note;
     }
   }
-  out += pointErrorSection(pointErrors(inMetres), map.history, unit);
+  out += pointErrorSection(pointErrors(inMeters), map.history, unit);
   Rows ties, unplaced;
   for (const auto& l : map.landmarks) {
     if (l.seen.empty()) unplaced.push_back({safe(l.name)});
@@ -1048,10 +1047,10 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
   std::vector<std::string> remarks;
   if (details.doubt)
     remarks.push_back("Check " + safe(details.doubt->name) + ": the other points put it " +
-                      number(details.doubt->distance / unit.metres, 2) + m + " from its surveyed position, where about " +
-                      number(details.doubt->expected / unit.metres, 2) + m + " is normal.");
-  for (const auto& advice : coverageAdvice(inMetres)) remarks.push_back(safe(advice.text));
-  for (const auto& f : checkPath(inMetres))
+                      number(details.doubt->distance / unit.meters, 2) + m + " from its surveyed position, where about " +
+                      number(details.doubt->expected / unit.meters, 2) + m + " is normal.");
+  for (const auto& advice : coverageAdvice(inMeters)) remarks.push_back(safe(advice.text));
+  for (const auto& f : checkPath(inMeters))
     remarks.push_back("Path positions " + std::to_string(f.first) + " to " + std::to_string(f.last) + ": " + safe(f.text));
   if (!unplaced.empty()) {
     std::string names;
@@ -1072,8 +1071,8 @@ std::string surveyReport(const Map& inMetres, const ReportDetails& details) {
     const Vector3d p = path[k].position + origin;
     const Vector3d turn = path[k].rollPitchYaw * 180 / M_PI;
     rows.push_back({std::to_string(k), format("%.3f", double(nanoseconds(path[k]) - nanoseconds(path[0])) * 1e-9),
-                    number(travelled[k], 1), number(p.x()), number(p.y()), number(p.z()), number(turn.x(), 2),
-                    number(turn.y(), 2), number(turn.z(), 2)});
+                    number(traveled[k], 1), number(p.x()), number(p.y()), number(p.z()), number(turn.x(), 2), number(turn.y(), 2),
+                    number(turn.z(), 2)});
   }
   out += "<h2>Path positions</h2>\n" +
          table({"No.", "Time (s)", "Distance (" + std::string(unit.label) + ")", "Easting", "Northing", "Height", "Roll (°)",

@@ -54,7 +54,7 @@ bool crossesItself(const Measurement& m) {
   };
   for (std::size_t i = 0; i < n; ++i)
     for (std::size_t j = i + 2; j < n; ++j) {
-      if (i == 0 && j == n - 1) continue;  // neighbours
+      if (i == 0 && j == n - 1) continue;  // neighbors
       const auto &a = m.at[i], &b = m.at[i + 1], &c = m.at[j], &d = m.at[(j + 1) % n];
       if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
     }
@@ -67,14 +67,14 @@ double azimuth(const Eigen::Vector2d& from, const Eigen::Vector2d& to) {
   return degrees < 0 ? degrees + 360 : degrees;
 }
 
-std::string lengthText(double metres, const LengthUnit& unit) { return number(metres / unit.metres, 2) + " " + unit.label; }
+std::string lengthText(double meters, const LengthUnit& unit) { return number(meters / unit.meters, 2) + " " + unit.label; }
 
-std::string areaText(double squareMetres, const LengthUnit& unit) {
-  const double area = squareMetres / (unit.metres * unit.metres);
+std::string areaText(double squareMeters, const LengthUnit& unit) {
+  const double area = squareMeters / (unit.meters * unit.meters);
   std::string text = number(area, 2) + " " + unit.label + "²";
   constexpr double kHectare = 10000, kAcre = 43560;
-  if (unit.metres == 1 && area >= kHectare) text += " (" + number(area / kHectare, 3) + " ha)";
-  if (unit.metres != 1 && area >= kAcre / 10) text += " (" + number(area / kAcre, 3) + " acres)";
+  if (unit.meters == 1 && area >= kHectare) text += " (" + number(area / kHectare, 3) + " ha)";
+  if (unit.meters != 1 && area >= kAcre / 10) text += " (" + number(area / kAcre, 3) + " acres)";
   return text;
 }
 
@@ -89,18 +89,18 @@ std::string measurementTable(const std::vector<Measurement>& all, const Eigen::V
     const auto& m = all[i];
     const bool high = !m.height.empty();
     text +=
-        std::to_string(i + 1) + "\t" + nameOf(m.kind) + (high ? " 3D" : "") + "\t" + number(lengthOf(m) / unit.metres, 3) + "\t";
-    if (m.kind == MeasureKind::Area && !crossesItself(m)) text += number(areaOf(m) / (unit.metres * unit.metres), 3);
+        std::to_string(i + 1) + "\t" + nameOf(m.kind) + (high ? " 3D" : "") + "\t" + number(lengthOf(m) / unit.meters, 3) + "\t";
+    if (m.kind == MeasureKind::Area && !crossesItself(m)) text += number(areaOf(m) / (unit.meters * unit.meters), 3);
     if (solid) {
       text += "\t";
-      if (high) text += number(horizontalOf(m) / unit.metres, 3);
+      if (high) text += number(horizontalOf(m) / unit.meters, 3);
       text += "\t";
-      if (high) text += number(riseOf(m) / unit.metres, 3);
+      if (high) text += number(riseOf(m) / unit.meters, 3);
     }
     for (std::size_t k = 0; k < m.at.size(); ++k) {
-      const Eigen::Vector2d full = (origin + m.at[k]) / unit.metres;
+      const Eigen::Vector2d full = (origin + m.at[k]) / unit.meters;
       text += (k ? "; " : "\t") + number(full.x(), 3) + ", " + number(full.y(), 3);
-      if (high) text += ", " + number((originHeight + m.height[k]) / unit.metres, 3);
+      if (high) text += ", " + number((originHeight + m.height[k]) / unit.meters, 3);
     }
     text += "\n";
   }

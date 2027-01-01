@@ -18,7 +18,7 @@ struct LasInfo {
   std::vector<std::array<std::uint8_t, 3>> colors;  // red, green, blue; empty if it has none
   std::string system;                               // the name of its coordinate system, if it states one
   std::string note;                                 // what to tell about its units; empty: nothing
-  double horizontal = 1;                            // metres in one of the file's units of x and y
+  double horizontal = 1;                            // meters in one of the file's units of x and y
 };
 
 // Reads .las or .laz: no path, `las` set, and x and y near zero with the rest in `origin`. At most `mostPoints` are kept,
@@ -26,17 +26,17 @@ struct LasInfo {
 Map openLas(const std::string& path, std::size_t mostPoints = 20'000'000);
 
 struct LasFrame {
-  double horizontal = 1, vertical = 1;  // metres in one of the file's units
+  double horizontal = 1, vertical = 1;  // meters in one of the file's units
   std::string system, note;             // as in LasInfo
   bool verticalStated = false;          // else `vertical` is taken to be `horizontal`
 };
 // Throws std::runtime_error if the file cannot be read, or is in longitude and latitude.
 LasFrame lasFrame(const std::string& path);
 
-// The colour of a class of the LAS standard: ground, vegetation, building, water or bridge; others are grey.
+// The color of a class of the LAS standard: ground, vegetation, building, water or bridge; others are gray.
 std::array<unsigned char, 3> colorOfClass(std::uint8_t classOfPoint);
 
-// Every point of the file but noise and withheld ones, in metres with its full coordinates, one at a time.
+// Every point of the file but noise and withheld ones, in meters with its full coordinates, one at a time.
 void forEachLasPoint(const std::string& path,
                      const std::function<void(const Eigen::Vector3d&, std::uint8_t classOfPoint)>& point);
 

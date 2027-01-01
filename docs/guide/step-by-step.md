@@ -4,7 +4,7 @@
 
 From a recording to a finished survey map with a report, in the order in which to do it. Each step says what to click, and how to
 see that it worked. In the program, open this guide with **Help → Step-by-step guide**, or press **F1**.
-To practise first, use the [example project](example-project.md).
+To practice first, use the [example project](example-project.md).
 
 | You have | Do these steps |
 |---|---|
@@ -19,7 +19,7 @@ To practise first, use the [example project](example-project.md).
 2. Put the recording on this computer: a `.bag`, `.db3` or `.mcap` file, or a folder with all its parts. More: [Recordings](recordings.md).
 3. Find out **which lidar** made it, and **how the IMU was mounted** on it.
 4. If there are surveyed points, put them in a CSV file, one point per line, as below.
-5. Write down their **coordinate system**, their **unit** (metres or US survey feet) and their **height system**.
+5. Write down their **coordinate system**, their **unit** (meters or US survey feet) and their **height system**.
 6. Decide now which points will be **check points**. They only measure the accuracy and never correct the map. Choose some spread
    over the area, and leave at least five others as control points along the whole path.
 
@@ -42,7 +42,7 @@ CP2,382201.875,4971050.112,212.610
 
 ## Step 3: Check the settings
 1. **Tools → Settings…**
-2. On the **IMU** page, compare the picture with how your IMU is mounted. [Sensors](sensors.md#how-the-imu-is-mounted) explains it.
+2. On the **IMU** tab, compare the picture with how your IMU is mounted. [Sensors](sensors.md#how-the-imu-is-mounted) explains it.
 3. Leave the rest as it is for the first run. For narrow or indoor places, see [What to change first](settings.md#what-to-change-first).
 4. If the recording ended exactly where it started, you may turn on **Force closure**. See [Forcing the closure](settings.md#forcing-the-closure).
 5. Click **OK**.
@@ -98,7 +98,7 @@ above the ellipsoid, not above sea level. More: [Georeferencing](georeference.md
    Landmarks table, not yet placed in the map.
 2. **Edit → Place landmark.** The view changes to Top the first time.
 3. Zoom in on the first point and click it in the map. Near a building corner or a pole a marker shows that the click will go exactly
-   to its corner or centre. **F3** turns that off.
+   to its corner or center. **F3** turns that off.
 4. Choose its name from the list, and click **OK**.
 5. If the path passes the point again, place it there too, under the same name.
 6. Repeat this for every point.
@@ -163,9 +163,9 @@ map is in the wrong place or too large, the unit or the coordinate system is wro
 ## When something goes wrong
 | What you see | Go to |
 |---|---|
-| A menu line is grey | It needs something that is not there yet: most often a map, a selection, or the imported bag. See [Troubleshooting](troubleshooting.md) |
+| A menu line is gray | It needs something that is not there yet: most often a map, a selection, or the imported bag. See [Troubleshooting](troubleshooting.md) |
 | The map breaks apart or bends | Step 3: the IMU mounting |
 | The same wall appears twice | Step 8: place a landmark on both visits, then step 9 |
-| Errors of hundreds of metres after adjusting | Step 8: import the points again in the right unit and coordinate system |
-| Heights are tens of metres off | GPS and most trajectories give heights above the ellipsoid. Use control points with heights in your own system |
+| Errors of hundreds of meters after adjusting | Step 8: import the points again in the right unit and coordinate system |
+| Heights are tens of meters off | GPS and most trajectories give heights above the ellipsoid. Use control points with heights in your own system |
 | You want to go back | **Edit → Undo**, or **Edit → Reset to the map as opened**, or open the folder of an earlier step |

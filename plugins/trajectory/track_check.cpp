@@ -169,20 +169,20 @@ Comparison compare(const Map& map, const Reference& reference, const CompareOpti
   out.along = spread([](const Difference& d) { return d.along; });
   out.across = spread([](const Difference& d) { return d.across; });
   out.heading = spread([](const Difference& d) { return d.heading; });
-  for (const double metres : {10.0, 50.0, 100.0, 500.0, 1000.0}) {
+  for (const double meters : {10.0, 50.0, 100.0, 500.0, 1000.0}) {
     std::vector<double> change;
     for (std::size_t i = 0, j = 0; i < out.at.size(); ++i) {
-      while (j < out.at.size() && out.at[j].distance - out.at[i].distance < metres) ++j;
+      while (j < out.at.size() && out.at[j].distance - out.at[i].distance < meters) ++j;
       if (j == out.at.size()) break;
-      if (out.at[j].distance - out.at[i].distance < 1.5 * metres) change.push_back((out.at[j].offset - out.at[i].offset).norm());
+      if (out.at[j].distance - out.at[i].distance < 1.5 * meters) change.push_back((out.at[j].offset - out.at[i].offset).norm());
     }
-    if (change.size() >= 5) out.drift.push_back({metres, spreadOf(change)});
+    if (change.size() >= 5) out.drift.push_back({meters, spreadOf(change)});
   }
   return out;
 }
 
 void writeDifferences(const Map& map, const Comparison& c, const std::string& path) {
-  const double unit = unitOf(map.units, map.epsg).metres;
+  const double unit = unitOf(map.units, map.epsg).meters;
   std::string text = "time,distance,dx,dy,dz,horizontal,along,across,heading_deg\n";
   for (const auto& d : c.at) {
     text += format("%.6f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,", d.time, d.distance / unit, d.offset.x() / unit,
@@ -259,7 +259,7 @@ TimeOffset findTimeOffset(const Map& map, const Track& track, const Vector3d& le
 }
 
 Corrected correct(const Map& map, const Track& track, const CorrectOptions& options) {
-  constexpr double kBest = 0.005;  // metres: no trajectory is better, whatever its file says
+  constexpr double kBest = 0.005;  // meters: no trajectory is better, whatever its file says
   if (track.frame == Track::Local && !(map.origin && map.epsg == 0))
     throw std::runtime_error(
         "this trajectory has no coordinate system, so a map cannot be corrected with it; say which system it is in");
@@ -313,7 +313,7 @@ Corrected correct(const Map& map, const Track& track, const CorrectOptions& opti
 
 std::vector<Finding> checkPath(const Map& map) {
   constexpr double kHole = 2;         // seconds
-  constexpr double kJump = 0.5;       // metres
+  constexpr double kJump = 0.5;       // meters
   constexpr std::size_t kAround = 5;  // steps on each side
   std::vector<Finding> out;
   const auto& path = map.trajectory;
@@ -333,14 +333,14 @@ std::vector<Finding> checkPath(const Map& map) {
     while (scan < map.scans.size() && map.scans[scan].after < k - 1) ++scan;
     const bool measured = scan < map.scans.size() && map.scans[scan].after == k - 1;
     if (!map.scans.empty() && !measured && t > kHole)
-      out.push_back({format("Nothing was mapped here for %.0f s, over %.1f %s.", t, step / u.metres, u.label), k - 1, k});
+      out.push_back({format("Nothing was mapped here for %.0f s, over %.1f %s.", t, step / u.meters, u.label), k - 1, k});
     std::vector<double> around;
     for (std::size_t i = std::max<std::size_t>(1, k > kAround ? k - kAround : 1); i < std::min(path.size(), k + kAround + 1); ++i)
       if (i + 1 < k || i > k + 1) around.push_back(speed[i]);  // one position that sticks out makes two fast steps
     if (around.size() >= 4 && step > kJump && speed[k] > 3 * std::max(quantile(around, 0.5), 0.3) &&
         speed[k] > 1.5 * quantile(around, 1))
-      out.push_back({format("The path jumps %.2f %s here: %.1f %s/s, while %.1f is usual around it.", step / u.metres, u.label,
-                            speed[k] / u.metres, u.label, quantile(around, 0.5) / u.metres),
+      out.push_back({format("The path jumps %.2f %s here: %.1f %s/s, while %.1f is usual around it.", step / u.meters, u.label,
+                            speed[k] / u.meters, u.label, quantile(around, 0.5) / u.meters),
                      k - 1, k});
   }
   if (map.accuracy.size() == path.size() && !path.empty()) {
@@ -352,14 +352,14 @@ std::vector<Finding> checkPath(const Map& map) {
       const std::size_t first = k;
       double worst = 0;
       for (; k < all.size() && all[k] > limit; ++k) worst = std::max(worst, all[k]);
-      out.push_back({format("The position is less certain here: up to %.2f %s.", worst / u.metres, u.label), first, k - 1});
+      out.push_back({format("The position is less certain here: up to %.2f %s.", worst / u.meters, u.label), first, k - 1});
     }
   }
   return out;
 }
 
 std::string describe(const Corrected& c) {
-  return "The path was bent towards the reference: " + std::to_string(c.used) + " of its positions used, " +
+  return "The path was bent toward the reference: " + std::to_string(c.used) + " of its positions used, " +
          std::to_string(c.rejected) + " that contradicted the rest left out" +
          format(". Its accuracy was taken as %.4f m, and the path moved by at most %.4f m", c.sigma, c.largestMove);
 }

@@ -31,7 +31,7 @@ RebuildDialog::RebuildDialog(const Map& map, const QString& recording, const Bag
   auto* form = new QFormLayout;
   usual_ = new QComboBox;
   usual_->setObjectName("thinning");
-  const bool feet = unit_.metres != 1;
+  const bool feet = unit_.meters != 1;
   usual_->addItem("None: keep every point", 0.0);
   const std::pair<double, const char*> steps[] = {{feet ? 0.05 : 0.01, "very dense"},
                                                   {feet ? 0.1 : 0.02, "dense"},
@@ -44,7 +44,7 @@ RebuildDialog::RebuildDialog(const Map& map, const QString& recording, const Bag
   spacing_ = new QDoubleSpinBox;
   spacing_->setObjectName("spacing");
   spacing_->setDecimals(3);
-  spacing_->setRange(std::ceil(kFinestSpacing / unit_.metres * 1000) / 1000, std::floor(100 / unit_.metres));
+  spacing_->setRange(std::ceil(kFinestSpacing / unit_.meters * 1000) / 1000, std::floor(100 / unit_.meters));
   spacing_->setSingleStep(0.01);
   spacing_->setSuffix(QString(" ") + unit_.label);
   spacing_->setToolTip(
@@ -108,7 +108,7 @@ void RebuildDialog::update() {
 
 RebuildOptions RebuildDialog::options() const {
   RebuildOptions o;
-  o.spacing = usual_->currentIndex() == 0 ? 0 : std::max(spacing_->value() * unit_.metres, kFinestSpacing);
+  o.spacing = usual_->currentIndex() == 0 ? 0 : std::max(spacing_->value() * unit_.meters, kFinestSpacing);
   o.everyScan = every_->isChecked();
   return o;
 }

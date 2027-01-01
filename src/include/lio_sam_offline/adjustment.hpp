@@ -7,17 +7,17 @@
 
 namespace lio_sam_offline {
 
-// How far Adjust trusts each measurement: one standard deviation, in metres and radians. Fixed: they are not taken from the
+// How far Adjust trusts each measurement: one standard deviation, in meters and radians. Fixed: they are not taken from the
 // survey, nor estimated from the map.
 namespace trust {
-constexpr double kStepMetres = 0.02, kStepRadians = 0.005;  // per square root of a metre travelled
-constexpr double kStepLeast = 0.05;                         // metres that every step counts for at least
-constexpr double kSightingMetres = 0.05;                    // about the spacing of map points
-constexpr double kSurveyMetres = 0.01;
-constexpr double kLevelRadians = 0.02;  // the first keyframe is levelled by gravity
+constexpr double kStepMeters = 0.02, kStepRadians = 0.005;  // per square root of a meter traveled
+constexpr double kStepLeast = 0.05;                         // meters that every step counts for at least
+constexpr double kSightingMeters = 0.05;                    // about the spacing of map points
+constexpr double kSurveyMeters = 0.01;
+constexpr double kLevelRadians = 0.02;  // the first keyframe is leveled by gravity
 }  // namespace trust
 
-// How far a landmark is from where it should be, in metres: from its surveyed coordinates, or for
+// How far a landmark is from where it should be, in meters: from its surveyed coordinates, or for
 // one without them, between its sightings.
 struct LandmarkError {
   std::string name;
@@ -30,7 +30,7 @@ struct KnownPosition {
   std::size_t keyframe;
   double time;               // seconds; positions close in time share most of their error
   Eigen::Vector3d position;  // in the map's coordinates
-  Eigen::Vector3d sigma;     // one standard deviation, metres
+  Eigen::Vector3d sigma;     // one standard deviation, meters
   // If it is of a moment between two keyframes: how far the point had moved from where it was at this one, along the axes of
   // the sensor at this one.
   Eigen::Vector3d moved = Eigen::Vector3d::Zero();
@@ -39,7 +39,7 @@ struct KnownPosition {
 struct Adjustment {
   Map map;  // a new map; the input is not touched
   std::vector<LandmarkError> errors;
-  double largestMove = 0;             // furthest any keyframe moved relative to the unadjusted path, in metres
+  double largestMove = 0;             // furthest any keyframe moved relative to the unadjusted path, in meters
   std::size_t known = 0;              // known positions
   std::vector<std::size_t> rejected;  // the keyframes of those that disagree too much to have had a say
 };
@@ -49,7 +49,7 @@ struct Adjustment {
 // coordinates (see Map::origin). The result depends only on `map`.
 // Throws std::runtime_error, saying what is missing, if the landmarks cannot correct the map.
 Adjustment adjust(const Map& map);
-// The same, and also bends the path towards `known` positions of the point `lever` (in the lidar's axes): as far as their
+// The same, and also bends the path toward `known` positions of the point `lever` (in the lidar's axes): as far as their
 // accuracy asks for, while the scans keep the shape in between. Those that contradict the rest are left out. The map
 // must have its survey coordinates already. The result is a new start for later adjustments: they keep what this one did.
 Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const Eigen::Vector3d& lever);
@@ -69,7 +69,7 @@ std::optional<GlobalTest> globalTest(const Map& map);
 // already, only its origin. Nothing if the landmarks do not say.
 std::optional<Eigen::Isometry3d> surveyPlacement(const Map& map);
 
-// The map after moving it as a whole. All offsets are map minus survey, in metres.
+// The map after moving it as a whole. All offsets are map minus survey, in meters.
 struct WholeMove {
   struct Point {
     std::string name;
@@ -86,7 +86,7 @@ struct WholeMove {
   // together.
   double farEnd = 0;
 };
-constexpr double kFarEndNoticeable = 0.25;  // metres of `farEnd` that are worth a warning
+constexpr double kFarEndNoticeable = 0.25;  // meters of `farEnd` that are worth a warning
 
 // The last step, after editing and correcting: shifts the whole map and turns it about the vertical onto its control points, by
 // least squares, using the parts that each corrects. The shape stays as it is, so what does not fit is left at the points.
@@ -97,13 +97,13 @@ WholeMove moveToControl(const Map& map);
 // A surveyed landmark that the others contradict.
 struct Doubt {
   std::string name;
-  double distance;  // metres between its surveyed position and where the other landmarks put it
+  double distance;  // meters between its surveyed position and where the other landmarks put it
   double expected;  // how far apart these would normally be, given the distance to other landmarks
 };
 
 // After adjusting, every landmark fits, even a mistyped one. This leaves out each in turn instead and names
 // the one without which the others fit best, if where they put it is a surprise. Needs four surveyed landmarks. One bad landmark
-// spoils its neighbours' figures too, so correct it and ask again.
+// spoils its neighbors' figures too, so correct it and ask again.
 std::optional<Doubt> doubtfulPoint(const Map& map);
 
 // What would make the control more trustworthy, most important first.
@@ -113,7 +113,7 @@ struct Advice {
 };
 std::vector<Advice> coverageAdvice(const Map& map);
 
-// For the audit trail, in metres.
+// For the audit trail, in meters.
 std::string describe(const Adjustment& result);
 std::string describe(const WholeMove& result);
 

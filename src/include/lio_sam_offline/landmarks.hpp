@@ -63,11 +63,11 @@ void checkLandmarkName(const std::string& name);
 // Reads surveyed points (name,x,y,z with or without a header line; z may be left out, and one of the words of useOf() may
 // follow it) or a file from writeLandmarks().
 // Throws std::runtime_error naming the line that cannot be read.
-// `metres`: in one unit of the file's coordinates.
-std::vector<Landmark> readLandmarks(const std::string& path, double metres = 1);
+// `meters`: in one unit of the file's coordinates.
+std::vector<Landmark> readLandmarks(const std::string& path, double meters = 1);
 
 // One line per sighting. Positions are full coordinates. Replaces `path` only once complete.
-void writeLandmarks(const Map& map, const std::string& path, double metres = 1);
+void writeLandmarks(const Map& map, const std::string& path, double meters = 1);
 
 // Takes surveyed coordinates from `from`: matches landmarks by name and appends new ones.
 void addSurveyed(std::vector<Landmark>& landmarks, const std::vector<Landmark>& from);

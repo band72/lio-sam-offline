@@ -202,7 +202,7 @@ Scene::Scene() {
   resize->SetClientData(this);
   resize->SetCallback([](vtkObject*, unsigned long, void* scene, void*) {
     auto* s = static_cast<Scene*>(scene);
-    if (s->centre_) s->handlesActor_->SetScale(s->handleSize());
+    if (s->center_) s->handlesActor_->SetScale(s->handleSize());
     s->drawGrid();
   });
   renderer_->AddObserver(vtkCommand::StartEvent, resize);
@@ -237,8 +237,8 @@ void Scene::watchClicks(vtkRenderWindowInteractor* interactor) {
       Eigen::Vector2d moved = Eigen::Vector2d(x, y) - heldAt_;
       if (moved.norm() <= 3) moved.setZero();  // a click; a hand is never quite still
       if (done) heldNode_.reset();
-      const double metre = (toPixels({1, 0, 0}) - toPixels({0, 0, 0})).norm();
-      if (onNode_) onNode_(node, moved / metre, done);
+      const double meter = (toPixels({1, 0, 0}) - toPixels({0, 0, 0})).norm();
+      if (onNode_) onNode_(node, moved / meter, done);
       return;
     }
     const PathChange change = dragged(x, y);
@@ -312,7 +312,7 @@ void Scene::setSlice(std::optional<std::pair<float, float>> slice) {
 void Scene::colorMap() {
   if (!cloud_ || cloud_->empty()) return;
   const auto n = static_cast<vtkIdType>(cloud_->size());
-  // By class or in the file's own colours: each point has its colour, not a number.
+  // By class or in the file's own colors: each point has its color, not a number.
   const bool byClass = colorBy_ == ColorBy::Class && looks_ && looks_->classes.size() == cloud_->size();
   const bool own = colorBy_ == ColorBy::File && looks_ && looks_->colors.size() == cloud_->size();
   if (byClass || own) {
@@ -332,7 +332,7 @@ void Scene::colorMap() {
   values->SetNumberOfValues(n);
   for (vtkIdType i = 0; i < n; ++i) values->SetValue(i, colorBy_ == ColorBy::Height ? (*cloud_)[i].z : (*cloud_)[i].intensity);
 
-  // Spread the colours over the middle 96% so a few stray points don't wash them out.
+  // Spread the colors over the middle 96% so a few stray points don't wash them out.
   std::vector<float> sorted(values->GetPointer(0), values->GetPointer(0) + n);
   const auto at = [&](double fraction) {
     auto it = sorted.begin() + static_cast<std::ptrdiff_t>(fraction * static_cast<double>(n - 1));
@@ -512,7 +512,7 @@ double Scene::handleSize() {
   const double height = std::max(1, window_->GetSize()[1]);
   if (camera->GetParallelProjection()) return kHandlePixels * 2 * camera->GetParallelScale() / height;
   const Eigen::Vector3d eye(camera->GetPosition()), ahead(camera->GetDirectionOfProjection());
-  const double depth = std::max(1e-3, (centre_.value_or(eye + ahead) - eye).dot(ahead));
+  const double depth = std::max(1e-3, (center_.value_or(eye + ahead) - eye).dot(ahead));
   return kHandlePixels * 2 * depth * std::tan(camera->GetViewAngle() * M_PI / 360) / height;
 }
 
@@ -542,7 +542,7 @@ std::vector<Scene::Handle> Scene::handles() const {
 
 void Scene::drawHandles() {
   // Not in first person: the view would move with the path it is on.
-  const bool shown = centre_.has_value() && view_ != View::Fpv;
+  const bool shown = center_.has_value() && view_ != View::Fpv;
   handlesActor_->SetVisibility(shown);
   if (!shown) return;
   static constexpr unsigned char kColors[][3] = {{255, 90, 90}, {110, 230, 110}, {110, 160, 255}};
@@ -561,13 +561,13 @@ void Scene::drawHandles() {
   data->SetLines(lines);
   data->GetCellData()->SetScalars(colors);
   mapperOf(handlesActor_)->SetInputData(data);
-  handlesActor_->SetPosition(centre_->data());
+  handlesActor_->SetPosition(center_->data());
   handlesActor_->SetScale(handleSize());
 }
 
-void Scene::setHandles(std::optional<Eigen::Vector3d> centre) {
-  centre_ = centre;
-  if (!centre) held_.reset();
+void Scene::setHandles(std::optional<Eigen::Vector3d> center) {
+  center_ = center;
+  if (!center) held_.reset();
   drawHandles();
 }
 
@@ -592,7 +592,7 @@ bool Scene::grab(int x, int y) {
     heldAt_ = mouse;
     return heldNode_.has_value();
   }
-  if (!centre_ || view_ == View::Fpv) return false;
+  if (!center_ || view_ == View::Fpv) return false;
   const double size = handleSize();
   const Eigen::Vector2d mouse(x, y);
   // Inside the small square, moving freely is what is meant even if an arrow is as close.
@@ -600,14 +600,14 @@ bool Scene::grab(int x, int y) {
   for (const auto& h : handles()) {
     Eigen::Vector2d before;
     for (std::size_t i = 0; i < h.outline.size(); ++i) {
-      const Eigen::Vector2d at = toPixels(*centre_ + size * h.outline[i]);
+      const Eigen::Vector2d at = toPixels(*center_ + size * h.outline[i]);
       if (i > 0) {
         const double d = distanceTo(mouse, before, at);
         if (d < nearest) nearest = d, held_ = h;
       }
       before = at;
     }
-    if (h.kind == Handle::Plane && (mouse - toPixels(*centre_)).cwiseAbs().maxCoeff() <= 0.1 * kHandlePixels) held_ = h;
+    if (h.kind == Handle::Plane && (mouse - toPixels(*center_)).cwiseAbs().maxCoeff() <= 0.1 * kHandlePixels) held_ = h;
   }
   heldAt_ = last_ = mouse;
   turned_ = 0;
@@ -616,14 +616,14 @@ bool Scene::grab(int x, int y) {
 
 PathChange Scene::dragged(int x, int y) {
   PathChange out;
-  if (!held_ || !centre_) return out;
-  const Eigen::Vector2d mouse(x, y), middle = toPixels(*centre_);
+  if (!held_ || !center_) return out;
+  const Eigen::Vector2d mouse(x, y), middle = toPixels(*center_);
   const double size = handleSize();
-  const auto onScreen = [&](int axis) -> Eigen::Vector2d {  // pixels per metre along the axis
-    return (toPixels(*centre_ + size * Eigen::Vector3d::Unit(axis)) - middle) / size;
+  const auto onScreen = [&](int axis) -> Eigen::Vector2d {  // pixels per meter along the axis
+    return (toPixels(*center_ + size * Eigen::Vector3d::Unit(axis)) - middle) / size;
   };
   if (held_->kind == Handle::Turn) {
-    // Follow the mouse around the centre, a step at a time so that a full turn does not wrap.
+    // Follow the mouse around the center, a step at a time so that a full turn does not wrap.
     const Eigen::Vector2d a = last_ - middle, b = mouse - middle;
     if (a.norm() > 2 && b.norm() > 2) turned_ += std::atan2(a.x() * b.y() - a.y() * b.x(), a.dot(b));
     const Eigen::Vector3d ahead(renderer_->GetActiveCamera()->GetDirectionOfProjection());
@@ -667,7 +667,7 @@ void Scene::setView(View view) {
     drawHandles();
     return;
   }
-  constexpr double kAround = 25;  // metres to see around the place one was at
+  constexpr double kAround = 25;  // meters to see around the place one was at
   const bool inside = view_ == View::Fpv;
   if (inside) {
     camera->SetViewAngle(outsideAngle_);
@@ -709,12 +709,12 @@ void Scene::setAlong(double position) {
   if (view_ == View::Fpv) placeEye();
 }
 
-void Scene::ride(double metres) {
+void Scene::ride(double meters) {
   if (track_.empty()) return;
-  double at = along_, left = std::abs(metres);
-  const double end = metres > 0 ? double(track_.size() - 1) : 0;
+  double at = along_, left = std::abs(meters);
+  const double end = meters > 0 ? double(track_.size() - 1) : 0;
   while (left > 0 && at != end) {
-    const double next = metres > 0 ? std::floor(at) + 1 : std::ceil(at) - 1;
+    const double next = meters > 0 ? std::floor(at) + 1 : std::ceil(at) - 1;
     const double length = (placeAt(next) - placeAt(at)).norm();
     if (length > left) {
       at += (next - at) * left / length;
@@ -735,7 +735,7 @@ void Scene::look(double left, double up) {
 
 // The way the path goes rather than the scanner's own heading, which depends on how it was mounted.
 void Scene::placeEye() {
-  constexpr double kSmooth = 2, kAbove = 0.4;  // metres; the line of the path would run through the eye otherwise
+  constexpr double kSmooth = 2, kAbove = 0.4;  // meters; the line of the path would run through the eye otherwise
   const Eigen::Vector3d here = placeAt(along_);
   const auto beyond = [&](int step) {  // the first position that far off, or the last there is
     long i = long(step > 0 ? std::ceil(along_) : std::floor(along_));
@@ -772,7 +772,7 @@ void Scene::lookAt(const Eigen::Vector3d& place) {
 }
 
 void Scene::zoomTo(const Eigen::Vector3d& place) {
-  constexpr double kNear = 4;  // metres from the middle of the picture to its top
+  constexpr double kNear = 4;  // meters from the middle of the picture to its top
   lookAt(place);
   auto* camera = renderer_->GetActiveCamera();
   if (view_ == View::Fpv) {  // turn to it as well
@@ -882,7 +882,7 @@ void Scene::setTies(const std::vector<Tie>& ties) {
   put(tiedControls_, controlNodes, false), put(tiedChecks_, checkNodes, false);
 }
 
-void Scene::setCoordinates(const Eigen::Vector3d& origin, double metres) { origin_ = origin, metres_ = metres; }
+void Scene::setCoordinates(const Eigen::Vector3d& origin, double meters) { origin_ = origin, meters_ = meters; }
 
 // In pixels, behind everything, and anew for every picture: so the lines stay thin and the numbers at the edges.
 void Scene::drawGrid() {
@@ -893,7 +893,7 @@ void Scene::drawGrid() {
   if (!on) return;
   const int* size = window_->GetSize();
   const Eigen::Vector2d zero = toPixels({0, 0, 0});
-  const double pixels = (toPixels({1, 0, 0}) - zero).x() * metres_;  // per unit
+  const double pixels = (toPixels({1, 0, 0}) - zero).x() * meters_;  // per unit
   if (!(pixels > 0) || size[0] < 10 || size[1] < 10) return;
   constexpr double kLeast = 90;  // pixels between lines, so that the numbers fit
   double step = std::pow(10, std::floor(std::log10(kLeast / pixels)));
@@ -905,7 +905,7 @@ void Scene::drawGrid() {
   vtkNew<vtkCellArray> cells;
   std::size_t texts = 0;
   for (int axis = 0; axis < 2; ++axis) {
-    const double base = origin_[axis] / metres_, low = base - zero[axis] / pixels, high = low + size[axis] / pixels;
+    const double base = origin_[axis] / meters_, low = base - zero[axis] / pixels, high = low + size[axis] / pixels;
     const double first = std::ceil(low / step);
     for (int i = 0; (first + i) * step <= high && i < 200; ++i) {
       const double value = (first + i) * step, at = (value - low) * pixels;

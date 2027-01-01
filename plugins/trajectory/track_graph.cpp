@@ -177,7 +177,7 @@ void TrackGraph::paintEvent(QPaintEvent*) {
   const bool dark = palette().base().color().lightness() < 128;
   const QColor surface(dark ? "#191919" : "#ffffff"), ink(dark ? "#efefef" : "#191919"), quiet(dark ? "#9c9c9c" : "#666666"),
       grid(dark ? "#333333" : "#e6e6e6");
-  const QColor colours[kMostSeries] = {dark ? "#338ced" : "#257de0", dark ? "#e76624" : "#f47230", dark ? "#00a888" : "#00b894"};
+  const QColor colors[kMostSeries] = {dark ? "#338ced" : "#257de0", dark ? "#e76624" : "#f47230", dark ? "#00a888" : "#00b894"};
   p.fillRect(rect(), surface);
   const QRectF area = plot();
   const QFontMetricsF m(font());
@@ -234,7 +234,7 @@ void TrackGraph::paintEvent(QPaintEvent*) {
       if (series_[n].quiet == quietOnes) order.push_back(n);
   const auto penOf = [&](std::size_t n) {
     return series_[n].quiet ? QPen(quiet, 1.5, Qt::DashLine, Qt::FlatCap)
-                            : QPen(colours[n], 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+                            : QPen(colors[n], 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
   };
   for (const std::size_t n : order) {
     const auto& v = valuesOf(n);
@@ -292,8 +292,8 @@ void TrackGraph::paintEvent(QPaintEvent*) {
     const double x = pixelOf(along_[std::size_t(g)]), v = valuesOf(0).at(std::size_t(g));
     if (x < area.left() - 1 || x > area.right() + 1 || !std::isfinite(v)) continue;
     const bool held = held_ && held_->position == g;
-    p.setPen(QPen(movable_ ? colours[0] : quiet, 2));
-    p.setBrush(held ? colours[0] : surface);
+    p.setPen(QPen(movable_ ? colors[0] : quiet, 2));
+    p.setBrush(held ? colors[0] : surface);
     p.drawRect(QRectF(x - 4, y(v) - 4, 8, 8));
   }
   if (held_ && held_->moved) {  // above the grips and names around it
@@ -302,7 +302,7 @@ void TrackGraph::paintEvent(QPaintEvent*) {
     QRectF box(0, 0, m.horizontalAdvance(text) + 10, m.height() + 4);
     box.moveTopLeft({x + 12 + box.width() > area.right() ? x - 12 - box.width() : x + 12,
                      std::clamp(y(v) - box.height() - 6, area.top(), std::max(area.top(), area.bottom() - box.height()))});
-    p.setPen(QPen(colours[0], 1));
+    p.setPen(QPen(colors[0], 1));
     p.setBrush(surface);
     p.drawRect(box);
     p.setPen(ink);
@@ -311,8 +311,8 @@ void TrackGraph::paintEvent(QPaintEvent*) {
 
   // The names stand above the plot, with the values of the marked position.
   double x = area.left();
-  const auto text = [&](const QString& words, const QColor& colour) {
-    p.setPen(colour);
+  const auto text = [&](const QString& words, const QColor& color) {
+    p.setPen(color);
     p.drawText(QPointF(x, m.ascent() + 4), words);
     x += m.horizontalAdvance(words);
   };
@@ -343,7 +343,7 @@ void TrackGraph::paintEvent(QPaintEvent*) {
         if (std::size_t(at) >= valuesOf(n).size() || !std::isfinite(valuesOf(n)[std::size_t(at)])) continue;
         if ((n == 0 || series_[n].quiet) && std::count(grips_.begin(), grips_.end(), at)) continue;  // would cover the grip
         p.setPen(QPen(surface, 2));
-        p.setBrush(series_[n].quiet ? quiet : colours[n]);
+        p.setBrush(series_[n].quiet ? quiet : colors[n]);
         p.drawEllipse(QPointF(here, y(valuesOf(n)[std::size_t(at)])), 5, 5);
       }
     }

@@ -13,9 +13,9 @@
 namespace lio_sam_offline {
 namespace {
 
-constexpr float kSpacing = 1.0f;           // metres between the keyframes that make up an area
-constexpr float kFineReach = 1.0f;         // metres; the last alignment ignores pairs further apart
-constexpr float kOnTarget = 0.5f;          // metres
+constexpr float kSpacing = 1.0f;           // meters between the keyframes that make up an area
+constexpr float kFineReach = 1.0f;         // meters; the last alignment ignores pairs further apart
+constexpr float kOnTarget = 0.5f;          // meters
 constexpr double kMinOverlap = 0.7;        // good campus matches reach 0.82 to 0.88, failed ones 0.53 at most
 constexpr double kMinKnownOverlap = 0.55;  // just above the failed ones
 
@@ -71,7 +71,7 @@ class Surfaces {
  public:
   explicit Surfaces(const MapCloud& area) : area_(area), known_(area.size(), false), normals_(area.size()) {}
 
-  // Zero if the neighbours do not form a surface.
+  // Zero if the neighbors do not form a surface.
   const Eigen::Vector3d& normal(int i, const pcl::KdTreeFLANN<pcl::PointXYZI>& tree) {
     if (known_[i]) return normals_[i];
     known_[i] = true;
@@ -102,16 +102,16 @@ class Surfaces {
 // bare corridor: any position there would look like a match.
 bool alignToSurfaces(const MapCloud& scan, const MapCloud& area, const pcl::KdTreeFLANN<pcl::PointXYZI>& tree,
                      Eigen::Matrix4f& pose) {
-  constexpr double kSoft = 0.1;      // metres; pairs further apart than this count for less
+  constexpr double kSoft = 0.1;      // meters; pairs further apart than this count for less
   constexpr double kMinHold = 0.01;  // share of the surfaces that must hold every direction
   Surfaces surfaces(area);
   Eigen::Isometry3d t;
   t.matrix() = pose.cast<double>();
   t.linear() = Eigen::Quaterniond(t.linear()).normalized().toRotationMatrix();
-  Eigen::Vector3d centre = Eigen::Vector3d::Zero();
-  for (const auto& p : scan) centre += p.getVector3fMap().cast<double>() / double(scan.size());
+  Eigen::Vector3d center = Eigen::Vector3d::Zero();
+  for (const auto& p : scan) center += p.getVector3fMap().cast<double>() / double(scan.size());
   double size = 0;
-  for (const auto& p : scan) size += (p.getVector3fMap().cast<double>() - centre).norm() / double(scan.size());
+  for (const auto& p : scan) size += (p.getVector3fMap().cast<double>() - center).norm() / double(scan.size());
 
   pcl::Indices index;
   std::vector<float> squared;
@@ -119,7 +119,7 @@ bool alignToSurfaces(const MapCloud& scan, const MapCloud& area, const pcl::KdTr
     Eigen::Matrix<double, 6, 6> hold = Eigen::Matrix<double, 6, 6>::Zero();
     Eigen::Matrix<double, 6, 1> pull = Eigen::Matrix<double, 6, 1>::Zero();
     double total = 0;
-    const Eigen::Vector3d pivot = t * centre;
+    const Eigen::Vector3d pivot = t * center;
     for (const auto& p : scan) {
       const Eigen::Vector3d q = t * p.getVector3fMap().cast<double>();
       pcl::PointXYZI at;

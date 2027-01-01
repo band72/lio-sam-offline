@@ -139,7 +139,7 @@ TEST_F(Rebuild, FollowsTheCorrectedPath) {
   const auto a = rebuildMap(*map_, bag(), config_, {0, true, 0}).map, b = rebuildMap(moved, bag(), config_, {0, true, 0}).map;
   ASSERT_EQ(a.cloud->size(), b.cloud->size());
   for (std::size_t i = 0; i < a.cloud->size(); i += 997) EXPECT_NEAR(b.cloud->at(i).z - a.cloud->at(i).z, 3, 1e-4);
-  // Raised at one keyframe only: the scans between it and its neighbours follow in part, without a jump.
+  // Raised at one keyframe only: the scans between it and its neighbors follow in part, without a jump.
   ASSERT_GE(last, 4u);
   const Map bent = moveStretch(*map_, {2, 2}, {{0, 0, 1}, {0, 0, 0}}, 0);
   const Map c = rebuildMap(bent, bag(), config_, {0, true, 0}).map;

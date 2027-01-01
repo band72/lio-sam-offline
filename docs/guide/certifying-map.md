@@ -60,7 +60,7 @@ height_unit: us_survey_foot          # m, ft or us_survey_foot; only for a file 
 - At least 20 check points with a measured height. Check points surveyed within 1 m of each other count as one, judged by the worst height and the worst position among them.
 - Check points spread over the site: not all within a third of the cloud's width and length.
 - Every listed check point's corner or pole found within 0.5 m.
-- The unit of the heights: stated by the file or by `height_unit`, unless x and y are in metres.
+- The unit of the heights: stated by the file or by `height_unit`, unless x and y are in meters.
 - Files that agree: where their ground differs by more than 5 cm, the point is not measured.
 - Every control file readable.
 
@@ -127,7 +127,7 @@ The accuracy is worked out again from the map, by
 **ASPRS Positional Accuracy Standards, Edition 2, Version 2 (2024)** and **NSSDA**:
 
 - Only check points that played no part in shaping or placing the path count.
-- A mark is recognised by where it was surveyed (within 5 cm), so a control point under another name is still a control point,
+- A mark is recognized by where it was surveyed (within 5 cm), so a control point under another name is still a control point,
   and each mark is counted once.
 - The map is measured against the coordinates in the submitted CSV, and a difference from those in the map is reported.
 - A surveyed point that is not marked in the map is looked for as a building corner or pole within 0.5 m, and listed as found

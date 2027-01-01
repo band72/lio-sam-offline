@@ -86,8 +86,8 @@ CK2,436519.030,3352190.118,,check
   neither, and cannot tell that they differ. A wrong height system can show only as a systematic error.
 - Point cloud: the points are read in the horizontal unit of the first cloud, and their heights in the unit that a cloud
   states for heights, else in `height_unit`, else in the horizontal unit. If no unit of height is stated and x and y are not in
-  metres, no pass is given.
-- A cloud that states no coordinate system is read as metres, so a cloud in feet **must** state it.
+  meters, no pass is given.
+- A cloud that states no coordinate system is read as meters, so a cloud in feet **must** state it.
 - Longitude and latitude are refused. Use a projected system, such as UTM or a State Plane zone.
 - Map submittal: the points are in the map's unit.
 - LAS 1.0 to 1.4. LAZ only of point formats 0 to 3 and 6 to 8. Points of class 7 or 18 (noise) and withheld points are

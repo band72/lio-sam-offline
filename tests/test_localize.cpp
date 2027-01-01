@@ -116,8 +116,8 @@ TEST(Localize, WithoutHeightsTheHeightsStay) {
   EXPECT_TRUE(says(s.notes, "heights were not changed"));
 }
 
-TEST(Localize, KeepsMillimetresInLargeCoordinates) {
-  // Already in a grid: a small correction about points millions of metres from zero.
+TEST(Localize, KeepsMillimetersInLargeCoordinates) {
+  // Already in a grid: a small correction about points millions of meters from zero.
   const Vector3d far(612345.678, 5812345.432, 100);
   std::vector<LocalizePoint> points;
   for (const Vector3d& p : {Vector3d(0, 0, 0), Vector3d(25, 3, 0), Vector3d(7, 31, 0)}) {
@@ -269,7 +269,7 @@ TEST(Localize, MovesEverythingInTheMapAlike) {
   EXPECT_NEAR(out.history.localized->scale, k, 1e-9);
   EXPECT_NEAR(out.history.localized->turn, kTurn, 1e-9);
   EXPECT_EQ(out.history.placedBy.size(), 3u);
-  EXPECT_NE(describeLocalization(plan, {1, "m", "metres"}).find("ppm"), std::string::npos);
+  EXPECT_NE(describeLocalization(plan, {1, "m", "meters"}).find("ppm"), std::string::npos);
 }
 
 TEST(Localize, IsNotAppliedTwiceUnlessAskedTo) {
@@ -346,7 +346,7 @@ TEST(Localize, AnotherGridDropsTheNameOfTheOldOne) {
   EXPECT_EQ(out.epsg, 0);
   EXPECT_FALSE(out.landmarks.back().surveyed);
   for (const auto& p : out.history.placedBy) EXPECT_LT(p.surveyed->x(), 2000);
-  // The same control again, a few centimetres off, is the same system.
+  // The same control again, a few centimeters off, is the same system.
   std::vector<Landmark> nudged;
   for (const auto& l : map.landmarks)
     if (l.name != "old") nudged.push_back({l.name, {}, Vector3d(*l.surveyed + Vector3d(0.02, 0.01, 0))});
@@ -377,7 +377,7 @@ bool remembers(const Map& map, const std::string& name, const Vector3d& at) {
 
 }  // namespace
 
-// A control point is not an independent check afterwards, whatever it is called and whatever coordinates it now has.
+// A control point is not an independent check afterward, whatever it is called and whatever coordinates it now has.
 TEST(LocalizeReview, WhatShapedTheMapIsRememberedInTheNewCoordinatesToo) {
   for (const double shift : {50.0, 100000.0}) {
     const Map map = adjusted();
@@ -430,7 +430,7 @@ TEST(LocalizeReview, PointsThatDoNotFitAreSaidOrRefused) {
   };
   EXPECT_TRUE(says(planLocalization(map, worse(1.002)).solution.notes, "ppm"));
   try {
-    planLocalization(map, worse(3.28));  // feet for metres
+    planLocalization(map, worse(3.28));  // feet for meters
     FAIL() << "written although nothing fits";
   } catch (const std::exception& e) {
     EXPECT_NE(std::string(e.what()).find("do not fit"), std::string::npos) << e.what();

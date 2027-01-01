@@ -8,13 +8,13 @@
 namespace lio_sam_offline {
 
 struct RebuildOptions {
-  // Metres. Of all points in a cube with sides this long, the one measured from closest by stays. 0: every point stays.
+  // Meters. Of all points in a cube with sides this long, the one measured from closest by stays. 0: every point stays.
   double spacing = 0.05;
   // Also the scans between keyframes. Those that mapping skipped have no place on the path, and are left out in any case.
   bool everyScan = true;
   std::size_t mostPoints = 0;  // 0: as many as fit in this computer's memory
 };
-constexpr double kFinestSpacing = 0.005;           // metres
+constexpr double kFinestSpacing = 0.005;           // meters
 void checkRebuild(const RebuildOptions& options);  // throws std::runtime_error, saying what cannot work
 
 struct RebuildProgress {

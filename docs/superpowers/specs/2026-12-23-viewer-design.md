@@ -7,7 +7,7 @@
 - **Run:** build the map, showing progress and the growing map. Stop ends early and keeps the map so far. The result is saved only on request.
 - **Open:** load a map folder (`GlobalMap.pcd` plus `transformations.pcd`) or a single PCD/PLY file.
 - **Export:** save the map as PCD or PLY. LAS follows with the rest of the survey output.
-- 3D view with rotate, pan and zoom; layers for map, path and GPS; colour by height or intensity.
+- 3D view with rotate, pan and zoom; layers for map, path and GPS; color by height or intensity.
 
 **Rules**
 - Lives in `plugins/viewer/` as a separate program. The library and command line build and work without it.

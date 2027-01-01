@@ -14,7 +14,7 @@ Keyframe at(double seconds, float x, float y = 0) {
   return {std::llround(seconds * 1e9), p, MapCloud::Ptr(new MapCloud), MapCloud::Ptr(new MapCloud)};
 }
 
-// 100 m out and back along x, a keyframe every metre and second. The way back is 2 m to the side.
+// 100 m out and back along x, a keyframe every meter and second. The way back is 2 m to the side.
 std::vector<Keyframe> outAndBack(int back) {
   std::vector<Keyframe> k;
   for (int i = 0; i <= 100; ++i) k.push_back(at(i, float(i)));
@@ -280,7 +280,7 @@ TEST(Misclosure, MeasuresTheSlipWithoutChangingThePath) {
   EXPECT_NEAR(m.keyframes().back().pose.x, 2 - 0.5 * (last.stampNs / 1e9 - 142), 0.1);  // where it really was
   EXPECT_NEAR(m.keyframes().back().pose.y, 0, 0.1);
 }
-TEST(Misclosure, IsSpreadByDistanceTravelled) {
+TEST(Misclosure, IsSpreadByDistanceTraveled) {
   auto c = slipConfig();
   c.loopClosureEnableFlag = false;
   MapOptimization m(c);
@@ -364,27 +364,27 @@ TEST(Misclosure, IsSpreadOnlyWhenAskedAndReadToTheEnd) {
 }
 TEST(Misclosure, IsDescribedInTheMapsUnits) {
   Misclosure m;
-  EXPECT_EQ(describe(m, unitOf(Units::Metres, 0)), "");
+  EXPECT_EQ(describe(m, unitOf(Units::Meters, 0)), "");
   m.how = Misclosure::ClearMatch, m.error = {0.3, 0, 0.4}, m.length = 850;
-  EXPECT_EQ(describe(m, unitOf(Units::Metres, 0)), "Misclosure 0.500 m (1:1700).");
+  EXPECT_EQ(describe(m, unitOf(Units::Meters, 0)), "Misclosure 0.500 m (1:1700).");
   EXPECT_TRUE(m.worthSpreading());
   m.corrected = {0.3, 0, 0.39};
   EXPECT_EQ(describe(m, unitOf(Units::UsSurveyFeet, 0)),
             "Misclosure 1.640 US ft (1:1700). 1.614 US ft spread along the path: 0.033 US ft left.");
 }
 TEST(Misclosure, SaysWhenTheGapIsReal) {
-  const LengthUnit metres = unitOf(Units::Metres, 0);
+  const LengthUnit meters = unitOf(Units::Meters, 0);
   Misclosure m;
-  EXPECT_EQ(describeGap(m, 7.7, metres), "");
+  EXPECT_EQ(describeGap(m, 7.7, meters), "");
   m.how = Misclosure::ClearMatch, m.error = {0.02, 0, 0.01}, m.length = 548;
-  EXPECT_NE(describeGap(m, 7.715, metres).find("The recording ended 7.7"), std::string::npos);
-  EXPECT_EQ(describeGap(m, 0.1, metres), "");  // back at the start
+  EXPECT_NE(describeGap(m, 7.715, meters).find("The recording ended 7.7"), std::string::npos);
+  EXPECT_EQ(describeGap(m, 0.1, meters), "");  // back at the start
   m.error = {1, 0, 0};
-  EXPECT_EQ(describeGap(m, 7.7, metres), "");  // drifted
+  EXPECT_EQ(describeGap(m, 7.7, meters), "");  // drifted
   m.corrected = {1, 0, 0};
-  EXPECT_NE(describeGap(m, 7.7, metres), "");
+  EXPECT_NE(describeGap(m, 7.7, meters), "");
   m.how = Misclosure::WeakMatch;
-  EXPECT_EQ(describeGap(m, 7.7, metres), "");  // not sure enough
+  EXPECT_EQ(describeGap(m, 7.7, meters), "");  // not sure enough
 }
 TEST(LoopClosure, SearchesByRecordingTime) {
   auto c = slipConfig();

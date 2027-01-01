@@ -20,8 +20,8 @@ class PathPanel : public QWidget {
   void setState(bool usable, bool selected, bool flat, const QString& info);
   void showChange(const PathChange& change);
   PathChange change() const;
-  double fade() const;        // metres
-  double smoothOver() const;  // metres
+  double fade() const;        // meters
+  double smoothOver() const;  // meters
 
  signals:
   void selectingToggled(bool on);

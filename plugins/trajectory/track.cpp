@@ -142,8 +142,8 @@ const char* qualityName(int quality) {
   return kNames[quality >= 1 && quality <= 6 ? quality : 0];
 }
 double usualSigma(int quality) {
-  static constexpr double kMetres[] = {2, 0.02, 0.3, 1, 0.7, 2, 0.1};
-  return kMetres[quality >= 1 && quality <= 6 ? quality : 0];
+  static constexpr double kMeters[] = {2, 0.02, 0.3, 1, 0.7, 2, 0.1};
+  return kMeters[quality >= 1 && quality <= 6 ? quality : 0];
 }
 
 Track trackOf(const Map& map, const Sampling& sampling) {

@@ -25,7 +25,7 @@
 | **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Settings, Undo, [measuring](#measuring), [snap](#snap), [SLAM warnings](#slam-warnings), [Clean map](#clean-map), [Survey steps](#survey-steps), Adjust map and the last step, [Georeference](georeference.md), and correcting the path to a reference |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
 
-A grey line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
+A gray line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
 it leaves only the parts with all the words you type.
 
 The shortcuts are listed under [Keys](#keys).
@@ -74,17 +74,17 @@ position of the path is a node that you can move. See [Editing single nodes](edi
 **Georeference** and correcting the path to a reference, and plays the movement once. Untick **Open this after each correction** if you
 do not want that.
 
-![A coloured line at each keyframe, longest and red at the two corners that moved most](../images/path-shift.png)
+![A colored line at each keyframe, longest and red at the two corners that moved most](../images/path-shift.png)
 
-- **At every keyframe stands a coloured line:** blue moved least, then cyan, green and yellow, and red moved most. The scale beside the map
-  gives the figures. The grey path is where it was, the white one where it is now. The map turns grey meanwhile.
-- **The lines are drawn larger than true,** because a few centimetres cannot be seen on a whole site. The map says how many times. The scale,
+- **At every keyframe stands a colored line:** blue moved least, then cyan, green and yellow, and red moved most. The scale beside the map
+  gives the figures. The gray path is where it was, the white one where it is now. The map turns gray meanwhile.
+- **The lines are drawn larger than true,** because a few centimeters cannot be seen on a whole site. The map says how many times. The scale,
   the graph and all figures are true.
 
 | Control | For |
 |---|---|
 | **Compare with** | **Before Adjust**: only how the path was bent. **Before the last change**: also moving the whole map, georeferencing and path edits. **The map as opened** |
-| **Colour by** | All movement, only horizontal, or only height: then red went up, blue went down and grey stayed |
+| **Color by** | All movement, only horizontal, or only height: then red went up, blue went down and gray stayed |
 | **Lines** | **Beside the path**: as long as it moved, to be seen from every side; heights point left for up and right for down. **The way it moved**: the direction itself. From above that shows no change of height |
 | **Enlarge** | Automatic, or 1 to 1000 times |
 | **Play**, slider | The path moving from before to now |
@@ -92,7 +92,7 @@ do not want that.
 | **Save picture…** | The map as you see it, with the scale. The [survey report](report.md) has pictures of the movement by itself |
 
 **How to read it:** a good correction grows and fades smoothly along the path. A sudden jump, or one short red stretch at a single control
-point, can mean that this point is wrong or badly placed: compare it with its neighbours and the
+point, can mean that this point is wrong or badly placed: compare it with its neighbors and the
 [check points](control-points.md#how-accurate-is-it). The movement is not the error of the map, but what Adjust did about it.
 
 After placing a map that had no survey coordinates, both starts are laid on each other, since the position it had before means nothing. You
@@ -108,7 +108,7 @@ heights do not count. For heights and slopes, use [Measure in 3D](#measuring-in-
 | **Path** | A route, a fence or a cable with bends | Click along it. Click the last place again, or press Enter, to end |
 | **Area** | A roof, a yard or a parking area, and the length around it | Click the corners. Click the first one again, or press Enter, to close |
 
-- **Metres or feet:** choose under **In**, also afterwards. It changes only what this tool shows, never the map. Feet are US survey feet;
+- **Meters or feet:** choose under **In**, also afterward. It changes only what this tool shows, never the map. Feet are US survey feet;
   over 100 m international feet differ by 0.2 mm. Large areas are also given in hectares or acres.
 - **Snap** is on at first, see [below](#snap). Turn it off to measure from exactly where you click.
 - **Zoom in before you click** when things stand close together. Drag still moves the view.
@@ -135,15 +135,15 @@ With Snap on, a marker shows what a click would take:
 | Marker | Takes |
 |---|---|
 | Plus, **Point** | The scanned point under the mouse: a roof edge, a wire, the top of a pole |
-| Square **Corner** or circle **Centre** | The place at the foot of a building corner or of something round. Point at the foot: higher up you get the point |
+| Square **Corner** or circle **Center** | The place at the foot of a building corner or of something round. Point at the foot: higher up you get the point |
 | Diamond, **Landmark** | A landmark you placed, or a place of the unfinished measurement |
 
-**Corner** and **Centre** are there for maps made from a recording, which know which scan saw each point, and for
+**Corner** and **Center** are there for maps made from a recording, which know which scan saw each point, and for
 [LAS and LAZ files](#las-and-laz-files). A `.pcd` or `.ply` file offers **Point**. In a map of several million points the marker follows
 the mouse with a slight delay.
 
 ### Snap
-**Tools → Snap to corners and centres** (F3), or the same switch in the measuring panel. It works in the Top view while you measure, in
+**Tools → Snap to corners and centers** (F3), or the same switch in the measuring panel. It works in the Top view while you measure, in
 every view with [Measure in 3D](#measuring-in-3d), and in every view while you place landmarks: in 3D a click anywhere up a corner
 or pole goes to its foot. A marker shows
 what a click within 10 pixels would take.
@@ -151,7 +151,7 @@ what a click within 10 pixels would take.
 | Marker | Takes |
 |---|---|
 | Square, **Corner** | The corner of a building: where the lines through its two walls cross |
-| Circle, **Centre** | The centre of something round, up to 6 m across: a light pole, a trunk, a column, a tank. About half of it must be scanned |
+| Circle, **Center** | The center of something round, up to 6 m across: a light pole, a trunk, a column, a tank. About half of it must be scanned |
 | Diamond, **Landmark** | A landmark you placed |
 | Cross, **Wall** | The nearest place on a wall, if none of the others is near |
 
@@ -160,10 +160,10 @@ In the [trajectory editor](editing.md#edit-single-nodes) it snaps to the nodes o
 - A square marked **Node 152** shows which node a click or drag within 9 pixels would take.
 - A dragged node that comes within 10 pixels of another lands exactly on it in X and Y, such as on a node from another pass
   along the same street. Its height stays. Nodes within 2 m of it along the path, or within **Blend** if that is more, do not
-  count, so that it can be moved a little without sticking to its neighbours.
+  count, so that it can be moved a little without sticking to its neighbors.
 
 No marker: the click counts exactly where it is, as on open ground. [Landmarks](control-points.md#snap-to-corners-and-poles) snap only to
-corners and centres, and **Place landmark** always starts with Snap on.
+corners and centers, and **Place landmark** always starts with Snap on.
 
 - It looks only at what stands 0.5 to 2.5 m above the ground there, so roofs, treetops and the road do not disturb it. Walls hidden
   behind parked cars or hedges can be missed.
@@ -177,7 +177,7 @@ corners and centres, and **Place landmark** always starts with Snap on.
 does the same while a map is open.
 
 - Wall feet are blue, wall tops violet, corners red and poles green; lines of an unknown kind are white.
-- The thin grey lines are a 0.5 m grid on scanned walls, laid only where there are points. They are not edges of anything:
+- The thin gray lines are a 0.5 m grid on scanned walls, laid only where there are points. They are not edges of anything:
   each crossing is a place to measure to.
 - Opened with no map, such a file is shown by itself.
 - With [Snap](#snap) on, both Measure tools take the end of a line near the mouse.
@@ -213,16 +213,16 @@ exported, but not edited: they do not say which scan each point came from.
 
 ### LAS and LAZ files
 **File → Open map → LAS or LAZ file…** opens a finished cloud, such as an aerial survey or a delivery from someone else, to look at and
-measure. A `.las` or `.laz` file chosen elsewhere is recognised by its name. LAS 1.0 to 1.4; LAZ with point formats 0 to 3 and 6 to 8.
+measure. A `.las` or `.laz` file chosen elsewhere is recognized by its name. LAS 1.0 to 1.4; LAZ with point formats 0 to 3 and 6 to 8.
 
 - **View only.** Adjust, landmarks, editing, saving and export are switched off. The file is never changed.
 - **Views and measuring:** Top, Side and Perspective, and [Measure](#measuring) in 2D and 3D with Snap. A foot of a corner or pole is
   found only where the file has points up its sides, which aerial surveys mostly do not.
-- **Colour by** height or intensity, and by **class** or the points' own **colour** where the file has them. Classes: ground brown,
-  vegetation green, building red, water blue, bridge deck yellow, every other class grey.
+- **Color by** height or intensity, and by **class** or the points' own **color** where the file has them. Classes: ground brown,
+  vegetation green, building red, water blue, bridge deck yellow, every other class gray.
 - **Height slice** takes the file's own elevations.
-- **Units** are those the file states, metres or US survey feet, for distances, coordinates and heights. A file in another unit, or
-  that states none, is shown in metres, and the window says so. A file in longitude and latitude cannot be opened.
+- **Units** are those the file states, meters or US survey feet, for distances, coordinates and heights. A file in another unit, or
+  that states none, is shown in meters, and the window says so. A file in longitude and latitude cannot be opened.
   Where heights are in another unit than positions, they are shown in the positions' unit, and the window says so.
 - **Large files:** at most 20 million points are drawn, taken evenly: every second, third or fourth one and so on. The window says
   which, such as "1 in 4 of 72,082,368". Points marked as noise or withheld are left out and counted.
@@ -244,7 +244,7 @@ Maps made by version 0.3.0 or earlier have no log: process the recording again.
 
 ## Clean map
 **Tools → Clean map** removes what is not part of the place. It asks for the box around the vehicle or whoever carried the
-scanner, as the lidar sees it: x from, x to, y from, y to, z from, z to, in metres. It also removes things that moved, such as
+scanner, as the lidar sees it: x from, x to, y from, y to, z from, z to, in meters. It also removes things that moved, such as
 passing cars and people, where scans made at other times see past them. A car that stood still during the recording stays.
 **Undo** takes it back.
 
@@ -267,11 +267,10 @@ goes back to the map as opened and keeps the landmarks.
 | Ctrl+E | Trajectory editor, and back |
 | Ctrl+D | Path shift, and back |
 | Ctrl+M | Measure in 2D, and back |
-| F3 | Snap to corners and centres, on or off |
+| F3 | Snap to corners and centers, on or off |
 | Ctrl+0 | Show everything |
 | F11 | Full screen |
 | F1 | The step-by-step guide |
-| Ctrl+S | Save map |
 | Ctrl+Shift+S | Save map as… |
 | Ctrl+W | Close map |
 | Ctrl+Q | Exit |

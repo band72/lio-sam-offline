@@ -13,7 +13,7 @@ class QPushButton;
 
 namespace lio_sam_offline {
 
-// Finds the scanner, records it, and says which file and settings to open afterwards.
+// Finds the scanner, records it, and says which file and settings to open afterward.
 class RecordDialog : public QDialog {
   Q_OBJECT
  public:

@@ -96,7 +96,7 @@ TEST(LasRead, ReadsWhatTheProgramWrites) {
   ASSERT_EQ(map.cloud->size(), 10u);
   EXPECT_LT((full(map, 3) - Eigen::Vector3d(436503, 3352206, 1.5)).norm(), 0.002);
   EXPECT_EQ((*map.cloud)[3].intensity, 30);
-  EXPECT_EQ(map.units, Units::Metres);
+  EXPECT_EQ(map.units, Units::Meters);
   EXPECT_NE(map.las->system.find("UTM zone 17N"), std::string::npos) << map.las->system;
   EXPECT_TRUE(map.las->note.empty()) << map.las->note;
   EXPECT_TRUE(map.las->classes.empty() && map.las->colors.empty());
@@ -111,7 +111,7 @@ TEST(LasRead, KeepsUsSurveyFeetAsTheUnit) {
   exportLas(feet, path);
   const Map map = openLas(path);
   EXPECT_EQ(map.units, Units::UsSurveyFeet);
-  // In metres inside, and the same place.
+  // In meters inside, and the same place.
   EXPECT_LT((full(map, 3) - Eigen::Vector3d(436503, 3352206, 1.5)).norm(), 0.002);
   fs::remove(path);
 }
@@ -137,7 +137,7 @@ TEST(LasRead, ReadsCompressedFiles) {
   EXPECT_EQ((*map.cloud)[13].intensity, 13);
   ASSERT_EQ(map.las->classes.size(), 20u);
   EXPECT_EQ(map.las->classes[13], 6);
-  EXPECT_NE(map.las->note.find("metres"), std::string::npos);  // it states no coordinate system
+  EXPECT_NE(map.las->note.find("meters"), std::string::npos);  // it states no coordinate system
   fs::remove(path);
 }
 
@@ -164,16 +164,16 @@ TEST(LasRead, LeavesOutNoiseAndSaysHowMuch) {
   fs::remove(path);
 }
 
-TEST(LasRead, ShowsInternationalFeetAsMetresAndSaysSo) {
+TEST(LasRead, ShowsInternationalFeetAsMetersAndSaysSo) {
   const auto path =
       written("intl.las", las({{1000, 1000, 10}},
                               "PROJCS[\"feet\",GEOGCS[\"g\",DATUM[\"d\",SPHEROID[\"s\",6378137,298.257]],PRIMEM[\"Greenwich\",0],"
                               "UNIT[\"degree\",0.0174532925199433]],PROJECTION[\"Transverse_Mercator\"],"
                               "PARAMETER[\"central_meridian\",-81],UNIT[\"foot\",0.3048]]"));
   const Map map = openLas(path);
-  EXPECT_EQ(map.units, Units::Metres);
+  EXPECT_EQ(map.units, Units::Meters);
   EXPECT_NEAR(full(map, 0).x(), 304.8, 0.002);
-  EXPECT_NE(map.las->note.find("metres"), std::string::npos) << map.las->note;
+  EXPECT_NE(map.las->note.find("meters"), std::string::npos) << map.las->note;
   fs::remove(path);
 }
 
@@ -243,12 +243,12 @@ TEST(LasRead, SurvivesDamagedCompressedFiles) {
 }
 
 TEST(LasRead, TakesTheHeightUnitFromTheVerticalSystem) {
-  // Horizontal in US survey feet, heights in metres (NAVD88), and the other way round.
+  // Horizontal in US survey feet, heights in meters (NAVD88), and the other way round.
   auto path = written("mixed.las", las_file::las({{1000, 1000, 10}}, {{1024, 1}, {3072, 2236}, {4096, 5703}}));
   Map map = openLas(path);
   EXPECT_NEAR(full(map, 0).z(), 10, 0.001);
   EXPECT_EQ(map.units, Units::UsSurveyFeet);
-  EXPECT_NE(map.las->note.find("Heights in the file are in metres"), std::string::npos) << map.las->note;
+  EXPECT_NE(map.las->note.find("Heights in the file are in meters"), std::string::npos) << map.las->note;
   path = written("mixed.las", las_file::las({{1000, 1000, 10}}, {{1024, 1}, {3072, 26917}, {4096, 6360}}));
   map = openLas(path);
   EXPECT_NEAR(full(map, 0).z(), 10 * 1200.0 / 3937, 0.001);
@@ -266,7 +266,7 @@ TEST(LasRead, KeepsPrecisionWhereTheHeaderBoundsAreWrong) {
   fs::remove(path);
 }
 
-TEST(LasRead, StreamsEveryPointButNoiseInMetres) {
+TEST(LasRead, StreamsEveryPointButNoiseInMeters) {
   const std::string feet =
       "PROJCS[\"feet\",GEOGCS[\"g\",DATUM[\"d\",SPHEROID[\"s\",6378137,298.257]],PRIMEM[\"Greenwich\",0],"
       "UNIT[\"degree\",0.0174532925199433]],PROJECTION[\"Transverse_Mercator\"],PARAMETER[\"central_meridian\",-81],"

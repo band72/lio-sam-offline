@@ -1,6 +1,6 @@
 # lio-sam-offline
 
-![The viewer building a map of a campus: trees and buildings coloured by height, with the path in orange](docs/images/viewer.png)
+![The viewer building a map of a campus: trees and buildings colored by height, with the path in orange](docs/images/viewer.png)
 
 **Turns a recorded lidar and IMU survey into a 3D map, on Linux, without ROS.**
 
@@ -77,7 +77,7 @@ corners and poles), and **not the imagery**. Vendors using other software can fo
 | **Reads** | [ROS 1 and ROS 2 recordings](docs/guide/recordings.md) (`.bag`, `.db3`, `.mcap`; also split or compressed) from Velodyne, Ouster and Livox. RIEGL is proprietary and [will not be supported](plugins/sensors/riegl/README.md) |
 | **Maps** | Combines lidar and IMU, and corrects drift where the path returns to a place |
 | **Corrects** | Adjusts the map to surveyed control points, and recommends where to add more or which to check. Corrects the path to a better trajectory |
-| **Places** | Puts the map in any of some 5,000 coordinate systems with GPS, in metres or US survey feet |
+| **Places** | Puts the map in any of some 5,000 coordinate systems with GPS, in meters or US survey feet |
 | **Reports** | A printable survey report with the errors at control and check points |
 | **Edits** | Moves, turns, smooths or deletes parts of the path in 2D or 3D, with Undo |
 | **Writes** | LAS, PLY and PCD maps; the path as CSV, SBET, DXF, KML, GeoJSON or TUM; landmarks as CSV |

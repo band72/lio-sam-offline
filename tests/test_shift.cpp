@@ -89,7 +89,7 @@ TEST(PathShift, EnlargesSmallMovementsAndEndsOnTheRealPath) {
   EXPECT_EQ(enlargementFor(*pathShift(before, {}, after, {})), 1);
 }
 
-TEST(PathShift, ColoursRunFromBlueOverGreenToRed) {
+TEST(PathShift, ColorsRunFromBlueOverGreenToRed) {
   const auto at = [](double share) { return shiftColor(ShiftPart::Total, share); };
   EXPECT_TRUE(at(0).z() > at(0).x() && at(0).z() > at(0).y());
   EXPECT_TRUE(at(0.5).y() > at(0.5).x() && at(0.5).y() > at(0.5).z());

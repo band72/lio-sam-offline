@@ -18,8 +18,8 @@ static Config load(const std::string& body) {
   return loadConfig(p.string());
 }
 
-TEST(Config, HonoursVelodyneSensor) { EXPECT_EQ(load("    sensor: velodyne\n").sensor, SensorType::Velodyne); }
-TEST(Config, HonoursOusterSensor) { EXPECT_EQ(load("    sensor: ouster\n").sensor, SensorType::Ouster); }
+TEST(Config, HonorsVelodyneSensor) { EXPECT_EQ(load("    sensor: velodyne\n").sensor, SensorType::Velodyne); }
+TEST(Config, HonorsOusterSensor) { EXPECT_EQ(load("    sensor: ouster\n").sensor, SensorType::Ouster); }
 TEST(Config, RejectsUnknownSensor) { EXPECT_THROW(load("    sensor: sonar\n"), std::runtime_error); }
 TEST(Config, RequiresSensor) { EXPECT_THROW(load("    N_SCAN: 16\n"), std::runtime_error); }
 
@@ -114,4 +114,10 @@ TEST(Config, NamesASettingThatCannotWork) {
   c = {};
   c.mappingSurfLeafSize = 0;
   EXPECT_THROW(checkConfig(c), std::runtime_error);
+}
+
+TEST(Config, ReadsTheUnitsOfMapsSavedWithTheBritishSpelling) {
+  EXPECT_EQ(unitsFrom("metres"), Units::Meters);  // old spelling
+  EXPECT_EQ(unitsFrom("meters"), Units::Meters);
+  EXPECT_STREQ(textOf(Units::Meters), "meters");
 }

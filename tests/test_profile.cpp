@@ -29,7 +29,7 @@ Landmark seenAt(const Map& m, const char* name, std::size_t k, double off) {
 
 }  // namespace
 
-TEST(Profile, AGripMovesOnlyBetweenItsNeighbours) {
+TEST(Profile, AGripMovesOnlyBetweenItsNeighbors) {
   const Map m = level();
   const auto rise = riseOf(m.trajectory, {0, 40, 60, 100}, 40, 0.1);
   ASSERT_EQ(rise.size(), 101u);
@@ -120,6 +120,6 @@ TEST(Profile, WarnsWhenALoopComesApart) {
   const auto apart = loopApart(m, rise);
   ASSERT_TRUE(apart);
   EXPECT_EQ(apart->loop.now, 60u);
-  EXPECT_NEAR(apart->metres, 0.1, 1e-12);
+  EXPECT_NEAR(apart->meters, 0.1, 1e-12);
   EXPECT_FALSE(loopApart(m, std::vector<double>(101, 0.1)));
 }

@@ -45,7 +45,7 @@ std::string outlineFault(const Outline& outline) {
   return "";
 }
 
-Outline readOutline(const std::string& path, double metres) {
+Outline readOutline(const std::string& path, double meters) {
   std::ifstream in(path);
   std::string line;
   if (!in || !std::getline(in, line)) throw std::runtime_error("it cannot be read");
@@ -56,18 +56,18 @@ Outline readOutline(const std::string& path, double metres) {
     if (line.empty()) continue;
     const auto comma = line.find(',');
     if (comma == std::string::npos) throw std::runtime_error("a line does not hold x,y: " + line);
-    out.emplace_back(number(line.substr(0, comma)) * metres, number(line.substr(comma + 1)) * metres);
+    out.emplace_back(number(line.substr(0, comma)) * meters, number(line.substr(comma + 1)) * meters);
   }
   if (out.size() > 1 && (out.front() - out.back()).norm() < 0.001) out.pop_back();  // closed by repeating the first
   if (const std::string fault = outlineFault(out); !fault.empty()) throw std::runtime_error(fault);
   return out;
 }
 
-std::string outlineCsv(const Outline& outline, double metres) {
+std::string outlineCsv(const Outline& outline, double meters) {
   std::string out = "x,y\n";
   for (const auto& c : outline) {
     char line[80];
-    std::snprintf(line, sizeof line, "%.3f,%.3f\n", c.x() / metres, c.y() / metres);
+    std::snprintf(line, sizeof line, "%.3f,%.3f\n", c.x() / meters, c.y() / meters);
     out += line;
   }
   return out;
@@ -123,7 +123,7 @@ bool withinHull(Outline corners, const Eigen::Vector2d& place) {
   return hull.size() >= 3 && insideOutline(hull, place);
 }
 
-constexpr double kCarved = 3;  // metres from a side: a point this near, yet outside, within the outline's span
+constexpr double kCarved = 3;  // meters from a side: a point this near, yet outside, within the outline's span
 
 }  // namespace
 

@@ -28,8 +28,8 @@ using gtsam::symbol_shorthand::L;  // landmark position
 using gtsam::symbol_shorthand::X;  // keyframe pose
 
 using namespace trust;
-constexpr double kSameSystem = 1000;    // metres between control points and GPS; more means different systems
-constexpr double kMinimumSpread = 1.0;  // metres between surveyed landmarks
+constexpr double kSameSystem = 1000;    // meters between control points and GPS; more means different systems
+constexpr double kMinimumSpread = 1.0;  // meters between surveyed landmarks
 
 // The error of GNSS positions changes slowly: many in a row are hardly better than one. So each is taken as the true
 // position, plus an error of its stated size that wanders with this time constant, plus a little of its own.
@@ -136,9 +136,9 @@ struct Solution {
   Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();  // how uncertain the position of `about` is
   std::vector<PathAccuracy> accuracy;                    // if asked for and the path was tied to survey coordinates
   std::vector<std::size_t> rejected;
-  double misfit = 0;       // what is left of all contradictions
-  bool placing = false;    // the surveyed points alone say where the map is
-  bool levelling = false;  // they say how high it is
+  double misfit = 0;      // what is left of all contradictions
+  bool placing = false;   // the surveyed points alone say where the map is
+  bool leveling = false;  // they say how high it is
   bool onlyHeights = false;
 };
 
@@ -175,7 +175,7 @@ double ownShare(const std::vector<KnownPosition>& known, const std::vector<gtsam
     const Vector3d d = (off(i) - (1 - part) * off(i - 1) - part * off(i + 1)).cwiseQuotient(b.sigma);
     for (int k = 0; k < 3; ++k) uneven.push_back(std::abs(d[k]));
     const double length = (path[c.keyframe].translation() - path[a.keyframe].translation()).norm();
-    scans.push_back(kStepMetres * std::sqrt(length / 4) / b.sigma.mean());
+    scans.push_back(kStepMeters * std::sqrt(length / 4) / b.sigma.mean());
   }
   if (uneven.size() < 30) return kOwnShare;
   const auto middle = [](std::vector<double>& v) {
@@ -218,7 +218,7 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
 
   Solution out;
   out.placing = placing;
-  out.levelling = bySurvey && anyHeight;
+  out.leveling = bySurvey && anyHeight;
   out.onlyHeights = onlyHeights;
   out.origin = map.origin;
   auto& path = out.before;
@@ -263,7 +263,7 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
     const auto step = path[k - 1].between(path[k]);
     const double length = std::sqrt(step.translation().norm() + gtsam::Rot3::Logmap(step.rotation()).norm() + kStepLeast);
     const gtsam::Vector6 sigmas =
-        (gtsam::Vector6() << Vector3d::Constant(kStepRadians * length), Vector3d::Constant(kStepMetres * length)).finished();
+        (gtsam::Vector6() << Vector3d::Constant(kStepRadians * length), Vector3d::Constant(kStepMeters * length)).finished();
     graph.emplace_shared<gtsam::BetweenFactor<gtsam::Pose3>>(X(k - 1), X(k), step, Diagonal::Sigmas(sigmas));
   }
   for (std::size_t i = 0; i < used.size(); ++i) {
@@ -275,11 +275,11 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
     start.insert<gtsam::Point3>(L(i), at);
     // For what is not to be corrected, 10 m says next to nothing. GTSAM refuses to solve with much more: over 4096 times
     // the others.
-    const double plan = correctsHorizontal(*used[i]) ? kSurveyMetres : 10, height = correctsHeight(*used[i]) ? kSurveyMetres : 10;
+    const double plan = correctsHorizontal(*used[i]) ? kSurveyMeters : 10, height = correctsHeight(*used[i]) ? kSurveyMeters : 10;
     const Vector3d sigmas(plan, plan, height);
     if (goal) graph.addPrior<gtsam::Point3>(L(i), at, Diagonal::Sigmas(sigmas));
     for (const auto& s : used[i]->seen)
-      graph.addExpressionFactor<gtsam::Point3>(Isotropic::Sigma(3, kSightingMetres), s.local,
+      graph.addExpressionFactor<gtsam::Point3>(Isotropic::Sigma(3, kSightingMeters), s.local,
                                                gtsam::transformTo(gtsam::Pose3_(X(s.keyframe)), gtsam::Point3_(L(i))));
   }
 
@@ -357,7 +357,7 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
       gtsam::Matrix36 byPose;
       out.after.at(about->keyframe).transformFrom(about->local, byPose);
       out.covariance = byPose * gtsam::Marginals(graph, result).marginalCovariance(X(about->keyframe)) * byPose.transpose() +
-                       Eigen::Matrix3d::Identity() * (kSightingMetres * kSightingMetres + kSurveyMetres * kSurveyMetres);
+                       Eigen::Matrix3d::Identity() * (kSightingMeters * kSightingMeters + kSurveyMeters * kSurveyMeters);
     }
   } catch (const std::exception& e) {
     throw std::runtime_error(std::string("the map could not be adjusted: ") + e.what());
@@ -383,7 +383,7 @@ std::optional<GlobalTest> globalTest(const Map& map) {
   } catch (const std::exception&) {
     return std::nullopt;
   }
-  constexpr double kSame = 0.002;  // metres
+  constexpr double kSame = 0.002;  // meters
   for (std::size_t k = 0; k < s.after.size(); ++k)
     if ((s.after[k].translation() - map.trajectory[k].position).norm() > kSame) return std::nullopt;
   // The steps along the path and the level say as much as there are positions to find. What is left: three numbers of each
@@ -393,7 +393,7 @@ std::optional<GlobalTest> globalTest(const Map& map) {
     redundancy += 3 * (int(l->seen.size()) - 1);
     if (target) redundancy += (correctsHorizontal(*l) ? 2 : 0) + (correctsHeight(*l) ? 1 : 0);
   }
-  redundancy -= (s.placing ? 3 : 0) + (s.levelling ? 1 : 0);
+  redundancy -= (s.placing ? 3 : 0) + (s.leveling ? 1 : 0);
   if (redundancy < 1) return std::nullopt;
   const boost::math::chi_squared expected(redundancy);
   return GlobalTest{2 * s.misfit, redundancy, boost::math::quantile(expected, 0.025), boost::math::quantile(expected, 0.975)};
@@ -454,10 +454,10 @@ Adjustment adjust(const Map& map, const std::vector<KnownPosition>& known, const
       if (l.used) add(asItIs(l));
   }
   if (s.placing) history.placed = false;
-  if (s.placing || s.onlyHeights || !known.empty()) history.levelledBy.clear();
+  if (s.placing || s.onlyHeights || !known.empty()) history.leveledBy.clear();
   if (s.onlyHeights)
     for (const auto& [l, target] : s.used)
-      if (target) history.levelledBy.push_back(asItIs(*l));
+      if (target) history.leveledBy.push_back(asItIs(*l));
   if (s.placing || !known.empty()) {
     history.placedBy.clear();
     for (const auto& [l, target] : s.used)
@@ -540,16 +540,16 @@ WholeMove moveToControl(const Map& map) {
 
   // Whatever gave the parts that the points do not correct still does.
   auto& history = out.map.history;
-  std::vector<ShapingPoint> before = history.levelledBy;
+  std::vector<ShapingPoint> before = history.leveledBy;
   if (before.empty())
     std::copy_if(history.placedBy.begin(), history.placedBy.end(), std::back_inserter(before),
                  [](const ShapingPoint& p) { return p.hasHeight; });
-  history.levelledBy = heights ? std::vector<ShapingPoint>{} : before;
+  history.leveledBy = heights ? std::vector<ShapingPoint>{} : before;
   if (out.turned) history.placed = false, history.placedBy.clear();
   for (auto& p : history.placedBy) p.hasHeight = false;  // they still say which way it points
   for (const auto* l : control) {
     if (!correctsHorizontal(*l)) {
-      history.levelledBy.push_back(asItIs(*l));
+      history.leveledBy.push_back(asItIs(*l));
       continue;
     }
     auto& placers = history.placedBy;
@@ -567,17 +567,17 @@ WholeMove moveToControl(const Map& map) {
   for (const auto& p : from) middleFrom += p / double(from.size());
   if (map.origin) out.shift = move * middleFrom + origin - middleFrom - *map.origin;
   if (out.turned) {
-    Vector3d centre = Vector3d::Zero();
-    for (const auto& p : flat) centre += p / double(flat.size());
-    for (const auto& p : flat) squares += (p - centre).head<2>().squaredNorm();
-    for (const auto& p : out.map.trajectory) farthest = std::max(farthest, (p.position + origin - centre).head<2>().norm());
-    out.farEnd = kSightingMetres * farthest / std::sqrt(squares);
+    Vector3d center = Vector3d::Zero();
+    for (const auto& p : flat) center += p / double(flat.size());
+    for (const auto& p : flat) squares += (p - center).head<2>().squaredNorm();
+    for (const auto& p : out.map.trajectory) farthest = std::max(farthest, (p.position + origin - center).head<2>().norm());
+    out.farEnd = kSightingMeters * farthest / std::sqrt(squares);
   }
   return out;
 }
 
 std::optional<Doubt> doubtfulPoint(const Map& map) {
-  constexpr double kNoticeable = 0.1, kUnlikely = 3;  // metres; times the expected error
+  constexpr double kNoticeable = 0.1, kUnlikely = 3;  // meters; times the expected error
   std::vector<const Landmark*> placed;
   for (const auto& l : map.landmarks)
     if (!l.seen.empty() && (correctsHorizontal(l) || correctsHeight(l))) placed.push_back(&l);
@@ -595,7 +595,7 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
     try {
       const Solution s = solve(without, &l.seen[0]);
       // Only what the others say too: without a height among them, theirs is just where the path was.
-      const bool plan = s.placing && correctsHorizontal(l), height = s.levelling && correctsHeight(l);
+      const bool plan = s.placing && correctsHorizontal(l), height = s.leveling && correctsHeight(l);
       if (!plan && !height) continue;
       const int first = plan ? 0 : 2, axes = (plan ? 2 : 0) + (height ? 1 : 0);
       const Eigen::VectorXd off = (middle(s.after, l) - (*l.surveyed - s.origin.value())).segment(first, axes);
@@ -608,7 +608,7 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
     }
   }
   // Without the wrong one all others fit. For small errors that is also the most surprising one, but a point that is far off
-  // bends the path so much that its neighbours can seem more surprising still.
+  // bends the path so much that its neighbors can seem more surprising still.
   const auto worst = std::min_element(misses.begin(), misses.end(), [](const Miss& a, const Miss& b) { return a.left < b.left; });
   if (worst->distance < kNoticeable || worst->surprise < kUnlikely) return std::nullopt;
   return Doubt{placed[std::size_t(worst - misses.begin())]->name, worst->distance, worst->expected};
@@ -617,7 +617,7 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
 std::string describe(const Adjustment& a) {
   std::string out = "Adjusted by least squares from the path before the last Adjust. The path moved by at most " +
                     format("%.4f m from there", a.largestMove) +
-                    ". Errors in metres, before with the map only placed, and after:";
+                    ". Errors in meters, before with the map only placed, and after:";
   for (const auto& e : a.errors) {
     const auto l =
         std::find_if(a.map.landmarks.begin(), a.map.landmarks.end(), [&](const Landmark& x) { return x.name == e.name; });
@@ -635,7 +635,7 @@ std::string describe(const WholeMove& m) {
   if (std::any_of(m.points.begin(), m.points.end(), [](const auto& p) { return p.before.has_value(); }))
     out += format(": shifted by %+.4f, %+.4f, height %+.4f m, turned by %+.5f degrees", m.shift.x(), m.shift.y(), m.shift.z(),
                   m.turn * 180 / M_PI);
-  out += ". Left, map minus survey in metres:";
+  out += ". Left, map minus survey in meters:";
   for (const auto& p : m.points)
     out += " " + p.name + (p.horizontal || p.height ? "" : " (check)") +
            format(" %+.4f, %+.4f, %+.4f;", p.after.x(), p.after.y(), p.after.z());

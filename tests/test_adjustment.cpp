@@ -14,7 +14,7 @@ namespace {
 
 const Vector3d kPost{2, 1, 0.5};  // seen by every keyframe, relative to it
 
-// Two laps of a 20 m circle, a step every metre. The measured path turns 0.05 degrees too much and climbs
+// Two laps of a 20 m circle, a step every meter. The measured path turns 0.05 degrees too much and climbs
 // 5 mm per step, so its second lap does not land on the first.
 struct Loop {
   std::vector<TrajectoryPoint> truth, measured;
@@ -77,7 +77,7 @@ TEST(Adjustment, SurveyedLandmarksRemoveDrift) {
   }
   EXPECT_GT(before, 0.3);
 }
-TEST(Adjustment, KeepsMillimetresInLargeCoordinates) {
+TEST(Adjustment, KeepsMillimetersInLargeCoordinates) {
   Loop loop;
   for (int k : {0, 60, 120, 251}) loop.mark(k);
   const Map m = adjust(loop.map).map;
@@ -250,7 +250,7 @@ TEST(Adjustment, HeightsAloneNeedAPlacedMap) {
   EXPECT_TRUE(a.map.accuracy.empty());  // says nothing about x and y
   const auto& h = a.map.history;
   EXPECT_TRUE(h.placedBy.size() == 6 && !h.placedBy[0].hasHeight);  // still the ones that placed it
-  EXPECT_TRUE(h.levelledBy.size() == 6 && h.levelledBy[0].hasHeight);
+  EXPECT_TRUE(h.leveledBy.size() == 6 && h.leveledBy[0].hasHeight);
   EXPECT_NE(surveyReport(a.map, {}).find("6 control points; heights from 6 control points"), std::string::npos);
   Map gone = a.map;
   gone.landmarks[0].check = true, gone.landmarks[0].used = false, gone.history.lastAdjust.clear(), gone.history.landmarks.clear();
@@ -293,7 +293,7 @@ TEST(Advice, NamesTheMistypedPoint) {
   EXPECT_FALSE(doubtfulPoint(loop.map));  // too few to tell
 }
 TEST(Advice, NamesTheMistypedPointHoweverWrong) {
-  // A point far off also bends the path for its neighbours, which must not be blamed.
+  // A point far off also bends the path for its neighbors, which must not be blamed.
   Loop loop;
   for (int k : {0, 50, 100, 150, 200, 251}) loop.mark(k);
   for (std::size_t i = 0; i < 6; ++i)
@@ -463,8 +463,8 @@ TEST(MoveToControl, MovesOnlyThePartsThatCount) {
   EXPECT_NEAR(f.turn, 0, 1e-7);
   EXPECT_EQ(h.map.history.placedBy.size(), 3u);
   EXPECT_FALSE(h.map.history.placedBy[0].hasHeight);
-  EXPECT_EQ(h.map.history.levelledBy.size(), 3u);
-  EXPECT_EQ(f.map.history.levelledBy.size(), 3u);  // the first move gave the heights
+  EXPECT_EQ(h.map.history.leveledBy.size(), 3u);
+  EXPECT_EQ(f.map.history.leveledBy.size(), 3u);  // the first move gave the heights
   EXPECT_FALSE(f.map.history.placedBy[0].hasHeight);
   EXPECT_TRUE(heldByWholeMove(h.map, h.map.landmarks[0]) && heldByWholeMove(f.map, f.map.landmarks[0]));
 }

@@ -42,7 +42,7 @@ class TrajectoryPanel : public QWidget {
   void addGrip(std::size_t position);
   void removeGrip(std::size_t position);
   void resetGrips();
-  void setGripHeight(std::size_t position, double height);  // full, in metres
+  void setGripHeight(std::size_t position, double height);  // full, in meters
   void setSelection(const std::optional<Stretch>& stretch);
   void setMarker(std::optional<std::size_t> position);
   void setState(bool idle, bool editable, bool hasGps, bool hasReference, bool mayCorrect);
@@ -58,14 +58,14 @@ class TrajectoryPanel : public QWidget {
   void stretchChosen(int from, int to);
   // How much each position rises with the grip that is being dragged. `setTo`: the control point it is on, or empty.
   void profileDragged(const std::vector<double>& rise, const QString& setTo, bool done);
-  void placeTyped(int position, const Eigen::Vector3d& place);  // full coordinates in metres
+  void placeTyped(int position, const Eigen::Vector3d& place);  // full coordinates in meters
 
  protected:
   bool eventFilter(QObject* object, QEvent* event) override;
 
  private:
   void draw();
-  void dragGrip(std::size_t position, double metres, const QString& setTo, bool done);
+  void dragGrip(std::size_t position, double meters, const QString& setTo, bool done);
   void typeHeight(std::size_t position);
   void openMenu(std::size_t position, bool onGrip, const QPoint& at);
   std::vector<double> heights() const;  // full, in the units shown

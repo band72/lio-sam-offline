@@ -26,7 +26,7 @@ AuditFile fingerprintFile(const std::string& path);  // of just this one. Throws
 // cannot be read.
 std::vector<AuditFile> fingerprint(const std::string& path);
 
-// One line, as it was written. Lengths are in metres and times in seconds, whatever units the map is shown in.
+// One line, as it was written. Lengths are in meters and times in seconds, whatever units the map is shown in.
 struct AuditStep {
   std::size_t number = 0;
   std::string time;  // UTC, by the clock of the computer

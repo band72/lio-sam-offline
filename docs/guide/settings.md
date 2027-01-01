@@ -12,7 +12,7 @@ field for an explanation and its name in the settings file.
 ## Presets
 
 **Preset**, at the top, fills in ten tuning values at once. Everything else stays as it is, including the lidar model, IMU noise and
-IMU mounting. You can still change any value afterwards; the list then shows **Your own values**. **Restore** goes back.
+IMU mounting. You can still change any value afterward; the list then shows **Your own values**. **Restore** goes back.
 
 Measured on our campus recording (Velodyne, 4043 scans), against the values the sensor model starts with:
 
@@ -71,13 +71,13 @@ The two medium presets drop points beyond 50 m. The range is never set beyond th
 ### Units
 | In the file | Default | Meaning |
 |---|---|---|
-| `units` | system | Units of the results: `system`, `metres` or `us-survey-feet`. See [Units](georeference.md#units). All settings here stay in metres |
+| `units` | system | Units of the results: `system`, `meters` or `us-survey-feet`. See [Units](georeference.md#units). All settings here stay in meters |
 
 ### Loop closure
 | In the file | Default | Meaning |
 |---|---|---|
 | `loopClosureEnableFlag` | true | Correct drift where the path returns |
-| `historyKeyframeSearchRadius` | 15 m | How far off the path may be and still be recognised |
+| `historyKeyframeSearchRadius` | 15 m | How far off the path may be and still be recognized |
 | `historyKeyframeSearchTimeDiff` | 30 s | Only places seen at least this long ago |
 | `historyKeyframeSearchNum` | 25 | Keyframes on each side to compare with |
 | `historyKeyframeFitnessScore` | 0.3 m² | Largest mismatch accepted |
@@ -96,12 +96,12 @@ If a recording ends where it started, the end of the path should come out on the
 
 1. **Run**, and read the misclosure in the message or at the left under **Map**.
 2. Open **Settings… → Loop closure**. Turn on **Spread the misclosure along the path**. That fills in the misclosure of
-   this map; change the amount afterwards if you want another.
-3. **Run** again. The end moves by the whole amount, and every earlier place by its share of the distance travelled: half way
+   this map; change the amount afterward if you want another.
+3. **Run** again. The end moves by the whole amount, and every earlier place by its share of the distance traveled: half way
    along, half of it. The start stays. The message and the [survey report](report.md) say how much was spread and how much is left.
 
 Good to know:
-- A few centimetres may be the error of the scan match itself. Below 5 cm the program does not suggest spreading.
+- A few centimeters may be the error of the scan match itself. Below 5 cm the program does not suggest spreading.
 - "The loop is closed. The recording ended 7.72 m from its start" means that there is nothing to correct: the scanner really stopped that
   far away. For a closed outline in a drawing, use [**Close it**](trajectory.md#formats) when you export the path.
 - Turning on spreading turns off **Force closure**, and the other way round.
@@ -164,7 +164,7 @@ to fit something that is not true. Stopping the mapping early never forces a clo
 The two misspelled names are LIO-SAM's own, kept so that its files still work.
 
 ## Vehicle box
-`selfBox: [xmin, xmax, ymin, ymax, zmin, zmax]`, in metres as the lidar sees it, drops the returns from your own vehicle while
+`selfBox: [xmin, xmax, ymin, ymax, zmin, zmax]`, in meters as the lidar sees it, drops the returns from your own vehicle while
 mapping. In Settings: **Box around the vehicle**, on the Lidar tab. All 0, the default, drops none. Maps already made can be
 [cleaned](viewer.md#clean-map).
 
@@ -177,11 +177,11 @@ you turn it on, on the GPS tab of Settings.
 | `gpsFactors` | `false` | Use the GPS |
 | `gpsFixTopic` | empty | The fix topic; empty takes any |
 | `gpsCovThreshold` | 2.0 m² | A fix less certain than this is left out |
-| `gpsSampleDistance` | 5.0 m | One fix is used every so many metres |
+| `gpsSampleDistance` | 5.0 m | One fix is used every so many meters |
 | `useGpsElevation` | `false` | Hold heights to the GPS too |
-| `gpsAntenna` | `[0, 0, 0]` | The antenna, in the lidar's frame, metres |
+| `gpsAntenna` | `[0, 0, 0]` | The antenna, in the lidar's frame, meters |
 
-The map keeps its own frame: [georeference](georeference.md) it afterwards as before.
+The map keeps its own frame: [georeference](georeference.md) it afterward as before.
 
 ## Your own settings file
 Start from a model and change what you need:

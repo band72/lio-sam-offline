@@ -10,7 +10,7 @@ std::string ratioOf(double error, double length) {
 }
 
 std::string describe(const Misclosure& m, const LengthUnit& unit) {
-  const auto amount = [&](const Eigen::Vector3d& v) { return format("%.3f %s", v.norm() / unit.metres, unit.label); };
+  const auto amount = [&](const Eigen::Vector3d& v) { return format("%.3f %s", v.norm() / unit.meters, unit.label); };
   std::string out;
   if (m.measured())
     out = "Misclosure " + amount(m.error) + " (" + ratioOf(m.error.norm(), m.length) + ")" +
@@ -26,7 +26,7 @@ std::string describe(const Misclosure& m, const LengthUnit& unit) {
 std::string describeGap(const Misclosure& m, double apart, const LengthUnit& unit) {
   if (m.how != Misclosure::ClearMatch || m.left().norm() >= 0.05 || !(apart >= 0.5)) return "";
   return format("The loop is closed. The recording ended %.2f %s from its start, so that gap in the path is real.",
-                apart / unit.metres, unit.label);
+                apart / unit.meters, unit.label);
 }
 
 }  // namespace lio_sam_offline

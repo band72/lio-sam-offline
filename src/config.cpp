@@ -138,12 +138,13 @@ static Config readConfig(const std::string& path, const std::function<YAML::Node
 }
 
 Units unitsFrom(const std::string& text) {
-  for (const auto u : {Units::System, Units::Metres, Units::UsSurveyFeet})
+  if (text == "metres") return Units::Meters;  // old spelling: in maps and settings saved earlier
+  for (const auto u : {Units::System, Units::Meters, Units::UsSurveyFeet})
     if (text == textOf(u)) return u;
-  throw std::runtime_error("'" + text + "' is not 'system', 'metres' or 'us-survey-feet'");
+  throw std::runtime_error("'" + text + "' is not 'system', 'meters' or 'us-survey-feet'");
 }
 const char* textOf(Units units) {
-  return units == Units::Metres ? "metres" : units == Units::UsSurveyFeet ? "us-survey-feet" : "system";
+  return units == Units::Meters ? "meters" : units == Units::UsSurveyFeet ? "us-survey-feet" : "system";
 }
 
 void checkConfig(const Config& c) {

@@ -23,16 +23,16 @@ MeasurePanel::MeasurePanel(QWidget* parent) : QWidget(parent) {
   kind_->addItems({"Distance", "Path", "Area"});
   unit_ = new QComboBox;
   unit_->setObjectName("measureUnit");
-  unit_->addItems({"Metres", "Feet"});
+  unit_->addItems({"Meters", "Feet"});
   unit_->setToolTip("Only for measuring. The map and its files keep their unit. Feet are US survey feet.");
   form->addRow("Measure", kind_);
   form->addRow("In", unit_);
   column->addLayout(form);
-  snap_ = new QCheckBox("Snap to corners and centres (F3)");
+  snap_ = new QCheckBox("Snap to corners and centers (F3)");
   snap_->setObjectName("measureSnap");
   snap_->setChecked(true);
   snap_->setToolTip(
-      "To building corners, the centre of poles and other round things, landmarks, and walls.\nOff: exactly where you click.");
+      "To building corners, the center of poles and other round things, landmarks, and walls.\nOff: exactly where you click.");
   connect(snap_, &QCheckBox::toggled, this, &MeasurePanel::snapsToggled);
   column->addWidget(snap_);
   hint_ = new QLabel;
@@ -92,7 +92,7 @@ void MeasurePanel::setSnaps(bool on) {
   const QSignalBlocker quiet(snap_);
   snap_->setChecked(on);
 }
-LengthUnit MeasurePanel::unit() const { return unitOf(unit_->currentIndex() == 1 ? Units::UsSurveyFeet : Units::Metres, 0); }
+LengthUnit MeasurePanel::unit() const { return unitOf(unit_->currentIndex() == 1 ? Units::UsSurveyFeet : Units::Meters, 0); }
 void MeasurePanel::setFeet(bool feet) { unit_->setCurrentIndex(feet ? 1 : 0); }
 
 void MeasurePanel::setOrigin(const std::optional<Eigen::Vector3d>& origin) {
@@ -166,7 +166,7 @@ void MeasurePanel::point(const std::optional<Eigen::Vector2d>& cursor, std::opti
 
 QString MeasurePanel::describe(const Measurement& m) const {
   const auto u = unit();
-  const auto length = [&](double metres) { return QString::fromStdString(lengthText(metres, u)); };
+  const auto length = [&](double meters) { return QString::fromStdString(lengthText(meters, u)); };
   if (m.kind == MeasureKind::Area) {
     if (crossesItself(m)) return "Outline crosses itself";
     return QString::fromStdString(areaText(areaOf(m), u)) + "\nAround it " + length(lengthOf(m));
@@ -179,7 +179,7 @@ QString MeasurePanel::describe(const Measurement& m) const {
     text += "\nHorizontal " + length(horizontalOf(m)) + "\nHeight " + (rise < 0 ? "" : "+") + length(rise);
   }
   if (path || !origin_ || m.at.size() < 2) return text;
-  const Eigen::Vector2d way = (m.at.back() - m.at.front()) / u.metres;
+  const Eigen::Vector2d way = (m.at.back() - m.at.front()) / u.meters;
   return text + QString("\nAzimuth %1°\nE %2, N %3")
                     .arg(azimuth(m.at.front(), m.at.back()), 0, 'f', 2)
                     .arg(way.x(), 0, 'f', 2)

@@ -284,7 +284,7 @@ class Ros1Source : public BagSource {
     return out;
   }
 
-  // Messages of neighbouring chunks overlap in time, so keep the last few.
+  // Messages of neighboring chunks overlap in time, so keep the last few.
   const std::string& chunkData(std::uint32_t chunk) {
     const auto found = std::find_if(recent_.begin(), recent_.end(), [&](const auto& c) { return c.first == chunk; });
     if (found != recent_.end()) {

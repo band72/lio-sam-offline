@@ -30,7 +30,7 @@ struct Line {
   double off(const Eigen::Vector2d& p) const { return std::abs(along.x() * (p.y() - at.y()) - along.y() * (p.x() - at.x())); }
 };
 struct Circle {
-  Eigen::Vector2d centre;
+  Eigen::Vector2d center;
   double radius;
 };
 

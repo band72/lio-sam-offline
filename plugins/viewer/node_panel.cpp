@@ -106,7 +106,7 @@ void NodePanel::show(int node, int nodes, const Eigen::Vector3d& place, const Le
   node_->setValue(node);
   of_->setText(QString("0 to %1").arg(std::max(0, nodes - 1)));
   place_ = place;
-  unit_ = unit.metres;
+  unit_ = unit.meters;
   for (int i = 0; i < 3; ++i) {
     labels_[i]->setText(QString("%1 (%2)").arg(QChar("XYZ"[i])).arg(unit.label));
     at_[i]->setValue(place[i] / unit_);

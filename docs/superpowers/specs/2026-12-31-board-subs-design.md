@@ -20,7 +20,7 @@ survey_vertical_cm. Nothing in the input is changed.
 - **Accuracy**, worked out again from the map: only independent check points. ASPRS class for horizontal and vertical, NSSDA 95%.
   With a target: pass or fail. Without independent check points: not verified. Fewer than 30: said so.
 - **Submitted coordinates**: the CSV must agree with what the map was given (1 mm).
-- **Points not marked in the map**: looked for as a corner or pole within 0.5 m of the surveyed position, and labelled as found
+- **Points not marked in the map**: looked for as a corner or pole within 0.5 m of the surveyed position, and labeled as found
   automatically. A check point that nothing was fitted to counts; one not found is a deficiency.
 
 ## Deficiencies

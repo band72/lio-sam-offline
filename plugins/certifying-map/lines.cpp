@@ -18,7 +18,7 @@ namespace {
 using P = Eigen::Vector2d;
 using shapes::Cell;
 
-// Metres.
+// Meters.
 constexpr float kLowest = 0.5f, kHighest = 2.5f;                      // what stands, as for snapping
 constexpr float kRoof = 40;                                           // nothing above this belongs to a wall
 constexpr double kCell = 0.05, kGround = 2, kTile = 10, kMargin = 2;  // tiles overlap, so that a wall is not cut short at an edge
@@ -101,7 +101,7 @@ void join(std::vector<Wall>& walls) {
   }
 }
 
-// The places of the grid along a length: every half metre, and the far end.
+// The places of the grid along a length: every half meter, and the far end.
 std::vector<double> stepsOf(double length) {
   std::vector<double> out{0};
   while (out.back() + kGrid < length - 0.1) out.push_back(out.back() + kGrid);
@@ -117,10 +117,10 @@ void gridOn(const std::vector<Wall>& walls, const MapCloud& cloud, const Ground&
   struct On {
     P from, along;
     double length, low, high;  // ground at its ends
-    std::set<Key> filled;      // quarter metres along and up that hold a point
+    std::set<Key> filled;      // quarter meters along and up that hold a point
   };
   std::vector<On> on;
-  std::map<Key, std::vector<std::size_t>> near;  // which walls pass through each square metre or beside it
+  std::map<Key, std::vector<std::size_t>> near;  // which walls pass through each square meter or beside it
   for (const auto& w : walls) {
     const double length = (w.b - w.a).norm();
     on.push_back({w.a, (w.b - w.a) / length, length, ground(w.a.x(), w.a.y()), ground(w.b.x(), w.b.y()), {}});
@@ -220,7 +220,7 @@ std::vector<Segment> linesOf(const MapCloud& cloud) {
     if (const auto circle = shapes::circleOf(group)) {
       double rise = 0;
       for (const auto& c : group) rise = std::max(rise, riseOfCell(c));
-      if (rise >= kShortest) out.push_back({place(circle->centre, 0), place(circle->centre, rise), SegmentKind::Pole});
+      if (rise >= kShortest) out.push_back({place(circle->center, 0), place(circle->center, rise), SegmentKind::Pole});
       continue;
     }
     for (const auto& c : group) {
@@ -286,7 +286,7 @@ void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin
       << "element edge " << lines.size() << "\nproperty int vertex1\nproperty int vertex2\nproperty uchar kind\nend_header\n";
   for (const auto& s : lines)
     for (const Eigen::Vector3d& end : {s.a, s.b}) {
-      const Eigen::Vector3d p = (end + origin) / unit.metres;
+      const Eigen::Vector3d p = (end + origin) / unit.meters;
       char text[120];
       std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", p.x(), p.y(), p.z());
       out << text;
@@ -306,8 +306,8 @@ void writePoints(const MapCloud& cloud, std::size_t count, const Eigen::Vector3d
   for (std::size_t i = 0; i < count; ++i) {
     const auto& p = cloud[i];
     char text[120];
-    std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", (p.x + origin.x()) / unit.metres, (p.y + origin.y()) / unit.metres,
-                  (p.z + origin.z()) / unit.metres);
+    std::snprintf(text, sizeof text, "%.4f %.4f %.4f\n", (p.x + origin.x()) / unit.meters, (p.y + origin.y()) / unit.meters,
+                  (p.z + origin.z()) / unit.meters);
     out << text;
   }
   out.flush();

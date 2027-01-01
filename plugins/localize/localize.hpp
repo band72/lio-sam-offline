@@ -10,7 +10,7 @@
 
 namespace lio_sam_offline {
 
-// One point as it is in the map (source) and the coordinates that it must have (target), both in full coordinates and metres.
+// One point as it is in the map (source) and the coordinates that it must have (target), both in full coordinates and meters.
 struct LocalizePoint {
   std::string name;
   Eigen::Vector3d source, target;
@@ -18,7 +18,7 @@ struct LocalizePoint {
   bool check = false;                     // takes no part in the solve; its residual is a fair test
 };
 
-// Map minus target after localizing, in metres. A part that the point says nothing about is 0, and its flag false.
+// Map minus target after localizing, in meters. A part that the point says nothing about is 0, and its flag false.
 struct LocalizeResidual {
   std::string name;
   double north = 0, east = 0, up = 0;
@@ -27,11 +27,11 @@ struct LocalizeResidual {
 
 struct LocalizeSolution {
   // target = scale * R(turn) * (source - from) + to, seen from above; height + rise
-  double turn = 0;  // radians, anticlockwise seen from above
+  double turn = 0;  // radians, counterclockwise seen from above
   double scale = 1;
   bool scaled = false;                                                           // the scale was solved for
   Eigen::Vector2d from = Eigen::Vector2d::Zero(), to = Eigen::Vector2d::Zero();  // the middles of the control points
-  double rise = 0;                                                               // metres added to every height
+  double rise = 0;                                                               // meters added to every height
   std::size_t horizontals = 0, heights = 0;                                      // control points that constrain each
   std::vector<LocalizeResidual> residuals;                                       // control points, then check points
   double rmsHorizontal = 0, rmsHeight = 0;                                       // of the control points
@@ -44,13 +44,13 @@ struct LocalizeSolution {
 // Least squares. Takes two points that constrain x and y, three to solve for the scale, more than 1 m apart.
 // Throws std::runtime_error, saying what is missing. Lengths in the messages are in `unit`.
 LocalizeSolution solveLocalization(const std::vector<LocalizePoint>& points, bool scale,
-                                   const LengthUnit& unit = {1, "m", "metres"});
+                                   const LengthUnit& unit = {1, "m", "meters"});
 
 struct LocalizeOptions {
   bool scale = false;
   bool again = false;  // localize a map that already is
   int epsg = 0;        // of the targets, if they are in a named system; 0: see planLocalization()
-  // Where points are in the map, instead of where they were placed: full coordinates in metres.
+  // Where points are in the map, instead of where they were placed: full coordinates in meters.
   std::vector<Landmark> sources;
 };
 

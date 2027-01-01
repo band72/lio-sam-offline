@@ -87,7 +87,7 @@ class MainWindow : public QMainWindow {
   void importReferenceFrom(const QString& path, const ReferenceSettings& settings = {});
   void useGpsAsReference();  // of the imported bag
   void clearReference();
-  void correctPath(double sigma);  // to the reference. metres; 0: as it says itself. See correct()
+  void correctPath(double sigma);  // to the reference. meters; 0: as it says itself. See correct()
   const std::optional<Comparison>& comparison() const { return comparison_; }
   void exportLandmarksTo(const QString& path);
   void exportControlLinesTo(const QString& path);  // see writeControlLines()
@@ -133,12 +133,12 @@ class MainWindow : public QMainWindow {
   bool isMeasuring() const { return measuring_; }
   bool isMeasuring3d() const { return measuring_ && solid_; }
   std::vector<std::string> measureLabels() const;  // written beside the measurements
-  // Whether measuring and placing landmarks go to building corners and the centre of round things. In plugins/snap.
+  // Whether measuring and placing landmarks go to building corners and the center of round things. In plugins/snap.
   void setSnapping(bool on);
   bool snapping() const;
   std::string snapShown() const;  // what the marker says a click would take; empty: nothing
 
-  // Shows how a correction moved the path: guidelines at the keyframes, coloured by how far. In plugins/shift.
+  // Shows how a correction moved the path: guidelines at the keyframes, colored by how far. In plugins/shift.
   void setShift(bool on);
   bool isShifting() const { return shifting_; }
   const ShiftOverlay& shiftOverlay() const { return *shiftOverlay_; }
@@ -147,7 +147,7 @@ class MainWindow : public QMainWindow {
   // Shows only the path with its nodes, the control points and a grid, to edit node by node.
   void setEditor(bool on);
   void selectNode(std::size_t node);
-  void moveNode(std::size_t node, const Eigen::Vector3d& shift);  // metres; the nodes around it follow, see NodePanel::fade()
+  void moveNode(std::size_t node, const Eigen::Vector3d& shift);  // meters; the nodes around it follow, see NodePanel::fade()
   void deleteNode();                                              // the selected one
   std::size_t selectedNode() const { return node_; }
   void selectScan(std::size_t scan);  // of map().scans: a tick in the editor
@@ -160,10 +160,10 @@ class MainWindow : public QMainWindow {
   std::optional<Stretch> selection() const { return selection_; }
   void editPath(const PathChange& change, double fade);  // the selected stretch; in 2D only x, y and heading
   void deleteSelected();
-  void smoothSelected(double metres);
-  // Moves one path position to full coordinates in metres. The path follows, fading over `fade` metres on each side.
+  void smoothSelected(double meters);
+  // Moves one path position to full coordinates in meters. The path follows, fading over `fade` meters on each side.
   void placePosition(std::size_t position, const Eigen::Vector3d& place, double fade);
-  // Raises each path position by its entry of `rise`, in metres. `setTo`: see raiseHeights().
+  // Raises each path position by its entry of `rise`, in meters. `setTo`: see raiseHeights().
   void raiseProfile(const std::vector<double>& rise, const QString& setTo = {});
   void undo();
   void showHelp(const QString& place);  // see HelpWindow::open()
@@ -241,9 +241,9 @@ class MainWindow : public QMainWindow {
   std::optional<Snap> snapAt(int x, int y) const;
   std::optional<Snap> measure3At(int x, int y) const;           // what a click would take in 3D, with its height
   std::optional<Snap> snap3At(int x, int y) const;              // the same from the map alone. In plugins/snap
-  double snapReach(int x, int y) const;                         // metres
+  double snapReach(int x, int y) const;                         // meters
   std::optional<SnappedLandmark> objectAt(int x, int y) const;  // that a landmark placed here would go to
-  double pixelsPerMetre(const Eigen::Vector3d& place) const;    // across the line of sight. In plugins/snap
+  double pixelsPerMeter(const Eigen::Vector3d& place) const;    // across the line of sight. In plugins/snap
   void placeHover(int x, int y);
   void placeLandmark(const std::function<Sighting()>& seen, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
                      bool hasHeight);
@@ -252,7 +252,7 @@ class MainWindow : public QMainWindow {
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
   void makeSlamLogTool();  // once, with the other tools
   void showSlamLog(bool on);
-  void placeSlamLog();   // the list and the coloured stretches, or neither if the map is another
+  void placeSlamLog();   // the list and the colored stretches, or neither if the map is another
   void makeEdgesTool();  // once, with the other tools
   void showEdges(bool on);
   void placeEdges();  // drawn, or dropped if the map is another
@@ -281,7 +281,7 @@ class MainWindow : public QMainWindow {
   void chooseMapFolder();
   void chooseMapFile();
   void chooseLas();
-  void showLas();  // what a LAS or LAZ file changes: colours to choose from and the height slice
+  void showLas();  // what a LAS or LAZ file changes: colors to choose from and the height slice
   void showLasInfo();
   void chooseBag();
   void chooseExport();
@@ -291,7 +291,7 @@ class MainWindow : public QMainWindow {
   void chooseControlLineExport();
   std::optional<Place> place() const;  // of the imported bag
   LengthUnit unit() const { return unitOf(map_.units, map_.epsg); }
-  bool askSystem();  // false if cancelled
+  bool askSystem();  // false if canceled
   void chooseTrajectoryExport();
   void chooseReference();
   void chooseCorrection();
@@ -303,7 +303,7 @@ class MainWindow : public QMainWindow {
   void chooseLandmarkExport();
   void chooseSave();
   void chooseRebuild();
-  QString askNewFolder(const QString& title, const QString& ending);  // empty: cancelled
+  QString askNewFolder(const QString& title, const QString& ending);  // empty: canceled
   void chooseLandmarkImport();
   void clicked(int x, int y);
   void editLandmark(int landmark);
@@ -387,7 +387,7 @@ class MainWindow : public QMainWindow {
   ReasonBar* reasons_;
   QCheckBox* slice_;
   QComboBox* colorBox_;
-  double sliceUnit_ = 1;  // metres in one of the slice's numbers
+  double sliceUnit_ = 1;  // meters in one of the slice's numbers
   bool lasSlice_ = false;
   QDoubleSpinBox *sliceFrom_, *sliceTo_;
   QCheckBox* layers_[kLayers];

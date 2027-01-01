@@ -30,7 +30,7 @@ The viewer records an Ouster lidar and its built-in IMU itself, without ROS.
 - **Disk space:** about 4 MB a second for 64 channels at 1024 x 10. Recording ends by itself when the disk is nearly full.
 - **If the power fails,** the file can still be read up to the last second or so.
 - **Time:** scans and IMU data are moved to this computer's time together. That is not exact enough to combine them with GPS in motion.
-- **Only the `LEGACY` data format,** the only one of older scanners and the usual one up to firmware 2.x.
+- **Only the `LEGACY` data format is supported.** Older scanners have no other, and it is the usual one up to firmware 2.x.
 
 Tested with an OS1-64 (firmware 2.4.0) standing still. The map does not grow while recording. For a computer without a screen there is a
 [Python recorder](../../plugins/recorder/README.md).

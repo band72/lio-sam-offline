@@ -20,7 +20,7 @@ class SettingsDialog : public QDialog {
   // `imported`: what Restore goes back to.
   // `measured`: the last run's misclosure, offered as the amount to spread. `gap`: see describeGap().
   SettingsDialog(const Config& current, const Config& imported, QWidget* parent = nullptr, const Misclosure& measured = {},
-                 const LengthUnit& unit = unitOf(Units::Metres, 0), const QString& gap = {});
+                 const LengthUnit& unit = unitOf(Units::Meters, 0), const QString& gap = {});
 
   // Throws std::runtime_error naming the setting that cannot work.
   Config config() const;

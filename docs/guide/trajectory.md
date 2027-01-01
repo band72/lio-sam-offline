@@ -29,7 +29,7 @@ Choose **Height** above the graph. It shows the profile of the path:
 | In the graph | Is |
 |---|---|
 | Blue line | The path as it is now: **Final adjusted** after Adjust, **Final, edited** once you have changed it by hand |
-| Dashed grey line | The path **Before Adjust**, or **As opened** if you only edited it. It is not saved once you have edited the path after Adjust |
+| Dashed gray line | The path **Before Adjust**, or **As opened** if you only edited it. It is not saved once you have edited the path after Adjust |
 | Green diamond | Where the path would have to be for that surveyed point to be at its surveyed height. Hollow: a check point. An arrow at the edge: outside the picture |
 | Squares | The grips |
 
@@ -51,14 +51,14 @@ There is a grip at both ends, at each surveyed point, and between them. Only hei
 - After Adjust, the [path shift](viewer.md#path-shift) opens in place of this panel. Close it to come back.
 
 ## Compare it with a reference
-A reference is any other trajectory of the same recording, best one that is clearly more accurate, such as post-processed
+A reference is any other trajectory of the same recording, ideally one that is clearly more accurate, such as post-processed
 GNSS/INS.
 
 1. **Import reference…** and choose the file. Or **Use the bag's GPS**.
 2. Check the coordinate system, the clock and the lever arm. The program fills in what the file says.
    - **Times are:** what the file's times count. SBET files use GPS seconds of the week; that is converted, leap seconds included.
    - **Time offset:** if the two clocks differ, tick **Find it by comparing the shapes**. This needs turns or changes of speed,
-     and no repeated laps. If the map has drifted by metres, the result can be wrong by some tenths of a second: a known offset is better.
+     and no repeated laps. If the map has drifted by meters, the result can be wrong by some tenths of a second: a known offset is better.
    - **Its point, x, y, z from lidar:** where the point that the file describes sits, such as the antenna, measured from the lidar
      along its own axes: x forward, y left, z up.
 3. Read the difference in the graph and the summary. If the map has no coordinates yet, only the shapes are compared.
@@ -71,10 +71,10 @@ GNSS/INS.
   command line also where.
 - The reference may have long pauses between its positions: the scans know the way there.
 - Surveyed control points in the map count as well, even a single one.
-- Afterwards **Estimated accuracy** shows how well each position is known.
+- Afterward **Estimated accuracy** shows how well each position is known.
 
 A reference can only make the map better where it is better than the map. Plain GPS is good for placing a map, but
-its errors of metres are larger than those of a good run. Tell the program the real accuracy of the reference: a number that is too
+its errors of meters are larger than those of a good run. Tell the program the real accuracy of the reference: a number that is too
 small bends the map to errors.
 
 **What it cannot find:** a reference that is wrong for a long stretch, and enters and leaves it smoothly. Tried with one stated as
@@ -106,10 +106,10 @@ from true north); accuracies (`sd_east`, `sd_north`, `sd_up`); `quality`. The pr
 
 - Numbers may have decimal commas if semicolons or tabs separate the columns.
 - Units can stand behind a name: `height (m)`, `easting_ft`, `roll (deg)`. Without: eastings and northings are in the unit of their
-  coordinate system, and heights that come with latitudes are in metres.
+  coordinate system, and heights that come with latitudes are in meters.
 - If a file has both eastings and latitudes, and its eastings are not in the system you choose, the latitudes are used.
 
-TUM files are taken to be in metres, whatever the coordinate system's unit is.
+TUM files are taken to be in meters, whatever the coordinate system's unit is.
 
 **Export** asks which positions to write: keyframes, every scan, or a fixed number per second.
 
@@ -124,7 +124,7 @@ accelerations and turning rates are written as 0.
 
 ## Heights
 SBET, RTKLIB and KML heights are above the ellipsoid. A survey in another height system, such as NAVD 88, differs by tens of
-metres. The program does not convert heights: use a reference and control points in the same height system.
+meters. The program does not convert heights: use a reference and control points in the same height system.
 
 ## On the command line
 

@@ -41,15 +41,15 @@ TEST(Edges, ReadsWhatCertifyingMapWritesInFullCoordinates) {
   EXPECT_LT((e.lines[1].b - V(436501, 3352202, 7)).norm(), 1e-3);
   EXPECT_EQ(e.lines[0].kind, 0);
   EXPECT_EQ(e.lines[1].kind, 2);
-  EXPECT_EQ(e.metres, 1.0);
+  EXPECT_EQ(e.meters, 1.0);
 }
 
 TEST(Edges, KnowsFeet) {
   const auto path = file("feet.ply", "");
   writeLines({{V(0, 0, 0), V(1, 0, 0), SegmentKind::Pole}}, V::Zero(), 0, path, Units::UsSurveyFeet);
   const auto e = readEdges(path);
-  ASSERT_TRUE(e.metres);
-  EXPECT_NEAR(*e.metres, 1200.0 / 3937, 1e-12);
+  ASSERT_TRUE(e.meters);
+  EXPECT_NEAR(*e.meters, 1200.0 / 3937, 1e-12);
 }
 
 TEST(Edges, ReadsABinaryFileOfOtherSoftware) {
@@ -65,7 +65,7 @@ TEST(Edges, ReadsABinaryFileOfOtherSoftware) {
   EXPECT_EQ(e.lines[0].a, V(1.5, 4, 5));
   EXPECT_EQ(e.lines[0].b, V(2.5, 4, 5));
   EXPECT_EQ(e.lines[0].kind, -1);
-  EXPECT_FALSE(e.metres);
+  EXPECT_FALSE(e.meters);
 }
 
 TEST(Edges, RefusesWhatHoldsNoSoundLines) {

@@ -18,7 +18,7 @@ struct ReportDetails {
   std::optional<Comparison> comparison;  // of the path with `reference`
   std::string reference;
   std::string referenceSystem;  // that its coordinates were converted from, see convertedFrom()
-  // How accurate the check points were surveyed themselves (RMSE in metres, both horizontal axes together). 0: not known.
+  // How accurate the check points were surveyed themselves (RMSE in meters, both horizontal axes together). 0: not known.
   double surveyHorizontal = 0, surveyHeight = 0;
   std::time_t written = 0;
 };
@@ -39,14 +39,14 @@ struct Horizontal95 {
   bool uneven;
 };
 Horizontal95 horizontal95(const Accuracy& a);
-// The ASPRS Edition 2 accuracy class in whole cm for an RMSE in metres.
-int asprsClass(double metres);
+// The ASPRS Edition 2 accuracy class in whole cm for an RMSE in meters.
+int asprsClass(double meters);
 // Whether one of `n` errors is so far beyond the others that ASPRS asks to find out why before stating an accuracy.
-bool farBeyond(double errorMetres, double rmseMetres, std::size_t n);
+bool farBeyond(double errorMeters, double rmseMeters, std::size_t n);
 // Whether a mean is clearly not chance, and more than the quarter of the RMSE that ASPRS recommends as the most.
-bool leans(double meanMetres, double rmseMetres, std::size_t n);
+bool leans(double meanMeters, double rmseMeters, std::size_t n);
 
-// The statements that ASPRS Edition 2 words, as HTML, for the accuracy `check` in metres; `survey`: that of the check points.
+// The statements that ASPRS Edition 2 words, as HTML, for the accuracy `check` in meters; `survey`: that of the check points.
 std::string asprsStatements(const Accuracy& check, double surveyHorizontal, double surveyHeight);
 
 // A web page that needs no other files, in the map's units: summary, the landmarks used to place and correct the map

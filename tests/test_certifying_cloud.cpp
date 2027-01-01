@@ -30,7 +30,7 @@ std::vector<P> field(std::uint8_t cls = 2) {
   return out;
 }
 
-// Check points on a 5 by 5 grid of the field, surveyed `below` metres under the cloud: so the cloud is that much too high.
+// Check points on a 5 by 5 grid of the field, surveyed `below` meters under the cloud: so the cloud is that much too high.
 std::vector<Landmark> grid(double below = 0) {
   std::vector<Landmark> out;
   for (int i = 0; i < 25; ++i) {
@@ -103,7 +103,7 @@ TEST(CertifyingCloud, CannotPassAHorizontalTargetAlone) {
   EXPECT_EQ(judged(field(), grid(), {0.05, 0, 0, 0}).verdict, Verdict::NotVerified);
 }
 
-TEST(CertifyingCloud, ACloudThatIsMetresHighMisses) {
+TEST(CertifyingCloud, ACloudThatIsMetersHighMisses) {
   const auto v = judged(field(), grid(2.5));
   EXPECT_EQ(v.verdict, Verdict::Misses);
   EXPECT_NEAR(v.check.height, 2.5, 0.002);
@@ -237,7 +237,7 @@ Run run(const std::vector<std::pair<std::string, std::string>>& files, const std
           contents(out.path / "r" / "summary.csv"), contents(out.path / "r" / "summary.html")};
 }
 
-// 22 thin poles on open ground, and their surveyed places, `shift` metres in x from where the cloud has the first `shifted`.
+// 22 thin poles on open ground, and their surveyed places, `shift` meters in x from where the cloud has the first `shifted`.
 std::vector<Landmark> poles(std::vector<P>& cloud, int shifted = 0, double shift = 0.8) {
   std::vector<Landmark> out;
   for (int i = 0; i < 22; ++i) {
@@ -312,7 +312,7 @@ TEST(CertifyingCloudReview, AnUnstatedHeightUnitStopsAPass) {
   r = run(files, "height_unit: us_survey_foot\n");
   EXPECT_EQ(r.result.verification.verdict, Verdict::Meets);
   EXPECT_NE(r.report.find("US survey feet"), std::string::npos);
-  // Metres after all: the heights were not what their numbers were taken for.
+  // Meters after all: the heights were not what their numbers were taken for.
   auto metric = grid();
   for (auto& l : metric) l.surveyed->x() *= foot, l.surveyed->y() *= foot;
   r = run({{"a.las", las_file::las(field(), kFeet)},

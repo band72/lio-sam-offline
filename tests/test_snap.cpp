@@ -32,11 +32,11 @@ struct Site {
       for (double z = 0; z < top; z += 0.25) add(a + (b - a) * i / n, z);
   }
   // From `from` to `to` degrees.
-  void round(const P& centre, double radius, double top = 5, double from = 0, double to = 360) {
+  void round(const P& center, double radius, double top = 5, double from = 0, double to = 360) {
     const int n = std::max(12, int(radius * 2 * M_PI / 0.04));
     for (int i = 0; i < n; ++i) {
       const double angle = (from + (to - from) * i / n) * M_PI / 180;
-      for (double z = 0; z < top; z += 0.1) add(centre + radius * P(std::cos(angle), std::sin(angle)), z);
+      for (double z = 0; z < top; z += 0.1) add(center + radius * P(std::cos(angle), std::sin(angle)), z);
     }
   }
   std::optional<Snap> snap(const P& at, double reach = 0.6, const std::vector<P>& marks = {}) const {
@@ -100,30 +100,30 @@ TEST(Snap, AWallAloneHasNoCorner) {
 TEST(Snap, FindsTheMiddleOfAPole) {
   Site s;
   s.round({0.5, 0.5}, 0.1);
-  expect(s.snap({0.3, 0.6}), SnapKind::Centre, {0.5, 0.5}, 0.01);
+  expect(s.snap({0.3, 0.6}), SnapKind::Center, {0.5, 0.5}, 0.01);
   Site half;  // seen from one side only
   half.round({0.5, 0.5}, 0.15, 5, 0, 180);
-  expect(half.snap({0.5, 0.8}), SnapKind::Centre, {0.5, 0.5}, 0.03);
+  expect(half.snap({0.5, 0.8}), SnapKind::Center, {0.5, 0.5}, 0.03);
 }
 TEST(Snap, FindsTheMiddleOfATankFromItsRimOrItsMiddle) {
   Site s;
   s.round({0, 0}, 2.5, 4, 0, 200);
-  expect(s.snap({0, 2.7}), SnapKind::Centre, {0, 0}, 0.03);
-  expect(s.snap({0.1, 0.1}), SnapKind::Centre, {0, 0}, 0.03);
+  expect(s.snap({0, 2.7}), SnapKind::Center, {0, 0}, 0.03);
+  expect(s.snap({0.1, 0.1}), SnapKind::Center, {0, 0}, 0.03);
 }
 TEST(Snap, FindsATrunkUnderItsTree) {
   Site s;
   s.round({0, 0}, 0.15, 4);
   std::uniform_real_distribution<double> in(-1.5, 1.5);
   for (int i = 0; i < 6000; ++i) s.add({in(s.random), in(s.random)}, 3.5 + in(s.random) / 2);
-  expect(s.snap({0.2, 0.2}), SnapKind::Centre, {0, 0}, 0.02);
+  expect(s.snap({0.2, 0.2}), SnapKind::Center, {0, 0}, 0.02);
 }
 TEST(Snap, FindsAPoleBesideACorner) {
   Site s;
   s.wall({0, 0}, {4, 0});
   s.wall({0, 0}, {0, 4});
   s.round({-0.8, -0.8}, 0.1);
-  expect(s.snap({-0.7, -0.6}, 2), SnapKind::Centre, {-0.8, -0.8}, 0.015);
+  expect(s.snap({-0.7, -0.6}, 2), SnapKind::Center, {-0.8, -0.8}, 0.015);
   expect(s.snap({-0.1, -0.2}, 2), SnapKind::Corner, {0, 0}, 0.015);
 }
 TEST(Snap, OpenGroundHasNothing) {
@@ -134,7 +134,7 @@ TEST(Snap, OpenGroundHasNothing) {
 TEST(Snap, MarksCountUnlessSomethingIsNearer) {
   Site s;
   s.round({0, 0}, 0.1);
-  expect(s.snap({0.1, 0}, 5, {P(4, 0)}), SnapKind::Centre, {0, 0}, 0.01);
+  expect(s.snap({0.1, 0}, 5, {P(4, 0)}), SnapKind::Center, {0, 0}, 0.01);
   expect(s.snap({3.6, 0}, 5, {P(4, 0)}), SnapKind::Mark, {4, 0}, 1e-9);
   EXPECT_FALSE(s.snap({3, 0}, 0.4, {P(4, 0)}));
 }
@@ -191,7 +191,7 @@ TEST(SnapLandmark, PlacesAPoleAtItsFoot) {
   t.see(42, site);
   const auto s = snapLandmark(t.done(), {2.2, 1}, 0.6, kAll);
   ASSERT_TRUE(s);
-  EXPECT_EQ(int(s->kind), int(SnapKind::Centre));
+  EXPECT_EQ(int(s->kind), int(SnapKind::Center));
   EXPECT_LT((s->at - Eigen::Vector3d(2, 1, 0)).norm(), 0.03) << s->at.transpose();
 }
 
@@ -251,7 +251,7 @@ TEST(SnapLandmark, FindsFeetInALasFileWhichHasNoScans) {
   ASSERT_TRUE(corner && pole);
   EXPECT_EQ(int(corner->kind), int(SnapKind::Corner));
   EXPECT_LT((corner->at - Eigen::Vector3d(1, -0.5, 0)).norm(), 0.03) << corner->at.transpose();
-  EXPECT_EQ(int(pole->kind), int(SnapKind::Centre));
+  EXPECT_EQ(int(pole->kind), int(SnapKind::Center));
   EXPECT_LT((pole->at - Eigen::Vector3d(-6, 2, 0)).norm(), 0.03) << pole->at.transpose();
   EXPECT_FALSE(snapLandmark(map, {3.5, -0.4}, 0.6, kAll));
 }

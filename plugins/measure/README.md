@@ -1,6 +1,6 @@
 # Measure
 
-Distances and areas on the map as seen from above, and distances in 3D, in metres or feet. In the viewer: **Tools → Measure in 2D** and
+Distances and areas on the map as seen from above, and distances in 3D, in meters or feet. In the viewer: **Tools → Measure in 2D** and
 **Measure in 3D**.
 
 | File | Purpose |
@@ -14,7 +14,7 @@ How to use it: [docs/guide/viewer.md](../../docs/guide/viewer.md#measuring).
 
 ## How it behaves
 - **2D and 3D:** a measurement with one height per place was made in 3D; one without, from above. Each tool draws only its own.
-- **Units:** everything is in metres in the map's own frame until it becomes text. The tool's unit is not the map's: it starts as that,
+- **Units:** everything is in meters in the map's own frame until it becomes text. The tool's unit is not the map's: it starts as that,
   and changing it changes nothing else.
 - **Snapping** is in [plugins/snap](../snap/). The places of the unfinished measurement come before it, so that a path can end and an
   area can close.

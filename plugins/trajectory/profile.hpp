@@ -21,11 +21,11 @@ std::vector<ControlHeight> controlHeights(const Map& map);
 // Keyframes to put grips at, in order: both ends, `control`, and more between them so that none are far apart.
 std::vector<std::size_t> usualGrips(const std::vector<TrajectoryPoint>& path, const std::vector<std::size_t>& control);
 
-// How much each keyframe rises when the one at `grip` is raised by `metres`: smoothly less until the grips beside it, which stay.
+// How much each keyframe rises when the one at `grip` is raised by `meters`: smoothly less until the grips beside it, which stay.
 // Beyond the first and the last grip, the path moves as they do. `grips` in order. Throws std::runtime_error if `grip` is not
 // one of them.
 std::vector<double> riseOf(const std::vector<TrajectoryPoint>& path, const std::vector<std::size_t>& grips, std::size_t grip,
-                           double metres);
+                           double meters);
 
 // Raises each keyframe with its points; nothing else about it changes. `setTo`: the landmark whose surveyed height decided it,
 // which then no longer is an independent check. Throws std::runtime_error if the map does not record its scans.
@@ -34,7 +34,7 @@ Map raiseHeights(const Map& map, const std::vector<double>& rise, const std::str
 // The loop whose two ends this moves apart most, if it is noticeable: walls and floors there become double.
 struct LoopApart {
   LoopLink loop;
-  double metres;
+  double meters;
 };
 std::optional<LoopApart> loopApart(const Map& map, const std::vector<double>& rise);
 

@@ -25,7 +25,7 @@
 | It flies apart or spins at once | Wrong [IMU mounting](sensors.md#how-the-imu-is-mounted): [look at it](sensors.md#see-it-in-the-viewer). Or wrong units |
 | The whole map leans | The scanner moved in the first second, or `extrinsicRot` is slightly off |
 | Walls smear in turns | Wrong `extrinsicRot`, or missing times for each point |
-| Doubled walls where the path returns | Drift was not recognised. Raise **Search within**, [spread the misclosure](settings.md#spreading-the-misclosure) or [force the closure](settings.md#forcing-the-closure) if you ended where you started, or place the same [landmark](control-points.md) on both visits |
+| Doubled walls where the path returns | Drift was not recognized. Raise **Search within**, [spread the misclosure](settings.md#spreading-the-misclosure) or [force the closure](settings.md#forcing-the-closure) if you ended where you started, or place the same [landmark](control-points.md) on both visits |
 | It jumps to a wrong place | A false match. Lower **Largest mismatch** or **Search within** |
 | It slides along a corridor or tunnel | Nothing there shows movement forward. Add control points |
 | Long, slow bending | Normal drift. Add [control points](control-points.md) |
@@ -34,14 +34,14 @@
 
 | What you see | What to do |
 |---|---|
-| **Run** or **Settings** is grey | Import a bag first |
-| **Georeference…** is grey | The map needs a path, and a bag with GPS must be imported |
+| **Run** or **Settings** is gray | Import a bag first |
+| **Georeference…** is gray | The map needs a path, and a bag with GPS must be imported |
 | "the GPS fixes are not from the same time as this map" | Import the bag this map was made from |
-| "… is not in metres or US survey feet", "has no eastings" or "does not count east and north" | Choose another [coordinate system](georeference.md#units) from the list |
-| Errors of hundreds of metres after Adjust | The control points were imported in the wrong units. Import them again |
-| Heights are tens of metres off | GPS heights are [not above sea level](georeference.md#what-to-know-about-the-coordinates) |
+| "… is not in meters or US survey feet", "has no eastings" or "does not count east and north" | Choose another [coordinate system](georeference.md#units) from the list |
+| Errors of hundreds of meters after Adjust | The control points were imported in the wrong units. Import them again |
+| Heights are tens of meters off | GPS heights are [not above sea level](georeference.md#what-to-know-about-the-coordinates) |
 | "their coordinates are in another system" | The control points are more than 1 km from the map. Import them again with the right coordinate system and units |
-| **Adjust map** is grey | Place at least two landmarks with surveyed coordinates, or one landmark on two visits |
+| **Adjust map** is gray | Place at least two landmarks with surveyed coordinates, or one landmark on two visits |
 | "process the bag again to edit its path" | The map is a single file, or from an early version. Process the bag again |
 | Slow with a large map | Turn on the height slice in 2D, or make a map with a larger keyframe spacing |
 | The desktop icon asks for permission | Right-click it and choose **Allow Launching** |

@@ -24,7 +24,7 @@ struct Element {
 struct Header {
   bool binary = false;
   std::vector<Element> elements;
-  std::optional<double> metres;
+  std::optional<double> meters;
 };
 
 std::size_t sizeOfType(const std::string& t) {
@@ -60,8 +60,9 @@ Header headerOf(std::istream& in) {
       if (kind != "ascii" && kind != "binary_little_endian") throw std::runtime_error("its format is not supported: " + kind);
       h.binary = kind != "ascii", format = true;
     } else if (key == "comment") {
-      if (text.find("in metres") != std::string::npos) h.metres = 1.0;
-      if (text.find("in US survey feet") != std::string::npos) h.metres = 1200.0 / 3937;
+      if (text.find("in meters") != std::string::npos || text.find("in metres") != std::string::npos)  // old spelling
+        h.meters = 1.0;
+      if (text.find("in US survey feet") != std::string::npos) h.meters = 1200.0 / 3937;
     } else if (key == "element") {
       Element e;
       if (!(words >> e.name >> e.items)) break;
@@ -155,7 +156,7 @@ Edges readEdges(const std::string& path) {
   }
   if (edges.empty()) throw std::runtime_error("it holds no lines: there is no element edge");
   Edges out;
-  out.metres = header.metres;
+  out.meters = header.meters;
   const auto there = [&](double i) { return i >= 0 && i < double(vertices.size()) && i == std::floor(i); };
   for (const auto& e : edges) {
     if (!there(e.a) || !there(e.b)) throw std::runtime_error("a line ends at a vertex that is not there");

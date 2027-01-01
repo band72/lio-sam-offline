@@ -33,11 +33,11 @@ Track shortTrack() {
   t.points.resize(40);
   return t;
 }
-void expectSame(const Track& a, const Track& b, double metres, double radians) {
+void expectSame(const Track& a, const Track& b, double meters, double radians) {
   ASSERT_EQ(a.points.size(), b.points.size());
   for (std::size_t i = 0; i < a.points.size(); ++i) {
     ASSERT_NEAR(a.points[i].time, b.points[i].time, 2e-6) << i;
-    ASSERT_LT((a.points[i].position - b.points[i].position).norm(), metres) << i;
+    ASSERT_LT((a.points[i].position - b.points[i].position).norm(), meters) << i;
     Vector3d turn = a.points[i].rollPitchYaw - b.points[i].rollPitchYaw;
     turn.z() = std::remainder(turn.z(), 2 * M_PI);
     ASSERT_LT(turn.norm(), radians) << i;
@@ -194,7 +194,7 @@ TEST_F(TrackFile, DecimalCommas) {
   EXPECT_THROW(readTrack(write("b.csv", "time,x,y,z\n1700000000,5,500000,25,4649776,50,210,75\n")), std::runtime_error);
   EXPECT_NO_THROW(readTrack(write("c.csv", "time,x,y,z\n1700000000,1,2,3,\n")));  // a comma at the end is common
 }
-TEST_F(TrackFile, HeightsWithLatitudesAreInMetres) {
+TEST_F(TrackFile, HeightsWithLatitudesAreInMeters) {
   constexpr int kFlorida = 2236;  // in US survey feet
   const std::string text = "time,latitude,longitude,height,sd_x,sd_y,sd_z\n1700000000,26.7,-80.2,100,1,2,3\n";
   const TrackFileOptions feet{kFlorida, Units::System, {}, ""};
@@ -300,7 +300,7 @@ TEST_F(TrackFile, NmeaThatIsCutOffOrInvalid) {
   for (const auto& log : {date + accuracy + good, date + good + accuracy})
     EXPECT_LT((readTrack(write("e.nmea", log)).points[0].sigma - Vector3d(0.012, 0.011, 0.023)).norm(), 1e-12);
 }
-TEST_F(TrackFile, TumIsInMetres) {
+TEST_F(TrackFile, TumIsInMeters) {
   constexpr int kFlorida = 2236;
   const std::string text = "# time offset applied: none\n1700000000 100 200 30 0 0 0 1\n";
   const Track t = readTrack(write("a.tum", text), {kFlorida, Units::System, {}, ""});

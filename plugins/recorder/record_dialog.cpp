@@ -55,7 +55,7 @@ RecordDialog::RecordDialog(const QString& folder, QWidget* parent, bool searchNo
   line("Save as", {name_, browse_});
   place_ = new QComboBox;
   place_->setObjectName("recordingSettings");
-  place_->setToolTip("The settings for building the map afterwards. They change nothing in the recording.");
+  place_->setToolTip("The settings for building the map afterward. They change nothing in the recording.");
   form->addRow("Settings for the map", place_);
   column->addLayout(form);
 

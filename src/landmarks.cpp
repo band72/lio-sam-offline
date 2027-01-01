@@ -130,10 +130,10 @@ Influence influenceOf(const Map& map, const Landmark& l) {
   const auto& h = map.history;
   const bool last = l.used || in(h.lastAdjust);
   if (in(h.landmarks) || (last && map.unadjusted.empty())) return Influence::ForGood;
-  return last                                                        ? Influence::LastAdjust
-         : in(h.placedBy) || in(h.levelledBy) || in(h.localizedFrom) ? Influence::Placed
-         : in(h.editedAt)                                            ? Influence::Edited
-                                                                     : Influence::None;
+  return last                                                       ? Influence::LastAdjust
+         : in(h.placedBy) || in(h.leveledBy) || in(h.localizedFrom) ? Influence::Placed
+         : in(h.editedAt)                                           ? Influence::Edited
+                                                                    : Influence::None;
 }
 
 bool heldByWholeMove(const Map& map, const Landmark& l) {
@@ -147,7 +147,7 @@ bool heldByWholeMove(const Map& map, const Landmark& l) {
   };
   const auto& h = map.history;
   return (!correctsHorizontal(l) || in(h.placedBy, false)) &&
-         (!correctsHeight(l) || in(h.placedBy, true) || in(h.levelledBy, true));
+         (!correctsHeight(l) || in(h.placedBy, true) || in(h.leveledBy, true));
 }
 
 void checkLandmarkName(const std::string& name) {
@@ -156,7 +156,7 @@ void checkLandmarkName(const std::string& name) {
     throw std::runtime_error("landmark names cannot contain commas, quotes or line breaks");
 }
 
-std::vector<Landmark> readLandmarks(const std::string& path, double metres) {
+std::vector<Landmark> readLandmarks(const std::string& path, double meters) {
   std::vector<Landmark> out;
   bool ours = false;
   readLines(path, [&](std::size_t lineNumber, const std::string& line) {
@@ -179,30 +179,30 @@ std::vector<Landmark> readLandmarks(const std::string& path, double metres) {
   });
   if (out.empty() && !ours) throw std::runtime_error(path + ": no landmarks found");
   for (auto& l : out) {
-    if (l.surveyed) *l.surveyed *= metres;
-    for (auto& s : l.seen) s.local *= metres;
+    if (l.surveyed) *l.surveyed *= meters;
+    for (auto& s : l.seen) s.local *= meters;
   }
   return out;
 }
 
-void writeLandmarks(const Map& map, const std::string& path, double metres) {
+void writeLandmarks(const Map& map, const std::string& path, double meters) {
   const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
   std::string text = std::string(kHeader) + "\n";
   const auto row = [&](const Landmark& l, const Sighting* s) {
     checkLandmarkName(l.name);
     text += l.name;
     if (s) {
-      const Eigen::Vector3d p = (positionOf(map, *s) + origin) / metres;
+      const Eigen::Vector3d p = (positionOf(map, *s) + origin) / meters;
       text += format(",%.4f,%.4f,%.4f", p.x(), p.y(), p.z());
     } else {
       text += ",,,";
     }
-    text += l.surveyed ? format(",%.4f,%.4f,", l.surveyed->x() / metres, l.surveyed->y() / metres) : ",,,";
-    if (l.surveyed && l.hasHeight) text += format("%.4f", l.surveyed->z() / metres);
+    text += l.surveyed ? format(",%.4f,%.4f,", l.surveyed->x() / meters, l.surveyed->y() / meters) : ",,,";
+    if (l.surveyed && l.hasHeight) text += format("%.4f", l.surveyed->z() / meters);
     const auto error = surveyError(map, l);
-    text += error ? format(",%.4f", *error / metres) : ",";
+    text += error ? format(",%.4f", *error / meters) : ",";
     text += s ? "," + std::to_string(s->keyframe) +
-                    format(",%.4f,%.4f,%.4f", s->local.x() / metres, s->local.y() / metres, s->local.z() / metres)
+                    format(",%.4f,%.4f,%.4f", s->local.x() / meters, s->local.y() / meters, s->local.z() / meters)
               : ",,,,";
     text += "," + std::string(useOf(l)) + (l.used ? ",yes\n" : ",no\n");
   };

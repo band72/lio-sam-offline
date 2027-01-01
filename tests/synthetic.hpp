@@ -42,7 +42,7 @@ inline LidarScan roomScan(double start, double yawRate = 0) {
 }
 
 // A closed box (x +-10, y +-6, z +-1) with a pillar, seen from (x, y) facing `yaw`.
-// The sensor moves at `velocity`, metres per second in the box, during the 0.1 s scan.
+// The sensor moves at `velocity`, meters per second in the box, during the 0.1 s scan.
 inline LidarScan boxScan(double start, double x0, double y0, double yaw = 0, Eigen::Vector2d velocity = {0, 0}) {
   LidarScan scan;
   scan.stampNs = std::llround(start * 1e9);

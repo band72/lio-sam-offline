@@ -15,8 +15,8 @@ lio-sam-offline report maps/final --out report.html --bag survey.mcap --project 
 ```
 
 `--bag` is optional and adds the comparison with GPS. `--reference flight.sbet` adds one with a
-[reference trajectory](trajectory.md); the viewer adds the one that is loaded. `--units` is too: the report is in the map's [units](georeference.md#units),
-metres or US survey feet, and says which.
+[reference trajectory](trajectory.md); the viewer adds the one that is loaded. `--units` is also optional: the report is in the map's [units](georeference.md#units),
+meters or US survey feet, and says which.
 
 ## What is in it
 
@@ -27,8 +27,8 @@ metres or US survey feet, and says which.
 | Landmarks used to place and correct the map | Every landmark that Adjust used, with its error before and after. "Before" is with the map only turned and shifted into place. If the whole map was [moved to control](control-points.md#5-last-step-move-the-whole-map-to-control) last, also what is left at each point |
 | Method of adjustment | How Adjust works, its fixed standard deviations, the numbers for this map and the [global test](methodology.md#global-test). For the whole method see [Method and mathematics](methodology.md) |
 | Plan | The path, the points, and their errors as enlarged red lines |
-| Path shift | How far Adjust moved each part of the path: figures, a graph, and two pictures with a coloured line at each keyframe, one for all movement and one for heights. The same as [in the viewer](viewer.md#path-shift). Only for maps whose last correction of the path was Adjust |
-| Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS. If the points were [rebuilt from the recording](editing.md#rebuild-from-the-recording): how many scans were used and how far they were thinned. It also says if the path was changed afterwards, so that they should be rebuilt again. Graphs of the height, the estimated accuracy and the difference from the reference |
+| Path shift | How far Adjust moved each part of the path: figures, a graph, and two pictures with a colored line at each keyframe, one for all movement and one for heights. The same as [in the viewer](viewer.md#path-shift). Only for maps whose last correction of the path was Adjust |
+| Trajectory | Times, length, extent, largest correction, [misclosure](settings.md#spreading-the-misclosure) measured, spread and left, comparison with GPS. If the points were [rebuilt from the recording](editing.md#rebuild-from-the-recording): how many scans were used and how far they were thinned. It also says if the path was changed afterward, so that they should be rebuilt again. Graphs of the height, the estimated accuracy and the difference from the reference |
 | Control points, check points | Surveyed coordinates and the differences ΔE, ΔN, ΔH for each |
 | [Trajectory errors at surveyed points](#trajectory-errors-at-surveyed-points) | The same differences each time the scanner passed a point: when, how far along the path, from how far away. With graphs |
 | Landmarks seen more than once | How well the map agrees with itself |
@@ -40,7 +40,7 @@ Shows which parts of the path to trust. There is one line for each time that the
 
 | Column | Meaning |
 |---|---|
-| Time, along path | When the point was scanned, and how far the scanner had travelled |
+| Time, along path | When the point was scanned, and how far the scanner had traveled |
 | Range | From the scanner to the point |
 | ΔE, ΔN, ΔH | Where the map shows the point, minus where it was surveyed |
 | Ahead, left | The same error seen in the direction of travel. Errors ahead often come from timing or few features along a corridor or road |
@@ -80,11 +80,11 @@ before and after is named too: remove it and place it again to test the rebuilt 
 
 ### ASPRS statements
 The report also states the accuracy in the words of the *ASPRS Positional Accuracy Standards for Digital Geospatial Data*, Edition 2,
-Version 2 (2024), as horizontal, vertical and 3D root mean square errors in centimetres. That standard asks for:
+Version 2 (2024), as horizontal, vertical and 3D root mean square errors in centimeters. That standard asks for:
 
 - **At least 30 check points,** spread over the area. With fewer, the report uses the wording that the standard prescribes for that.
 - **The accuracy of the check points' own survey** as part of the result. Enter it with the project details, or give
-  `--survey-accuracy 0.010,0.015`: horizontal and height, in metres. Better than half of what you expect of the map is a good rule.
+  `--survey-accuracy 0.010,0.015`: horizontal and height, in meters. Better than half of what you expect of the map is a good rule.
 - **No systematic error left.** The report warns if the check points are all off in the same direction.
 - **No blunders.** If a check point is off by more than three times the root mean square error, the report names it and makes no
   ASPRS statement. With fewer than ten points no error can be that large, so more than six times that of the others counts too. Find

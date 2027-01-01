@@ -444,15 +444,15 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
     if (!has("z")) throw std::runtime_error("there is no column named z or height");
     out.attitude = has("roll") && has("pitch") && (has("yaw") || has("heading"));
     // The system says nothing about the heights that come with latitudes: --epsg may be the one that is wanted.
-    unit = unitOf(options.units, out.frame == Track::Places ? 0 : options.epsg).metres;
+    unit = unitOf(options.units, out.frame == Track::Places ? 0 : options.epsg).meters;
     return false;
   };
   if (options.epsg != 0) crsName(options.epsg);  // throws if it is not one
-  // In metres or as the column says, or else in `unit`.
+  // In meters or as the column says, or else in `unit`.
   const auto unitIn = [&](const char* name) {
     const auto it = column.find(name);
     const std::string said = it == column.end() ? "" : it->second.second;
-    return said == "m" || said == "metres" || said == "meters" ? 1 : isFoot(said) ? kUsSurveyFoot : unit;
+    return said == "m" || said == "meters" || said == "meters" ? 1 : isFoot(said) ? kUsSurveyFoot : unit;
   };
   bool started = false;
   readLines(path, [&](std::size_t, const std::string& line) {
@@ -468,7 +468,7 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
       if (cells.size() != 8) throw std::runtime_error("expected 8 numbers: time x y z qx qy qz qw");
       p.time = number(cells[0]);
       p.position = Vector3d(number(cells[1]), number(cells[2]), number(cells[3])) *
-                   unitOf(options.units, 0).metres;  // the format is in metres
+                   unitOf(options.units, 0).meters;  // the format is in meters
       const Eigen::Quaterniond q(number(cells[7]), number(cells[4]), number(cells[5]), number(cells[6]));
       if (!(std::abs(q.norm() - 1) < 0.01)) throw std::runtime_error("the last four numbers are not a rotation");
       p.rollPitchYaw = rollPitchYawOf(q.normalized().toRotationMatrix());
@@ -517,8 +517,8 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
   if (tum) {
     out.attitude = true;
     out.frame = options.epsg != 0 ? Track::Grid : Track::Local;
-    if (options.units == Units::System && unitOf(Units::System, options.epsg).metres != 1)
-      out.notes.push_back("Coordinates were taken to be in metres, as usual in TUM files.");
+    if (options.units == Units::System && unitOf(Units::System, options.epsg).meters != 1)
+      out.notes.push_back("Coordinates were taken to be in meters, as usual in TUM files.");
   }
   if (out.frame == Track::Grid) out.epsg = options.epsg;
   if (!places.empty() && !isAt(places, out)) {
@@ -534,13 +534,13 @@ Track readText(const std::string& path, const TrackFileOptions& options) {
     const bool degrees = said == "deg" || said == "degrees" || (said != "rad" && widest > 2 * M_PI);
     if (said.empty())
       out.notes.push_back(std::string("Roll, pitch and heading were taken to be in ") + (degrees ? "degrees." : "radians."));
-    // A heading counts clockwise from north, and comes with pitch counted upwards, as in aircraft and SBET.
+    // A heading counts clockwise from north, and comes with pitch counted upward, as in aircraft and SBET.
     const bool aircraft = !has("yaw");
     for (auto& p : out.points) {
       if (degrees) p.rollPitchYaw *= kDegree, p.attitudeSigma *= kDegree;
       if (aircraft) p.rollPitchYaw.y() *= -1, p.rollPitchYaw.z() = heading(p.rollPitchYaw.z());
     }
-    if (aircraft) out.notes.push_back("Heading was taken to count clockwise from true north, and pitch upwards.");
+    if (aircraft) out.notes.push_back("Heading was taken to count clockwise from true north, and pitch upward.");
     if (aircraft && out.frame == Track::Grid) yawInGrid(out);
   }
   if (!grid.empty())
@@ -753,7 +753,7 @@ bool drawsLine(const std::string& path) {
 std::vector<std::string> writeTrack(const Track& track, const std::string& path, Units units, bool closed) {
   if (track.points.empty()) throw std::runtime_error("there are no positions to export");
   if (closed && !drawsLine(path)) throw std::runtime_error("only .dxf, .kml and .geojson files can have a closed outline");
-  const double unit = unitOf(units, track.epsg).metres;
+  const double unit = unitOf(units, track.epsg).meters;
   const std::string ext = extensionOf(path);
   std::vector<std::string> written;
   if (ext == ".sbet") return writeSbet(track, path, written), written;

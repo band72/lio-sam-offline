@@ -19,7 +19,7 @@ Config gpsConfig() {
   c.gpsSampleDistance = 0.2f;
   return c;
 }
-// A fix `east` metres east of a place, as a receiver reports it.
+// A fix `east` meters east of a place, as a receiver reports it.
 GnssFix fix(double t, double east, double variance = 1e-4, int status = 0) {
   GnssFix f;
   f.stampNs = std::llround(t * 1e9);
@@ -31,8 +31,8 @@ GnssFix fix(double t, double east, double variance = 1e-4, int status = 0) {
   return f;
 }
 // 0.5 m/s along the map's y for 4 s. GPS, whose axes are turned against the map's, says `stretch` times as far.
-double travelled(const Config& c, double stretch, double variance = 1e-4, int status = 0, SlamLog* log = nullptr,
-                 double wildAt = -1) {
+double traveled(const Config& c, double stretch, double variance = 1e-4, int status = 0, SlamLog* log = nullptr,
+                double wildAt = -1) {
   Mapper m(c);
   int next = 0;
   for (int i = -50; i <= 40 * 50 + 50; ++i) {
@@ -55,29 +55,29 @@ double travelled(const Config& c, double stretch, double variance = 1e-4, int st
 TEST(GpsSlam, GoodFixesBendThePath) {
   Config off = gpsConfig();
   off.gpsFactors = false;
-  const double without = travelled(off, 1.2), with = travelled(gpsConfig(), 1.2);
+  const double without = traveled(off, 1.2), with = traveled(gpsConfig(), 1.2);
   EXPECT_GT(with, without + 0.08) << without << " " << with;
 }
 
 TEST(GpsSlam, NoisyOrMissingFixesChangeNothing) {
   Config off = gpsConfig();
   off.gpsFactors = false;
-  const double without = travelled(off, 1.2);
-  EXPECT_NEAR(travelled(gpsConfig(), 1.2, 25.0), without, 1e-6);      // worse than gpsCovThreshold
-  EXPECT_NEAR(travelled(gpsConfig(), 1.2, 1e-4, -1), without, 1e-6);  // no fix
+  const double without = traveled(off, 1.2);
+  EXPECT_NEAR(traveled(gpsConfig(), 1.2, 25.0), without, 1e-6);      // worse than gpsCovThreshold
+  EXPECT_NEAR(traveled(gpsConfig(), 1.2, 1e-4, -1), without, 1e-6);  // no fix
 }
 
 TEST(GpsSlam, AFixThatJumpsAwayIsLeftOut) {
-  const double clean = travelled(gpsConfig(), 1.2), wild = travelled(gpsConfig(), 1.2, 1e-4, 0, nullptr, 102.0);
+  const double clean = traveled(gpsConfig(), 1.2), wild = traveled(gpsConfig(), 1.2, 1e-4, 0, nullptr, 102.0);
   EXPECT_NEAR(wild, clean, 0.05);
 }
 
 TEST(GpsSlam, SaysWhenTheFixesCouldNotBeUsedOrDisagree) {
   SlamLog log;
-  travelled(gpsConfig(), 1.2, 25.0, 0, &log);
+  traveled(gpsConfig(), 1.2, 25.0, 0, &log);
   ASSERT_EQ(log.events.size(), 1u);
   EXPECT_EQ(log.events[0].kind, SlamEvent::GpsUnused);
-  travelled(gpsConfig(), 3.0, 1e-4, 0, &log);  // 6 m for 2 m travelled: the two cannot both be right
+  traveled(gpsConfig(), 3.0, 1e-4, 0, &log);  // 6 m for 2 m traveled: the two cannot both be right
   bool disagrees = false;
   for (const auto& e : log.events) disagrees = disagrees || e.kind == SlamEvent::GpsDisagrees;
   EXPECT_TRUE(disagrees);

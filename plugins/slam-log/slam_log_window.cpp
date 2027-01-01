@@ -1,4 +1,4 @@
-// SLAM warnings in the main window: the list, the stretches coloured on the path, and the export.
+// SLAM warnings in the main window: the list, the stretches colored on the path, and the export.
 #include <vtkCellArray.h>
 #include <vtkNew.h>
 #include <vtkPoints.h>

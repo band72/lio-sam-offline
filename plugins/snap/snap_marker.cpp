@@ -20,7 +20,7 @@ const char* nameOf(SnapKind kind) {
   switch (kind) {
     case SnapKind::Mark: return "Landmark";
     case SnapKind::Corner: return "Corner";
-    case SnapKind::Centre: return "Centre";
+    case SnapKind::Center: return "Center";
     case SnapKind::Node: return "Node";
     case SnapKind::Point: return "Point";
     default: return "Wall";
@@ -39,7 +39,7 @@ vtkSmartPointer<vtkPolyData> shapeOf(SnapKind kind) {
   if (kind == SnapKind::Point) line({{-0.8, 0}, {0.8, 0}}), line({{0, -0.8}, {0, 0.8}});
   if (kind == SnapKind::Node) line({{-1.3, -1.3}, {1.3, -1.3}, {1.3, 1.3}, {-1.3, 1.3}, {-1.3, -1.3}});  // round its dot
   if (kind == SnapKind::Wall) line({{-0.8, -0.8}, {0.8, 0.8}}), line({{-0.8, 0.8}, {0.8, -0.8}});
-  if (kind == SnapKind::Centre) {
+  if (kind == SnapKind::Center) {
     constexpr int kSides = 32;
     lines->InsertNextCell(kSides + 1);
     for (int i = 0; i <= kSides; ++i) {

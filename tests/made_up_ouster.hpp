@@ -20,7 +20,7 @@ struct MadeUpOuster {
     for (int r = 0; r < rings; ++r) format.up.push_back(20 - 40. * r / (rings - 1)), format.side.push_back(r % 2 ? -3 : 3);
   }
 
-  // 40 of them a second. Ring r measures 4 + r metres, but ring 2 nothing.
+  // 40 of them a second. Ring r measures 4 + r meters, but ring 2 nothing.
   std::vector<std::byte> lidar(int packet) const {
     std::vector<std::byte> out(format.lidarPacket());
     const auto put = [&](std::size_t at, auto value) { std::memcpy(&out[at], &value, sizeof value); };

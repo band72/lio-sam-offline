@@ -55,13 +55,13 @@ TEST(Mapper, MapsEveryScanAndFollowsMotion) {
 TEST(Mapper, MapStaysSharpAtSpeed) {  // from rest to 2 m/s along y; the walls at x = +-10 are then crossed at an angle
   Mapper m(mapperConfig());
   const auto speed = [](double t) { return std::clamp(t - 0.5, 0.0, 2.0); };
-  const auto travelled = [](double t) { return t < 0.5 ? 0 : t < 2.5 ? (t - 0.5) * (t - 0.5) / 2 : 2 + 2 * (t - 2.5); };
+  const auto traveled = [](double t) { return t < 0.5 ? 0 : t < 2.5 ? (t - 0.5) * (t - 0.5) / 2 : 2 + 2 * (t - 2.5); };
   int next = 0;
   for (int i = -50; i <= 40 * 50 + 50; ++i) {
     const double t = i * 0.002;
     if (next < 40 && t >= 0.1 * next) {
       const double at = 0.1 * next++;
-      m.addScan(boxScan(100 + at, 0, -3 + travelled(at), 0, {0, (travelled(at + 0.1) - travelled(at)) / 0.1}));
+      m.addScan(boxScan(100 + at, 0, -3 + traveled(at), 0, {0, (traveled(at + 0.1) - traveled(at)) / 0.1}));
     }
     auto s = imuAt(100 + t);
     s.linearAcceleration = {0, speed(t + 0.001) > speed(t - 0.001) ? 1.0 : 0.0, 9.80511};
@@ -70,7 +70,7 @@ TEST(Mapper, MapStaysSharpAtSpeed) {  // from rest to 2 m/s along y; the walls a
   m.finish();
   ASSERT_EQ(m.mapped(), 40u);
   const auto& last = m.keyframes().back();
-  EXPECT_NEAR(last.pose.y, travelled(last.stampNs / 1e9 - 100), 0.03);
+  EXPECT_NEAR(last.pose.y, traveled(last.stampNs / 1e9 - 100), 0.03);
   double worst = 0;
   std::size_t off = 0, walls = 0;
   for (const auto& p : m.globalMap()) {  // the box's end walls, y = +-6, as seen from the start at y = -3

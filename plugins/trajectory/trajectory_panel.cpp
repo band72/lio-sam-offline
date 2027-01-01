@@ -90,7 +90,7 @@ class PositionTable : public QAbstractTableModel {
     if (!map_ || (role != Qt::DisplayRole && role != Qt::EditRole)) return {};
     const auto k = std::size_t(index.row());
     const auto& p = map_->trajectory[k];
-    const Eigen::Vector3d at = (p.position + map_->origin.value_or(Eigen::Vector3d::Zero())) / unit_.metres;
+    const Eigen::Vector3d at = (p.position + map_->origin.value_or(Eigen::Vector3d::Zero())) / unit_.meters;
     const auto number = [](double v, int decimals) { return QString::number(v, 'f', decimals); };
     const bool known = map_->accuracy.size() == map_->trajectory.size();
     switch (index.column()) {
@@ -102,12 +102,12 @@ class PositionTable : public QAbstractTableModel {
       case Roll:
       case Pitch:
       case Yaw: return number(p.rollPitchYaw[index.column() - Roll] * kDegrees, 3);
-      case SigmaFlat: return known ? number(map_->accuracy[k].position.head<2>().norm() / unit_.metres, 3) : QVariant();
+      case SigmaFlat: return known ? number(map_->accuracy[k].position.head<2>().norm() / unit_.meters, 3) : QVariant();
       case SigmaUp:
-        return known && map_->accuracy[k].position.z() > 0 ? number(map_->accuracy[k].position.z() / unit_.metres, 3)
+        return known && map_->accuracy[k].position.z() > 0 ? number(map_->accuracy[k].position.z() / unit_.meters, 3)
                                                            : QVariant();
-      case OffFlat: return off_[k] ? number(off_[k]->horizontal() / unit_.metres, 3) : QVariant();
-      case OffUp: return off_[k] ? number(off_[k]->offset.z() / unit_.metres, 3) : QVariant();
+      case OffFlat: return off_[k] ? number(off_[k]->horizontal() / unit_.meters, 3) : QVariant();
+      case OffUp: return off_[k] ? number(off_[k]->offset.z() / unit_.meters, 3) : QVariant();
     }
     return {};
   }
@@ -123,7 +123,7 @@ class PositionTable : public QAbstractTableModel {
     if (!number) return false;
     const double v = *number;
     Eigen::Vector3d place = map_->trajectory[std::size_t(index.row())].position + map_->origin.value_or(Eigen::Vector3d::Zero());
-    place[index.column() - East] = v * unit_.metres;
+    place[index.column() - East] = v * unit_.meters;
     typed(index.row(), place);
     return true;
   }
@@ -131,7 +131,7 @@ class PositionTable : public QAbstractTableModel {
 
  private:
   const Map* map_ = nullptr;
-  LengthUnit unit_{1, "m", "metres"};
+  LengthUnit unit_{1, "m", "meters"};
   std::vector<const Difference*> off_;
   bool editable_ = false;
 };
@@ -208,7 +208,7 @@ TrajectoryPanel::TrajectoryPanel(QWidget* parent) : QWidget(parent) {
   for (auto* box : {what_, against_}) connect(box, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { draw(); });
   connect(showGrips_, &QCheckBox::toggled, this, [this] { draw(); });
   connect(graph_, &TrackGraph::gripDragged, this, [this](int k, double change, const QString& mark, bool done) {
-    dragGrip(std::size_t(k), change * unitOf(map_.units, map_.epsg).metres, mark, done);
+    dragGrip(std::size_t(k), change * unitOf(map_.units, map_.epsg).meters, mark, done);
   });
   connect(graph_, &TrackGraph::gripOpened, this, [this](int k) { typeHeight(std::size_t(k)); });
   connect(graph_, &TrackGraph::menuRequested, this,
@@ -275,7 +275,7 @@ void TrajectoryPanel::show(const Map& map, const Comparison* comparison, const R
     table_->setColumnWidth(c, std::max(table_->horizontalHeader()->sectionSizeHint(c), c == PositionTable::Time ? 120 : 90));
 
   const LengthUnit u = unitOf(map_.units, map_.epsg);
-  const auto length = [&](double metres) { return QString::number(metres / u.metres, 'f', 3); };
+  const auto length = [&](double meters) { return QString::number(meters / u.meters, 'f', 3); };
   if (name.isEmpty())
     summary_->setText("No reference");
   else if (!comparison)
@@ -345,16 +345,16 @@ void TrajectoryPanel::resetGrips() {
 }
 
 std::vector<double> TrajectoryPanel::heights() const {
-  const double metres = unitOf(map_.units, map_.epsg).metres, origin = map_.origin ? map_.origin->z() : 0;
+  const double meters = unitOf(map_.units, map_.epsg).meters, origin = map_.origin ? map_.origin->z() : 0;
   std::vector<double> out;
-  for (const auto& p : map_.trajectory) out.push_back((p.position.z() + origin) / metres);
+  for (const auto& p : map_.trajectory) out.push_back((p.position.z() + origin) / meters);
   return out;
 }
 
-void TrajectoryPanel::dragGrip(std::size_t position, double metres, const QString& setTo, bool done) {
-  const auto rise = riseOf(map_.trajectory, grips_, position, metres);
+void TrajectoryPanel::dragGrip(std::size_t position, double meters, const QString& setTo, bool done) {
+  const auto rise = riseOf(map_.trajectory, grips_, position, meters);
   auto line = heights();
-  for (std::size_t k = 0; k < line.size(); ++k) line[k] += rise[k] / unitOf(map_.units, map_.epsg).metres;
+  for (std::size_t k = 0; k < line.size(); ++k) line[k] += rise[k] / unitOf(map_.units, map_.epsg).meters;
   graph_->setPreview(std::move(line));  // stays until the map has followed
   emit profileDragged(rise, setTo, done);
 }
@@ -378,11 +378,11 @@ void TrajectoryPanel::typeHeight(std::size_t position) {
     if (c.keyframe == position)
       label += QString("\n%1 asks for %2%3")
                    .arg(QString::fromStdString(c.name))
-                   .arg((c.height + (map_.origin ? map_.origin->z() : 0)) / u.metres, 0, 'f', 3)
+                   .arg((c.height + (map_.origin ? map_.origin->z() : 0)) / u.meters, 0, 'f', 3)
                    .arg(c.control ? "" : " (check only: setting the path to it spoils the check)");
   bool ok = false;
   const double typed = QInputDialog::getDouble(this, "Height", label, now, -1e6, 1e6, 3, &ok);
-  if (ok && std::abs(typed - now) > 0.00051) setGripHeight(position, typed * u.metres);
+  if (ok && std::abs(typed - now) > 0.00051) setGripHeight(position, typed * u.meters);
 }
 
 void TrajectoryPanel::openMenu(std::size_t position, bool onGrip, const QPoint& at) {
@@ -406,7 +406,7 @@ void TrajectoryPanel::draw() {
   std::vector<double> along(path.size());
   const bool byTime = against_->currentIndex() == 1;
   for (std::size_t k = 0; k < path.size(); ++k) {
-    along[k] = byTime ? path[k].time - path[0].time : distance_[k] / u.metres;
+    along[k] = byTime ? path[k].time - path[0].time : distance_[k] / u.meters;
     if (k > 0) along[k] = std::max(along[k], along[k - 1]);
   }
   const auto each = [&](auto value) {
@@ -444,16 +444,16 @@ void TrajectoryPanel::draw() {
     case Graph::Height:
       series.push_back({profile_.name, heights()});
       if (!referenceHeight_.empty())
-        series.push_back({"Reference", each([&](std::size_t k) { return (referenceHeight_[k] + height) / u.metres; })});
+        series.push_back({"Reference", each([&](std::size_t k) { return (referenceHeight_[k] + height) / u.meters; })});
       if (!path.empty() && profile_.before.size() == path.size())
         series.push_back(
-            {profile_.nameBefore, each([&](std::size_t k) { return (profile_.before[k] + height) / u.metres; }), true});
+            {profile_.nameBefore, each([&](std::size_t k) { return (profile_.before[k] + height) / u.meters; }), true});
       break;
     case Graph::Speed:
       series.push_back({"Speed", each([&](std::size_t k) {
                           const std::size_t a = k > 0 ? k - 1 : k, b = std::min(k + 1, path.size() - 1);
                           const double t = path[b].time - path[a].time;
-                          return t > 0 ? (distance_[b] - distance_[a]) / t / u.metres : kNone;
+                          return t > 0 ? (distance_[b] - distance_[a]) / t / u.meters : kNone;
                         })});
       unit += "/s", decimals = 2;
       break;
@@ -481,19 +481,19 @@ void TrajectoryPanel::draw() {
                 return map_.accuracy[std::size_t(&p - path.data())].position.z() > 0;
               }))
             break;  // nothing measured it
-          series.push_back({names[i], each([&](std::size_t k) { return map_.accuracy[k].position[i] / u.metres; })});
+          series.push_back({names[i], each([&](std::size_t k) { return map_.accuracy[k].position[i] / u.meters; })});
         }
       if (!path.empty()) nothing = "The accuracy is known after Adjust with surveyed points, or Correct path with a reference.";
       break;
     case Graph::Difference:
       for (int i = 0; i < 3; ++i) {
         const char* names[] = {"East", "North", "Height"};
-        series.push_back({names[i], off([&](const Difference& d) { return d.offset[i] / u.metres; })});
+        series.push_back({names[i], off([&](const Difference& d) { return d.offset[i] / u.meters; })});
       }
       break;
     case Graph::Along:
-      series.push_back({"Ahead", off([&](const Difference& d) { return d.along / u.metres; })});
-      series.push_back({"To the left", off([&](const Difference& d) { return d.across / u.metres; })});
+      series.push_back({"Ahead", off([&](const Difference& d) { return d.along / u.meters; })});
+      series.push_back({"To the left", off([&](const Difference& d) { return d.across / u.meters; })});
       break;
     case Graph::HeadingDifference:
       series.push_back({"Heading", off([&](const Difference& d) { return d.heading * kDegrees; })});
@@ -511,7 +511,7 @@ void TrajectoryPanel::draw() {
   if (graph != Graph::Height) return;
   std::vector<TrackGraph::Mark> marks;
   for (const auto& c : profile_.control)
-    marks.push_back({int(c.keyframe), (c.height + height) / u.metres, QString::fromStdString(c.name), c.control});
+    marks.push_back({int(c.keyframe), (c.height + height) / u.meters, QString::fromStdString(c.name), c.control});
   graph_->setGrips(showGrips_->isChecked() ? std::vector<int>(grips_.begin(), grips_.end()) : std::vector<int>{},
                    std::move(marks));
 }

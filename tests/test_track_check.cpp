@@ -64,7 +64,7 @@ TEST(TrackCheck, MeasuresDrift) {
   const Comparison c = compare(driveMap(0.5), referenceFor(driveMap(), driveTrack()));
   bool seen = false;
   for (const auto& d : c.drift)
-    if (d.metres == 100) {
+    if (d.meters == 100) {
       seen = true;
       EXPECT_NEAR(d.change.median, 0.5, 0.05);
     }
@@ -150,7 +150,7 @@ TEST(TrackCorrect, KeepsTheShapeWhereThereIsNoReference) {
   EXPECT_GT(c.map.accuracy[130].position.x(), 2 * c.map.accuracy[60].position.x());
 }
 TEST(TrackCorrect, DoesNotTrustAPoorReferenceMoreThanItself) {
-  // Metres of error that hardly changes from one second to the next, as without corrections: no averaging it away.
+  // Meters of error that hardly changes from one second to the next, as without corrections: no averaging it away.
   Track t = driveTrack(1);
   for (auto& p : t.points) p.quality = 5;
   const Corrected c = correct(driveMap(), t);
@@ -291,7 +291,7 @@ TEST(PathHistory, OnlyPointsThatPlacedTheMapAreSaidTo) {
   mark(flat, {20, 280});
   for (auto& l : flat.landmarks) l.hasHeight = false;
   EXPECT_TRUE(has(surveyReport(adjust(flat).map, {}), "no control point had one"));
-  // GPS afterwards, with the control points as check points: then it is GPS that places the map.
+  // GPS afterward, with the control points as check points: then it is GPS that places the map.
   for (auto& l : flat.landmarks) l.check = true;
   const Map gps = georeference(flat, fixesOf(accurate())).map;
   EXPECT_TRUE(has(surveyReport(gps, {}), "GPS in the recording"));
@@ -463,7 +463,7 @@ TEST(TrackCorrect, HeightsWithoutControlAreUnknown) {
   for (auto& l : map.landmarks) l.hasHeight = false;
   const Map m = adjust(map).map;
   EXPECT_GT(m.accuracy[150].position.x(), 0);
-  EXPECT_EQ(m.accuracy[150].position.z(), 0);  // not known, rather than millimetres
+  EXPECT_EQ(m.accuracy[150].position.z(), 0);  // not known, rather than millimeters
   const std::string html = surveyReport(m, {});
   EXPECT_TRUE(has(html, "Estimated accuracy"));
   EXPECT_FALSE(has(html, "± height"));

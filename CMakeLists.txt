@@ -17,8 +17,8 @@ else()
   set(LIO_SAM_WARNINGS -Wall -Wextra -Werror)
 endif()
 
-# Stops at the first read or write out of bounds, use after free or undefined behaviour. CI runs the unit tests this way.
-option(LIO_SAM_SANITIZE "Build with address and undefined behaviour checks (GCC or Clang)" OFF)
+# Stops at the first read or write out of bounds, use after free or undefined behavior. CI runs the unit tests this way.
+option(LIO_SAM_SANITIZE "Build with address and undefined behavior checks (GCC or Clang)" OFF)
 if(LIO_SAM_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -D_GLIBCXX_ASSERTIONS)
   # Otherwise Eigen allocates in its own way here and the system libraries, built without the checks, cannot free it.

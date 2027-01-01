@@ -103,7 +103,7 @@ bool ofTheMap(const fs::path& p) {
 
 // The surveyed points of a CSV file that lists them; none if it is something else. `why`: set if it looks like such a
 // file and cannot be read.
-std::vector<Landmark> pointsOf(const fs::path& p, double metres, std::string* why = nullptr) {
+std::vector<Landmark> pointsOf(const fs::path& p, double meters, std::string* why = nullptr) {
   const std::string name = lower(p.filename().string());
   if (lower(p.extension().string()) != ".csv" || name == kAreaFile || ofTheMap(p)) return {};
   const std::string head = lower(firstLine(p));
@@ -117,7 +117,7 @@ std::vector<Landmark> pointsOf(const fs::path& p, double metres, std::string* wh
     }
   }
   try {
-    auto all = readLandmarks(p.string(), metres);
+    auto all = readLandmarks(p.string(), meters);
     all.erase(std::remove_if(all.begin(), all.end(), [](const Landmark& l) { return !l.surveyed; }), all.end());
     return all;
   } catch (const std::exception& e) {
@@ -150,14 +150,14 @@ void readSettings(const fs::path& file, Result& r, CloudOptions& cloud) {
   if (!isFile(file)) return;
   try {
     const auto y = YAML::LoadFile(file.string());
-    const auto metres = [&](const char* key) {
+    const auto meters = [&](const char* key) {
       const double value = y[key] ? y[key].as<double>() : 0;
       return value > 0 ? value / 100 : 0;
     };
     if (y["project"]) r.project = y["project"].as<std::string>();
     if (y["surveyor"]) r.surveyor = y["surveyor"].as<std::string>();
-    r.criteria = {metres("target_horizontal_cm"), metres("target_vertical_cm"), metres("survey_horizontal_cm"),
-                  metres("survey_vertical_cm")};
+    r.criteria = {meters("target_horizontal_cm"), meters("target_vertical_cm"), meters("survey_horizontal_cm"),
+                  meters("survey_vertical_cm")};
     // These two are for LAS and LAZ files only.
     if (const auto list = y["corners_and_poles"]) {
       if (list.IsSequence())
@@ -183,14 +183,14 @@ bool isCloud(const fs::path& p) {
 }
 
 // The surveyed points of all control files; `heights`: what one of their unit of height is in units of x and y.
-std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path& map, double metres, double heights, Result& r,
+std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path& map, double meters, double heights, Result& r,
                                       std::string* unread = nullptr) {
   std::vector<Landmark> submitted;
   std::map<std::string, std::string> from;  // the file that each point was taken from
   for (const auto& file : filesIn(submittal, map)) {
     const std::string relative = file.lexically_relative(submittal).string();
     std::string why;
-    for (auto l : pointsOf(file, metres, &why)) {
+    for (auto l : pointsOf(file, meters, &why)) {
       l.surveyed->z() *= heights;
       const auto same = std::find_if(submitted.begin(), submitted.end(), [&](const Landmark& s) { return s.name == l.name; });
       if (same == submitted.end()) {
@@ -217,8 +217,8 @@ std::vector<Landmark> submittedPoints(const fs::path& submittal, const fs::path&
   return submitted;
 }
 
-// The submittal's approved area into the criteria; `metres`: its unit. Why it cannot be used, if it cannot.
-std::string readArea(const fs::path& submittal, double metres, const LengthUnit& shown, Result& r) {
+// The submittal's approved area into the criteria; `meters`: its unit. Why it cannot be used, if it cannot.
+std::string readArea(const fs::path& submittal, double meters, const LengthUnit& shown, Result& r) {
   std::vector<fs::path> named;
   for (const auto& p : sorted(submittal))
     if (lower(p.filename().string()) == kAreaFile) named.push_back(p);
@@ -230,7 +230,7 @@ std::string readArea(const fs::path& submittal, double metres, const LengthUnit&
   if (named.size() > 1) return "there is more than one file of that name";
   if (!isFile(named.front())) return "it is not a file";
   try {
-    r.criteria.area = readOutline(named.front().string(), metres);
+    r.criteria.area = readOutline(named.front().string(), meters);
     r.areaSize = areaText(sizeOf(r.criteria.area), shown);
     return "";
   } catch (const std::exception& e) {
@@ -264,7 +264,7 @@ void checkCloud(const fs::path& submittal, CloudOptions options, Result& r) {
     }
   if (up <= 0) up = frame.vertical;
   const bool feet = std::abs(frame.horizontal - kUsSurveyFoot) < 1e-10;
-  const std::string badArea = readArea(submittal, frame.horizontal, unitOf(feet ? Units::UsSurveyFeet : Units::Metres, 0), r);
+  const std::string badArea = readArea(submittal, frame.horizontal, unitOf(feet ? Units::UsSurveyFeet : Units::Meters, 0), r);
   options.area = r.criteria.area;
   std::string unread;
   const auto submitted = submittedPoints(submittal, {}, frame.horizontal, up / frame.horizontal, r, &unread);
@@ -301,7 +301,7 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
   if (folder.empty()) return checkCloud(submittal, options, r);
   const Map map = openMap(folder.string());
 
-  const double metres = unitOf(map.units, map.epsg).metres;
+  const double meters = unitOf(map.units, map.epsg).meters;
   std::string others;
   for (const auto& m : mapsIn(submittal))
     if (m != folder) others += (others.empty() ? "" : ", ") + (m == submittal ? std::string(".") : m.filename().string());
@@ -309,8 +309,8 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
     r.problems.push_back("Only the map " + r.map + " was checked, not: " + others +
                          ". If those are separate submittals, give each a folder of its own, with its own files.");
 
-  const std::string badArea = readArea(submittal, metres, unitOf(map.units, map.epsg), r);
-  const auto submitted = submittedPoints(submittal, folder, metres, 1, r);
+  const std::string badArea = readArea(submittal, meters, unitOf(map.units, map.epsg), r);
+  const auto submitted = submittedPoints(submittal, folder, meters, 1, r);
   r.verification = verify(map, submitted, r.criteria);
   unusableArea(badArea, r.verification);
   if (!r.criteria.area.empty() && map.cloud) {

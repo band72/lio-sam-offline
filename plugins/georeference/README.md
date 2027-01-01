@@ -4,7 +4,7 @@ Puts maps in real coordinates: coordinate systems, units, and fitting a map to G
 
 | File | Purpose |
 |---|---|
-| [coordinates](coordinates.hpp) | Every projected EPSG system in metres or US survey feet, from the PROJ library's database |
+| [coordinates](coordinates.hpp) | Every projected EPSG system in meters or US survey feet, from the PROJ library's database |
 | [georeference](georeference.hpp) | Fits a map to GPS, compares a map with GPS, and reads control points in any system and unit |
 | [system_picker](system_picker.hpp) | The drop-downs for coordinate systems and units. Qt; part of the viewer |
 | [georeference_dialog](georeference_dialog.hpp) | The dialogs that use them. Qt; part of the viewer |
@@ -12,8 +12,8 @@ Puts maps in real coordinates: coordinate systems, units, and fitting a map to G
 How to use it: [docs/guide/georeference.md](../../docs/guide/georeference.md).
 
 ## Units
-Everything inside the program and in map folders is in metres, also for systems in feet: `toGrid()` returns metres, and
-`Map::origin` is in metres. `Map::units` says what people and other programs see. Convert with `unitOf()` only where numbers
+Everything inside the program and in map folders is in meters, also for systems in feet: `toGrid()` returns meters, and
+`Map::origin` is in meters. `Map::units` says what people and other programs see. Convert with `unitOf()` only where numbers
 are shown, typed, read or written.
 
 ## Not offered

@@ -16,7 +16,7 @@ struct ProjectedScan {
   std::int64_t stampNs = 0;
   MapCloud cloud;                                             // ring by ring, left to right
   std::vector<int> column;                                    // per point: range image column
-  std::vector<float> range;                                   // per point: metres
+  std::vector<float> range;                                   // per point: meters
   std::vector<int> ringBegin;                                 // per ring: index of its first point; one extra entry marks the end
   bool imuAvailable = false;                                  // false: motion was not corrected
   Eigen::Vector3f imuRollPitchYaw = Eigen::Vector3f::Zero();  // at the start of the scan
@@ -31,7 +31,7 @@ class ImageProjection {
 
   // Returns nothing if the IMU samples so far do not span the whole scan.
   // Scans must arrive in time order: IMU samples older than the scan are discarded.
-  // `velocity` is the sensor's own, in metres per second along its axes at the start of the scan.
+  // `velocity` is the sensor's own, in meters per second along its axes at the start of the scan.
   std::optional<ProjectedScan> project(const LidarScan& scan, const Eigen::Vector3f& velocity = Eigen::Vector3f::Zero());
 
   // All points of the scan within range, moved in the same way but neither sorted nor left out. Same conditions as project().
