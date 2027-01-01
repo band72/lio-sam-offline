@@ -17,7 +17,7 @@ already been. Returning lets the program find and correct drift.
 
 ## In the viewer
 1. Start **LIO-SAM Viewer** from the desktop.
-2. **Import bag…** Choose the recording, or any part of a split one, then the lidar that recorded it. The left panel shows how many lidar scans, IMU
+2. **Import bag…** Choose the recording, or any part of a split one, then the lidar that recorded it, one of your own sensor models, or the settings you last used. The left panel shows how many lidar scans, IMU
    samples and GPS fixes there are.
 3. **Settings → IMU…**: check how the IMU is mounted. A wrong mounting is the most common reason for a bad
    map. See [Sensors](sensors.md#how-the-imu-is-mounted).

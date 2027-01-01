@@ -26,7 +26,7 @@ add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.c
             ../certifying-map/certifying_window.cpp ../las/las_window.cpp ../localize/localize_window.cpp
             ../localize-las/localize_las_window.cpp ../localize-las/localize_las_dialog.cpp ../localize-las/localize_las_dialog.hpp
             ../approved-area/area_tool.cpp ../approved-area/area_tool.hpp ../approved-area/area_window.cpp
-            ../measure/measure_window.cpp ../edges-and-lines/edges_window.cpp ../slam-log/slam_log_window.cpp ../error-log/error_log_window.cpp ../imu-visual/imu_visual_dialog.cpp ../imu-visual/imu_visual_dialog.hpp ../guide/guide_window.cpp ../clean-map/clean_window.cpp ../snap/snap_marker.cpp ../snap/snap_marker.hpp ../snap/snap_window.cpp
+            ../measure/measure_window.cpp ../edges-and-lines/edges_window.cpp ../slam-log/slam_log_window.cpp ../error-log/error_log_window.cpp ../imu-visual/imu_visual_dialog.cpp ../imu-visual/imu_visual_dialog.hpp ../imu-angles/angles.cpp ../imu-angles/angles.hpp ../imu-angles/angles_window.cpp ../imu-angles/angles_window.hpp ../guide/guide_window.cpp ../clean-map/clean_window.cpp ../snap/snap_marker.cpp ../snap/snap_marker.hpp ../snap/snap_window.cpp
             ../shift/shift_overlay.cpp ../shift/shift_overlay.hpp ../shift/shift_panel.cpp ../shift/shift_panel.hpp ../shift/shift_window.cpp
             ../recorder/ouster_sensor.cpp ../recorder/ouster_sensor.hpp ../recorder/record_dialog.cpp ../recorder/record_dialog.hpp
             ../params/presets.cpp ../params/presets.hpp
@@ -34,7 +34,7 @@ add_library(lio_sam_viewer_ui STATIC main_window.cpp main_window.hpp main_menu.c
             ../georeference/system_picker.cpp ../georeference/system_picker.hpp
             ../trajectory/track_graph.cpp ../trajectory/track_graph.hpp ../trajectory/trajectory_panel.cpp ../trajectory/trajectory_panel.hpp
             ../trajectory/trajectory_dialogs.cpp ../trajectory/trajectory_dialogs.hpp scene.cpp scene.hpp settings_dialog.cpp settings_dialog.hpp)
-target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ../imu-vision ../imu-visual ../params ../rebuild ../audit)
+target_include_directories(lio_sam_viewer_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ../imu-vision ../imu-visual ../imu-angles ../params ../rebuild ../audit)
 target_link_libraries(lio_sam_viewer_ui PUBLIC lio_sam Qt::Widgets Qt::Concurrent Qt::Network ${VTK_LIBRARIES})
 target_compile_definitions(lio_sam_viewer_ui PUBLIC LIO_SAM_VERSION="${PROJECT_VERSION}")
 set_source_files_properties(main_menu.cpp PROPERTIES COMPILE_DEFINITIONS LIO_SAM_REVISION="${LIO_SAM_REVISION}")

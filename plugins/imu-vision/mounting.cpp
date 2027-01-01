@@ -54,7 +54,8 @@ Mounting turned(const Mounting& m, int axis) {
   quarter(axis, axis) = 1, quarter(b, a) = 1, quarter(a, b) = -1;
   Mounting out = m;
   out.rot = (m.rot * quarter).array() + 0.0;  // not -0
-  out.rpy = (quarter.transpose() * m.rpy).array() + 0.0;
+  // The IMU's own offset between its attitude and its acceleration axes, extrinsicRPY × extrinsicRot, stays the same.
+  out.rpy = (m.rpy * m.rot * out.rot.transpose()).array() + 0.0;
   return out;
 }
 

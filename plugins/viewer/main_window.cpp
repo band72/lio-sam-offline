@@ -77,6 +77,8 @@
 #include "node_panel.hpp"
 #include "scroll_panel.hpp"
 #include "seal_dialog.hpp"
+#include "mounting.hpp"
+#include "my_sensors.hpp"
 #include "sensors.hpp"
 #include "rebuild_dialog.hpp"
 #include "settings_dialog.hpp"
@@ -718,7 +720,7 @@ void MainWindow::setConfig(const Config& config) {
   used.units = Units::System;  // a rosbag map is in meters: the unit is not a setting
   const QString message = unitOf(config.units, 0).meters != 1
                               ? "Settings changed. The units are not used: a rosbag map is in meters."
-                              : "Settings changed: Run uses them. Save them in Settings to use them again.";
+                              : "Settings changed: Run uses them, and the next import offers them first.";
   const bool reread =
       config.pointCloudTopic != config_.pointCloudTopic || config.imuTopic != config_.imuTopic || config.sensor != config_.sensor;
   if (bag_ && reread && busy_) {  // the recording is read again with them, which must wait
@@ -727,12 +729,13 @@ void MainWindow::setConfig(const Config& config) {
     emit failed(why);
     return;
   }
+  rememberSettings(used);  // offered first at the next import
   if (bag_ && reread) return importWith(bagPath_, [used] { return used; }, message);
   config_ = used;
-  // Importing takes them from the sensor model or settings file chosen there.
+  // Importing takes them from what is chosen there, where these come first.
   statusBar()->showMessage(bag_ ? message
-                                : "Settings kept. Importing a recording sets them from its sensor model or settings file: to "
-                                  "import with these, Save them in Settings and choose that file.");
+                                : "Settings kept. Importing a recording offers them first, as the settings last used; to "
+                                  "keep them under a name, use Save as sensor model in Settings.");
   emit finished();
 }
 
@@ -2422,16 +2425,54 @@ void MainWindow::chooseBag() {
   const auto bag = QFileDialog::getOpenFileName(this, "Import bag: choose the recording, or any part of it", {},
                                                 "Recordings (*.mcap *.db3 *.bag *.mcap.zstd *.db3.zstd *.bag.active)");
   if (bag.isEmpty()) return;
-  QStringList models;
-  for (const auto& p : sensorPresets()) models << QString::fromStdString(p.label);
-  models << "Other: use a settings file…";
+  const QStringList choices = importChoices();
   bool ok = false;
-  const auto label = QInputDialog::getItem(this, "Import bag", "Which lidar recorded it?", models, 0, false, &ok);
+  const auto label = QInputDialog::getItem(this, "Import bag", "Which lidar recorded it?", choices, 0, false, &ok);
   if (!ok) return;
-  for (const auto& p : sensorPresets())
-    if (label == QString::fromStdString(p.label)) return importBagFrom(bag, QString::fromStdString(p.name));
+  if (label != choices.back()) return importBagChoosing(bag, label);
   const auto config = QFileDialog::getOpenFileName(this, "Import bag: choose its settings file", {}, "Settings (*.yaml *.yml)");
   if (!config.isEmpty()) importBagAt(bag, config);
+}
+
+namespace {
+
+const char* const kLastUsed = "Settings I last used";
+
+QString labelOf(const Preset& p) { return QString::fromStdString(p.label) + (p.name.rfind("mine/", 0) == 0 ? " (yours)" : ""); }
+
+QString makeOf(SensorType type) {
+  return type == SensorType::Livox ? "Livox" : type == SensorType::Ouster ? "Ouster" : "Velodyne";
+}
+
+}  // namespace
+
+QStringList MainWindow::importChoices() const {
+  QStringList out;
+  if (const auto last = lastSettings())
+    out << QString("%1 (%2, IMU %3)")
+               .arg(kLastUsed, makeOf(last->sensor), QString::fromStdString(axesInWords(last->extrinsicRot)));
+  for (const auto& p : presetsWithMine()) out << labelOf(p);
+  out << "Other: use a settings file…";
+  return out;
+}
+
+void MainWindow::importBagChoosing(const QString& bag, const QString& choice) {
+  if (choice.startsWith(kLastUsed)) {
+    const auto last = lastSettings();
+    if (!last) {
+      emit failed("The settings last used cannot be read any more: choose a lidar model.");
+      return;
+    }
+    const auto settings = [b = bag.toStdString(), c = *last] {
+      Config used = c;
+      findTopics(b, used);
+      return used;
+    };
+    return importWith(bag, settings, "Imported " + bag + " with the settings last used. Check them in Settings before Run.");
+  }
+  for (const auto& p : presetsWithMine())
+    if (choice == labelOf(p)) return importBagFrom(bag, QString::fromStdString(p.name));
+  emit failed("There is no sensor model called " + choice + ".");
 }
 
 void MainWindow::chooseExport() {

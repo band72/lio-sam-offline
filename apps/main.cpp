@@ -33,6 +33,7 @@
 #include "../src/platform.hpp"
 #include "control_lines.hpp"
 #include "error_log.hpp"
+#include "my_sensors.hpp"
 #include "localize.hpp"
 #include "../src/text_file.hpp"
 #include "board_report.hpp"
@@ -762,7 +763,7 @@ int listSystems(std::string text) {
 int run(const std::vector<std::string>& args) {
   std::map<std::string, std::string> options;
   if (args.size() == 1 && args[0] == "sensors") {
-    for (const auto& p : sensorPresets()) std::printf("%-18s %s\n", p.name.c_str(), p.label.c_str());
+    for (const auto& p : presetsWithMine()) std::printf("%-18s %s\n", p.name.c_str(), p.label.c_str());
     return 0;
   }
   if (args.size() < 2) return -1;

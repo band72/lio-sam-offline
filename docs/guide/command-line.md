@@ -59,11 +59,11 @@ lio-sam-viewer [MAP]
 | `check-seal` | Checks the files beside a signature file. `--expect` is the SHA-256 on the signed page |
 | `systems` | Lists coordinate systems by name, place or code, such as `systems texas` |
 | `certifying-map` | Checks each submitted map in a folder against [ASPRS 2024 and NSSDA](certifying-map.md), and writes the reports |
-| `sensors` | Lists the models |
+| `sensors` | Lists the models, yours too ([saved in the viewer](settings.md)) |
 | `settings` | Writes a model's settings to a file, for you to change |
 
 - `BAG` is a `.mcap`, `.db3` or `.bag` file, or a folder with one [recording](recordings.md), which may be split into parts.
-- `MODEL` is a name from `sensors`, such as `livox/mid360`.
+- `MODEL` is a name from `sensors`, such as `livox/mid360`, or `mine/…` for one you saved.
 - `UNITS` is `meters`, `us-survey-feet` or `system`: the unit of the files read, or of a written trajectory. A map's own unit
   [comes from its source](georeference.md#units) and is kept in the map folder.
 - Commands that change a map, `export`, `report` and `seal` also take `--by NAME` and `--reason TEXT`, for the [audit trail](audit.md).

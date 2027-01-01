@@ -77,6 +77,8 @@
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
 #include "snap_marker.hpp"
+#include "angles.hpp"
+#include "angles_window.hpp"
 #include "imu_view.hpp"
 #include "imu_visual_dialog.hpp"
 #include "rebuild_dialog.hpp"
@@ -273,6 +275,8 @@ class ViewerTest : public QObject {
   void initTestCase() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, at("settings"));  // not those of whoever runs this
     qputenv("LIO_SAM_ERROR_LOG", at("errors.csv").toUtf8());                         // nor their error log
+    qputenv("LIO_SAM_SENSORS", at("my-sensors").toUtf8());                           // nor their sensor models
+    qputenv("LIO_SAM_LAST_SETTINGS", at("last-settings.yaml").toUtf8());             // nor their last settings
     MapCloud c;
     for (int i = 0; i < 5; ++i) {
       pcl::PointXYZI p;
@@ -1685,6 +1689,9 @@ class ViewerTest : public QObject {
       d.openPage("IMU");
       d.findChild<QLineEdit*>("imuTopic")->setText("/imu");
       emit d.findChild<ImuView*>("imuView")->pictureClicked();
+      auto* angles = d.findChild<QDialog*>("imuAngles");
+      if (!angles) return static_cast<QDialog*>(nullptr);
+      angles->findChild<QPushButton*>("checkImu")->click();
       return d.findChild<QDialog*>("imuVisual");
     };
 
@@ -1752,11 +1759,88 @@ class ViewerTest : public QObject {
     QVERIFY(!nothing->findChild<QPushButton*>("imuUse")->isEnabled());
     QVERIFY(nothing->findChild<QLabel*>("imuVisualWords")->text().contains("no push"));
 
+    // An attitude that differs from the rotation on purpose (LIO-SAM's example) is kept: it cannot be measured here.
+    SettingsDialog keep(Config{}, Config{});
+    keep.setRecording(moving);
+    keep.openPage("IMU");
+    keep.findChild<QPushButton*>("lioSamExample")->click();
+    auto* kept = open(keep);
+    QVERIFY(kept);
+    QVERIFY(kept->findChild<QLabel*>("imuVisualWords")->text().contains("attitude"));
+    kept->findChild<QPushButton*>("imuUse")->click();
+    QCOMPARE(keep.findChild<QLineEdit*>("extrinsicRot")->text(), QString("0, 0, 1, 1, 0, 0, 0, 1, 0"));
+    // The IMU's own offset between its two sets of axes is kept: extrinsicRPY × extrinsicRot stays the same.
+    QCOMPARE(keep.findChild<QLineEdit*>("extrinsicRPY")->text(), QString("0, 0, 1, 0, 1, 0, -1, 0, 0"));
+
     SettingsDialog none(Config{}, Config{});  // no recording: says what to do
     emit none.findChild<ImuView*>("imuView")->pictureClicked();
+    none.findChild<QDialog*>("imuAngles")->findChild<QPushButton*>("checkImu")->click();
     auto* box = none.findChild<QMessageBox*>("imuVisualMessage");
     QVERIFY(box && box->text().contains("Import a recording"));
     QVERIFY(!none.findChild<QDialog*>("imuVisual"));
+  }
+
+  void turningKeepsTheImusOwnOffset() {
+    Mounting m;  // LIO-SAM's example: the two rows differ on purpose
+    m.rot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
+    m.rpy << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+    const Eigen::Matrix3d offset = m.rpy * m.rot;
+    for (int axis = 0; axis < 3; ++axis) {
+      const Mounting t = turned(m, axis);
+      QVERIFY2((t.rpy * t.rot).isApprox(offset), qPrintable(QString::number(axis)));
+    }
+    Mounting plain;  // rows that agree still stay each other's transpose
+    const Mounting t = turned(plain, 2);
+    QVERIFY(t.rpy.isApprox(t.rot.transpose()));
+  }
+
+  void anglesInWordsFollowTheRotations() {
+    QCOMPARE(QString::fromStdString(anglesInWords(Eigen::Matrix3d::Identity())),
+             QString("IMU roll+ is lidar roll+; pitch+ is lidar pitch+; yaw+ is lidar yaw+"));
+    Eigen::Matrix3d rot, rpy;  // LIO-SAM's example: the IMU turned over under the lidar, x back and z down
+    rot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
+    rpy << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+    QCOMPARE(QString::fromStdString(measuredInWords(rot)), QString("IMU x points back; y left; z down"));
+    QCOMPARE(QString::fromStdString(anglesInWords(rpy)),
+             QString("IMU roll+ is lidar pitch+; pitch+ is lidar roll−; yaw+ is lidar yaw+"));
+    Eigen::Matrix3d tilted = Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+    QVERIFY(QString::fromStdString(anglesInWords(tilted)).contains("17° off"));
+  }
+
+  void anglesWindowShowsTheLioSamExample() {
+    SettingsDialog d(Config{}, Config{});
+    d.openPage("IMU");
+    auto* rot = d.findChild<QLineEdit*>("extrinsicRot");
+    auto* rpy = d.findChild<QLineEdit*>("extrinsicRPY");
+    d.findChild<QPushButton*>("lioSamExample")->click();
+    QCOMPARE(rot->text(), QString("-1, 0, 0, 0, 1, 0, 0, 0, -1"));
+    QCOMPARE(rpy->text(), QString("0, 1, 0, -1, 0, 0, 0, 0, 1"));
+    QVERIFY(!d.findChild<QLabel*>("imuProblem")->text().contains("mistake"));
+    emit d.findChild<ImuView*>("imuView")->pictureClicked();
+    auto* angles = d.findChild<QDialog*>("imuAngles");
+    QVERIFY(angles && angles->isVisible());
+    auto* words = angles->findChild<QLabel*>("anglesWords");
+    QVERIFY2(words->text().contains("IMU x points back; y left; z down"), qPrintable(words->text()));
+    QVERIFY(words->text().contains("IMU roll+ is lidar pitch+; pitch+ is lidar roll−; yaw+ is lidar yaw+"));
+    auto* picture = angles->findChild<QWidget*>("anglesPicture");
+    const QImage example = picture->grab().toImage();
+    rpy->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");  // follows the page
+    QVERIFY(words->text().contains("IMU roll+ is lidar roll+"));
+    QVERIFY(picture->grab().toImage() != example);
+    auto* window = qobject_cast<AnglesWindow*>(angles);
+    QVERIFY(window->showsImu() && window->showsTurns());
+    rpy->setText("1, 2, 3, 4, 5, 6, 7, 8, 9");  // an attitude that is not a rotation: no turns drawn from it
+    QVERIFY2(words->text().contains("IMU attitude rotation"), qPrintable(words->text()));
+    QVERIFY(window->showsImu() && !window->showsTurns());
+    rpy->setText("1, 0, 0, 0, 1, 0, 0, 0");  // cannot be read: nothing of the IMU shown as if current
+    QVERIFY(!window->showsImu());
+    rpy->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");
+    QVERIFY(window->showsImu() && window->showsTurns());
+    rot->setText("1, 2, 3, 4, 5, 6, 7, 8, 9");  // not a rotation
+    QVERIFY2(words->text().contains("IMU rotation to lidar"), qPrintable(words->text()));
+    rot->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");
+    d.findChild<QCheckBox*>("imuHasOrientation")->setChecked(false);
+    QVERIFY2(words->text().contains("gravity"), qPrintable(words->text()));
   }
 
   void imuPictureFollowsTheNumbers() {
@@ -3792,6 +3876,38 @@ class ViewerTest : public QObject {
     QCOMPARE(int(w.map().landmarks.size()), 1);
     QVERIFY(w.map().landmarks[0].surveyed && w.map().landmarks[0].seen.size() == 1);
     QVERIFY((positionOf(w.map(), w.map().landmarks[0].seen[0]) - before).norm() < 0.1);
+  }
+
+  void savesMySensorAndTheSettingsLastUsed() {
+    QDir(at("my-sensors")).removeRecursively();
+    QFile::remove(at("last-settings.yaml"));
+    Config rig = presetConfig("velodyne/vlp16");
+    rig.extrinsicRot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
+    rig.extrinsicRPY << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+
+    // Settings, Save as sensor model: among the models from then on.
+    SettingsDialog d(rig, rig);
+    QVERIFY(d.findChild<QPushButton*>("saveAsSensor"));
+    QVERIFY(d.saveAsSensor("Test rig").contains("Test rig"));
+    MainWindow w;
+    QVERIFY(w.importChoices().contains("Test rig (yours)"));
+    QVERIFY(!w.importChoices().first().startsWith("Settings I last used"));  // none yet
+
+    // OK in Settings remembers them; importing offers them first.
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.importBagFrom(at("box.mcap"), "velodyne/vlp16"); }), QString());
+    Config changed = w.config();
+    changed.extrinsicRot = rig.extrinsicRot, changed.extrinsicRPY = rig.extrinsicRPY;
+    QCOMPARE(result(w, [&] { w.setConfig(changed); }), QString());
+    MainWindow again;
+    const QString first = again.importChoices().first();
+    QVERIFY2(first.startsWith("Settings I last used") && first.contains("x back"), qPrintable(first));
+    QCOMPARE(result(again, [&] { again.importBagChoosing(at("box.mcap"), first); }), QString());
+    QCOMPARE(again.config().extrinsicRPY, rig.extrinsicRPY);
+    QCOMPARE(again.config().imuTopic, std::string("/imu"));
+    // And my own model imports too.
+    QCOMPARE(result(again, [&] { again.importBagChoosing(at("box.mcap"), "Test rig (yours)"); }), QString());
+    QCOMPARE(again.config().extrinsicRot, rig.extrinsicRot);
   }
 
   void importsWithASensorModel() {

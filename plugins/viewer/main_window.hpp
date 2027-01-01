@@ -71,6 +71,9 @@ class MainWindow : public QMainWindow {
   void importBagAt(const QString& bag, const QString& config);
   // With the settings kept for a sensor model, such as "livox/mid360", and the recording's own topics.
   void importBagFrom(const QString& bag, const QString& model);
+  // What Import bag offers: the settings last used if there are any, the lidar models, one's own models, a settings file.
+  QStringList importChoices() const;
+  void importBagChoosing(const QString& bag, const QString& choice);             // one of importChoices(), not the settings file
   void importRecording(const QString& file, const QString& model, int columns);  // that was made here
   void runMapping();  // maps the imported bag; the result is shown but not saved
   // Reads the imported bag again and puts all its points on the path as it is now, into a new map in `folder`, which is then

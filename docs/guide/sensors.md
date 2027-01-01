@@ -79,7 +79,7 @@ extrinsicRPY: [0.0, 1.0, 0.0,   -1.0, 0.0, 0.0,   0.0, 0.0, 1.0]
 - The thick arrows are the IMU's axes according to `extrinsicRot`: x red, y green, z blue. The line below says the same in words.
   Compare them with the axes printed on your IMU.
 - The front of the vehicle is the lidar's x axis. Drag to look from another side; double-click to go back; click for
-  [IMU visual](#solve-it-from-a-recording-imu-visual).
+  [Angles and directions](#check-the-angles-and-directions).
 - **Turn 90° about the IMU's x, y or z** changes both matrices, so you need not work them out.
 - Dashed arrows appear if `extrinsicRPY` says something else than `extrinsicRot`. For most IMUs that is a mistake, and **Match the
   attitude to the rotation** corrects it.
@@ -88,8 +88,29 @@ extrinsicRPY: [0.0, 1.0, 0.0,   -1.0, 0.0, 0.0,   0.0, 0.0, 1.0]
 Sizes and the distance between lidar and IMU are not to scale. The picture shows what the numbers say; it cannot know how the IMU is
 really mounted, so also do the check above.
 
+### Check the angles and directions
+**Click the car** (without dragging) to open **Angles and directions**, drawn as in LIO-SAM's README: the lidar with its axes
+and its Roll+, Pitch+ and Yaw+ at the left, the IMU at the right.
+
+- The IMU's green axes are where it measures acceleration and turning: **IMU rotation to lidar** (`extrinsicRot`).
+- Its yellow Roll+, Pitch+ and Yaw+ turn about the axes of the orientation it reports: **IMU attitude rotation** (`extrinsicRPY`).
+- Under the picture, in words: for example "IMU x points back; y left; z down" and "IMU roll+ is lidar pitch+; pitch+ is lidar
+  roll−; yaw+ is lidar yaw+". Compare them with the labels on your IMU. The window follows the two rows as you type.
+- The two rotations differ for IMUs that report their orientation in other axes than their acceleration. **LIO-SAM
+  example: IMU turned over under the lidar (x back, z down)**, under the picture on the IMU page, fills in the values from
+  LIO-SAM's `params.yaml` for its MicroStrain 3DM-GX5-25: `extrinsicRot: [-1, 0, 0, 0, 1, 0, 0, 0, -1]`, `extrinsicRPY: [0, 1,
+  0, -1, 0, 0, 0, 0, 1]`. LIO-SAM's README says the x axes point the same way, but its picture and these numbers both have
+  the IMU's x back and its z down.
+- This program reads `extrinsicRPY` as LIO-SAM's ROS 2 version does. LIO-SAM's ROS 1 version inverts it, so its `params.yaml`
+  writes the same mounting as `[0, -1, 0, 1, 0, 0, 0, 0, 1]`: an `extrinsicRPY` from a ROS 1 file must be transposed (rows
+  written as columns) before use here.
+- **Check with the recording…** opens IMU visual, below.
+
+Both rows are in the settings file, as in LIO-SAM's `params.yaml`: **Save** on the settings writes it, and the command line
+reads it with `--config PARAMS.yaml`.
+
 ### Solve it from a recording: IMU visual
-**Click the car** (without dragging) to open **IMU visual**. It reads the first 2 minutes of the imported recording's IMU and shows
+**Check with the recording…** in Angles and directions opens **IMU visual**. It reads the first 2 minutes of the imported recording's IMU and shows
 what the IMU measured, so the rotation comes from the data, not from a photo. Before a survey, a short setup recording is enough:
 stand still for two seconds, then drive off, and turn once.
 
@@ -101,7 +122,9 @@ stand still for two seconds, then drive off, and turn once.
   drag on the plot.
 - The result is said in words and as both matrices. **Round to right angles** gives the nearest square mounting and how far the
   measurement is from it. **Arrows in the lidar's axes by the rotation on the IMU page** checks the numbers already there.
-- **Copy** puts both rotations on the clipboard as the settings file writes them; **Use these** puts them on the IMU page.
+- **Copy** puts both rotations on the clipboard as the settings file writes them; **Use these** puts them on the IMU page. If the
+  attitude row on the page differs from the rotation on purpose, as for the 3DM-GX5-25, the IMU's own offset between the two
+  (`extrinsicRPY` × `extrinsicRot`) is kept: the recording cannot measure it. **Turn 90°** on the IMU page keeps it too.
 
 Pulling away is taken as forward, so do not start by reversing or braking. This is the IMU against the vehicle, which is the IMU
 against the lidar if the lidar's x faces forward and its z up.

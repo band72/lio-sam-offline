@@ -1,5 +1,6 @@
 #pragma once
 #include <QDialog>
+#include <QPointer>
 #include <functional>
 #include <map>
 #include <vector>
@@ -13,6 +14,8 @@ class QLabel;
 class QLineEdit;
 
 namespace lio_sam_offline {
+
+class AnglesWindow;
 
 // The SLAM settings as a form. Every field's object name is its name in the settings file. Leaves out
 // surroundingKeyframeSize, which changes nothing here.
@@ -30,6 +33,8 @@ class SettingsDialog : public QDialog {
   void openPage(const QString& title);  // the tab of that name
   // The imported recording, which IMU visual reads when the car on the IMU page is clicked. Empty if none.
   void setRecording(const QString& path) { recording_ = path; }
+  // Saves the settings as a sensor model of one's own, offered when importing. Says what happened.
+  QString saveAsSensor(const QString& name);
 
  private:
   void check();
@@ -38,10 +43,12 @@ class SettingsDialog : public QDialog {
   void usePreset(int index);
   void load();
   void save();
+  void askSaveAsSensor();
 
   std::map<std::string, double> factor_;  // of the fields not shown as stored: meters, or m², in one
   Config base_;                           // carries what the form does not show
   QString recording_;
+  QPointer<AnglesWindow> angles_;  // Angles and directions, while open
   std::vector<std::function<void(const Config&)>> fill_;
   std::vector<std::function<void(Config&)>> read_;
   std::vector<TuningPreset> presets_;

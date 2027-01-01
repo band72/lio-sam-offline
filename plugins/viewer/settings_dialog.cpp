@@ -7,6 +7,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -20,8 +21,10 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "angles_window.hpp"
 #include "imu_view.hpp"
 #include "imu_visual_dialog.hpp"
+#include "my_sensors.hpp"
 #include "sensors.hpp"
 
 namespace lio_sam_offline {
@@ -280,16 +283,26 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   auto* view = new ImuView;
   view->setUnit(unit);
   row->addSpacing(12);
-  row->addWidget(view, 1);
+  auto* viewColumn = new QVBoxLayout;
+  viewColumn->addWidget(view, 1);
+  auto* example = new QPushButton("LIO-SAM example: IMU turned over under the lidar (x back, z down)");
+  example->setObjectName("lioSamExample");
+  example->setAutoDefault(false);
+  example->setToolTip("Both rotations of LIO-SAM's params.yaml, for its MicroStrain 3DM-GX5-25 mounted under the lidar");
+  viewColumn->addWidget(example);
+  row->addLayout(viewColumn, 1);
   const std::vector<std::function<void(Config&)>> mounting(read_.end() - 3, read_.end());
   auto* measures = findChild<QCheckBox*>("imuHasOrientation");
   const auto draw = [=] {
     Config c = base_;
     try {
       for (const auto& read : mounting) read(c);
-      view->setMounting({c.extrinsicRot, c.extrinsicRPY, c.extrinsicTrans, measures->isChecked()});
+      const Mounting m{c.extrinsicRot, c.extrinsicRPY, c.extrinsicTrans, measures->isChecked()};
+      view->setMounting(m);
+      if (angles_) angles_->setMounting(m);
     } catch (const std::exception& e) {
       view->setProblem(QString::fromUtf8(e.what()));
+      if (angles_) angles_->setProblem(QString::fromUtf8(e.what()));
     }
   };
   connect(measures, &QCheckBox::toggled, view, draw);
@@ -304,10 +317,17 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
     put("extrinsicRot", m.rot);
     put("extrinsicRPY", m.rpy);
   });
+  connect(example, &QPushButton::clicked, this, [put] {
+    Eigen::Matrix3d rot, rpy;
+    rot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
+    rpy << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+    put("extrinsicRot", rot);
+    put("extrinsicRPY", rpy);
+  });
   view->picture()->setToolTip(
-      "Drag to look from another side. Double-click to go back. Click for IMU visual: what the "
-      "IMU measured in the recording, and its rotation solved from it.");
-  connect(view, &ImuView::pictureClicked, this, [=] {
+      "Drag to look from another side. Double-click to go back. Click for Angles and directions: the lidar's and the "
+      "IMU's axes with their roll, pitch and yaw.");
+  const auto openVisual = [=] {
     if (recording_.isEmpty()) {
       auto* box = new QMessageBox(QMessageBox::Information, "IMU visual",
                                   "Import a recording first: IMU visual shows what its IMU measured and solves the "
@@ -347,6 +367,16 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
       put("extrinsicRPY", rpy);
     });
     visual->open();
+  };
+  connect(view, &ImuView::pictureClicked, this, [=] {
+    if (!angles_) {
+      angles_ = new AnglesWindow(this);
+      angles_->setAttribute(Qt::WA_DeleteOnClose);
+      connect(angles_, &AnglesWindow::checkAsked, this, openVisual);
+    }
+    draw();
+    angles_->show();
+    angles_->raise();
   });
 
   page("GPS");
@@ -374,12 +404,18 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   auto* open = buttons->addButton("Load…", QDialogButtonBox::ActionRole);
   auto* save = buttons->addButton("Save as…", QDialogButtonBox::ActionRole);
   save->setObjectName("saveSettings");
+  auto* saveSensor = buttons->addButton("Save as sensor model…", QDialogButtonBox::ActionRole);
+  saveSensor->setObjectName("saveAsSensor");
+  saveSensor->setToolTip(
+      "Keep these settings under a name of your own: it is offered with the lidar models when importing, "
+      "and --sensor takes it on the command line");
   column->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   connect(restore, &QPushButton::clicked, this, [this, imported] { show(imported); });
   connect(open, &QPushButton::clicked, this, &SettingsDialog::load);
   connect(save, &QPushButton::clicked, this, &SettingsDialog::save);
+  connect(saveSensor, &QPushButton::clicked, this, &SettingsDialog::askSaveAsSensor);
   show(current);
 }
 
@@ -473,6 +509,40 @@ void SettingsDialog::save() {
   } catch (const std::exception& e) {
     problem_->setText(QString::fromUtf8(e.what()));
   }
+}
+
+QString SettingsDialog::saveAsSensor(const QString& name) {
+  try {
+    const std::string saved = saveMySensor(config(), name.trimmed().toStdString());
+    return "Saved as the sensor model \u201c" + name.trimmed() + "\u201d. Choose it when importing, or give --sensor " +
+           QString::fromStdString(saved) + " on the command line.";
+  } catch (const std::exception& e) {
+    return "Not saved: " + QString::fromUtf8(e.what());
+  }
+}
+
+void SettingsDialog::askSaveAsSensor() {
+  bool ok = false;
+  const QString name = QInputDialog::getText(this, "Save as sensor model",
+                                             "Name, as it will be listed with the lidar models (for example OS1-64 + "
+                                             "3DM-GX5-25):",
+                                             QLineEdit::Normal, {}, &ok)
+                           .trimmed();
+  if (!ok || name.isEmpty()) return;
+  try {
+    if (mySensorTaken(name.toStdString()) &&
+        QMessageBox::question(this, "Save as sensor model", "There is a sensor model of yours by that name. Replace it?") !=
+            QMessageBox::Yes)
+      return;
+  } catch (const std::exception& e) {
+    problem_->setText(QString::fromUtf8(e.what()));
+    return;
+  }
+  const QString said = saveAsSensor(name);
+  if (said.startsWith("Not saved"))
+    problem_->setText(said);
+  else
+    QMessageBox::information(this, "Save as sensor model", said);
 }
 
 }  // namespace lio_sam_offline

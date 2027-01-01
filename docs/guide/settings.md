@@ -7,11 +7,16 @@ In the viewer, choose a group from the **Settings** menu. It opens the settings 
 Changes apply to the next **Run**, not to a map already made or being made. Point at a field for an explanation and its name in
 the settings file.
 
-- Before a bag is imported, changes are kept until you import one. Importing sets the settings from the sensor model or settings
-  file you choose there, so to import with yours, **Save as…** a settings file and choose it.
+- **OK** remembers the settings. The next **Import bag…** offers them first, as **Settings I last used**, above the lidar
+  models, so they come back also after the viewer is closed.
+- **Save as sensor model…** keeps them under a name of your own, such as "OS1-64 + 3DM-GX5-25". It is listed with the lidar
+  models when importing, marked "(yours)", and `lio-sam-offline sensors` lists it for `--sensor` (as `mine/os1-64-3dm-gx5-25`).
+  A name already used asks before it is replaced.
 - During a run, the topics and the sensor cannot be changed: they need the bag read again.
 - **Restore** goes back to the settings the bag was imported with.
-- **Load…** and **Save as…** read and write a settings file. Changes are lost when you close the viewer unless you save them.
+- **Load…** and **Save as…** read and write a settings file, such as LIO-SAM's `params.yaml`.
+- Your sensor models are in `~/.local/share/lio-sam-offline/sensors`, one `.yaml` each; the settings last used are
+  `~/.local/state/lio-sam-offline/last-settings.yaml`. Updates of the program never change them.
 - A value that cannot work is named at the bottom, and **OK** stays off until it is fixed.
 
 ## Presets
