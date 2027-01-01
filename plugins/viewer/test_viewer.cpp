@@ -2971,11 +2971,11 @@ class ViewerTest : public QObject {
     auto* spread = d.findChild<QCheckBox*>("misclosureDistribute");
     spread->click();  // fills in the gap of this map
     QVERIFY(ok->isEnabled());
-    QCOMPARE(d.config().misclosure.x(), 0.1234);
+    QVERIFY(std::abs(d.config().misclosure.x() - 0.12344) < 2e-6);  // filled in as feet
     auto* amount = d.findChild<QLineEdit*>("misclosure");
     amount->setText("1, 2, 3");
-    spread->click();  // turning it off leaves the amount alone
-    QCOMPARE(d.config().misclosure.x(), 1.0);
+    spread->click();                                                      // turning it off leaves the amount alone
+    QVERIFY(std::abs(d.config().misclosure.x() - kUsSurveyFoot) < 1e-7);  // typed in feet
     d.findChild<QPushButton*>("useMeasured")->click();
     QCOMPARE(d.config().misclosure.x(), 0.1234);
     spread->click();
@@ -3307,6 +3307,41 @@ class ViewerTest : public QObject {
     QTimer::singleShot(0, this, look);
     w.findChild<QAction*>("settings_gps")->trigger();
     QTRY_COMPARE(page, QString("GPS"));
+  }
+
+  void settingsReadInFeet() {
+    const double foot = kUsSurveyFoot;
+    Config c;
+    c.mappingSurfLeafSize = 0.4f;
+    c.gpsCovThreshold = 2;
+    SettingsDialog d(c, c, nullptr, {}, unitOf(Units::UsSurveyFeet, 0));
+    for (const auto* label : d.findChildren<QLabel*>())
+      QVERIFY2(!label->text().contains("(m)") && !label->text().contains("(m²)"), qPrintable(label->text()));
+    for (const auto* field : d.findChildren<QWidget*>())
+      QVERIFY2(!field->toolTip().contains(" meters") && !field->toolTip().contains('{'), qPrintable(field->toolTip()));
+    auto* spacing = d.findChild<QLineEdit*>("mappingSurfLeafSize");
+    QVERIFY2(spacing->text().startsWith("1.312"), qPrintable(spacing->text()));
+    QVERIFY(d.findChild<QLineEdit*>("gpsCovThreshold")->text().startsWith("21.52"));  // square feet
+    // What is not typed in stays exactly as it was.
+    const Config same = d.config();
+    QCOMPARE(same.mappingSurfLeafSize, c.mappingSurfLeafSize);
+    QCOMPARE(same.lidarMaxRange, c.lidarMaxRange);
+    QCOMPARE(same.extrinsicTrans.z(), c.extrinsicTrans.z());
+    QCOMPARE(same.selfBox[1], c.selfBox[1]);
+    spacing->setText("1");
+    QVERIFY(std::abs(d.config().mappingSurfLeafSize - float(foot)) < 1e-7);
+    d.findChild<QLineEdit*>("extrinsicTrans")->setText("1, 2, 3");
+    QVERIFY(std::abs(d.config().extrinsicTrans.z() - 3 * foot) < 1e-7);
+    // A preset means the same in either unit, and is still named.
+    SettingsDialog meters(c, c);
+    for (auto* form : {&meters, &d}) {
+      auto* preset = form->findChild<QComboBox*>("preset");
+      preset->setCurrentIndex(1);
+      emit preset->activated(1);
+      QCOMPARE(preset->currentIndex(), 1);
+    }
+    QVERIFY(std::abs(d.config().mappingSurfLeafSize - meters.config().mappingSurfLeafSize) < 1e-6);
+    QVERIFY(std::abs(d.config().lidarMaxRange - meters.config().lidarMaxRange) < 1e-3);
   }
 
   void aRosbagMapIsInMeters() {

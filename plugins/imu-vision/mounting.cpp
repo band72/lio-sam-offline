@@ -34,12 +34,13 @@ std::string axesInWords(const Eigen::Matrix3d& axes) {
   return "x " + directionOf(axes.col(0)) + "; y " + directionOf(axes.col(1)) + "; z " + directionOf(axes.col(2));
 }
 
-std::string positionInWords(const Eigen::Vector3d& p) {
+std::string positionInWords(const Eigen::Vector3d& p, double meters, const char* label) {
   std::string out;
   for (int i = 0; i < 3; ++i) {
     if (!(std::abs(p[i]) >= 0.0005)) continue;
     char text[60];
-    std::snprintf(text, sizeof text, "%s%.3f m %s", out.empty() ? "" : ", ", std::abs(p[i]), kNames[i][p[i] < 0]);
+    std::snprintf(text, sizeof text, "%s%.3f %s %s", out.empty() ? "" : ", ", std::abs(p[i]) / meters, label,
+                  kNames[i][p[i] < 0]);
     out += text;
   }
   return out.empty() ? "at the lidar" : out + " of the lidar";

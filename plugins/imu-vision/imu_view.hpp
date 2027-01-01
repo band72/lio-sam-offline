@@ -1,6 +1,7 @@
 #pragma once
 #include <QWidget>
 
+#include "coordinates.hpp"
 #include "mounting.hpp"
 
 class QLabel;
@@ -45,13 +46,15 @@ class ImuView : public QWidget {
  public:
   explicit ImuView(QWidget* parent = nullptr);
   void setMounting(const Mounting& mounting);
-  void setProblem(const QString& text);  // the numbers cannot be read; keeps the last picture, faded
+  void setUnit(const LengthUnit& unit) { unit_ = unit; }  // of the position in words; set before setMounting()
+  void setProblem(const QString& text);                   // the numbers cannot be read; keeps the last picture, faded
 
  signals:
   void edited(const Mounting& mounting);
 
  private:
   Mounting mounting_;
+  LengthUnit unit_{1, "m", "meters"};
   MountingPicture* picture_;
   QLabel *words_, *problem_;
   QPushButton *turn_[3], *match_;
