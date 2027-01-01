@@ -78,6 +78,7 @@
 #include "measure_panel.hpp"
 #include "snap_marker.hpp"
 #include "angles.hpp"
+#include "angles_window.hpp"
 #include "imu_view.hpp"
 #include "imu_visual_dialog.hpp"
 #include "rebuild_dialog.hpp"
@@ -1766,7 +1767,8 @@ class ViewerTest : public QObject {
     QVERIFY(kept->findChild<QLabel*>("imuVisualWords")->text().contains("attitude"));
     kept->findChild<QPushButton*>("imuUse")->click();
     QCOMPARE(keep.findChild<QLineEdit*>("extrinsicRot")->text(), QString("0, 0, 1, 1, 0, 0, 0, 1, 0"));
-    QCOMPARE(keep.findChild<QLineEdit*>("extrinsicRPY")->text(), QString("0, 1, 0, -1, 0, 0, 0, 0, 1"));
+    // The IMU's own offset between its two sets of axes is kept: extrinsicRPY × extrinsicRot stays the same.
+    QCOMPARE(keep.findChild<QLineEdit*>("extrinsicRPY")->text(), QString("0, 0, 1, 0, 1, 0, -1, 0, 0"));
 
     SettingsDialog none(Config{}, Config{});  // no recording: says what to do
     emit none.findChild<ImuView*>("imuView")->pictureClicked();
@@ -1774,6 +1776,20 @@ class ViewerTest : public QObject {
     auto* box = none.findChild<QMessageBox*>("imuVisualMessage");
     QVERIFY(box && box->text().contains("Import a recording"));
     QVERIFY(!none.findChild<QDialog*>("imuVisual"));
+  }
+
+  void turningKeepsTheImusOwnOffset() {
+    Mounting m;  // LIO-SAM's example: the two rows differ on purpose
+    m.rot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
+    m.rpy << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+    const Eigen::Matrix3d offset = m.rpy * m.rot;
+    for (int axis = 0; axis < 3; ++axis) {
+      const Mounting t = turned(m, axis);
+      QVERIFY2((t.rpy * t.rot).isApprox(offset), qPrintable(QString::number(axis)));
+    }
+    Mounting plain;  // rows that agree still stay each other's transpose
+    const Mounting t = turned(plain, 2);
+    QVERIFY(t.rpy.isApprox(t.rot.transpose()));
   }
 
   void anglesInWordsFollowTheRotations() {
@@ -1809,6 +1825,15 @@ class ViewerTest : public QObject {
     rpy->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");  // follows the page
     QVERIFY(words->text().contains("IMU roll+ is lidar roll+"));
     QVERIFY(picture->grab().toImage() != example);
+    auto* window = qobject_cast<AnglesWindow*>(angles);
+    QVERIFY(window->showsImu() && window->showsTurns());
+    rpy->setText("1, 2, 3, 4, 5, 6, 7, 8, 9");  // an attitude that is not a rotation: no turns drawn from it
+    QVERIFY2(words->text().contains("IMU attitude rotation"), qPrintable(words->text()));
+    QVERIFY(window->showsImu() && !window->showsTurns());
+    rpy->setText("1, 0, 0, 0, 1, 0, 0, 0");  // cannot be read: nothing of the IMU shown as if current
+    QVERIFY(!window->showsImu());
+    rpy->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");
+    QVERIFY(window->showsImu() && window->showsTurns());
     rot->setText("1, 2, 3, 4, 5, 6, 7, 8, 9");  // not a rotation
     QVERIFY2(words->text().contains("IMU rotation to lidar"), qPrintable(words->text()));
     rot->setText("1, 0, 0, 0, 1, 0, 0, 0, 1");

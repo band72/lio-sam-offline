@@ -17,8 +17,9 @@ A click on the car on the IMU page opens **Angles and directions** (plugin `plug
 - It follows the two rows on the page as they are typed; the rows are what the settings file holds.
 - **Check with the recording…** opens IMU visual.
 - On the IMU page: **LIO-SAM example** fills both rows with the example above.
-- IMU visual keeps the attitude row when it differed from the rotation on the page (it cannot measure it), and says so;
-  when they agreed, it still sets the transpose.
+- IMU visual keeps the IMU's own offset between the two rows (`extrinsicRPY` × `extrinsicRot`) when they differed on the
+  page (it cannot measure it), and says so; when they agreed, that is the transpose. Turn 90° on the page keeps it too.
+- The values are those of LIO-SAM's ROS 2 `params.yaml`, whose convention this program follows (ROS 1 inverts `extrinsicRPY`).
 
 ## Approaches
 - **A new window on the click (chosen):** what was asked; the page's picture stays small.

@@ -35,10 +35,12 @@ class AnglesPicture : public QWidget {
     setCursor(Qt::OpenHandCursor);
     setToolTip("Drag to look from another side. Double-click to go back.");
   }
-  void set(const Mounting& m, bool drawImu) {
-    mounting_ = m, drawImu_ = drawImu;
+  void set(const Mounting& m, bool drawImu, bool drawTurns) {
+    mounting_ = m, drawImu_ = drawImu, drawTurns_ = drawImu && drawTurns;
     update();
   }
+  bool showsImu() const { return drawImu_; }
+  bool showsTurns() const { return drawTurns_; }
 
  protected:
   void paintEvent(QPaintEvent*) override {
@@ -62,7 +64,12 @@ class AnglesPicture : public QWidget {
     }
     imuBody(p, right, size, mounting_.rot);
     frame(p, right, size, mounting_.rot, kImuAxes, "IMU-");
-    if (mounting_.hasOrientation) turns(p, right, size, mounting_.rpy.transpose(), kImuTurns);
+    if (drawTurns_) {
+      turns(p, right, size, mounting_.rpy.transpose(), kImuTurns);
+    } else if (mounting_.hasOrientation) {
+      p.setPen(QColor(0x9a, 0xa4, 0xb0));
+      p.drawText(QRectF(half, height() - 34, half, 24), Qt::AlignCenter, "The attitude rotation cannot be drawn");
+    }
     title(p, right, mounting_.hasOrientation ? "IMU" : "IMU (roll and pitch from gravity)");
   }
   void mousePressEvent(QMouseEvent* e) override { dragged_ = e->pos(); }
@@ -200,7 +207,7 @@ class AnglesPicture : public QWidget {
   }
 
   Mounting mounting_;
-  bool drawImu_ = true;
+  bool drawImu_ = true, drawTurns_ = true;
   double around_, above_;
   QPoint dragged_;
 };
@@ -224,7 +231,8 @@ AnglesWindow::AnglesWindow(QWidget* parent) : QDialog(parent) {
       "The IMU's axes (green) are where it measures acceleration and turning: IMU rotation to lidar, extrinsicRot. Its "
       "Roll+, Pitch+ and Yaw+ (yellow) turn about the axes of the orientation it reports: IMU attitude rotation, "
       "extrinsicRPY. Compare both with the labels on the IMU. They differ for IMUs that report orientation in other axes, "
-      "such as the MicroStrain 3DM-GX5 in LIO-SAM's example.");
+      "such as the MicroStrain 3DM-GX5 in LIO-SAM's example. There, with the x axes the same way, extrinsicRot still "
+      "says x back and z down: that IMU's acceleration has the other sign, and the words describe the numbers.");
   note->setWordWrap(true);
   note->setStyleSheet("color: gray");
   layout->addWidget(note);
@@ -244,7 +252,7 @@ AnglesWindow::AnglesWindow(QWidget* parent) : QDialog(parent) {
 
 void AnglesWindow::setMounting(const Mounting& m) {
   const std::string rot = rotationProblem(m.rot), rpy = m.hasOrientation ? rotationProblem(m.rpy) : "";
-  picture_->set(m, rot.empty());
+  picture_->set(m, rot.empty(), m.hasOrientation && rpy.empty());
   QString text;
   if (!rot.empty()) {
     text = "IMU rotation to lidar: " + QString::fromStdString(rot);
@@ -262,6 +270,12 @@ void AnglesWindow::setMounting(const Mounting& m) {
   words_->setText(text);
 }
 
-void AnglesWindow::setProblem(const QString& text) { words_->setText(text); }
+void AnglesWindow::setProblem(const QString& text) {
+  words_->setText(text);
+  picture_->set(Mounting{}, false, false);  // the last good values would look current
+}
+
+bool AnglesWindow::showsImu() const { return picture_->showsImu(); }
+bool AnglesWindow::showsTurns() const { return picture_->showsTurns(); }
 
 }  // namespace lio_sam_offline

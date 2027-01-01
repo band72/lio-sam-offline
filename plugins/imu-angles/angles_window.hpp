@@ -16,7 +16,9 @@ class AnglesWindow : public QDialog {
  public:
   explicit AnglesWindow(QWidget* parent = nullptr);
   void setMounting(const Mounting& m);
-  void setProblem(const QString& text);  // the rows cannot be read
+  void setProblem(const QString& text);  // the rows cannot be read: nothing of the IMU is drawn
+  bool showsImu() const;                 // its axes are drawn
+  bool showsTurns() const;               // its Roll+, Pitch+ and Yaw+ are drawn
 
  signals:
   void checkAsked();  // Check with the recording

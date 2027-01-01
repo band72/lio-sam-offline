@@ -99,6 +99,9 @@ and its Roll+, Pitch+ and Yaw+ at the left, the IMU at the right.
 - The two rotations differ for IMUs that report their orientation in other axes than their acceleration. **LIO-SAM example: IMU
   under the lidar, x axes the same way**, under the picture on the IMU page, fills in the values from LIO-SAM's `params.yaml`
   for its MicroStrain 3DM-GX5: `extrinsicRot: [-1, 0, 0, 0, 1, 0, 0, 0, -1]`, `extrinsicRPY: [0, 1, 0, -1, 0, 0, 0, 0, 1]`.
+- This program reads `extrinsicRPY` as LIO-SAM's ROS 2 version does. LIO-SAM's ROS 1 version inverts it, so its `params.yaml`
+  writes the same mounting as `[0, -1, 0, 1, 0, 0, 0, 0, 1]`: an `extrinsicRPY` from a ROS 1 file must be transposed (rows
+  written as columns) before use here.
 - **Check with the recording…** opens IMU visual, below.
 
 Both rows are in the settings file, as in LIO-SAM's `params.yaml`: **Save** on the settings writes it, and the command line
@@ -118,7 +121,8 @@ stand still for two seconds, then drive off, and turn once.
 - The result is said in words and as both matrices. **Round to right angles** gives the nearest square mounting and how far the
   measurement is from it. **Arrows in the lidar's axes by the rotation on the IMU page** checks the numbers already there.
 - **Copy** puts both rotations on the clipboard as the settings file writes them; **Use these** puts them on the IMU page. If the
-  attitude row on the page differs from the rotation on purpose, as for the 3DM-GX5, it is kept: the recording cannot measure it.
+  attitude row on the page differs from the rotation on purpose, as for the 3DM-GX5, the IMU's own offset between the two
+  (`extrinsicRPY` × `extrinsicRot`) is kept: the recording cannot measure it. **Turn 90°** on the IMU page keeps it too.
 
 Pulling away is taken as forward, so do not start by reversing or braking. This is the IMU against the vehicle, which is the IMU
 against the lidar if the lidar's x faces forward and its z up.
