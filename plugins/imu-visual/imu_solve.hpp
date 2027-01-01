@@ -1,0 +1,48 @@
+#pragma once
+// IMU visual: what the IMU measured, and its rotation on the vehicle solved from it. Standing still, the accelerometer
+// reads gravity, so up; pulling away, it reads the push, so forward. The vehicle's axes are the lidar's if the lidar's
+// x faces forward and z up.
+#include <Eigen/Core>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "lio_sam_offline/messages.hpp"
+
+namespace lio_sam_offline {
+
+// The IMU's readings in its own axes, from its first sample.
+struct ImuTrace {
+  std::vector<double> seconds;
+  std::vector<Eigen::Vector3d> acceleration;     // m/s²
+  std::vector<Eigen::Vector3d> angularVelocity;  // rad/s
+};
+
+// Samples [from, to).
+struct Stretch {
+  std::size_t from = 0, to = 0;
+  bool empty() const { return to <= from; }
+};
+
+struct SolvedMounting {
+  Eigen::Matrix3d rot = Eigen::Matrix3d::Identity();  // extrinsicRot: rows are forward, left and up in the IMU's axes
+  Eigen::Matrix3d rpy = Eigen::Matrix3d::Identity();  // extrinsicRPY: its transpose
+  double spreadUp = 0, spreadForward = 0;             // degrees: how far single readings stray from the mean direction
+  bool canRound = false;                              // both directions within 10° of an axis
+  Eigen::Matrix3d roundedRot = Eigen::Matrix3d::Identity();
+  double roundingOff = 0;  // degrees between rot and roundedRot
+  std::string problem;     // why nothing was solved, or empty
+};
+
+// Acceleration in g is multiplied by `gravity`.
+ImuTrace traceOf(const std::vector<ImuSample>& samples, bool inG, double gravity);
+// The first `seconds` of the recording's IMU topic. Throws std::runtime_error if it cannot be read or has no IMU there.
+ImuTrace readImuTrace(const std::string& recording, const std::string& topic, bool inG, double gravity, double seconds = 120);
+
+// The calmest second.
+Stretch findStill(const ImuTrace& t);
+// The first half second after `still` with a clear push across gravity (over 0.3 m/s²), or an empty stretch.
+Stretch findPullingAway(const ImuTrace& t, const Stretch& still);
+SolvedMounting solveMounting(const ImuTrace& t, const Stretch& still, const Stretch& away);
+
+}  // namespace lio_sam_offline
