@@ -16,6 +16,7 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QLabel>
+#include <QInputDialog>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QSlider>
@@ -2566,8 +2567,19 @@ class ViewerTest : public QObject {
     QVERIFY(clean->isEnabled());
     QCOMPARE(table->item(0, 1)->text(), QString("Done"));
     QVERIFY(next->text().contains("moving"));
+    // It asks for the box around the vehicle; Settings cannot be opened here, without a bag.
+    QString asked;
+    QTimer::singleShot(0, &w, [&] {
+      if (auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget())) {
+        asked = dialog->textValue();
+        dialog->setTextValue("-100, 100, -100, 100, -100, 100");
+        dialog->accept();
+      }
+    });
     QCOMPARE(result(w, [&] { next->click(); }), QString());
+    QCOMPARE(asked, QString("0, 0, 0, 0, 0, 0"));
     QVERIFY(w.statusBar()->currentMessage().startsWith("Removed "));
+    QVERIFY(!w.statusBar()->currentMessage().startsWith("Removed 0 "));
   }
 
   void showsEdgesAndLinesAndSnapsToTheirEnds() {
@@ -3003,6 +3015,23 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.importBagAt(at("part_1.mcap"), at("box.yaml")); }), QString());
     const QString text = w.findChild<QLabel*>("bagInfo")->text();
     QVERIFY(text.contains("20 lidar scans") && text.contains("In 2 files"));
+  }
+
+  void setsTheVehicleBoxAndGpsInTheSettings() {
+    SettingsDialog dialog(Config{}, Config{});
+    auto* box = dialog.findChild<QLineEdit*>("selfBox");
+    auto* gps = dialog.findChild<QCheckBox*>("gpsFactors");
+    auto* topic = dialog.findChild<QLineEdit*>("gpsFixTopic");
+    QVERIFY(box && gps && topic);
+    for (const char* name : {"useGpsElevation", "gpsCovThreshold", "gpsSampleDistance", "gpsAntenna"})
+      QVERIFY2(dialog.findChild<QWidget*>(name), name);
+    box->setText("-1, 3.5, -1.2, 1.2, -1, 0.3");
+    gps->setChecked(true);
+    topic->setText("/gnss1/fix");
+    const Config c = dialog.config();
+    QCOMPARE(c.selfBox[1], 3.5);
+    QVERIFY(c.gpsFactors);
+    QCOMPARE(c.gpsFixTopic, std::string("/gnss1/fix"));
   }
 
   void runUsesChangedSettings() {

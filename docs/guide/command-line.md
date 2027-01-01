@@ -11,6 +11,10 @@ lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--
 lio-sam-offline move-to-control MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
 lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [--source NOW.csv] [--scale yes] [--again yes]
                          [--epsg CODE] [--units UNITS]
+lio-sam-offline clean MAP --out FOLDER [--self-box XMIN,XMAX,YMIN,YMAX,ZMIN,ZMAX] [--moving no]
+lio-sam-offline merge FIRST SECOND --out FOLDER
+lio-sam-offline status MAP
+lio-sam-offline slam-log MAP --out FILE.csv|.html
 lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]
                        [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]
                        [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]
@@ -38,6 +42,10 @@ lio-sam-viewer [MAP]
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
 | `move-to-control` | The [last step](control-points.md#5-last-step-move-the-whole-map-to-control): shifts and turns the whole map onto the landmarks, without bending it, and lists what is left at each. Options as for `adjust` |
 | `localize` | The very last step: [turns, shifts and if asked scales](localize.md) the finished map so that points get given coordinates |
+| `clean` | Removes the vehicle and [things that moved](viewer.md#clean-map), into a new map folder |
+| `merge` | Makes one map from [two drives](#merging-two-drives) over the same ground |
+| `status` | Lists the [survey steps](viewer.md#survey-steps) the map has behind it |
+| `slam-log` | Writes the [warnings](viewer.md#slam-warnings) of the run that made the map |
 | `report` | Writes the [survey report](report.md). `--point-errors` also writes the [errors at surveyed points](report.md#trajectory-errors-at-surveyed-points) as a table |
 | `export` | Writes the map as `.las`, `.ply` or `.pcd`, or the path as `.csv`, `.sbet`, `.tum`, `.dxf`, `.kml` or `.geojson` |
 | `compare` | Measures the path against a [reference](trajectory.md#compare-it-with-a-reference) |
@@ -103,6 +111,12 @@ lio-sam-offline export maps/utm --out below-20m.las --only-z ,20
 ```
 In the map's coordinates and units. Leave out a number for no limit on that side. Both options can be used together. See
 [Files and export](files.md#only-some-elevations).
+
+## Merging two drives
+`lio-sam-offline merge FIRST SECOND --out FOLDER` places the second map by two or more landmarks named the same in both, or by
+the survey coordinates of both, and then fits it to the first where their scans overlap. It is turned and shifted as a whole,
+not bent, so adjust the merged map to control afterwards. It refuses maps in different coordinate systems, or with different
+surveyed coordinates under one name. There is no button for this in the viewer.
 
 ## Several recordings
 

@@ -367,3 +367,14 @@ TEST_F(TrackFile, ReadsMapFolders) {
   ASSERT_EQ(t.points.size(), 301u);
   EXPECT_LT((t.points[99].position - driveAt(99).position - kDriveOrigin).norm(), 1e-3);
 }
+
+TEST_F(TrackFile, RefusesImpossibleDatesAndQualities) {
+  const std::string head = "%  GPST  latitude(deg) longitude(deg)  height(m)   Q\n";
+  const auto line = [&](const std::string& date, const std::string& quality) {
+    return write("bad.pos", head + date + " 12:26:58.000 48.1 11.5 540 " + quality + "\n");
+  };
+  EXPECT_EQ(readTrack(line("2020/09/13", "1")).points.size(), 1u);
+  EXPECT_THROW(readTrack(line("999999999/09/13", "1")), std::runtime_error);
+  EXPECT_THROW(readTrack(line("2020/99/13", "1")), std::runtime_error);
+  EXPECT_THROW(readTrack(line("2020/09/13", "1e30")), std::runtime_error);
+}

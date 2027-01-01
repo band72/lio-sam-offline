@@ -37,3 +37,22 @@ jobs:
       - name: Check that the viewer was not skipped
         run: test -x build/plugins/viewer/lio_sam_viewer_tests
       - run: ctest --test-dir build --output-on-failure -j "$(nproc)"
+
+  # The unit tests again, stopping at any read or write out of bounds, use after free or undefined behaviour.
+  sanitize:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
+            libgtsam-dev libpcl-dev libopencv-dev libeigen3-dev libyaml-cpp-dev liblz4-dev libzstd-dev libsqlite3-dev libbz2-dev libgtest-dev \
+            libproj-dev libmetis-dev libtbb-dev libsuitesparse-dev \
+            qtbase5-dev libvtk9-qt-dev libgl1-mesa-dri
+          # libgtsam-dev refers to this unused test library but does not ship it; see README.md
+          sudo ar rcs /usr/lib/x86_64-linux-gnu/libCppUnitLite.a
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLIO_SAM_SANITIZE=ON
+      - run: cmake --build build --target lio_sam_tests -j 3
+      - run: ASAN_OPTIONS=detect_leaks=0 build/lio_sam_tests

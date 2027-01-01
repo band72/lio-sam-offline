@@ -40,6 +40,21 @@ Eigen::Isometry3d fromMarks(const std::vector<std::pair<Eigen::Vector3d, Eigen::
          Eigen::Translation3d(-from);
 }
 
+// The same name must not stand for two surveyed places.
+void checkSurveys(const Map& a, const Map& b) {
+  if (a.epsg && b.epsg && a.epsg != b.epsg)
+    throw std::runtime_error("the two maps are in different coordinate systems: EPSG:" + std::to_string(a.epsg) +
+                             " and EPSG:" + std::to_string(b.epsg));
+  for (const auto& m : b.landmarks)
+    for (const auto& k : a.landmarks) {
+      if (m.name != k.name || !m.surveyed || !k.surveyed) continue;
+      Eigen::Vector3d off = *m.surveyed - *k.surveyed;
+      if (!m.hasHeight || !k.hasHeight) off.z() = 0;
+      if (off.norm() > 0.01)
+        throw std::runtime_error("the two maps have different surveyed coordinates for " + m.name + ": rename one of them");
+    }
+}
+
 Eigen::Isometry3d roughly(const Map& a, const Map& b) {
   std::vector<std::pair<Eigen::Vector3d, Eigen::Vector3d>> pairs;
   for (const auto& m : b.landmarks)
@@ -47,7 +62,7 @@ Eigen::Isometry3d roughly(const Map& a, const Map& b) {
       if (m.name == k.name && !m.seen.empty() && !k.seen.empty())
         pairs.emplace_back(positionOf(b, m.seen[0]), positionOf(a, k.seen[0]));
   if (pairs.size() >= 2) return fromMarks(pairs);
-  if (a.origin && b.origin && a.epsg == b.epsg) return Eigen::Isometry3d(Eigen::Translation3d(*b.origin - *a.origin));
+  if (a.origin && b.origin) return Eigen::Isometry3d(Eigen::Translation3d(*b.origin - *a.origin));
   throw std::runtime_error(
       "nothing says where the second map is: mark at least two places in both under the same names, or georeference both");
 }
@@ -58,6 +73,7 @@ Merged mergeMaps(const Map& a, const Map& b) {
   for (const Map* m : {&a, &b})
     if (!m->cloud || m->trajectory.empty() || m->sizes.size() != m->trajectory.size())
       throw std::runtime_error("both maps need their path and the position each point was seen from");
+  checkSurveys(a, b);
   Eigen::Isometry3d place = roughly(a, b);
 
   const MapCloud::Ptr target = thinned(*a.cloud), source = thinned(*b.cloud);
@@ -131,11 +147,19 @@ Merged mergeMaps(const Map& a, const Map& b) {
   for (Landmark l : b.landmarks) {
     for (auto& s : l.seen) s.keyframe += positions;
     const auto same = std::find_if(map.landmarks.begin(), map.landmarks.end(), [&](const auto& k) { return k.name == l.name; });
-    if (same == map.landmarks.end())
+    l.used = false;
+    if (same == map.landmarks.end()) {
       map.landmarks.push_back(l);
-    else
-      same->seen.insert(same->seen.end(), l.seen.begin(), l.seen.end());
+      continue;
+    }
+    same->seen.insert(same->seen.end(), l.seen.begin(), l.seen.end());
+    same->used = false;
+    if (l.surveyed && (!same->surveyed || (l.hasHeight && !same->hasHeight))) {
+      same->surveyed = l.surveyed, same->hasHeight = l.hasHeight, same->check = l.check;
+      same->horizontal = l.horizontal, same->vertical = l.vertical;
+    }
   }
+  if (!map.epsg) map.epsg = b.epsg;
   // What was said of one run does not hold of both.
   map.unadjusted.clear(), map.accuracy.clear();
   map.misclosure = {}, map.slam.reset(), map.rebuilt.reset();

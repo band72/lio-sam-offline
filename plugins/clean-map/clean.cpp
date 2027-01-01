@@ -65,7 +65,8 @@ Cleaned cleanMap(const Map& map, const CleanOptions& options) {
       });
     // The positions in squares of kReach, to find those near a place.
     const auto square = [](double x, double y) {
-      return (std::int64_t(std::floor(x / kReach)) << 32) ^ std::int64_t(std::uint32_t(std::int32_t(std::floor(y / kReach))));
+      return std::int64_t(std::uint64_t(std::int64_t(std::floor(x / kReach))) << 32) ^
+             std::int64_t(std::uint32_t(std::int32_t(std::floor(y / kReach))));
     };
     std::unordered_map<std::int64_t, std::vector<std::size_t>> squares;
     for (std::size_t k = 0; k < positions; ++k)

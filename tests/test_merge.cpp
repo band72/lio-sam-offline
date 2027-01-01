@@ -76,6 +76,35 @@ TEST(Merge, UsesSurveyCoordinatesWhenBothHaveThem) {
   EXPECT_LT((merged.map.trajectory[6].position - V(8, 5, 1)).norm(), 0.03);
 }
 
+TEST(Merge, KeepsTheSurveyedCoordinatesThatOnlyTheSecondMapHas) {
+  Map a = drive(2, 6, 0), b = drive(8, 6, 100);
+  a.origin = b.origin = V(1000, 2000, 0);
+  a.landmarks = {markAt(a, "P1", V(14, 0, 0))};
+  b.landmarks = {markAt(b, "P1", V(14, 0, 0))};
+  b.landmarks[0].surveyed = V(1014, 2000, 0);
+  b.landmarks[0].check = true;
+  b.epsg = 32617;
+  const auto merged = mergeMaps(a, b);
+  ASSERT_EQ(merged.map.landmarks.size(), 1u);
+  ASSERT_TRUE(merged.map.landmarks[0].surveyed);
+  EXPECT_TRUE(merged.map.landmarks[0].check);
+  EXPECT_EQ(merged.map.landmarks[0].seen.size(), 2u);
+  EXPECT_EQ(merged.map.epsg, 32617);
+}
+
+TEST(Merge, RefusesTwoSurveysThatDisagree) {
+  Map a = drive(2, 6, 0), b = drive(8, 6, 100);
+  a.origin = b.origin = V(1000, 2000, 0);
+  a.landmarks = {markAt(a, "P1", V(14, 0, 0))};
+  b.landmarks = {markAt(b, "P1", V(14, 0, 0))};
+  a.landmarks[0].surveyed = V(1014, 2000, 0);
+  b.landmarks[0].surveyed = V(1014.5, 2000, 0);  // one name, two places
+  EXPECT_THROW(mergeMaps(a, b), std::runtime_error);
+  b.landmarks[0].surveyed = a.landmarks[0].surveyed;
+  a.epsg = 32617, b.epsg = 32616;  // the same numbers in two systems are not the same place
+  EXPECT_THROW(mergeMaps(a, b), std::runtime_error);
+}
+
 TEST(Merge, RefusesWhatItCannotPlaceOrThatDoesNotOverlap) {
   EXPECT_THROW(mergeMaps(drive(2, 6, 0), drive(8, 6, 100)), std::runtime_error);  // nothing says where B is
   Map a = drive(2, 6, 0), far = drive(8, 6, 100);

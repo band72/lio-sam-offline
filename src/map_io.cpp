@@ -33,11 +33,54 @@ struct QuietPcl {
   ~QuietPcl() { pcl::console::setVerbosityLevel(before); }
 };
 
+// PCL believes what the header of a PCD says, and ends the program if it cannot be so.
+void checkPcd(const fs::path& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::error_code error;
+  const double bytes = double(fs::file_size(path, error));
+  if (!in || error) return;  // PCL says so
+  const auto refuse = [&](const char* what) { throw std::runtime_error(path.string() + ": the header is damaged: " + what); };
+  std::vector<double> sizes, counts;
+  double points = 0, width = 0, height = 1;
+  std::string line, data;
+  for (int i = 0; i < 100 && data.empty() && std::getline(in, line); ++i) {
+    std::istringstream words(line);
+    std::string key;
+    words >> key;
+    double v;
+    if (key == "SIZE")
+      while (words >> v) sizes.push_back(v);
+    else if (key == "COUNT")
+      while (words >> v) counts.push_back(v);
+    else if (key == "WIDTH")
+      words >> width;
+    else if (key == "HEIGHT")
+      words >> height;
+    else if (key == "POINTS")
+      words >> points;
+    else if (key == "DATA")
+      words >> data;
+  }
+  double step = 0;
+  for (std::size_t i = 0; i < sizes.size(); ++i) {
+    const double count = i < counts.size() ? counts[i] : 1;
+    if (sizes[i] != 1 && sizes[i] != 2 && sizes[i] != 4 && sizes[i] != 8) refuse("a field of an impossible size");
+    if (!(count >= 1 && count <= 1e6)) refuse("a field of an impossible count");
+    step += sizes[i] * count;
+  }
+  if (step > 1e6) refuse("points of an impossible size");
+  points = std::max(points, width * height);
+  // Text takes at least two bytes a point; packed data cannot grow more than some 300 times.
+  const double most = data == "binary" ? bytes / std::max(step, 1.0) : data == "binary_compressed" ? 300 * bytes : bytes;
+  if (!(points >= 0 && points <= most)) refuse("more points than the file can hold");
+}
+
 MapCloud::Ptr readCloud(const fs::path& path) {
   const std::string ext = extension(path);
   if (ext != ".pcd" && ext != ".ply") throw std::runtime_error(path.string() + ": expected a .pcd or .ply file");
   if (!fs::is_regular_file(path)) throw std::runtime_error(path.string() + ": file not found");
   MapCloud::Ptr cloud(new MapCloud);
+  if (ext == ".pcd") checkPcd(path);
   const int status = ext == ".pcd" ? pcl::io::loadPCDFile(path.string(), *cloud) : pcl::io::loadPLYFile(path.string(), *cloud);
   if (status < 0) throw std::runtime_error(path.string() + ": could not be read");
   cloud->is_dense = false;  // do not trust the file: check every point
@@ -49,6 +92,7 @@ MapCloud::Ptr readCloud(const fs::path& path) {
 
 // Files without roll, pitch and yaw can be shown, but not adjusted: `hasAttitude` is then false.
 std::vector<TrajectoryPoint> readTrajectory(const fs::path& path, bool& hasAttitude) {
+  checkPcd(path);
   pcl::PCLPointCloud2 raw;
   if (pcl::io::loadPCDFile(path.string(), raw) < 0) throw std::runtime_error(path.string() + ": could not be read");
   const auto offset = [&](const std::string& name, std::uint8_t type) {

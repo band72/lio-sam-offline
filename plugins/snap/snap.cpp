@@ -64,7 +64,8 @@ using P = Eigen::Vector2d;
 std::vector<std::vector<Cell>> groupsOf(const std::vector<Cell>& cells) {
   constexpr double kGap = 0.16;
   const auto key = [](double x, double y) {
-    return (std::int64_t(std::floor(x / kGap)) << 32) ^ std::int64_t(std::uint32_t(std::int32_t(std::floor(y / kGap))));
+    return std::int64_t(std::uint64_t(std::int64_t(std::floor(x / kGap))) << 32) ^
+           std::int64_t(std::uint32_t(std::int32_t(std::floor(y / kGap))));
   };
   std::unordered_map<std::int64_t, std::vector<std::size_t>> squares;
   for (std::size_t i = 0; i < cells.size(); ++i) squares[key(cells[i].at.x(), cells[i].at.y())].push_back(i);
