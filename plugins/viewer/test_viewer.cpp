@@ -2739,7 +2739,10 @@ class ViewerTest : public QObject {
 
     Scene& s = w.scene();
     QVERIFY(QTest::qWaitForWindowExposed(&w));
-    QTest::qWait(100);  // until the view has its size: a size set by hand is taken back by the layout at any moment
+    QTest::qWait(100);
+    // With graphics the view has the size that the layout gives it, and takes a size set by hand back at any moment.
+    // Without, as on a server with no display, it has none.
+    if (s.window()->GetSize()[0] == 0) s.window()->SetSize(1000, 600);
     const auto click = [&](double x, double y, double z) {
       const Eigen::Vector2d pixel = s.toPixels(Eigen::Vector3d(x, y, z) - *w.map().origin);
       drag(s.window()->GetInteractor(), pixel, pixel);
