@@ -13,6 +13,7 @@
 | [plugins/georeference/](../../plugins/georeference/) | Coordinate systems, units and GPS |
 | [plugins/trajectory/](../../plugins/trajectory/) | Trajectory files, comparing and correcting |
 | [plugins/shift/](../../plugins/shift/) | How a correction moved the path, as colored lines |
+| [plugins/localize-las/](../../plugins/localize-las/) | Localizing a LAS or LAZ file into a new one |
 | [plugins/measure/](../../plugins/measure/) | Measuring distances and areas from above, and distances in 3D |
 | [plugins/rebuild/](../../plugins/rebuild/) | Asks how to thin the points when rebuilding a map from its recording |
 | [plugins/snap/](../../plugins/snap/) | Finding building corners and the center of round things near a click |

@@ -147,7 +147,7 @@ LocalizeSolution solveLocalization(const std::vector<LocalizePoint>& points, boo
 }
 
 LocalizePlan planLocalization(const Map& map, const std::vector<Landmark>& targets, const LocalizeOptions& options) {
-  if (map.las) throw std::runtime_error("a LAS or LAZ file is only looked at: localize the map that it was made from");
+  if (map.las) throw std::runtime_error("a LAS or LAZ file is only looked at here: localize it with the localize-las command");
   if (!map.cloud || map.cloud->empty()) throw std::runtime_error("there is no map to localize");
   if (map.history.localized && !options.again)
     throw std::runtime_error(
