@@ -1082,11 +1082,12 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
         doubt_.reset();
         unsaved_ = true;
         note("gps",
-             QString("Turned and shifted onto the GPS of the recording, in EPSG:%1, antenna at %2, %3, %4 m")
+             QString("Turned and shifted onto the GPS of the recording, in EPSG:%1, antenna at %2, %3, %4 %5")
                  .arg(map_.epsg)
-                 .arg(antenna.x(), 0, 'f', 3)
-                 .arg(antenna.y(), 0, 'f', 3)
-                 .arg(antenna.z(), 0, 'f', 3),
+                 .arg(antenna.x() / unit().meters, 0, 'f', 3)
+                 .arg(antenna.y() / unit().meters, 0, 'f', 3)
+                 .arg(antenna.z() / unit().meters, 0, 'f', 3)
+                 .arg(unit().label),
              std::move(result.second));
         showMap(true);
         afterCorrection(ShiftSince::LastChange);
@@ -1527,9 +1528,9 @@ void MainWindow::adjustMap() {
         Adjustment& a = r.first;
         QString details = QString::fromStdString(describe(a));
         if (r.second)
-          details += QString(" Doubtful: %1, %2 m from where the others put it")
+          details += QString(" Doubtful: %1, %2 from where the others put it")
                          .arg(QString::fromStdString(r.second->name))
-                         .arg(r.second->distance, 0, 'f', 4);
+                         .arg(QString::fromStdString(lengthText(r.second->distance, unit(), 4)));
         doubt_ = std::move(r.second);
         const int named = map_.epsg;  // if only the user could say it
         map_ = std::move(a.map);
@@ -1899,7 +1900,7 @@ void MainWindow::chooseSealCheck() {
 
 void MainWindow::trailChanged() {
   updateGuide();
-  if (audit_ && audit_->isVisible()) audit_->show(trail_, !unsaved_ && !folder_.isEmpty());
+  if (audit_ && audit_->isVisible()) audit_->show(trail_, !unsaved_ && !folder_.isEmpty(), unit());
 }
 
 Map MainWindow::withTrail() const {
@@ -1944,11 +1945,12 @@ void MainWindow::checkSavedFiles() {
 void MainWindow::exportTrailTo(const QString& path) {
   inBackground<bool>(
       "Writing " + path + " …",
-      [trail = trail_, name = title_.toStdString(), p = path.toStdString(), folder = unsaved_ ? "" : folder_.toStdString()] {
+      [trail = trail_, u = unit(), name = title_.toStdString(), p = path.toStdString(),
+       folder = unsaved_ ? "" : folder_.toStdString()] {
         auto problems = checkTrail(trail);
         if (!folder.empty())
           for (auto& x : checkFiles(trail, folder)) problems.push_back(std::move(x));
-        return exportTrail(trail, name, problems, !folder.empty(), p), true;
+        return exportTrail(trail, name, problems, !folder.empty(), p, u), true;
       },
       [this, path](bool) { statusBar()->showMessage("Wrote " + path); });
 }
@@ -1982,12 +1984,13 @@ void MainWindow::editPath(const PathChange& change, double fade) {
       "Moving the stretch …", [map = map_, s = *selection_, c, fade] { return moveStretch(map, s, c, fade); },
       "Moved. Undo goes back.", selection_, "edit",
       QString(
-          "Positions %1 to %2 shifted by %3 m and turned by %4 degrees, along the axes of the map, fading out over %5 m of path "
+          "Positions %1 to %2 shifted by %3 %6 and turned by %4 degrees, along the axes of the map, fading out over %5 of path "
           "on each side")
           .arg(selection_->first())
           .arg(selection_->last())
-          .arg(threeOf(c.shift, 4), threeOf(c.turn * 180 / M_PI, 5))
-          .arg(fade, 0, 'f', 2));
+          .arg(threeOf(c.shift / unit().meters, 4), threeOf(c.turn * 180 / M_PI, 5))
+          .arg(QString::fromStdString(lengthText(fade, unit(), 2)))
+          .arg(unit().label));
 }
 
 void MainWindow::smoothSelected(double meters) {
@@ -1995,7 +1998,10 @@ void MainWindow::smoothSelected(double meters) {
   changePath(
       "Smoothing the stretch …", [map = map_, s = *selection_, meters] { return smoothStretch(map, s, meters); },
       "Smoothed. Undo goes back.", selection_, "smooth",
-      QString("Positions %1 to %2, over %3 m of path").arg(selection_->first()).arg(selection_->last()).arg(meters, 0, 'f', 2));
+      QString("Positions %1 to %2, over %3 of path")
+          .arg(selection_->first())
+          .arg(selection_->last())
+          .arg(QString::fromStdString(lengthText(meters, unit(), 2))));
 }
 
 void MainWindow::placePosition(std::size_t position, const Eigen::Vector3d& place, double fade) {
@@ -2005,10 +2011,11 @@ void MainWindow::placePosition(std::size_t position, const Eigen::Vector3d& plac
       "Moving the position …",
       [map = map_, position, shift, fade] { return moveStretch(map, {position, position}, {shift, {0, 0, 0}}, fade); },
       QString("Moved position %1. Undo goes back.").arg(position), selection_, "edit",
-      QString("Position %1 put at %2 by typing its coordinates, a shift of %3 m, fading out over %4 m of path on each side")
+      QString("Position %1 put at %2 by typing its coordinates, a shift of %3 %5, fading out over %4 of path on each side")
           .arg(position)
-          .arg(threeOf(place, 4), threeOf(shift, 4))
-          .arg(fade, 0, 'f', 2));
+          .arg(threeOf(place / unit().meters, 4), threeOf(shift / unit().meters, 4))
+          .arg(QString::fromStdString(lengthText(fade, unit(), 2)))
+          .arg(unit().label));
 }
 
 void MainWindow::deleteSelected() {
@@ -2287,12 +2294,14 @@ void MainWindow::updateControls() {
     double length = 0;
     for (std::size_t k = selection_->first(); k < selection_->last(); ++k)
       length += (map_.trajectory[k + 1].position - map_.trajectory[k].position).norm();
-    stretch =
-        QString("Positions %1 to %2, %3 m of path. ").arg(selection_->first()).arg(selection_->last()).arg(length, 0, 'f', 1) +
-        (scene_.isFlat() ? "2D: height and tilt stay as they are." : "3D: everything can change.") +
-        QString("\nFrom %1 ns\nto %2 ns")
-            .arg(nanoseconds(map_.trajectory[selection_->first()]))
-            .arg(nanoseconds(map_.trajectory[selection_->last()]));
+    stretch = QString("Positions %1 to %2, %3 of path. ")
+                  .arg(selection_->first())
+                  .arg(selection_->last())
+                  .arg(QString::fromStdString(lengthText(length, unit(), 1))) +
+              (scene_.isFlat() ? "2D: height and tilt stay as they are." : "3D: everything can change.") +
+              QString("\nFrom %1 ns\nto %2 ns")
+                  .arg(nanoseconds(map_.trajectory[selection_->first()]))
+                  .arg(nanoseconds(map_.trajectory[selection_->last()]));
   }
   path_->setState(!busy_ && recorded, selection_.has_value(), scene_.isFlat(), stretch);
   if (busy_) scene_.setHandles({});

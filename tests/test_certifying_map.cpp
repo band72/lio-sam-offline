@@ -1,3 +1,4 @@
+#include <regex>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -224,6 +225,20 @@ TEST(CertifyingMap, LeavesOutACheckPointThatShapedThePath) {
   const auto v = verify(map, {}, {});
   EXPECT_EQ(v.check.points, 3u);
   EXPECT_TRUE(says(v, "CK1"));
+}
+
+TEST(CertifyingMap, AFeetMapIsReportedInFeetButTheClassKeepsItsName) {
+  Map map = surveyed(kOffsets);
+  map.units = Units::UsSurveyFeet;
+  Criteria criteria;
+  criteria.targetH = criteria.targetV = 0.001;
+  Result r;
+  r.unit = unitOf(map.units, map.epsg);
+  r.criteria = criteria;
+  r.verification = verify(map, map.landmarks, criteria);
+  const std::string html = boardReport(r);
+  EXPECT_FALSE(std::regex_search(html, std::regex("[0-9]\\.[0-9]+ cm"))) << html;
+  EXPECT_NE(html.find("US ft"), std::string::npos);
 }
 
 TEST(CertifyingMap, ReportsCoordinatesThatDifferFromTheSubmittedOnes) {

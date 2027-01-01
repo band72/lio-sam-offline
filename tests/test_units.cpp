@@ -3,11 +3,16 @@
 
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <sstream>
 
 #include "coordinates.hpp"
 #include "georeference.hpp"
 #include "las_read.hpp"
+#include "lio_sam_offline/adjustment.hpp"
+#include "lio_sam_offline/audit.hpp"
+#include "lio_sam_offline/rebuild.hpp"
+#include "lio_sam_offline/report.hpp"
 #include "map_unit.hpp"
 
 using namespace lio_sam_offline;
@@ -120,4 +125,47 @@ TEST(UnitsCommandLine, StatesInputUnitsAndNeverConvertsAMap) {
       << said;
   EXPECT_EQ(openMap((dir / "f").string()).units, Units::UsSurveyFeet);
   std::filesystem::remove_all(dir);
+}
+
+namespace {
+
+// A length written in meters, or meters spoken of. Class names are in centimeters and do not match.
+bool saysMeters(const std::string& text) { return std::regex_search(text, std::regex("[0-9] m\\b|\\bmeters\\b")); }
+
+}  // namespace
+
+TEST(Units, FeetReportsSayNoMeters) {
+  const LengthUnit feet = unitOf(Units::UsSurveyFeet, 0);
+  Map map;
+  map.units = Units::UsSurveyFeet;
+  map.landmarks.resize(1);
+  map.landmarks[0].name = "A", map.landmarks[0].surveyed = Eigen::Vector3d(1, 2, 3);
+
+  Adjustment adjusted;
+  adjusted.map = map, adjusted.largestMove = 1, adjusted.errors = {{"A", 0.5, 0.01}};
+  WholeMove moved;
+  moved.map = map;
+  moved.points.resize(1);
+  moved.points[0].name = "A", moved.points[0].before = Eigen::Vector3d(1, 1, 1);
+  Corrected corrected;
+  corrected.map = map, corrected.sigma = 0.05, corrected.largestMove = 1;
+  Rebuilt rebuilt;
+  rebuilt.map = map, rebuilt.map.rebuilt = RebuildRecord{};
+  rebuilt.map.rebuilt->spacing = 0.1;
+  for (const auto& text : {describe(adjusted), describe(moved), describe(corrected), describe(rebuilt)}) {
+    EXPECT_FALSE(saysMeters(text)) << text;
+    EXPECT_NE(text.find("US "), std::string::npos) << text;
+  }
+
+  Accuracy check;
+  check.horizontals = check.heights = 30, check.horizontal = 0.03, check.height = 0.04;
+  const std::string statements = asprsStatements(check, 0.01, 0.01, feet);
+  EXPECT_FALSE(saysMeters(statements)) << statements;
+  EXPECT_NE(statements.find(" cm "), std::string::npos) << "the class keeps the standard's name";
+  EXPECT_NE(statements.find("US ft"), std::string::npos) << statements;
+
+  AuditTrail trail;
+  record(trail, {"edit", "Moved", "", "", {}, {}});
+  const std::string page = auditReport(trail, "m", {}, true, feet);
+  EXPECT_FALSE(saysMeters(page)) << page;
 }

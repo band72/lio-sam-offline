@@ -43,6 +43,14 @@ std::string cm(double meters) {
   return text;
 }
 
+// A measured length, with its unit: centimeters for a map in meters, as the standards write them.
+std::string measured(double meters, const LengthUnit& unit) {
+  if (unit.meters == 1) return cm(meters) + " cm";
+  char text[32];
+  std::snprintf(text, sizeof text, "%.3f %s", meters / unit.meters, unit.label);
+  return text;
+}
+
 const char* verdictOf(const Result& r);
 
 // As the summaries give it: a point cloud's check points are only said to be independent.
@@ -112,7 +120,8 @@ std::string boardReport(const Result& r) {
            "% of the outline. Nothing is said of what lies outside it.</p>\n";
     if (const LeftOut left = leftOut(r.verification.points); left.points > 0)
       out += "<p><b>" + std::to_string(left.points) +
-             " check points outside it were not counted; the largest error among them is " + cm(left.worst) + " cm.</b></p>\n";
+             " check points outside it were not counted; the largest error among them is " + measured(left.worst, r.unit) +
+             ".</b></p>\n";
     out += planSvg(r.site, r.criteria.area, r.verification.points);
     if (!r.fromCloud) out += "<p>survey-report.html covers the whole map, not only the approved area.</p>\n";
   }
@@ -129,19 +138,19 @@ std::string boardReport(const Result& r) {
     out += "<h2>Accuracy, from " + std::to_string(v.check.points) + (r.fromCloud ? " declared" : " independent") +
            " check points</h2>\n<table>" + row({"", "Horizontal", "Vertical"}, "th");
     const bool flat = v.check.horizontals > 0, up = v.check.heights > 0;
-    const auto target = [](double t) { return t > 0 ? cm(t) + " cm" : std::string("not given"); };
-    out += row({"RMSE", flat ? cm(v.check.horizontal) + " cm" : "–", up ? cm(v.check.height) + " cm" : "–"});
+    const auto target = [&](double t) { return t > 0 ? measured(t, r.unit) : std::string("not given"); };
+    out += row({"RMSE", flat ? measured(v.check.horizontal, r.unit) : "–", up ? measured(v.check.height, r.unit) : "–"});
     out += row({"ASPRS accuracy class",
                 v.classH       ? std::to_string(*v.classH) + " cm"
                 : v.heightOnly ? "not tested"
                                : "not stated",
                 v.classV ? std::to_string(*v.classV) + " cm" : "not stated"});
-    out += row({"NSSDA, 95% confidence", flat ? cm(v.nssdaH) + " cm" : "–", up ? cm(v.nssdaV) + " cm" : "–"});
+    out += row({"NSSDA, 95% confidence", flat ? measured(v.nssdaH, r.unit) : "–", up ? measured(v.nssdaV, r.unit) : "–"});
     out += row({"Target (RMSE)", target(r.criteria.targetH), target(r.criteria.targetV)}) + "</table>\n";
     if (v.classH || v.classV) {
       Accuracy stated = v.check;
       if (!v.classH) stated.horizontals = 0;
-      out += asprsStatements(stated, r.criteria.surveyH, r.criteria.surveyV);
+      out += asprsStatements(stated, r.criteria.surveyH, r.criteria.surveyV, r.unit);
     }
   }
 
@@ -164,7 +173,7 @@ std::string boardReport(const Result& r) {
     out += "<h2>Surveyed points</h2>\n<table>" + row({"Point", "Use", "Δ east", "Δ north", "Δ height", "Note"}, "th");
     for (const auto& p : v.points) {
       const auto d = [&](int axis) {
-        return p.offset && (axis < 2 ? p.hasFlat : p.hasHeight) ? cm((*p.offset)[axis]) + " cm" : "–";
+        return p.offset && (axis < 2 ? p.hasFlat : p.hasHeight) ? measured((*p.offset)[axis], r.unit) : "–";
       };
       out += row({safe(p.name), p.check ? "check" : "control", d(0), d(1), d(2), safe(p.note)});
     }
@@ -214,12 +223,12 @@ std::string summaryHtml(const Summary& summary) {
       out += row({report, "failed: " + safe(r.error), "", "", "", "", ""});
       continue;
     }
-    out +=
-        row({report, resultOf(r),
-             std::to_string(v.check.points) + (v.unmeasured ? " (" + std::to_string(v.unmeasured) + " not measured)" : ""),
-             (v.classH ? std::to_string(*v.classH) + " cm" : "–") + " / " + (v.classV ? std::to_string(*v.classV) + " cm" : "–"),
-             (v.check.horizontals ? cm(v.nssdaH) + " cm" : "–") + " / " + (v.check.heights ? cm(v.nssdaV) + " cm" : "–"),
-             std::to_string(missing(r)), std::to_string(v.deficiencies.size())});
+    out += row(
+        {report, resultOf(r),
+         std::to_string(v.check.points) + (v.unmeasured ? " (" + std::to_string(v.unmeasured) + " not measured)" : ""),
+         (v.classH ? std::to_string(*v.classH) + " cm" : "–") + " / " + (v.classV ? std::to_string(*v.classV) + " cm" : "–"),
+         (v.check.horizontals ? measured(v.nssdaH, r.unit) : "–") + " / " + (v.check.heights ? measured(v.nssdaV, r.unit) : "–"),
+         std::to_string(missing(r)), std::to_string(v.deficiencies.size())});
   }
   return page("Certifying map", out + "</table>\n");
 }

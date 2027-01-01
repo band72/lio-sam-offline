@@ -298,7 +298,7 @@ std::string rebuiltText(const RebuildRecord& r, const LengthUnit& unit) {
                                 : "";
   if (r.spacing <= 0) return out + ". Not thinned" + since;
   return out + ". Thinned to one measured point in each cube with sides of " + number(r.spacing / unit.meters) + " " +
-         unit.label + (unit.meters == 1 ? "" : format(" (%g m)", r.spacing)) + ", the one measured from closest by" + since;
+         unit.label + ", the one measured from closest by" + since;
 }
 
 // How Adjust works and with which numbers, for this map. The whole of it is in docs/guide/methodology.md.
@@ -673,21 +673,24 @@ std::string pointErrorSection(const std::vector<PointError>& errors, const PathH
 
 }  // namespace
 
-std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double surveyHeight) {
+std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double surveyHeight, const LengthUnit& unit) {
+  // The classes are named as the standard names them, in centimeters. What was measured is in the map's unit.
+  const auto measured = [&](double meters) {
+    return unit.meters == 1 ? format("%.1f cm", 100 * meters) : format("%.3f %s", meters / unit.meters, unit.label);
+  };
   constexpr std::size_t kFull = 30;
   const char* const name = "ASPRS Positional Accuracy Standards for Digital Geospatial Data, Edition 2, Version 2 (2024)";
   const auto statement = [&](std::size_t points, double meters, const char* symbol, const char* kind, const char* found) {
-    const double cm = 100 * meters;
-    const std::string accuracyClass = std::to_string(asprsClass(meters)), value = format("%.1f", cm);
+    const std::string accuracyClass = std::to_string(asprsClass(meters)), value = measured(meters);
     const std::string of = "RMSE<sub>" + std::string(symbol) + "</sub>";
     if (points >= kFull)
       return "This data set was tested to meet " + std::string(name) + " for a " + accuracyClass + " cm " + of + " " + kind +
-             " Accuracy Class. The " + found + " was found to be " + of + " = " + value + " cm.";
+             " Accuracy Class. The " + found + " was found to be " + of + " = " + value + ".";
     return "This data set was tested as required by " + std::string(name) +
            ". Although the Standards call for a minimum of thirty (30) checkpoints, this test was performed using ONLY " +
            std::to_string(points) + (points == 1 ? " checkpoint" : " checkpoints") + ". This data set was produced to meet a " +
            accuracyClass + " cm " + of + " " + kind + " Accuracy Class. The " + found + " was found to be " + of + " = " + value +
-           " cm using the reduced number of checkpoints.";
+           " using the reduced number of checkpoints.";
   };
   const double flat = std::hypot(a.horizontal, surveyHorizontal), up = std::hypot(a.height, surveyHeight);
   std::string out = "<blockquote>";
@@ -706,14 +709,16 @@ std::string asprsStatements(const Accuracy& a, double surveyHorizontal, double s
       "</blockquote>\n<p class=note>The class is the tested value rounded up to a whole centimeter; compare it with the one your project asks for. ";
   out +=
       surveyHorizontal > 0 || surveyHeight > 0
-          ? format("The accuracy of the check points' own survey is included: %.1f cm horizontal, %.1f cm in height. ",
-                   100 * surveyHorizontal, 100 * surveyHeight)
+          ? "The accuracy of the check points' own survey is included: " + measured(surveyHorizontal) + " horizontal, " +
+                measured(surveyHeight) + " in height. "
           : std::string(
                 "The accuracy of the check points' own survey was not given, so it is not included, although the standard asks for that. ");
   return out +
          (a.heights > 0
               ? "Vertical accuracy holds for open, hard ground, if that is where the check points are: the standard wants them on even "
-                "ground, preferably three meters or more from walls, poles and other abrupt changes of height. "
+                "ground, preferably " +
+                    std::string(unit.meters == 1 ? "three meters" : "10 US ft") +
+                    " or more from walls, poles and other abrupt changes of height. "
               : "") +
          "</p>\n";
 }
@@ -933,7 +938,7 @@ std::string surveyReport(const Map& inMeters, const ReportDetails& details) {
       warn("Off by more than three times the RMSE, or six times that of the other check points: " + blunders +
            ". The ASPRS standard asks to find out why before stating an accuracy: look at the survey of the point, at its name, "
            "and at where it was placed in the map.");
-    if (independent && blunders.empty()) out += asprsStatements(meters, details.surveyHorizontal, details.surveyHeight);
+    if (independent && blunders.empty()) out += asprsStatements(meters, details.surveyHorizontal, details.surveyHeight, unit);
     const auto off = [&](double mean, double rmse, std::size_t n) { return leans(mean * unit.meters, rmse * unit.meters, n); };
     if (off(check.mean.x(), check.x, check.horizontals) || off(check.mean.y(), check.y, check.horizontals) ||
         off(check.mean.z(), check.height, check.heights))

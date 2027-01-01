@@ -237,6 +237,10 @@ void print(const GpsFit& f, const LengthUnit& unit) {
       f.verticalMedian / unit.meters, m);
 }
 
+std::string antennaText(const Eigen::Vector3d& at, const LengthUnit& u) {
+  return format("%.3f, %.3f, %.3f %s", at.x() / u.meters, at.y() / u.meters, at.z() / u.meters, u.label);
+}
+
 int placeWithGps(const std::string& map, const std::string& bag, const Options& options) {
   const std::string out = get(options, "--out");
   checkOutputFolder(out);
@@ -247,8 +251,8 @@ int placeWithGps(const std::string& map, const std::string& bag, const Options& 
   result.map.audit = from.audit;
   record(result.map.audit,
          noteOf(options, "gps",
-                "Turned and shifted onto the GPS of the recording, in EPSG:" + std::to_string(result.map.epsg) +
-                    format(", antenna at %.3f, %.3f, %.3f m", antenna.x(), antenna.y(), antenna.z()),
+                "Turned and shifted onto the GPS of the recording, in EPSG:" + std::to_string(result.map.epsg) + ", antenna at " +
+                    antennaText(antenna, unitOf(result.map.units, result.map.epsg)),
                 fingerprint(bag)),
          &from, &result.map);
   saveMap(result.map, out);
@@ -333,7 +337,7 @@ int localizeMap(const std::string& path, const Options& options) {
   const LocalizePlan plan = planLocalization(map, targets, o);
   Map result = applyLocalization(map, plan);
   result.audit = map.audit;
-  std::string details = describeLocalization(plan, {1, "m", "meters"});  // the trail is in meters
+  std::string details = describeLocalization(plan, unitOf(result.units, result.epsg));
   for (auto at = details.find('\n'); at != std::string::npos; at = details.find('\n')) details.replace(at, 1, "; ");
   record(result.audit, noteOf(options, "localize", details, files), &map, &result);
   saveMap(result, out);
@@ -687,9 +691,11 @@ int audit(const std::string& path, const Options& options) {
               problems.empty() ? "the trail is whole, and the map's files are those saved last"
                                : "something is wrong with this trail or map",
               trail.fingerprint().c_str());
-  if (options.count("--out"))
-    exportTrail(trail, std::filesystem::path(path + "/").parent_path().filename().string(), problems, true,
-                get(options, "--out"));
+  if (options.count("--out")) {
+    const Map map = openMap(path);
+    exportTrail(trail, std::filesystem::path(path + "/").parent_path().filename().string(), problems, true, get(options, "--out"),
+                unitOf(map.units, map.epsg));
+  }
   return problems.empty() ? 0 : 3;
 }
 
@@ -804,7 +810,8 @@ int run(const std::vector<std::string>& args) {
     checkOutputFolder(options["--out"]);
     Merged done = mergeMaps(openMap(args[1]), openMap(args[2]));
     char apart[64];
-    std::snprintf(apart, sizeof apart, "%.3f m RMS apart over %zu points", done.rms, done.overlap);
+    const LengthUnit u = unitOf(done.map.units, done.map.epsg);
+    std::snprintf(apart, sizeof apart, "%.3f %s RMS apart over %zu points", done.rms / u.meters, u.label, done.overlap);
     record(done.map.audit, noteOf(options, "merge", "Merged " + args[2] + " into " + args[1] + ", " + apart));
     saveMap(done.map, options["--out"]);
     std::printf("the two are %s where they overlap\nmap: %s\n", apart, options["--out"].c_str());

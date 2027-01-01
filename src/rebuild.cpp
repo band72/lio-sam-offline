@@ -1,3 +1,4 @@
+#include "coordinates.hpp"
 #include "lio_sam_offline/rebuild.hpp"
 #include "lio_sam_offline/path_edit.hpp"
 
@@ -239,7 +240,9 @@ std::string describe(const Rebuilt& r) {
                     std::to_string(r.map.cloud ? r.map.cloud->size() : 0) + " of " + std::to_string(r.measured) + " points kept";
   if (const auto& how = r.map.rebuilt) {
     if (!how->everyScan) out += ", keyframes only";
-    out += how->spacing > 0 ? format(", one in each cube with sides of %g m", how->spacing) : std::string(", not thinned");
+    const LengthUnit u = unitOf(r.map.units, r.map.epsg);
+    out += how->spacing > 0 ? format(", one in each cube with sides of %.4g %s", how->spacing / u.meters, u.label)
+                            : std::string(", not thinned");
   }
   return out;
 }

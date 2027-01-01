@@ -1,4 +1,5 @@
 #pragma once
+#include "coordinates.hpp"
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -85,10 +86,12 @@ void recordForeignSteps(AuditTrail& trail, const std::string& folder);
 
 // A web page that needs no other files, made to be printed: what was checked, edits by hand, files, and every step.
 std::string auditReport(const AuditTrail& trail, const std::string& map, const std::vector<std::string>& problems,
-                        bool filesChecked);
+                        bool filesChecked, const LengthUnit& unit = LengthUnit{1, "m", "meters"});
+// A move that a step stores in meters, as text in this unit.
+std::string moveIn(const std::string& meters, const LengthUnit& unit);
 // .csv: the trail itself. Otherwise the web page.
 void exportTrail(const AuditTrail& trail, const std::string& map, const std::vector<std::string>& problems, bool filesChecked,
-                 const std::string& path);
+                 const std::string& path, const LengthUnit& unit = LengthUnit{1, "m", "meters"});
 
 std::string programVersion();  // with the source revision, if it is known
 

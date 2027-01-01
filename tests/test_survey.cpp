@@ -491,7 +491,7 @@ TEST(Report, StatesTheAsprsAccuracyOfEnoughCheckPoints) {
   EXPECT_TRUE(has(html, "off in the same direction") && has(html, "ΔH -0.020"));
   // The same words in feet, as the standard speaks of centimeters.
   m.units = Units::UsSurveyFeet;
-  EXPECT_TRUE(has(surveyReport(m, info), "RMSE<sub>H</sub> = 5.0 cm."));
+  EXPECT_TRUE(has(surveyReport(m, info), "RMSE<sub>H</sub> = 0.164 US ft."));  // the class stays in cm
   // One point far off is a mistake to be found first, in the map or in the survey.
   Map wrong = m;
   wrong.landmarks[7].surveyed->y() += 1;
@@ -660,7 +660,7 @@ TEST(Report, SaysHowThePointsWereRebuilt) {
             "The recording, read again and placed along the path: 3536 scans. Thinned to one measured point in each cube with "
             "sides of 0.050 m, the one measured from closest by");
   d.map.units = Units::UsSurveyFeet;
-  EXPECT_NE(points().find("sides of 0.164 US ft (0.05 m)"), std::string::npos) << points();
+  EXPECT_NE(points().find("sides of 0.164 US ft,"), std::string::npos) << points();
   d.map.rebuilt = RebuildRecord{0, false, 400, 3};
   EXPECT_EQ(
       points(),
