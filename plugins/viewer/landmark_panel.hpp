@@ -58,10 +58,12 @@ struct LandmarkEntry {
   QString name;
   std::optional<Eigen::Vector3d> surveyed;
   bool hasHeight = true;
+  std::optional<Units> units;  // stated for the numbers typed, which the map is then in
 };
 // Asks for a name and optional surveyed coordinates. Nothing if canceled. With `fixedName`, only
-// the coordinates can be changed. People see `unit`; the entry is in meters.
+// the coordinates can be changed. People see `unit`; the entry is in meters. With `mayState`, nothing has decided the
+// map's unit yet, and the person says which one they type in.
 std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Landmark>& existing, const Landmark* fixedName,
-                                         const LengthUnit& unit);
+                                         const LengthUnit& unit, bool mayState = false);
 
 }  // namespace lio_sam_offline

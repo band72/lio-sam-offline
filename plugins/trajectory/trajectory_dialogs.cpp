@@ -86,6 +86,7 @@ ReferenceDialog::ReferenceDialog(const QString& name, const Track& track, const 
     at_[i]->setDecimals(3);
     at_[i]->setSuffix(QString(" ") + shown.label);
     at_[i]->setValue(last.lever[i] / meters_);
+    lever_[i] = last.lever[i];
     at_[i]->setToolTip(
         "Which point on the vehicle the file gives the positions of, such as the GNSS antenna or the IMU, along the lidar's axes "
         "(x forward, y left, z up)");
@@ -97,7 +98,7 @@ ReferenceSettings ReferenceDialog::settings() const {
   ReferenceSettings s;
   if (!places_) s.file.epsg = epsg(), s.file.units = units();
   s.file.clock = Clock(clock_->currentData().toInt());
-  s.lever = Eigen::Vector3d{at_[0]->value(), at_[1]->value(), at_[2]->value()} * meters_;
+  for (int i = 0; i < 3; ++i) s.lever[i] = fromBox(at_[i]->value(), lever_[i], meters_, at_[i]->decimals());
   s.findOffset = find_->isChecked();
   s.timeOffset = s.findOffset ? 0 : offset_->value();
   return s;

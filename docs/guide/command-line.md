@@ -5,7 +5,7 @@
 ```text
 lio-sam-offline info BAG (--sensor MODEL | --config PARAMS.yaml)
 lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--units UNITS]
-lio-sam-offline rebuild MAP BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--spacing METERS] [--scans all|keyframes]
+lio-sam-offline rebuild MAP BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--spacing LENGTH] [--scans all|keyframes]
 lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC] [--units UNITS]
 lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
 lio-sam-offline move-to-control MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
@@ -23,7 +23,7 @@ lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gp
 lio-sam-offline export MAP --out FILE [--epsg CODE] [--only-z LOW,HIGH] [--without-z LOW,HIGH] [--units UNITS]
 lio-sam-offline export MAP --out PATH [--positions keyframes|scans|PER_SECOND] [--epsg CODE] [--units UNITS]
 lio-sam-offline compare MAP REFERENCE [--out DIFFERENCES.csv] [--fit yes] [REFERENCE OPTIONS]
-lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METERS] [REFERENCE OPTIONS]
+lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy LENGTH] [REFERENCE OPTIONS]
 lio-sam-offline convert TRAJECTORY --out PATH [--epsg CODE] [--units UNITS] [--clock CLOCK] [--accuracy-file FILE]
 lio-sam-offline audit MAP [--out TRAIL.html|.csv] [--recording BAG] [--file FILE] [--expect FINGERPRINT]
 lio-sam-offline seal MAP FILE... --out SIGNATURE.txt --surveyor NAME --psm NUMBER --description TEXT [--business TEXT]
@@ -38,7 +38,7 @@ lio-sam-viewer [MAP]
 |---|---|
 | `info` | Counts scans, IMU samples and GPS fixes. Quick way to check a recording and its settings |
 | `process` | Builds a map into a new or empty folder. Shows progress |
-| `rebuild` | Puts all points of a recording on the path of its map, as corrected: [Rebuild](editing.md#rebuild-from-the-recording). `--spacing` thins them, 0.05 m unless you say otherwise; 0 keeps every point |
+| `rebuild` | Puts all points of a recording on the path of its map, as corrected: [Rebuild](editing.md#rebuild-from-the-recording). `--spacing` thins them, to 0.05 m unless you say otherwise; 0 keeps every point |
 | `georeference` | Puts a map in real coordinates with [GPS](georeference.md) |
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
 | `move-to-control` | As [Best fit map](control-points.md#5-best-fit-map-the-last-step): shifts and turns the whole map onto the landmarks, without bending it, and lists what is left at each. Options as for `adjust` |
@@ -92,7 +92,7 @@ Each step writes a new folder or file and leaves its input as it was.
 
 | Option | Meaning |
 |---|---|
-| `--antenna X,Y,Z` | The point it describes, from the lidar, in meters: forward, left, up |
+| `--antenna X,Y,Z` | The point it describes, from the lidar, in the map's unit: forward, left, up |
 | `--time-offset SECONDS` | Added to its times. `auto` finds it by comparing the shapes |
 | `--clock` | `unix`, `gps` (since 1980), `gps-week` or `utc-week`, if the program guesses wrongly. Not used for files that say it themselves |
 | `--epsg CODE`, `--units UNITS` | Of its coordinates, if they are eastings and northings |
@@ -107,6 +107,7 @@ Each step writes a new folder or file and leaves its input as it was.
   and says why. For `convert`, and for exporting a path file, it is the unit written. See [Units](georeference.md#units).
 - With `--control` and no `--units`, the file is read in the map's unit, or in that of the `--epsg` system if that is not the
   map's system.
+- `LENGTH`, `--antenna`, `--self-box` and `--survey-accuracy` are in the map's unit: feet for a map in feet.
 - `process` and `rebuild` make maps in meters, as recordings are.
 - `convert --epsg` says which system the file is in; for files with latitudes and longitudes, which one you want.
 

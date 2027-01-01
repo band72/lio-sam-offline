@@ -83,6 +83,9 @@
 #include "settings_dialog.hpp"
 #include "export_dialog.hpp"
 #include "georeference_dialog.hpp"
+#include "landmark_panel.hpp"
+#include "path_panel.hpp"
+#include "node_panel.hpp"
 #include "../../tests/drive.hpp"
 #include "track_file.hpp"
 #include "track_graph.hpp"
@@ -2737,7 +2740,16 @@ class ViewerTest : public QObject {
     QVERIFY(!dialog->waiting() && !save->isEnabled());
     dialog->loadTargets(targets);
     QCOMPARE(table->rowCount(), 2);
-    QVERIFY(dialog->waiting() && table->currentRow() == 0 && !save->isEnabled());
+    // Nothing is taken from the map until the button is pressed.
+    auto* pick = dialog->findChild<QPushButton*>("lasPick");
+    auto* x = dialog->findChild<QLineEdit*>("lasSourceX");
+    auto* y = dialog->findChild<QLineEdit*>("lasSourceY");
+    auto* z = dialog->findChild<QLineEdit*>("lasSourceZ");
+    QVERIFY(pick && x && y && z);
+    QVERIFY(pick->isEnabled() && !dialog->waiting() && table->currentRow() == 0 && !save->isEnabled());
+    QVERIFY(x->text().isEmpty());
+    pick->click();
+    QVERIFY(dialog->waiting());
 
     Scene& s = w.scene();
     QVERIFY(QTest::qWaitForWindowExposed(&w));
@@ -2753,7 +2765,23 @@ class ViewerTest : public QObject {
     click(100, 200, 10);
     QCOMPARE(table->currentRow(), 1);
     click(140, 200, 11);
-    QVERIFY(!dialog->waiting());  // all are picked: a click is for looking again
+    QVERIFY(!dialog->waiting() && !pick->isChecked());  // all are picked: a click is for looking again
+    table->setCurrentCell(0, 0);                        // the boxes show the selected point
+    QCOMPARE(x->text(), QString("100.000"));
+    QCOMPARE(y->text(), QString("200.000"));
+    QCOMPARE(z->text(), QString("10.000"));
+    // Or type it. Enter keeps the dialog open and saves nothing.
+    QVERIFY(!x->isReadOnly());
+    x->selectAll();
+    QTest::keyClicks(x, "101");
+    QTest::keyClick(x, Qt::Key_Return);
+    QCOMPARE(table->item(0, 1)->text(), QString("101.000"));
+    QCOMPARE(table->currentRow(), 0);
+    QVERIFY(dialog->isVisible() && save->isEnabled());
+    x->selectAll();
+    QTest::keyClicks(x, "100");
+    QTest::keyClick(x, Qt::Key_Return);
+    QCOMPARE(table->item(0, 1)->text(), QString("100.000"));
     QVERIFY2(save->isEnabled(), qPrintable(dialog->findChild<QPlainTextEdit*>("lasReport")->toPlainText()));
     QVERIFY(dialog->findChild<QPlainTextEdit*>("lasReport")->toPlainText().contains("turned +90"));
 
@@ -3280,6 +3308,39 @@ class ViewerTest : public QObject {
     QCOMPARE(result(other, [&] { other.undo(); }), QString());
     QCOMPARE(other.map().epsg, 0);
     QVERIFY(other.findChild<QLabel*>("unitSource")->text().startsWith("meters"));
+  }
+  void aTypedControlPointStatesItsUnit() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QTimer::singleShot(50, &w, [] {
+      auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!d) return;
+      d->findChild<QComboBox*>()->setCurrentText("S1");
+      auto* units = d->findChild<QComboBox*>("landmarkUnits");
+      if (!units) return d->reject();
+      units->setCurrentIndex(1);
+      const auto fields = d->findChildren<QLineEdit*>();
+      for (auto* f : fields)
+        if (f->objectName().startsWith("surveyed")) f->setText("100");
+      d->accept();
+    });
+    const auto entry = askLandmark(&w, w.map().landmarks, nullptr, unitOf(Units::Meters, 0), true);
+    QVERIFY(entry && entry->units == Units::UsSurveyFeet);
+    QVERIFY(std::abs(entry->surveyed->x() - 100 * 1200.0 / 3937) < 1e-9);
+
+    QCOMPARE(result(w, [&] { w.addLandmark(0, entry->name, entry->surveyed, true, *entry->units); }), QString());
+    QVERIFY(w.map().units == Units::UsSurveyFeet);
+    QCOMPARE(result(w, [&] { w.undo(); }), QString());
+    QVERIFY(unitOf(w.map().units, 0).meters == 1);
+  }
+  void anUntouchedBlendKeepsItsMeters() {
+    NodePanel node;
+    node.setUnit(unitOf(Units::UsSurveyFeet, 0));
+    QCOMPARE(node.fade(), 10.0);
+    PathPanel path;
+    const double fade = path.fade(), over = path.smoothOver();
+    path.setUnit(unitOf(Units::UsSurveyFeet, 0));
+    QVERIFY(path.fade() == fade && path.smoothOver() == over);
   }
   void aSystemOrAMoveKeepsToItsUnit() {
     MainWindow w;

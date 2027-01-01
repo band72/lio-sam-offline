@@ -225,7 +225,7 @@ bool LandmarkPanel::placing() const { return place_->isEnabled() && place_->isCh
 void LandmarkPanel::stopPlacing() { place_->setChecked(false); }
 
 std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Landmark>& existing, const Landmark* fixedName,
-                                         const LengthUnit& unit) {
+                                         const LengthUnit& unit, bool mayState) {
   QDialog dialog(parent);
   dialog.setWindowTitle(fixedName ? "Edit landmark" : "Place landmark");
   auto* form = new QFormLayout(&dialog);
@@ -235,17 +235,29 @@ std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Land
   for (const auto& l : existing) name->addItem(QString::fromStdString(l.name));
   name->setToolTip("Choose an existing name if this is the same object seen again");
   form->addRow("Name", name);
+  QComboBox* units = nullptr;
+  if (mayState) {
+    units = new QComboBox;
+    units->setObjectName("landmarkUnits");
+    units->addItems({"meters", "US survey feet"});
+    units->setCurrentIndex(unit.meters == 1 ? 0 : 1);
+    units->setToolTip("Of the surveyed coordinates. The map is then in this unit");
+    form->addRow("Units", units);
+  }
+  LengthUnit typed = unit;
   QLineEdit* fields[3];
   const char* labels[] = {"Surveyed x (easting)", "Surveyed y (northing)", "Surveyed z (height)"};
+  const char* names[] = {"surveyedX", "surveyedY", "surveyedZ"};
   for (int i = 0; i < 3; ++i) {
     fields[i] = new QLineEdit;
     fields[i]->setPlaceholderText("optional");
+    fields[i]->setObjectName(names[i]);
     form->addRow(QString("%1, %2").arg(labels[i], unit.label), fields[i]);
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   form->addRow(buttons);
   const auto read = [&]() -> std::optional<LandmarkEntry> {  // nothing while the entry is incomplete
-    LandmarkEntry entry{name->currentText().trimmed(), {}, true};
+    LandmarkEntry entry{name->currentText().trimmed(), {}, true, {}};
     try {
       checkLandmarkName(entry.name.toStdString());
     } catch (const std::exception&) {
@@ -259,20 +271,28 @@ std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Land
       p[i] = fields[i]->text().trimmed().toDouble(&ok);
       if (!ok || !std::isfinite(p[i])) return std::nullopt;
     }
-    entry.surveyed = p * unit.meters;
+    entry.surveyed = p * typed.meters;
+    if (units) entry.units = units->currentIndex() == 0 ? Units::Meters : Units::UsSurveyFeet;
     return entry;
   };
   const auto fill = [&](const QString& chosen) {  // show what is already known about a landmark
     for (const auto& l : existing)
       if (l.surveyed && QString::fromStdString(l.name) == chosen.trimmed())
         for (int i = 0; i < 3; ++i)
-          fields[i]->setText(i < 2 || l.hasHeight ? QString::number((*l.surveyed)[i] / unit.meters, 'f', 4) : "");
+          fields[i]->setText(i < 2 || l.hasHeight ? QString::number((*l.surveyed)[i] / typed.meters, 'f', 4) : "");
   };
   const auto check = [&] { buttons->button(QDialogButtonBox::Ok)->setEnabled(read().has_value()); };
   QObject::connect(name, &QComboBox::currentTextChanged, &dialog, [&](const QString& t) { fill(t), check(); });
   for (auto* f : fields) QObject::connect(f, &QLineEdit::textChanged, &dialog, check);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  if (units)  // the numbers typed stay; what they count in changes
+    QObject::connect(units, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, [&](int index) {
+      typed = unitOf(index == 0 ? Units::Meters : Units::UsSurveyFeet, 0);
+      for (int i = 0; i < 3; ++i)
+        if (auto* label = qobject_cast<QLabel*>(form->labelForField(fields[i])))
+          label->setText(QString("%1, %2").arg(labels[i], typed.label));
+    });
   if (fixedName) {
     name->setCurrentText(QString::fromStdString(fixedName->name));
     name->setEnabled(false);

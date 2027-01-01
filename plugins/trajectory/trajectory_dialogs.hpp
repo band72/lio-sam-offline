@@ -34,6 +34,7 @@ class ReferenceDialog : public SystemDialog {
   QComboBox* clock_;
   QDoubleSpinBox *offset_, *at_[3];
   double meters_ = 1;  // in one of the lever numbers
+  Eigen::Vector3d lever_{0, 0, 0};
   QCheckBox* find_;
 };
 

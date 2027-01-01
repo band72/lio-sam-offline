@@ -49,8 +49,9 @@ In the viewer:
 
 1. Open the file, and choose **Tools → Localize LAS or LAZ file…**
 2. **Load coordinates…**: a CSV with `name,x,y,z[,use]` for each point, where it must be, in the file's own units.
-3. Click each point in the map, in the order of the list. With **Snap** on, a building corner or pole gives its foot, at ground
-   height. To pick one again, select its row; double-click it to look there.
+3. Press **Pick point on model** and click each point in the map, in the order of the list. Its x, y and z are filled in, and you can type them instead. With
+   **Snap** on, a building corner or pole gives its foot, at ground height. To pick one again, select its row and press the
+   button; double-click it to look there.
 4. Read what would be left at each point, then **Save new file…**. Beside it are written the report and the points that you
    clicked, as `…-picked.csv`.
 

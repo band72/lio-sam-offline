@@ -118,9 +118,9 @@ void NodePanel::show(int node, int nodes, const Eigen::Vector3d& place, const Le
 void NodePanel::setUnit(const LengthUnit& unit) {
   blend_->setText(QString("Blend (%1)").arg(unit.label));
   if (unit.meters == unit_) return;
-  const double by = unit_ / unit.meters, value = fade_->value() * by;
-  fade_->setRange(0, fade_->maximum() * by);
-  fade_->setValue(value);
+  fadeMeters_ = fade();  // what an untouched box gives back
+  fade_->setRange(0, fade_->maximum() * unit_ / unit.meters);
+  fade_->setValue(fadeMeters_ / unit.meters);
   for (int i = 0; i < 3; ++i) {  // until show() says where the node is
     labels_[i]->setText(QString("%1 (%2)").arg(QChar("XYZ"[i])).arg(unit.label));
     at_[i]->setValue(place_[i] / unit.meters);
@@ -145,6 +145,6 @@ void NodePanel::setUsable(bool usable) {
   for (auto* w : std::initializer_list<QWidget*>{move_, delete_, at_[0], at_[1], at_[2], fade_}) w->setEnabled(usable);
 }
 
-double NodePanel::fade() const { return fade_->value() * unit_; }
+double NodePanel::fade() const { return fromBox(fade_->value(), fadeMeters_, unit_, fade_->decimals()); }
 
 }  // namespace lio_sam_offline

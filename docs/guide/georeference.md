@@ -51,7 +51,8 @@ version opens in the unit saved with it.
 
 - **Everything follows it:** coordinates, dialogs and their fields, the settings, Measure, messages, reports and exports.
 - **Still in meters:** settings files and the files in a map folder; SBET, TUM, KML and GeoJSON heights; the names of the ASPRS
-  accuracy classes, which are in centimeters; and `summary.csv` of the certifying map, whose column names say `cm`.
+  accuracy classes, which are in centimeters; and the audit trail as CSV, whose column names end in `_m`. In `summary.csv` of
+  the certifying map, the columns ending in `_cm` stay, and the last ones give the errors in each map's unit.
 - **LAS files say which unit they use.** A system converted to its other unit keeps its name with "in US survey feet" or "in
   meters" added, and has no EPSG code, because it is no longer the standard one.
 - On the command line, `--units` says what is in the files you give, such as `--control`. It does not convert a map.

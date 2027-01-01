@@ -38,6 +38,7 @@ class GeoreferenceDialog : public SystemDialog {
  private:
   QDoubleSpinBox* at_[3];
   double meters_ = 1;  // in one of the numbers shown
+  Eigen::Vector3d start_{0, 0, 0};
 };
 
 }  // namespace lio_sam_offline

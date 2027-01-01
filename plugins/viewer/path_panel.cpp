@@ -94,11 +94,14 @@ void PathPanel::setState(bool usable, bool selected, bool flat, const QString& i
 void PathPanel::setUnit(const LengthUnit& unit) {
   if (unit.meters == unit_.meters) return;
   const double by = unit_.meters / unit.meters;
+  fadeMeters_ = fade(), overMeters_ = smoothOver();  // what an untouched box gives back
   for (auto* box : {shift_[0], shift_[1], shift_[2], fade_, smoothOver_}) {
     const double value = box->value() * by, least = box->minimum() * by, most = box->maximum() * by;
     box->setRange(least, most);
     box->setValue(value);
   }
+  fade_->setValue(fadeMeters_ / unit.meters);
+  smoothOver_->setValue(overMeters_ / unit.meters);
   const char* names[] = {"X", "Y", "Z", "Blend", "Over"};
   for (int i = 0; i < 5; ++i) lengths_[i]->setText(QString("%1 (%2)").arg(names[i], unit.label));
   unit_ = unit;
@@ -120,7 +123,7 @@ PathChange PathPanel::change() const {
   return c;
 }
 
-double PathPanel::fade() const { return fade_->value() * unit_.meters; }
-double PathPanel::smoothOver() const { return smoothOver_->value() * unit_.meters; }
+double PathPanel::fade() const { return fromBox(fade_->value(), fadeMeters_, unit_.meters, fade_->decimals()); }
+double PathPanel::smoothOver() const { return fromBox(smoothOver_->value(), overMeters_, unit_.meters, smoothOver_->decimals()); }
 
 }  // namespace lio_sam_offline

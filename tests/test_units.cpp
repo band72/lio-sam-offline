@@ -250,6 +250,55 @@ TEST(Units, FeetReportsSayNoMeters) {
   EXPECT_FALSE(saysMeters(page)) << page;
 }
 
+TEST(Units, ANumberLeftAloneKeepsItsMeters) {
+  const double foot = 1200.0 / 3937;
+  EXPECT_EQ(fromBox(16.4, 5, foot, 1), 5);  // 5 m shows as 16.4 US ft
+  EXPECT_DOUBLE_EQ(fromBox(20, 5, foot, 1), 20 * foot);
+}
+
+TEST(UnitsCommandLine, TypedLengthsAreInTheMapsUnit) {
+  const auto dir = std::filesystem::temp_directory_path() / "lio_units_cli3";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const auto at = [&](const char* name) { return "\"" + (dir / name).string() + "\""; };
+  Map map;
+  map.units = Units::UsSurveyFeet;
+  map.cloud.reset(new MapCloud);
+  pcl::PointXYZI near;
+  near.x = 2, near.y = 0, near.z = 0;  // 6.6 US ft from the scanner
+  map.cloud->push_back(near);
+  near.x = near.y = 50;
+  map.cloud->push_back(near);
+  map.trajectory.resize(3);
+  for (int k = 0; k < 3; ++k) map.trajectory[k].position = {30.0 * k, 0, 0}, map.trajectory[k].time = k;
+  map.sizes = {{2, 0}, {0, 0}, {0, 0}};
+  map.epsg = 2249, map.origin = Eigen::Vector3d(775000, 2960000, 0) * (1200.0 / 3937);
+  saveMap(map, (dir / "map").string());
+  std::string said;
+
+  EXPECT_EQ(run("clean " + at("map") + " --self-box -7,7,-7,7,-7,7 --moving no --out " + at("c"), said), 0) << said;
+  EXPECT_NE(said.find("removed 1 of 2"), std::string::npos) << said;
+  EXPECT_EQ(run("clean " + at("map") + " --self-box -3,3,-3,3,-3,3 --moving no --out " + at("d"), said), 0) << said;
+  EXPECT_NE(said.find("removed 0 of 2"), std::string::npos) << said;
+
+  std::ofstream(dir / "ref.csv") << "time,x,y,z\n0,775000,2960000,0\n1,775098.425,2960000,0\n2,775196.85,2960000,0\n";
+  EXPECT_EQ(run("compare " + at("map") + " " + at("ref.csv") + " --clock unix --epsg 2249 --antenna 0,0,10", said), 0) << said;
+  EXPECT_NE(said.find("10.000"), std::string::npos) << said;
+  EXPECT_EQ(said.find("32.808"), std::string::npos) << said;
+
+  map.landmarks = {{"A", {{0, {0, 0, 0}}}, {}}};
+  map.landmarks[0].surveyed = *map.origin, map.landmarks[0].check = true;
+  map.landmarks[0].horizontal = map.landmarks[0].vertical = false;
+  saveMap(map, (dir / "checked").string());
+  EXPECT_EQ(run("report " + at("checked") + " --out " + at("r.html") + " --survey-accuracy 1,2", said), 0) << said;
+  std::stringstream page;
+  page << std::ifstream(dir / "r.html").rdbuf();
+  const auto where = page.str().find("own survey is included");
+  ASSERT_NE(where, std::string::npos);
+  EXPECT_NE(page.str().substr(where, 120).find("1.000 US ft"), std::string::npos) << page.str().substr(where, 120);
+  std::filesystem::remove_all(dir);
+}
+
 TEST(Units, FeetSurveyReportStatesTheMethodInFeet) {
   Map map;
   map.units = Units::UsSurveyFeet;

@@ -59,13 +59,16 @@ GeoreferenceDialog::GeoreferenceDialog(int epsg, Units units, const std::optiona
     at_[i]->setDecimals(3);
     at_[i]->setSuffix(QString(" ") + unit.label);
     at_[i]->setValue(antenna[i] / meters_);
+    start_[i] = antenna[i];
     at_[i]->setToolTip("Along the lidar's axes. Without it, heights are off by the antenna's height above the lidar.");
     form_->insertRow(form_->rowCount() - 1, labels[i], at_[i]);
   }
 }
 
 Eigen::Vector3d GeoreferenceDialog::antenna() const {
-  return Eigen::Vector3d{at_[0]->value(), at_[1]->value(), at_[2]->value()} * meters_;
+  Eigen::Vector3d out;
+  for (int i = 0; i < 3; ++i) out[i] = fromBox(at_[i]->value(), start_[i], meters_, at_[i]->decimals());
+  return out;
 }
 
 }  // namespace lio_sam_offline

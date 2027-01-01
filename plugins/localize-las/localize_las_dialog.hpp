@@ -9,6 +9,8 @@
 #include "localize_las.hpp"
 
 class QCheckBox;
+class QGroupBox;
+class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QTableWidget;
@@ -33,15 +35,22 @@ class LasLocalizeDialog : public QDialog {
   void loadAsked();
   void saveAsked();
   void lookAsked(Eigen::Vector3d full);
+  void pickAsked();  // the next clicks in the map are for points: other tools stand aside
 
  private:
   void refresh();
+  void setSource(int row, const Eigen::Vector3d& full);
+  void typed();       // a source point by hand
+  void showSource();  // of the current row, in the panel
 
   QString las_, targetsPath_;
   LasFrame frame_;
   std::vector<Landmark> targets_, picked_;  // in meters
   QTableWidget* table_;
   QCheckBox* scale_;
+  QGroupBox* source_;
+  QPushButton* pick_;
+  QLineEdit* at_[3];
   QPlainTextEdit* report_;
   QPushButton* save_;
 };

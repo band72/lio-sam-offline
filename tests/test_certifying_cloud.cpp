@@ -209,6 +209,8 @@ TEST(CertifyingCloud, ChecksASubmittalOfTilesInFeet) {
   EXPECT_NE(report.find("height only"), std::string::npos);
   EXPECT_EQ(report.find("Horizontal Positional Accuracy Class"), std::string::npos);
   EXPECT_NE(contents(out.path / "r" / "summary.csv").find("(height only)"), std::string::npos);
+  EXPECT_NE(contents(out.path / "r" / "summary.csv").find(",US survey feet,,0.100"), std::string::npos)
+      << contents(out.path / "r" / "summary.csv");
 }
 
 TEST(CertifyingCloud, SaysWhyACloudCannotBeUsed) {

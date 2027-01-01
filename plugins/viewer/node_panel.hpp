@@ -44,6 +44,7 @@ class NodePanel : public QWidget {
   double shown_[3] = {0, 0, 0};
   QLabel* blend_;
   double unit_ = 1;
+  double fadeMeters_ = 10;
 };
 
 }  // namespace lio_sam_offline

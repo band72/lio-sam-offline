@@ -1457,12 +1457,13 @@ void setPosition(Landmark& l, const std::optional<Eigen::Vector3d>& surveyed, bo
 }  // namespace
 
 void MainWindow::addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
-                             bool hasHeight) {
-  placeLandmark([&] { return sightingOf(map_, point); }, name, surveyed, hasHeight);
+                             bool hasHeight, Units stated) {
+  placeLandmark([&] { return sightingOf(map_, point); }, name, surveyed, hasHeight, stated);
 }
 
 void MainWindow::placeLandmark(const std::function<Sighting()>& where, const QString& name,
-                               const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight) {
+                               const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight, Units stated) {
+  bool done = false;
   changeLandmarks([&](std::vector<Landmark>& all) {
     const std::string n = name.trimmed().toStdString();
     checkLandmarkName(n);
@@ -1472,15 +1473,27 @@ void MainWindow::placeLandmark(const std::function<Sighting()>& where, const QSt
     l->seen.push_back(seen);
     if (surveyed) setPosition(*l, surveyed, hasHeight);
     l->used = false;
+    done = true;
   });
+  if (done && surveyed && stated != Units::System) useUnits(stated);
 }
 
-void MainWindow::setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight) {
+void MainWindow::setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight, Units stated) {
+  bool done = false;
   changeLandmarks([&](std::vector<Landmark>& all) {
     setPosition(all.at(landmark), surveyed, hasHeight);
     all.at(landmark).used = false;
+    done = true;
   });
+  if (done && surveyed && stated != Units::System) useUnits(stated);
 }
+bool MainWindow::mayStateUnit(int landmark) const {
+  if (map_.las || map_.epsg != 0) return false;
+  for (std::size_t i = 0; i < map_.landmarks.size(); ++i)
+    if (int(i) != landmark && map_.landmarks[i].surveyed) return false;
+  return true;
+}
+
 void MainWindow::setCorrections(int landmark, bool horizontal, bool height) {
   changeLandmarks([&](std::vector<Landmark>& all) { lio_sam_offline::setCorrections(all.at(landmark), horizontal, height); });
 }
@@ -2164,15 +2177,16 @@ void MainWindow::clicked(int x, int y) {
     statusBar()->showMessage("No map point there: click directly on a point, or zoom in");
     return;
   }
-  const auto entry = askLandmark(this, map_.landmarks, nullptr, unit());
+  const auto entry = askLandmark(this, map_.landmarks, nullptr, unit(), mayStateUnit(-1));
   if (!entry) return;
-  if (!object) return addLandmark(*point, entry->name, entry->surveyed, entry->hasHeight);
-  placeLandmark([&] { return object->seen; }, entry->name, entry->surveyed, entry->hasHeight);
+  const Units stated = entry->units.value_or(Units::System);
+  if (!object) return addLandmark(*point, entry->name, entry->surveyed, entry->hasHeight, stated);
+  placeLandmark([&] { return object->seen; }, entry->name, entry->surveyed, entry->hasHeight, stated);
 }
 
 void MainWindow::editLandmark(int landmark) {
-  if (const auto entry = askLandmark(this, map_.landmarks, &map_.landmarks.at(landmark), unit()))
-    setSurveyed(landmark, entry->surveyed, entry->hasHeight);
+  if (const auto entry = askLandmark(this, map_.landmarks, &map_.landmarks.at(landmark), unit(), mayStateUnit(landmark)))
+    setSurveyed(landmark, entry->surveyed, entry->hasHeight, entry->units.value_or(Units::System));
 }
 
 bool MainWindow::mayDiscard(bool landmarksStay) {
@@ -2479,7 +2493,9 @@ void MainWindow::chooseReport() {
   if (dialog.exec() != QDialog::Accepted) return;
   ReportDetails details;
   for (std::size_t i = 0; i < edits.size(); ++i) details.*(fields[i].second) = edits[i]->text().trimmed().toStdString();
-  for (std::size_t i = 0; i < accuracies.size(); ++i) details.*(surveys[i].second) = accuracies[i]->value() * unit().meters;
+  for (std::size_t i = 0; i < accuracies.size(); ++i)
+    details.*(surveys[i].second) =
+        fromBox(accuracies[i]->value(), details_.*(surveys[i].second), unit().meters, accuracies[i]->decimals());
   QFileDialog file(this, "Save survey report", "survey-report.html", "Web page (*.html)");
   file.setAcceptMode(QFileDialog::AcceptSave);
   file.setDefaultSuffix("html");

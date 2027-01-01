@@ -104,8 +104,10 @@ class MainWindow : public QMainWindow {
 
   // Places a landmark at a map point. An existing name gains another sighting.
   // Without `hasHeight`, only x and y of `surveyed` count.
-  void addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
-  void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
+  void addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true,
+                   Units stated = Units::System);
+  void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true,
+                   Units stated = Units::System);
   void setCheck(int landmark, bool check);                          // Adjust ignores check points
   void setCorrections(int landmark, bool horizontal, bool height);  // what Adjust corrects there; neither: a check point
   void removeLandmark(int landmark);
@@ -254,7 +256,9 @@ class MainWindow : public QMainWindow {
   bool pickingLasPoint() const;
   void pickLasPoint(int x, int y);
   void placeLandmark(const std::function<Sighting()>& seen, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
-                     bool hasHeight);
+                     bool hasHeight, Units stated);
+  // Whether typing this landmark's coordinates (-1: a new one) also says the map's unit: nothing else has.
+  bool mayStateUnit(int landmark) const;
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});

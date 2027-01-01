@@ -44,6 +44,12 @@ std::string cm(double meters) {
 }
 
 // A measured length, with its unit: centimeters for a map in meters, as the standards write them.
+std::string inUnit(double meters, const LengthUnit& unit) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.3f", meters / unit.meters);
+  return text;
+}
+
 std::string measured(double meters, const LengthUnit& unit) {
   if (unit.meters == 1) return cm(meters) + " cm";
   char text[32];
@@ -199,14 +205,15 @@ std::string summaryCsv(const Summary& summary) {
     const bool flat = v.check.horizontals > 0, up = v.check.heights > 0;
     out += name + "," + resultOf(r) + ",";
     if (r.failed()) {
-      out += ",,,,,,,,,\n";
+      out += ",,,,,,,,,,,,\n";
       continue;
     }
     std::string result = std::to_string(v.check.points) + "," + std::to_string(v.unmeasured) + "," +
                          (flat ? cm(v.check.horizontal) : "") + "," + (up ? cm(v.check.height) : "") + "," +
                          (v.classH ? std::to_string(*v.classH) : "") + "," + (v.classV ? std::to_string(*v.classV) : "") + "," +
                          (flat ? cm(v.nssdaH) : "") + "," + (up ? cm(v.nssdaV) : "") + "," + std::to_string(missing(r)) + "," +
-                         std::to_string(v.deficiencies.size());
+                         std::to_string(v.deficiencies.size()) + "," + r.unit.name + "," +
+                         (flat ? inUnit(v.check.horizontal, r.unit) : "") + "," + (up ? inUnit(v.check.height, r.unit) : "");
     out += result + "\n";
   }
   return out;

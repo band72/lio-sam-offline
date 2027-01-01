@@ -38,6 +38,7 @@ class PathPanel : public QWidget {
   QLabel* info_;
   QLabel* lengths_[5];  // the names of the shifts, the blend and the smoothing length
   LengthUnit unit_{1, "m", "meters"};
+  double fadeMeters_ = -1, overMeters_ = -1;  // before the unit was last changed; -1: never
 };
 
 }  // namespace lio_sam_offline

@@ -477,7 +477,7 @@ TEST(MoveToControl, SaysWhatIsMissing) {
   loop.mark(Loop::kLap);  // the same place again
   EXPECT_NE(moveRefusal(loop.map).find("more than 1 m apart"), std::string::npos);
   loop.map.units = Units::UsSurveyFeet;
-  EXPECT_NE(moveRefusal(loop.map).find("more than 3.3 US ft apart"), std::string::npos) << moveRefusal(loop.map);
+  EXPECT_NE(moveRefusal(loop.map).find("more than 3.28 US ft apart"), std::string::npos) << moveRefusal(loop.map);
   loop.map.units = Units::System;
   loop.mark(40);
   Map placed = moveToControl(loop.map).map;

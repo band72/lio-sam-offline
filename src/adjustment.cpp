@@ -122,7 +122,7 @@ gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vecto
 }
 
 // kMinimumSpread, as it is said in the map's unit.
-const char* oneMeterIn(const Map& map) { return unitOf(map.units, map.epsg).meters == 1 ? "1 m" : "3.3 US ft"; }
+const char* oneMeterIn(const Map& map) { return unitOf(map.units, map.epsg).meters == 1 ? "1 m" : "3.28 US ft"; }
 
 double spread(const std::vector<Vector3d>& points) {
   double widest = 0;
