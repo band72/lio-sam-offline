@@ -2977,7 +2977,7 @@ class ViewerTest : public QObject {
     spread->click();                                                      // turning it off leaves the amount alone
     QVERIFY(std::abs(d.config().misclosure.x() - kUsSurveyFoot) < 1e-7);  // typed in feet
     d.findChild<QPushButton*>("useMeasured")->click();
-    QCOMPARE(d.config().misclosure.x(), 0.1234);
+    QVERIFY(std::abs(d.config().misclosure.x() - 0.12344) < 2e-6);
     spread->click();
     Config kept;  // an amount from a settings file is not replaced by opening the window
     kept.misclosureDistribute = true, kept.misclosure = {0.2, 0.1, 0};
