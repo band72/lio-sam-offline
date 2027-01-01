@@ -2,10 +2,14 @@
 
 [Guide](README.md) · Before: [Sensors](sensors.md) · Next: [The viewer](viewer.md)
 
-In the viewer, import a bag and choose a group from the **Settings** menu. It opens the settings on that page, in the
-[map's units](georeference.md#units). Changes apply to the next **Run**, not to a map already made. Point at a
-field for an explanation and its name in the settings file.
+In the viewer, choose a group from the **Settings** menu. It opens the settings on that page, in the
+[map's units](georeference.md#units). The menu is always open, also before a bag is imported and while a run is going on.
+Changes apply to the next **Run**, not to a map already made or being made. Point at a field for an explanation and its name in
+the settings file.
 
+- Before a bag is imported, changes are kept until you import one. Importing sets the settings from the sensor model or settings
+  file you choose there, so to import with yours, **Save as…** a settings file and choose it.
+- During a run, the topics and the sensor cannot be changed: they need the bag read again.
 - **Restore** goes back to the settings the bag was imported with.
 - **Load…** and **Save as…** read and write a settings file. Changes are lost when you close the viewer unless you save them.
 - A value that cannot work is named at the bottom, and **OK** stays off until it is fixed.

@@ -23,7 +23,7 @@
 | **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor), the [path shift](#path-shift); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
 | **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Undo, [measuring](#measuring), [snap](#snap), [SLAM warnings](#slam-warnings), [Clean map](#clean-map), [Survey steps](#survey-steps), Adjust map, Best fit map, [Georeference](georeference.md), and correcting the path to a reference |
-| **Settings** | One line for each group of [settings](settings.md): Mapping, Units, Loop closure, Lidar, IMU, GPS and Limits. All but [Units](georeference.md#units) need an imported bag |
+| **Settings** | One line for each group of [settings](settings.md): Mapping, Units, Loop closure, Lidar, IMU, GPS and Limits. Always open, also before a recording is imported and during a run: changes are kept for the next run |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
 
 A gray line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;

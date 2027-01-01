@@ -3177,7 +3177,13 @@ class ViewerTest : public QObject {
 
   void runUsesChangedSettings() {
     MainWindow w;
-    QVERIFY(!enabled(w, "settings_mapping"));
+    // Before there is a recording, the settings can be read and changed, and are kept.
+    QVERIFY(enabled(w, "settings_mapping"));
+    Config early = w.config();
+    early.surroundingkeyframeAddingDistThreshold = 2.0f;
+    QCOMPARE(result(w, [&] { w.setConfig(early); }), QString());
+    QCOMPARE(w.config().surroundingkeyframeAddingDistThreshold, 2.0f);
+    QVERIFY(w.statusBar()->currentMessage().contains("Save"));
     importBox(w);
     QVERIFY(enabled(w, "settings_mapping"));
     Config c = w.config();
@@ -3374,7 +3380,7 @@ class ViewerTest : public QObject {
   void settingsMenuOpensEachPage() {
     MainWindow w;
     const char* others[] = {"mapping", "loop", "lidar", "imu", "gps", "limits"};
-    for (const char* page : others) QVERIFY(!enabled(w, (std::string("settings_") + page).c_str()));
+    for (const char* page : others) QVERIFY(enabled(w, (std::string("settings_") + page).c_str()));  // also without a rosbag
     QVERIFY(enabled(w, "settings_units"));
     // Units says what the map is in, and needs no rosbag.
     QString said;
@@ -3385,7 +3391,6 @@ class ViewerTest : public QObject {
     QTimer::singleShot(0, this, read);
     w.findChild<QAction*>("settings_units")->trigger();
     QTRY_VERIFY2(said.contains("meters, as the recording is"), qPrintable(said));
-    importBox(w);
     QString page;
     const auto look = [&] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -3394,6 +3399,10 @@ class ViewerTest : public QObject {
       page = tabs->tabText(tabs->currentIndex());
       dialog->reject();
     };
+    QTimer::singleShot(0, this, look);
+    w.findChild<QAction*>("settings_imu")->trigger();  // before a recording is imported
+    QTRY_COMPARE(page, QString("IMU"));
+    importBox(w);
     QTimer::singleShot(0, this, look);
     w.findChild<QAction*>("settings_gps")->trigger();
     QTRY_COMPARE(page, QString("GPS"));

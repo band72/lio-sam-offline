@@ -260,7 +260,8 @@ MainWindow::MainWindow() {
   localizeLas_ = action("localizeLas", "Localize LAS or LAZ file…", &MainWindow::chooseLocalizeLas);
   localizeLas_->setToolTip("Click points of the open file, give their coordinates, and save a new file");
 
-  // One line for each group: all but Units open the settings window there, which needs an imported rosbag.
+  // One line for each group: all but Units open the settings window there. Always: without a recording, or during a run, they
+  // are kept for the next one.
   for (const auto& [name, page] :
        {std::pair{"mapping", "Mapping"}, std::pair{"units", "Units"}, std::pair{"loop", "Loop closure"},
         std::pair{"lidar", "Lidar"}, std::pair{"imu", "IMU"}, std::pair{"gps", "GPS"}, std::pair{"limits", "Limits"}}) {
@@ -270,7 +271,6 @@ MainWindow::MainWindow() {
     connect(a, &QAction::triggered, this, [this, units, title = QString(page)] { units ? showUnits() : chooseSettings(title); });
     a->setToolTip(units ? "The unit of the map and where it comes from" : "Change how the next Run builds the map");
     settings_.push_back(a);
-    if (!units) a->setEnabled(false);
   }
   undoAction_ = action("undo", "Undo", &MainWindow::undo);
   cleanAction_ = action("cleanMap", "Clean map", &MainWindow::cleanTheMap);
@@ -704,7 +704,6 @@ void MainWindow::importWith(const QString& bag, std::function<Config()> settings
 }
 
 void MainWindow::setConfig(const Config& config) {
-  if (busy_ || !bag_) return;
   try {
     checkConfig(config);
   } catch (const std::exception& e) {
@@ -717,10 +716,20 @@ void MainWindow::setConfig(const Config& config) {
   const QString message = unitOf(config.units, 0).meters != 1
                               ? "Settings changed. The units are not used: a rosbag map is in meters."
                               : "Settings changed: Run uses them. Save them in Settings to use them again.";
-  if (config.pointCloudTopic != config_.pointCloudTopic || config.imuTopic != config_.imuTopic || config.sensor != config_.sensor)
-    return importWith(bagPath_, [used] { return used; }, message);
+  const bool reread =
+      config.pointCloudTopic != config_.pointCloudTopic || config.imuTopic != config_.imuTopic || config.sensor != config_.sensor;
+  if (bag_ && reread && busy_) {  // the recording is read again with them, which must wait
+    const QString why = "Settings not changed: the topics and the sensor can be changed once the work going on is done.";
+    statusBar()->showMessage(why);
+    emit failed(why);
+    return;
+  }
+  if (bag_ && reread) return importWith(bagPath_, [used] { return used; }, message);
   config_ = used;
-  statusBar()->showMessage(message);
+  // Importing takes them from the sensor model or settings file chosen there.
+  statusBar()->showMessage(bag_ ? message
+                                : "Settings kept. Importing a recording sets them from its sensor model or settings file: to "
+                                  "import with these, Save them in Settings and choose that file.");
   emit finished();
 }
 
@@ -2292,8 +2301,6 @@ void MainWindow::updateControls() {
   sealAction_->setEnabled(!busy_), checkSealAction_->setEnabled(!busy_);
   run_->setEnabled(run_state_ || (!busy_ && bag_));
   run_->setText(run_state_ ? "Stop" : "Run");
-  for (auto* a : settings_)
-    if (a->objectName() != "settings_units") a->setEnabled(!busy_ && bag_);
   rebuild_->setEnabled(!busy_ && !map_.trajectory.empty());
   unitSource_->setText(QString::fromStdString(describeUnit(map_)));
   followUnit();
