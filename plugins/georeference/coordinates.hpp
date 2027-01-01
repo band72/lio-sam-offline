@@ -29,6 +29,8 @@ struct LengthUnit {
   const char* name;
 };
 LengthUnit unitOf(Units units, int epsg);  // `epsg` 0: none
+// The meters behind a box that shows a length in a unit of `meters`: exactly `stored` while its number is untouched.
+double fromBox(double shown, double stored, double meters, int decimals);
 
 // What a system given as WKT or "EPSG:code" counts in: meters in one of its units. Nothing if it cannot be understood.
 struct SystemUnits {

@@ -1,5 +1,7 @@
 #include "merge.hpp"
 
+#include "map_unit.hpp"
+
 #include <pcl/common/transforms.h>
 #include <pcl/filters/voxel_grid.h>
 #include <pcl/kdtree/kdtree_flann.h>
@@ -159,6 +161,11 @@ Merged mergeMaps(const Map& a, const Map& b) {
       same->horizontal = l.horizontal, same->vertical = l.vertical;
     }
   }
+  // The unit follows the control: the first map's, or else the second's.
+  if (!hasControl(a) && hasControl(b))
+    map.units = b.units;
+  else if (!hasControl(a) && !a.epsg && b.epsg)
+    map.units = unitsOfSystem(b.epsg);
   if (!map.epsg) map.epsg = b.epsg;
   // What was said of one run does not hold of both.
   map.unadjusted.clear(), map.accuracy.clear();

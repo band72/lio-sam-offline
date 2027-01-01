@@ -32,8 +32,8 @@ class MeasurePanel : public QWidget {
   void point(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
 
   void setSnaps(bool on);  // only what the switch shows
-  LengthUnit unit() const;
-  void setFeet(bool feet);
+  LengthUnit unit() const { return unit_; }
+  void setUnit(const LengthUnit& unit);  // the map's
   // What to add for full coordinates; nothing if the map is not in survey coordinates, so that it has no north.
   void setOrigin(const std::optional<Eigen::Vector3d>& origin);
   QString table() const;  // see measurementTable()
@@ -53,7 +53,8 @@ class MeasurePanel : public QWidget {
   std::optional<Eigen::Vector3d> origin_;
   std::optional<double> cursorHeight_;
   bool solid_ = false;
-  QComboBox *kind_, *unit_;
+  QComboBox* kind_;
+  LengthUnit unit_{1, "m", "meters"};
   QCheckBox* snap_;
   QLabel *now_, *hint_;
   QTableWidget* list_;

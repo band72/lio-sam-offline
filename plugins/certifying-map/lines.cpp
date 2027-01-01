@@ -281,7 +281,8 @@ void writeLines(const std::vector<Segment>& lines, const Eigen::Vector3d& origin
   std::ofstream out(path, std::ios::binary);
   out << "ply\nformat ascii 1.0\ncomment 3D edges and lines, in " << unit.name << "\n";
   if (epsg != 0) out << "comment EPSG " << epsg << "\n";
-  out << "comment kind: 0 wall foot, 1 wall top as scanned, 2 corner, 3 pole, 4 0.5 m grid on a scanned wall (not an edge)\n"
+  out << "comment kind: 0 wall foot, 1 wall top as scanned, 2 corner, 3 pole, 4 grid "
+      << (unit.meters == 1 ? "0.5 m" : "1.64 US ft") << " apart on a scanned wall (not an edge)\n"
       << "element vertex " << 2 * lines.size() << "\nproperty double x\nproperty double y\nproperty double z\n"
       << "element edge " << lines.size() << "\nproperty int vertex1\nproperty int vertex2\nproperty uchar kind\nend_header\n";
   for (const auto& s : lines)

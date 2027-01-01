@@ -359,9 +359,11 @@ std::vector<Finding> checkPath(const Map& map) {
 }
 
 std::string describe(const Corrected& c) {
+  const LengthUnit u = unitOf(c.map.units, c.map.epsg);
   return "The path was bent toward the reference: " + std::to_string(c.used) + " of its positions used, " +
          std::to_string(c.rejected) + " that contradicted the rest left out" +
-         format(". Its accuracy was taken as %.4f m, and the path moved by at most %.4f m", c.sigma, c.largestMove);
+         format(". Its accuracy was taken as %.4f %s, and the path moved by at most %.4f %s", c.sigma / u.meters, u.label,
+                c.largestMove / u.meters, u.label);
 }
 
 }  // namespace lio_sam_offline

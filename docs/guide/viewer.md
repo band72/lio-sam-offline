@@ -23,7 +23,7 @@
 | **View** | Top, Side, Perspective, FPV, the [trajectory editor](#trajectory-editor), the [path shift](#path-shift); layers, panels, full screen (F11) |
 | **Export** | The map, trajectory, landmarks, control and lead lines, errors, and the [survey report](report.md) |
 | **Tools** | Run, [Rebuild from recording](editing.md#rebuild-from-the-recording), Undo, [measuring](#measuring), [snap](#snap), [SLAM warnings](#slam-warnings), [Clean map](#clean-map), [Survey steps](#survey-steps), Adjust map, Best fit map, [Georeference](georeference.md), and correcting the path to a reference |
-| **Settings…** | Opens [Settings](settings.md) straight from the menu bar, once a bag is imported |
+| **Settings** | One line for each group of [settings](settings.md): Mapping, Units, Loop closure, Lidar, IMU, GPS and Limits. All but [Units](georeference.md#units) need an imported bag |
 | **Help** | This guide, also without the internet: the [step-by-step guide](step-by-step.md) (F1), every page by subject, mouse and keys, and the version |
 
 A gray line needs something that is not there yet, such as a map or a selection. The help window has a search field above its contents;
@@ -109,7 +109,7 @@ heights do not count. For heights and slopes, use [Measure in 3D](#measuring-in-
 | **Path** | A route, a fence or a cable with bends | Click along it. Click the last place again, or press Enter, to end |
 | **Area** | A roof, a yard or a parking area, and the length around it | Click the corners. Click the first one again, or press Enter, to close |
 
-- **Meters or feet:** choose under **In**, also afterward. It changes only what this tool shows, never the map. Feet are US survey feet;
+- **Meters or feet:** those of the [map](georeference.md#units). Feet are US survey feet;
   over 100 m international feet differ by 0.2 mm. Large areas are also given in hectares or acres.
 - **Snap** is on at first, see [below](#snap). Turn it off to measure from exactly where you click.
 - **Zoom in before you click** when things stand close together. Drag still moves the view.

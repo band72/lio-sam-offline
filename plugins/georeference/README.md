@@ -12,6 +12,8 @@ Puts maps in real coordinates: coordinate systems, units, and fitting a map to G
 How to use it: [docs/guide/georeference.md](../../docs/guide/georeference.md).
 
 ## Units
+Which unit a map is in is decided by its source: see [units](../units/README.md).
+
 Everything inside the program and in map folders is in meters, also for systems in feet: `toGrid()` returns meters, and
 `Map::origin` is in meters. `Map::units` says what people and other programs see. Convert with `unitOf()` only where numbers
 are shown, typed, read or written.

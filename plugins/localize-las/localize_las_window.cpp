@@ -39,6 +39,11 @@ void MainWindow::chooseLocalizeLas() {
     scene_.zoomTo(full - *map_.origin);
     redraw();
   });
+  connect(lasLocalize_, &LasLocalizeDialog::pickAsked, this, [this] {
+    setMeasuring(false);
+    setDrawingArea(false);
+    statusBar()->showMessage("Click the point in the map. With Snap on, a building corner or pole gives its foot");
+  });
   lasLocalize_->show();
 }
 

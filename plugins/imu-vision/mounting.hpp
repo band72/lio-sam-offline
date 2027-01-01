@@ -21,8 +21,8 @@ std::string directionOf(const Eigen::Vector3d& v);
 // "x forward, y left, z up" for the axes in the columns.
 std::string axesInWords(const Eigen::Matrix3d& axes);
 
-// "0.03 m left, 0.04 m down" from the lidar, or "at the lidar".
-std::string positionInWords(const Eigen::Vector3d& position);
+// "0.03 m left, 0.04 m down" from the lidar, or "at the lidar". `meters` in one of the unit `label`.
+std::string positionInWords(const Eigen::Vector3d& position, double meters = 1, const char* label = "m");
 
 // The angle between the IMU's axes according to `rot` and according to `rpy`, in degrees.
 double attitudeDisagreement(const Mounting& m);

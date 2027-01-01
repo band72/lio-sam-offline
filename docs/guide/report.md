@@ -11,11 +11,11 @@ browser. To make a PDF, print it from there.
 **Command line:**
 
 ```bash
-lio-sam-offline report maps/final --out report.html --bag survey.mcap --project "Dock 4" --surveyor "A. Person" --units us-survey-feet
+lio-sam-offline report maps/final --out report.html --bag survey.mcap --project "Dock 4" --surveyor "A. Person"
 ```
 
 `--bag` is optional and adds the comparison with GPS. `--reference flight.sbet` adds one with a
-[reference trajectory](trajectory.md); the viewer adds the one that is loaded. `--units` is also optional: the report is in the map's [units](georeference.md#units),
+[reference trajectory](trajectory.md); the viewer adds the one that is loaded. The report is in the map's [units](georeference.md#units),
 meters or US survey feet, and says which.
 
 ## What is in it
@@ -116,7 +116,7 @@ Nothing is final until you are satisfied:
    - the [path](editing.md)
 3. **Adjust map** again. It starts from the path before the last adjustment, so a mistake you have corrected leaves no trace.
    This also works for a map that you saved and opened later.
-4. To try other SLAM settings, change them in **Settings…** and **Run** again. The landmarks are kept and find their
+4. To try other SLAM settings, change them under **Settings** and **Run** again. The landmarks are kept and find their
    places in the new map; then press **Adjust map**. Check their positions if the new path is very different. GPS
    georeferencing has to be done again.
 

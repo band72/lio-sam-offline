@@ -174,6 +174,10 @@ const std::vector<CoordinateSystem>& coordinateSystems() {
   return all;
 }
 
+double fromBox(double shown, double stored, double meters, int decimals) {
+  return std::abs(shown - stored / meters) <= 0.5 * std::pow(10.0, -decimals) ? stored : shown * meters;
+}
+
 LengthUnit unitOf(Units units, int epsg) {
   bool feet = units == Units::UsSurveyFeet;
   if (units == Units::System && epsg != 0) {

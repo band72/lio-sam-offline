@@ -17,6 +17,9 @@ class SystemDialog : public QDialog {
                const QString& none, QWidget* parent = nullptr);
   int epsg() const { return picker_->epsg().value_or(0); }
   Units units() const { return units_->units(); }
+  void hideUnits();  // where no file is read, there is nothing to state
+  // `units` for the system `epsg`; with another system chosen, that system's own.
+  void unitsFollowSystem(int epsg, Units units);
 
  protected:
   QFormLayout* form_;  // the buttons are its last row
@@ -34,6 +37,8 @@ class GeoreferenceDialog : public SystemDialog {
 
  private:
   QDoubleSpinBox* at_[3];
+  double meters_ = 1;  // in one of the numbers shown
+  Eigen::Vector3d start_{0, 0, 0};
 };
 
 }  // namespace lio_sam_offline

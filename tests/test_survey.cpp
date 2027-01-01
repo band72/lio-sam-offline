@@ -186,9 +186,10 @@ TEST(Units, ConvertAnyMapBothWays) {
   EXPECT_EQ(clip(d.map, {ElevationRange{3, 4}, {}}).cloud->size(), 200u);
   exportMap(d.map, dir("ft.ply"));
   EXPECT_NEAR(openMap(dir("ft.ply")).cloud->points[150].x, d.map.cloud->points[150].x * 3937 / 1200, 1e-3);
-  // A metric system in feet, and a system in feet in meters.
+  // Without control points, the system given decides the unit. The export of a map saved in the other unit converts.
   Map m = georeference(d.map, d.fixes, 32619, kAntenna).map;
-  EXPECT_EQ(m.units, Units::UsSurveyFeet);
+  EXPECT_EQ(m.units, Units::Meters);
+  m.units = Units::UsSurveyFeet;
   EXPECT_NEAR(shiftOf(m)->x() * 1200 / 3937, m.origin->x(), 1e-6);
   saveMap(m, dir("map"));
   const Map again = openMap(dir("map"));
@@ -490,7 +491,7 @@ TEST(Report, StatesTheAsprsAccuracyOfEnoughCheckPoints) {
   EXPECT_TRUE(has(html, "off in the same direction") && has(html, "ΔH -0.020"));
   // The same words in feet, as the standard speaks of centimeters.
   m.units = Units::UsSurveyFeet;
-  EXPECT_TRUE(has(surveyReport(m, info), "RMSE<sub>H</sub> = 5.0 cm."));
+  EXPECT_TRUE(has(surveyReport(m, info), "RMSE<sub>H</sub> = 0.164 US ft."));  // the class stays in cm
   // One point far off is a mistake to be found first, in the map or in the survey.
   Map wrong = m;
   wrong.landmarks[7].surveyed->y() += 1;
@@ -659,7 +660,7 @@ TEST(Report, SaysHowThePointsWereRebuilt) {
             "The recording, read again and placed along the path: 3536 scans. Thinned to one measured point in each cube with "
             "sides of 0.050 m, the one measured from closest by");
   d.map.units = Units::UsSurveyFeet;
-  EXPECT_NE(points().find("sides of 0.164 US ft (0.05 m)"), std::string::npos) << points();
+  EXPECT_NE(points().find("sides of 0.164 US ft,"), std::string::npos) << points();
   d.map.rebuilt = RebuildRecord{0, false, 400, 3};
   EXPECT_EQ(
       points(),

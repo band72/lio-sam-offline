@@ -1,3 +1,4 @@
+#include "coordinates.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 
 #include "big_stack.hpp"
@@ -120,6 +121,9 @@ gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vecto
   return {turn, shift};
 }
 
+// kMinimumSpread, as it is said in the map's unit.
+const char* oneMeterIn(const Map& map) { return unitOf(map.units, map.epsg).meters == 1 ? "1 m" : "3.28 US ft"; }
+
 double spread(const std::vector<Vector3d>& points) {
   double widest = 0;
   for (const auto& p : points)
@@ -209,7 +213,7 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
     if (!l.check && (l.seen.size() >= 2 || (bySurvey && l.surveyed && !l.seen.empty()))) used.push_back(&l);
   if (used.empty() && known.positions.empty())
     throw std::runtime_error(
-        flat.size() >= 2 ? "the surveyed landmarks must be more than 1 m apart horizontally"
+        flat.size() >= 2 ? std::string("the surveyed landmarks must be more than ") + oneMeterIn(map) + " apart horizontally"
         : surveyed.size() > flat.size() && surveyed.size() >= 2
             ? "heights alone do not say where the map is: let at least two landmarks correct it horizontally "
               "(H) too"
@@ -504,8 +508,9 @@ WholeMove moveToControl(const Map& map) {
   out.turned = flat.size() >= 2 && spread(flat) > kMinimumSpread;
   if (!map.origin && !out.turned)
     throw std::runtime_error(
-        "the map is not in survey coordinates yet, so moving it takes at least two control points that correct it horizontally (H) "
-        "and are more than 1 m apart");
+        std::string("the map is not in survey coordinates yet, so moving it takes at least two control points that correct it "
+                    "horizontally (H) and are more than ") +
+        oneMeterIn(map) + " apart");
 
   const auto fitTo = [&](const Vector3d& origin) {
     std::vector<Vector3d> targets = to;
@@ -615,9 +620,10 @@ std::optional<Doubt> doubtfulPoint(const Map& map) {
 }
 
 std::string describe(const Adjustment& a) {
+  const LengthUnit u = unitOf(a.map.units, a.map.epsg);
   std::string out = "Adjusted by least squares from the path before the last Adjust. The path moved by at most " +
-                    format("%.4f m from there", a.largestMove) +
-                    ". Errors in meters, before with the map only placed, and after:";
+                    format("%.4f %s from there", a.largestMove / u.meters, u.label) + ". Errors in " + u.name +
+                    ", before with the map only placed, and after:";
   for (const auto& e : a.errors) {
     const auto l =
         std::find_if(a.map.landmarks.begin(), a.map.landmarks.end(), [&](const Landmark& x) { return x.name == e.name; });
@@ -625,20 +631,21 @@ std::string describe(const Adjustment& a) {
            (l == a.map.landmarks.end() ? ""
             : l->surveyed              ? useOf(*l)
                                        : "tie") +
-           format(") %.4f, %.4f;", e.before, e.after);
+           format(") %.4f, %.4f;", e.before / u.meters, e.after / u.meters);
   }
   return out;
 }
 
 std::string describe(const WholeMove& m) {
+  const LengthUnit u = unitOf(m.map.units, m.map.epsg);
   std::string out = "The whole map was put onto its control points without bending it";
   if (std::any_of(m.points.begin(), m.points.end(), [](const auto& p) { return p.before.has_value(); }))
-    out += format(": shifted by %+.4f, %+.4f, height %+.4f m, turned by %+.5f degrees", m.shift.x(), m.shift.y(), m.shift.z(),
-                  m.turn * 180 / M_PI);
-  out += ". Left, map minus survey in meters:";
+    out += format(": shifted by %+.4f, %+.4f, height %+.4f %s, turned by %+.5f degrees", m.shift.x() / u.meters,
+                  m.shift.y() / u.meters, m.shift.z() / u.meters, u.label, m.turn * 180 / M_PI);
+  out += std::string(". Left, map minus survey in ") + u.name + ":";
   for (const auto& p : m.points)
     out += " " + p.name + (p.horizontal || p.height ? "" : " (check)") +
-           format(" %+.4f, %+.4f, %+.4f;", p.after.x(), p.after.y(), p.after.z());
+           format(" %+.4f, %+.4f, %+.4f;", p.after.x() / u.meters, p.after.y() / u.meters, p.after.z() / u.meters);
   return out;
 }
 

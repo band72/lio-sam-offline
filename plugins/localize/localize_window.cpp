@@ -100,7 +100,7 @@ void MainWindow::localizeMap(const LocalizeOptions& options) {
       [this](Result r) {
         remember();
         const LocalizePlan& plan = r.first;
-        QString details = QString::fromStdString(describeLocalization(plan, {1, "m", "meters"}));  // the trail is in meters
+        QString details = QString::fromStdString(describeLocalization(plan, unitOf(plan.units, plan.epsg)));
         base_ = map_ = std::move(r.second);
         errors_.clear();
         doubt_.reset();

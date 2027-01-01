@@ -60,9 +60,13 @@ constexpr std::size_t kFlat = 20;   // in a point cloud: corners and poles that 
 constexpr std::size_t kPass = 20;   // check points that a pass needs, as NSSDA asks
 constexpr double kSameMark = 0.05;  // meters: surveyed this close together, two points are one mark, whatever their names
 
-std::string cm(double meters) {
+// A measured length, with its unit: centimeters for a map in meters.
+std::string measured(double meters, const LengthUnit& unit) {
   char text[32];
-  std::snprintf(text, sizeof text, "%.1f cm", 100 * meters);
+  if (unit.meters == 1)
+    std::snprintf(text, sizeof text, "%.1f cm", 100 * meters);
+  else
+    std::snprintf(text, sizeof text, "%.3f %s", meters / unit.meters, unit.label);
   return text;
 }
 
@@ -107,6 +111,8 @@ bool differs(const Landmark& a, const Landmark& b) {
 
 Verification verify(const Map& map, const std::vector<Landmark>& submitted, const Criteria& criteria) {
   Verification out;
+  const LengthUnit unit = unitOf(map.units, map.epsg);
+  const auto cm = [&](double meters) { return measured(meters, unit); };
   const auto deficient = [&](std::string what, std::string where, std::string advice) {
     out.deficiencies.push_back({std::move(what), std::move(where), std::move(advice)});
   };

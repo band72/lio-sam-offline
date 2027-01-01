@@ -20,7 +20,6 @@
 
 #include "imu_view.hpp"
 #include "sensors.hpp"
-#include "system_picker.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -38,11 +37,31 @@ double number(const QString& text, const QString& key) {
   return value;
 }
 
+// A value in the unit shown. Seven digits: as many as the float settings hold.
+QString converted(double meters, double factor) { return QLocale::c().toString(meters / factor, 'g', 7).remove(','); }
+
+// "{0.4}" in a tip is a length in meters, written in the unit shown.
+QString lengthsIn(QString text, const LengthUnit& unit) {
+  for (int from = text.indexOf('{'); from >= 0; from = text.indexOf('{')) {
+    const int to = text.indexOf('}', from);
+    const QString meters = text.mid(from + 1, to - from - 1);
+    const QString shown = unit.meters == 1 ? meters : QString::number(meters.toDouble() / unit.meters, 'f', 2);
+    text.replace(from, to - from + 1, shown);
+  }
+  return text;
+}
+
 }  // namespace
 
 SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QWidget* parent, const Misclosure& measured,
                                const LengthUnit& unit, const QString& gap)
     : QDialog(parent), base_(current), presets_(tuningPresets(imported)) {
+  const auto factorOf = [this, unit](const char* key, const QString& label) {
+    const int power = label.endsWith("(m²)") ? 2 : label.endsWith("(m)") ? 1 : 0;
+    const double factor = std::pow(unit.meters, power);
+    if (factor != 1) factor_[key] = factor;
+    return factor;
+  };
   setWindowTitle("SLAM settings");
   auto* column = new QVBoxLayout(this);
   auto* top = new QHBoxLayout;
@@ -78,8 +97,10 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   };
   const auto add = [&](QWidget* field, const char* key, const QString& label, const QString& tip) {
     field->setObjectName(key);
-    field->setToolTip(tip + "\nIn the settings file: " + key);
-    form->addRow(label, field);
+    field->setToolTip(lengthsIn(tip, unit) + "\nIn the settings file: " + key);
+    QString named = label;
+    if (unit.meters != 1) named.replace("(m²)", "(ft²)").replace("(m)", QString("(%1)").arg(unit.label));
+    form->addRow(named, field);
   };
   const auto text = [&](std::string Config::*at, const char* key, const QString& label, const QString& tip) {
     auto* f = new QLineEdit;
@@ -99,10 +120,12 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   const auto real = [&](auto Config::*at, const char* key, const QString& label, const QString& tip) {
     auto* f = new QLineEdit;
     add(f, key, label, tip);
-    fill_.push_back([=](const Config& c) { f->setText(exact(c.*at)); });
+    const double factor = factorOf(key, label);
+    const auto shown = [=](const Config& c) { return factor == 1 ? exact(c.*at) : converted(double(c.*at), factor); };
+    fill_.push_back([=](const Config& c) { f->setText(shown(c)); });
     read_.push_back([=](Config& c) {
       // Untouched text gives back exactly the value it was made from.
-      if (f->text() != exact(c.*at)) c.*at = static_cast<std::decay_t<decltype(c.*at)>>(number(f->text(), key));
+      if (f->text() != shown(c)) c.*at = static_cast<std::decay_t<decltype(c.*at)>>(number(f->text(), key) * factor);
     });
     connect(f, &QLineEdit::textChanged, this, &SettingsDialog::check);
   };
@@ -116,10 +139,14 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   const auto matrix = [&](auto Config::*at, const char* key, const QString& label, const QString& tip) {
     auto* f = new QLineEdit;
     add(f, key, label, tip);
-    const auto shown = [at](const Config& c) {
+    const double factor = factorOf(key, label);
+    const auto shown = [=](const Config& c) {
       QStringList cells;
       const auto& m = c.*at;
-      for (int i = 0; i < m.size(); ++i) cells << exact(double(m(i / m.cols(), i % m.cols())));
+      for (int i = 0; i < m.size(); ++i) {
+        const double value = double(m(i / m.cols(), i % m.cols()));
+        cells << (factor == 1 ? exact(value) : converted(value, factor));
+      }
       return cells.join(", ");
     };
     fill_.push_back([=](const Config& c) { f->setText(shown(c)), f->setCursorPosition(0); });
@@ -129,7 +156,7 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
       const QStringList cells = f->text().split(',');
       if (cells.size() != m.size())
         throw std::runtime_error(std::string(key) + ": needs " + std::to_string(m.size()) + " numbers separated by commas");
-      for (int i = 0; i < m.size(); ++i) m(i / m.cols(), i % m.cols()) = number(cells[i], key);
+      for (int i = 0; i < m.size(); ++i) m(i / m.cols(), i % m.cols()) = number(cells[i], key) * factor;
     });
     connect(f, &QLineEdit::textChanged, this, &SettingsDialog::check);
   };
@@ -137,15 +164,15 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
 
   page("Mapping");
   real(AT(surroundingkeyframeAddingDistThreshold), "New keyframe every (m)",
-       "Smaller gives a denser map, but takes longer and makes larger files. 1 suits most surveys.");
+       "Smaller gives a denser map, but takes longer and makes larger files. {1} suits most surveys.");
   real(AT(surroundingkeyframeAddingAngleThreshold), "… or after turning (rad)",
        "A new keyframe is also added after this much turning.");
   real(AT(odometrySurfLeafSize), "Scan surface spacing (m)",
-       "Surface points in each scan are thinned to this. Try 0.4 outdoors, 0.2 indoors.");
+       "Surface points in each scan are thinned to this. Try {0.4} outdoors, {0.2} indoors.");
   real(AT(mappingCornerLeafSize), "Edge spacing (m)",
-       "Edge points are thinned to this for matching. Try 0.2 outdoors, 0.1 indoors.");
+       "Edge points are thinned to this for matching. Try {0.2} outdoors, {0.1} indoors.");
   real(AT(mappingSurfLeafSize), "Surface spacing (m)",
-       "Surface points are thinned to this for matching. Try 0.4 outdoors, 0.2 indoors.");
+       "Surface points are thinned to this for matching. Try {0.4} outdoors, {0.2} indoors.");
   real(AT(surroundingKeyframeSearchRadius), "Match against map within (m)",
        "Each scan is matched against keyframes within this distance.");
   real(AT(surroundingKeyframeDensity), "Spacing of those keyframes (m)",
@@ -154,20 +181,12 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
        "0 uses every scan. Larger skips scans, which is faster but less accurate.");
   whole(AT(numberOfCores), "Processor cores", "More is faster. The map is the same for any number.");
 
-  page("Units");
-  auto* units = new UnitsBox;
-  add(units, "units", "Units of the results",
-      "For coordinates and lengths on screen, in exported files and in the survey report. The settings here stay in meters.");
-  fill_.push_back([=](const Config& c) { units->setUnits(c.units); });
-  read_.push_back([=](Config& c) { c.units = units->units(); });
-  connect(units, &UnitsBox::changed, this, &SettingsDialog::check);
-
   page("Loop closure");
   yes(AT(loopClosureEnableFlag), "Correct drift where the path returns",
       "Recognize places seen before and correct the path between.");
   yes(AT(loopClosureForce), "Force closure: the recording ends where it started",
       "Joins the end of the path to its start even if they do not match by themselves. Only for recordings that really return "
-      "to within a few meters of the start: otherwise it bends the map wrongly.");
+      "to close to the start: otherwise it bends the map wrongly.");
   auto* found = new QLabel;
   found->setObjectName("measuredMisclosure");
   found->setWordWrap(true);
@@ -189,9 +208,9 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   use->setObjectName("useMeasured");
   use->setEnabled(measured.how == Misclosure::NoMatch || measured.measured());
   form->addRow("", use);
-  const auto useMeasured = [this, measured] {
+  const auto useMeasured = [this, measured, unit] {
     QStringList cells;
-    for (const double v : measured.error) cells << QString::number(v, 'f', 4);
+    for (const double v : measured.error) cells << QString::number(v / unit.meters, 'f', unit.meters == 1 ? 4 : 5);
     findChild<QLineEdit*>("misclosure")->setText(cells.join(", "));
   };
   connect(use, &QPushButton::clicked, this, useMeasured);
@@ -256,6 +275,7 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   matrix(AT(extrinsicRPY), "IMU attitude rotation", "The same for the IMU's own roll, pitch and yaw.");
   for (const char* name : {"extrinsicTrans", "extrinsicRot", "extrinsicRPY"}) findChild<QLineEdit*>(name)->setMinimumWidth(210);
   auto* view = new ImuView;
+  view->setUnit(unit);
   row->addSpacing(12);
   row->addWidget(view, 1);
   const std::vector<std::function<void(Config&)>> mounting(read_.end() - 3, read_.end());
@@ -292,7 +312,7 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   matrix(AT(gpsAntenna), "Antenna position from lidar (m)", "x, y, z");
 
   page("Limits");
-  real(AT(z_tollerance), "Height limit (m)", "Keeps the path within this of its starting height. 1000 means no limit.");
+  real(AT(z_tollerance), "Height limit (m)", "Keeps the path within this of its starting height. {1000} means no limit.");
   real(AT(rotation_tollerance), "Tilt limit (rad)", "Keeps roll and pitch within this. 1000 means no limit.");
 #undef AT
 
@@ -316,6 +336,12 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   show(current);
 }
 
+void SettingsDialog::openPage(const QString& title) {
+  auto* tabs = findChild<QTabWidget*>();
+  for (int i = 0; i < tabs->count(); ++i)
+    if (tabs->tabText(i) == title) tabs->setCurrentIndex(i);
+}
+
 Config SettingsDialog::config() const {
   Config c = base_;
   for (const auto& read : read_) read(c);
@@ -329,6 +355,18 @@ void SettingsDialog::show(const Config& config) {
   check();
 }
 
+QString SettingsDialog::textOf(const std::string& key, double value) const {
+  const auto factor = factor_.find(key);
+  return factor == factor_.end() ? exact(value) : converted(value, factor->second);
+}
+
+// Whether a field holds this value, in meters.
+bool SettingsDialog::holds(const QLineEdit& field, const std::string& key, double value) const {
+  const auto factor = factor_.find(key);
+  if (factor == factor_.end()) return field.text().trimmed() == exact(value);
+  return std::abs(field.text().toDouble() * factor->second - value) <= 1e-6 * std::max(1.0, std::abs(value));
+}
+
 void SettingsDialog::usePreset(int index) {
   if (index > 0)
     for (const auto& [name, value] : presets_[index - 1].values) {
@@ -336,7 +374,7 @@ void SettingsDialog::usePreset(int index) {
       if (auto* count = qobject_cast<QSpinBox*>(field))
         count->setValue(int(value));
       else
-        qobject_cast<QLineEdit*>(field)->setText(exact(value));
+        qobject_cast<QLineEdit*>(field)->setText(textOf(name, value));
     }
   check();
 }
@@ -350,7 +388,7 @@ void SettingsDialog::check() {
       auto* field = findChild<QWidget*>(QString::fromStdString(name));
       const auto* count = qobject_cast<QSpinBox*>(field);
       const auto* line = qobject_cast<QLineEdit*>(field);
-      same = same && (count ? count->value() == int(value) : line && line->text().trimmed() == exact(value));
+      same = same && (count ? count->value() == int(value) : line && holds(*line, name, value));
     }
     if (same) match = i + 1;
   }

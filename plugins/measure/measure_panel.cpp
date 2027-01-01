@@ -21,12 +21,7 @@ MeasurePanel::MeasurePanel(QWidget* parent) : QWidget(parent) {
   kind_ = new QComboBox;
   kind_->setObjectName("measureKind");
   kind_->addItems({"Distance", "Path", "Area"});
-  unit_ = new QComboBox;
-  unit_->setObjectName("measureUnit");
-  unit_->addItems({"Meters", "Feet"});
-  unit_->setToolTip("Only for measuring. The map and its files keep their unit. Feet are US survey feet.");
   form->addRow("Measure", kind_);
-  form->addRow("In", unit_);
   column->addLayout(form);
   snap_ = new QCheckBox("Snap to corners and centers (F3)");
   snap_->setObjectName("measureSnap");
@@ -78,7 +73,6 @@ MeasurePanel::MeasurePanel(QWidget* parent) : QWidget(parent) {
     finish();
     refresh();
   });
-  connect(unit_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MeasurePanel::refresh);
   connect(finish_, &QPushButton::clicked, this, &MeasurePanel::finish);
   connect(remove_, &QPushButton::clicked, this, &MeasurePanel::removeLast);
   connect(clear_, &QPushButton::clicked, this, &MeasurePanel::clear);
@@ -92,8 +86,10 @@ void MeasurePanel::setSnaps(bool on) {
   const QSignalBlocker quiet(snap_);
   snap_->setChecked(on);
 }
-LengthUnit MeasurePanel::unit() const { return unitOf(unit_->currentIndex() == 1 ? Units::UsSurveyFeet : Units::Meters, 0); }
-void MeasurePanel::setFeet(bool feet) { unit_->setCurrentIndex(feet ? 1 : 0); }
+void MeasurePanel::setUnit(const LengthUnit& unit) {
+  unit_ = unit;
+  refresh();
+}
 
 void MeasurePanel::setOrigin(const std::optional<Eigen::Vector3d>& origin) {
   origin_ = origin;

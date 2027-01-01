@@ -22,7 +22,7 @@ CP3,382260.430,4971011.905
 - The heading line is optional. Names cannot contain commas or quotes, or appear twice.
 
 ## 2. Bring them in
-Click **Import CSV…** in the Landmarks panel and choose the file, then its **coordinate system** and **units**. If the units are
+Click **Import CSV…** in the Landmarks panel and choose the file, then its **coordinate system** and **units**. The units you state here become the map's units. If they are
 wrong, the map cannot be made to fit. The points appear in the table, not yet placed in the map.
 
 ## 3. Show where they are
@@ -30,6 +30,8 @@ wrong, the map cannot be made to fit. The points appear in the table, not yet pl
 2. Click the point in the map. Zoom in first; in 2D, the height slice helps. [Snap](#snap-to-corners-and-poles) finds building
    corners and the center of poles for you.
 3. Choose the name from the list, or type a new one with its coordinates.
+   While nothing else has said the map's unit (no other control, no coordinate system), **Units** says whether you type meters
+   or US survey feet, and the map is then in that unit.
 
 If the path passes the same object twice, place it on both visits under the same name. This also removes doubled walls, and works
 without surveyed coordinates.

@@ -2,7 +2,8 @@
 
 [Guide](README.md) · Before: [Sensors](sensors.md) · Next: [The viewer](viewer.md)
 
-In the viewer, import a bag and choose **Settings…** on the menu bar. Changes apply to the next **Run**, not to a map already made. Point at a
+In the viewer, import a bag and choose a group from the **Settings** menu. It opens the settings on that page, in the
+[map's units](georeference.md#units). Changes apply to the next **Run**, not to a map already made. Point at a
 field for an explanation and its name in the settings file.
 
 - **Restore** goes back to the settings the bag was imported with.
@@ -95,7 +96,7 @@ If a recording ends where it started, the end of the path should come out on the
 1:1700 means 1 m of error in 1700 m of path. To take the error out:
 
 1. **Run**, and read the misclosure in the message or at the left under **Map**.
-2. Open **Settings… → Loop closure**. Turn on **Spread the misclosure along the path**. That fills in the misclosure of
+2. Open **Settings → Loop closure…**. Turn on **Spread the misclosure along the path**. That fills in the misclosure of
    this map; change the amount afterward if you want another.
 3. **Run** again. The end moves by the whole amount, and every earlier place by its share of the distance traveled: half way
    along, half of it. The start stays. The message and the [survey report](report.md) say how much was spread and how much is left.

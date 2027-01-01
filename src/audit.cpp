@@ -482,8 +482,18 @@ void recordForeignSteps(AuditTrail& trail, const std::string& folder) {
   record(trail, note);
 }
 
+std::string moveIn(const std::string& meters, const LengthUnit& unit) {
+  if (unit.meters == 1) return meters;
+  char* end = nullptr;
+  const double value = std::strtod(meters.c_str(), &end);
+  if (end == meters.c_str()) return meters;
+  char text[48];
+  std::snprintf(text, sizeof text, !meters.empty() && meters[0] == '+' ? "%+.4f" : "%.4f", value / unit.meters);
+  return text;
+}
+
 std::string auditReport(const AuditTrail& trail, const std::string& map, const std::vector<std::string>& problems,
-                        bool filesChecked) {
+                        bool filesChecked, const LengthUnit& unit) {
   const auto steps = trail.steps();
   if (steps.empty()) throw std::runtime_error("this map has no audit trail");
   std::map<std::size_t, std::string> undone, reasons;
@@ -510,11 +520,13 @@ std::string auditReport(const AuditTrail& trail, const std::string& map, const s
     if (!t.empty() && t.back() == 'Z') t.back() = ' ', t += "UTC";
     return safe(t);
   };
-  const auto where = [](const AuditStep& s) {
+  const auto where = [&unit](const AuditStep& s) {
     if (s.from.empty()) return std::string();
     std::string out =
         "Positions " + safe(s.from) + " to " + safe(s.to) + ", recorded " + safe(s.fromTime) + " to " + safe(s.toTime) + " s";
-    if (!s.horizontal.empty()) out += "; at most " + safe(s.horizontal) + " m horizontally, " + safe(s.height) + " m in height";
+    if (!s.horizontal.empty())
+      out += "; at most " + safe(moveIn(s.horizontal, unit)) + " " + unit.label + " horizontally, " +
+             safe(moveIn(s.height, unit)) + " " + unit.label + " in height";
     return out;
   };
   const auto reasonOf = [&](const AuditStep& s) {
@@ -534,7 +546,8 @@ std::string auditReport(const AuditTrail& trail, const std::string& map, const s
                 {"Last step", when(steps.back())},
                 {"Written", safe(now()) + ", " + safe(programVersion())},
                 {"Fingerprint of the last step", "<code>" + safe(trail.fingerprint()) + "</code>"}});
-  out += "<p>What was done to the map, in order. Lengths are in meters. Times are those of the clock of the computer used.</p>\n";
+  out +=
+      "<p>What was done to the map, in order. Each entry states its unit. Times are those of the clock of the computer used.</p>\n";
 
   out += "<h2>Check</h2>\n";
   if (problems.empty())
@@ -623,12 +636,12 @@ std::string auditReport(const AuditTrail& trail, const std::string& map, const s
 }
 
 void exportTrail(const AuditTrail& trail, const std::string& map, const std::vector<std::string>& problems, bool filesChecked,
-                 const std::string& path) {
+                 const std::string& path, const LengthUnit& unit) {
   if (trail.empty()) throw std::runtime_error("this map has no audit trail");
   std::string end = fs::path(path).extension().string();
   std::transform(end.begin(), end.end(), end.begin(), [](unsigned char c) { return char(std::tolower(c)); });
   if (end == ".csv") return writeTrail(trail, path);
-  writeFile(path, auditReport(trail, map, problems, filesChecked));
+  writeFile(path, auditReport(trail, map, problems, filesChecked, unit));
 }
 
 std::string programVersion() {

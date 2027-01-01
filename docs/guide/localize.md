@@ -40,7 +40,7 @@ lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [--scale yes]
 
 `MAP` stays as it is, and the localized map is written to `FOLDER`. A point that is not placed as a landmark can be given by its
 coordinates in the map as it is: `--source NOW.csv`, with lines `name,x,y,z`. `--epsg` says which system the targets are in, if it
-is a named one other than the map's; `--units` the unit of the files. See `lio-sam-offline localize --help`.
+is a named one other than the map's; `--units` the unit of the target file, which becomes the map's; `--source` is in the map's unit. See `lio-sam-offline localize --help`.
 
 ## A LAS or LAZ file
 A point cloud from any maker can be localized, in the viewer or on the command line. The original is left as it is.
@@ -49,8 +49,9 @@ In the viewer:
 
 1. Open the file, and choose **Tools → Localize LAS or LAZ file…**
 2. **Load coordinates…**: a CSV with `name,x,y,z[,use]` for each point, where it must be, in the file's own units.
-3. Click each point in the map, in the order of the list. With **Snap** on, a building corner or pole gives its foot, at ground
-   height. To pick one again, select its row; double-click it to look there.
+3. Press **Pick point on model** and click each point in the map, in the order of the list. Its x, y and z are filled in, and you can type them instead. With
+   **Snap** on, a building corner or pole gives its foot, at ground height. To pick one again, select its row and press the
+   button; double-click it to look there.
 4. Read what would be left at each point, then **Save new file…**. Beside it are written the report and the points that you
    clicked, as `…-picked.csv`.
 

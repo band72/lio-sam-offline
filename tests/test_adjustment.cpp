@@ -476,6 +476,9 @@ TEST(MoveToControl, SaysWhatIsMissing) {
   EXPECT_NE(moveRefusal(loop.map).find("at least two"), std::string::npos);
   loop.mark(Loop::kLap);  // the same place again
   EXPECT_NE(moveRefusal(loop.map).find("more than 1 m apart"), std::string::npos);
+  loop.map.units = Units::UsSurveyFeet;
+  EXPECT_NE(moveRefusal(loop.map).find("more than 3.28 US ft apart"), std::string::npos) << moveRefusal(loop.map);
+  loop.map.units = Units::System;
   loop.mark(40);
   Map placed = moveToControl(loop.map).map;
   for (auto& l : placed.landmarks) l.surveyed->x() += 5000;

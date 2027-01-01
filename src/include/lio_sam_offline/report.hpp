@@ -47,7 +47,8 @@ bool farBeyond(double errorMeters, double rmseMeters, std::size_t n);
 bool leans(double meanMeters, double rmseMeters, std::size_t n);
 
 // The statements that ASPRS Edition 2 words, as HTML, for the accuracy `check` in meters; `survey`: that of the check points.
-std::string asprsStatements(const Accuracy& check, double surveyHorizontal, double surveyHeight);
+std::string asprsStatements(const Accuracy& check, double surveyHorizontal, double surveyHeight,
+                            const LengthUnit& unit = LengthUnit{1, "m", "meters"});
 
 // A web page that needs no other files, in the map's units: summary, the landmarks used to place and correct the map
 // with their errors before and after, plan, path, control and check points, the errors along the path, and

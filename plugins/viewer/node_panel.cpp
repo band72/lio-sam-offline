@@ -45,7 +45,8 @@ NodePanel::NodePanel(QWidget* parent) : QWidget(parent) {
   fade_->setToolTip(
       "The nodes within this much path on each side follow, less and less, so that there is no jump.\n0 moves only the "
       "node itself.");
-  grid->addWidget(new QLabel("Blend (m)"), 4, 0);
+  blend_ = new QLabel("Blend (m)");
+  grid->addWidget(blend_, 4, 0);
   grid->addWidget(fade_, 4, 1, 1, 2);
   column->addLayout(grid);
   tied_ = new QLabel;
@@ -106,12 +107,26 @@ void NodePanel::show(int node, int nodes, const Eigen::Vector3d& place, const Le
   node_->setValue(node);
   of_->setText(QString("0 to %1").arg(std::max(0, nodes - 1)));
   place_ = place;
-  unit_ = unit.meters;
+  setUnit(unit);
   for (int i = 0; i < 3; ++i) {
     labels_[i]->setText(QString("%1 (%2)").arg(QChar("XYZ"[i])).arg(unit.label));
     at_[i]->setValue(place[i] / unit_);
     shown_[i] = at_[i]->value();
   }
+}
+
+void NodePanel::setUnit(const LengthUnit& unit) {
+  blend_->setText(QString("Blend (%1)").arg(unit.label));
+  if (unit.meters == unit_) return;
+  fadeMeters_ = fade();  // what an untouched box gives back
+  fade_->setRange(0, fade_->maximum() * unit_ / unit.meters);
+  fade_->setValue(fadeMeters_ / unit.meters);
+  for (int i = 0; i < 3; ++i) {  // until show() says where the node is
+    labels_[i]->setText(QString("%1 (%2)").arg(QChar("XYZ"[i])).arg(unit.label));
+    at_[i]->setValue(place_[i] / unit.meters);
+    shown_[i] = at_[i]->value();
+  }
+  unit_ = unit.meters;
 }
 
 void NodePanel::setTied(const QString& about) { tied_->setText(about); }
@@ -130,6 +145,6 @@ void NodePanel::setUsable(bool usable) {
   for (auto* w : std::initializer_list<QWidget*>{move_, delete_, at_[0], at_[1], at_[2], fade_}) w->setEnabled(usable);
 }
 
-double NodePanel::fade() const { return fade_->value(); }
+double NodePanel::fade() const { return fromBox(fade_->value(), fadeMeters_, unit_, fade_->decimals()); }
 
 }  // namespace lio_sam_offline

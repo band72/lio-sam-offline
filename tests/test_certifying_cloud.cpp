@@ -209,6 +209,8 @@ TEST(CertifyingCloud, ChecksASubmittalOfTilesInFeet) {
   EXPECT_NE(report.find("height only"), std::string::npos);
   EXPECT_EQ(report.find("Horizontal Positional Accuracy Class"), std::string::npos);
   EXPECT_NE(contents(out.path / "r" / "summary.csv").find("(height only)"), std::string::npos);
+  EXPECT_NE(contents(out.path / "r" / "summary.csv").find(",US survey feet,,0.100"), std::string::npos)
+      << contents(out.path / "r" / "summary.csv");
 }
 
 TEST(CertifyingCloud, SaysWhyACloudCannotBeUsed) {
@@ -336,6 +338,20 @@ TEST(CertifyingCloudReview, FilesThatDisagreeAreNotAveragedIntoAPass) {
   const auto r = run({{"v1.las", las_file::las(high)}, {"v2.las", las_file::las(low)}, {"check.csv", csv(grid())}});
   EXPECT_EQ(r.result.verification.verdict, Verdict::NotVerified);
   EXPECT_NE(r.report.find("files disagree"), std::string::npos);
+}
+
+TEST(CertifyingCloudReview, SaysADisagreementInFeet) {
+  auto high = field(), low = field();
+  for (auto& p : high) p.z += 0.1;
+  for (auto& p : low) p.z -= 0.1;
+  auto surveyed = grid();
+  for (auto& l : surveyed) *l.surveyed *= 1200.0 / 3937;
+  const auto r = run({{"v1.las", las_file::las(high, kFeet)},
+                      {"v2.las", las_file::las(low, kFeet)},
+                      {"check.csv", csv(surveyed, 1200.0 / 3937)}},
+                     "height_unit: us_survey_foot\n");
+  EXPECT_NE(r.report.find("by more than 0.16 US ft"), std::string::npos) << r.report;
+  EXPECT_NE(r.report.find("0.20 US ft)"), std::string::npos) << r.report;
 }
 
 TEST(CertifyingCloudReview, NeitherTreesNorRoofsAreTheGround) {

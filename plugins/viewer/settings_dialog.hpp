@@ -1,6 +1,7 @@
 #pragma once
 #include <QDialog>
 #include <functional>
+#include <map>
 #include <vector>
 
 #include "lio_sam_offline/config.hpp"
@@ -9,6 +10,7 @@
 
 class QComboBox;
 class QLabel;
+class QLineEdit;
 
 namespace lio_sam_offline {
 
@@ -25,14 +27,18 @@ class SettingsDialog : public QDialog {
   // Throws std::runtime_error naming the setting that cannot work.
   Config config() const;
   void show(const Config& config);
+  void openPage(const QString& title);  // the tab of that name
 
  private:
   void check();
+  QString textOf(const std::string& key, double value) const;
+  bool holds(const QLineEdit& field, const std::string& key, double value) const;
   void usePreset(int index);
   void load();
   void save();
 
-  Config base_;  // carries what the form does not show
+  std::map<std::string, double> factor_;  // of the fields not shown as stored: meters, or m², in one
+  Config base_;                           // carries what the form does not show
   std::vector<std::function<void(const Config&)>> fill_;
   std::vector<std::function<void(Config&)>> read_;
   std::vector<TuningPreset> presets_;

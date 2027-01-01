@@ -352,7 +352,8 @@ void ImuView::setMounting(const Mounting& m) {
                   .arg(off, 0, 'f', 0);
   problem_->setText(problem);
   words_->setText("The IMU's axes point: " + QString::fromStdString(axesInWords(m.rot)) +
-                  ".\nPosition: " + QString::fromStdString(positionInWords(m.position)) + ". The picture is not to scale.");
+                  ".\nPosition: " + QString::fromStdString(positionInWords(m.position, unit_.meters, unit_.label)) +
+                  ". The picture is not to scale.");
   for (auto* b : turn_) b->setEnabled(rot.empty() && rpy.empty());
   match_->setEnabled(rot.empty() && m.hasOrientation && (!rpy.empty() || off > 0.01));
   picture_->setFaded(false);

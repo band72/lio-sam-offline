@@ -37,7 +37,7 @@ class AuditWindow : public QDialog {
   Q_OBJECT
  public:
   explicit AuditWindow(QWidget* parent);
-  void show(const AuditTrail& trail, bool saved);
+  void show(const AuditTrail& trail, bool saved, const LengthUnit& unit = LengthUnit{1, "m", "meters"});
   void setFileCheck(const std::vector<std::string>& problems);
 
  signals:

@@ -1,6 +1,7 @@
 #pragma once
 #include <QWidget>
 
+#include "coordinates.hpp"
 #include "lio_sam_offline/path_edit.hpp"
 
 class QDoubleSpinBox;
@@ -18,6 +19,7 @@ class PathPanel : public QWidget {
   bool selecting() const;  // clicking the path should choose the ends of a stretch
   void stopSelecting();
   void setState(bool usable, bool selected, bool flat, const QString& info);
+  void setUnit(const LengthUnit& unit);  // of the lengths shown; they stay the same lengths
   void showChange(const PathChange& change);
   PathChange change() const;
   double fade() const;        // meters
@@ -34,6 +36,9 @@ class PathPanel : public QWidget {
   QPushButton *select_, *clear_, *move_, *delete_, *smooth_;
   QDoubleSpinBox *shift_[3], *turn_[3], *fade_, *smoothOver_;
   QLabel* info_;
+  QLabel* lengths_[5];  // the names of the shifts, the blend and the smoothing length
+  LengthUnit unit_{1, "m", "meters"};
+  double fadeMeters_ = -1, overMeters_ = -1;  // before the unit was last changed; -1: never
 };
 
 }  // namespace lio_sam_offline

@@ -169,7 +169,7 @@ std::vector<std::size_t> AuditWindow::chosen() const {
 
 void AuditWindow::updateButtons() { give_->setEnabled(!reason_->text().trimmed().isEmpty() && !chosen().empty()); }
 
-void AuditWindow::show(const AuditTrail& trail, bool saved) {
+void AuditWindow::show(const AuditTrail& trail, bool saved, const LengthUnit& unit) {
   const auto steps = trail.steps();
   std::map<std::size_t, QString> reasons, undone;
   for (const auto& s : steps)
@@ -199,9 +199,10 @@ void AuditWindow::show(const AuditTrail& trail, bool saved) {
       details = names.join(", ") + ". " + details;
     }
     if (!s.horizontal.empty())
-      details += QString(". Positions %1 to %2 moved by at most %3 m horizontally, %4 m in height")
-                     .arg(QString::fromStdString(s.from), QString::fromStdString(s.to), QString::fromStdString(s.horizontal),
-                          QString::fromStdString(s.height));
+      details += QString(". Positions %1 to %2 moved by at most %3 %5 horizontally, %4 %5 in height")
+                     .arg(QString::fromStdString(s.from), QString::fromStdString(s.to),
+                          QString::fromStdString(moveIn(s.horizontal, unit)), QString::fromStdString(moveIn(s.height, unit)),
+                          unit.label);
     if (!s.points.empty()) details += ". " + QString::fromStdString(s.points);
     const QString cells[] = {QString::number(number), QString::fromStdString(s.time).replace('T', ' ').remove('Z'),
                              QString::fromStdString(titleOf(s)) + undone[number], details, why};

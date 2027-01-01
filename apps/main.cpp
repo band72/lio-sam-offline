@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "map_unit.hpp"
 #include "clean.hpp"
 #include "lio_sam_offline/audit.hpp"
 #include "localize_las.hpp"
@@ -47,7 +48,7 @@ namespace {
 constexpr const char* kUsage =
     "usage: lio-sam-offline info BAG (--sensor MODEL | --config PARAMS.yaml)\n"
     "       lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--units UNITS]\n"
-    "       lio-sam-offline rebuild MAP BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--spacing METERS]\n"
+    "       lio-sam-offline rebuild MAP BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--spacing LENGTH]\n"
     "                              [--scans all|keyframes]   all points of BAG on the path of MAP; spacing 0 keeps every one\n"
     "       lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--units UNITS]\n"
@@ -71,7 +72,7 @@ constexpr const char* kUsage =
     "                              [--close-outline yes] [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline export MAP --out LINES.dxf --control-lines yes [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline compare MAP REFERENCE [--out DIFFERENCES.csv] [--fit yes] [REFERENCE OPTIONS]\n"
-    "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METERS] [REFERENCE OPTIONS]\n"
+    "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy LENGTH] [REFERENCE OPTIONS]\n"
     "       lio-sam-offline convert TRAJECTORY --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--epsg CODE] [--units UNITS]\n"
     "                              [--clock CLOCK] [--accuracy-file FILE]\n"
     "       lio-sam-offline audit MAP [--out TRAIL.html|.csv] [--recording BAG] [--file FILE] [--expect FINGERPRINT]\n"
@@ -87,7 +88,8 @@ constexpr const char* kUsage =
     "REFERENCE OPTIONS: [--antenna X,Y,Z] [--time-offset SECONDS|auto] [--clock unix|gps|gps-week|utc-week] [--epsg CODE]\n"
     "                   [--units UNITS] [--accuracy-file FILE] [--gps-topic TOPIC]\n"
     "Commands that change a map, export or seal also take [--by NAME] and [--reason TEXT], for its audit trail.\n"
-    "UNITS: meters, us-survey-feet, or system (those of the coordinate system)\n";
+    "UNITS: meters, us-survey-feet, or system (those of the coordinate system)\n"
+    "LENGTH, --antenna, --self-box and --survey-accuracy are in the map's unit\n";
 
 constexpr const char* kLocalizeHelp =
     "usage: lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [options]\n"
@@ -100,7 +102,7 @@ constexpr const char* kLocalizeHelp =
     "  --scale yes           also solve for a horizontal scale; takes 3 points with x and y, without it 2\n"
     "  --again yes           localize a map that already has been\n"
     "  --epsg CODE           the system of the --control points, if it is a named one other than the map's\n"
-    "  --units UNITS         of the files: meters, us-survey-feet or system\n"
+    "  --units UNITS         of the --control file: meters, us-survey-feet or system. --source is in the map's unit\n"
     "  --by NAME, --reason TEXT   for the audit trail\n";
 
 volatile std::sig_atomic_t interrupted = 0;
@@ -204,13 +206,16 @@ int epsgOf(const Options& options) {
   return std::stoi(text);
 }
 
-Eigen::Vector3d antennaOf(const Options& options) {
+// Meters in one of the map's unit: lengths typed as options are in that unit.
+double unitOfMap(const Map& map) { return unitOf(map.units, map.epsg).meters; }
+
+Eigen::Vector3d antennaOf(const Options& options, const Map& map) {
   Eigen::Vector3d at = Eigen::Vector3d::Zero();
   const std::string text = get(options, "--antenna");
   char extra;
   if (!text.empty() && std::sscanf(text.c_str(), "%lf,%lf,%lf%c", &at.x(), &at.y(), &at.z(), &extra) != 3)
-    throw std::runtime_error("--antenna: expected three numbers in meters, such as 0,0,0.35");
-  return at;
+    throw std::runtime_error("--antenna: expected three numbers in the map's unit, such as 0,0,0.35");
+  return at * unitOfMap(map);
 }
 
 std::vector<GnssFix> readFixes(const std::string& bag, const Options& options) {
@@ -222,9 +227,11 @@ std::vector<GnssFix> readFixes(const std::string& bag, const Options& options) {
   return fixes;
 }
 
-void applyUnits(const Options& options, Map& map) {
-  if (options.count("--units")) map.units = unitsFrom(get(options, "--units"));
+// --units says what is in the files read. A map's own unit comes from its source and is not converted.
+Units statedUnits(const Options& options) {
+  return options.count("--units") ? unitsFrom(get(options, "--units")) : Units::System;
 }
+void checkUnits(const Options& options, const Map& map) { requireUnit(map, statedUnits(options)); }
 
 void print(const GpsFit& f, const LengthUnit& unit) {
   const char* m = unit.label;
@@ -234,18 +241,22 @@ void print(const GpsFit& f, const LengthUnit& unit) {
       f.verticalMedian / unit.meters, m);
 }
 
+std::string antennaText(const Eigen::Vector3d& at, const LengthUnit& u) {
+  return format("%.3f, %.3f, %.3f %s", at.x() / u.meters, at.y() / u.meters, at.z() / u.meters, u.label);
+}
+
 int placeWithGps(const std::string& map, const std::string& bag, const Options& options) {
   const std::string out = get(options, "--out");
   checkOutputFolder(out);
   Map from = openMap(map);
-  applyUnits(options, from);
-  auto result = georeference(from, readFixes(bag, options), epsgOf(options), antennaOf(options));
-  const Eigen::Vector3d antenna = antennaOf(options);
+  auto result = georeference(from, readFixes(bag, options), epsgOf(options), antennaOf(options, from));
+  checkUnits(options, result.map);
+  const Eigen::Vector3d antenna = antennaOf(options, from);
   result.map.audit = from.audit;
   record(result.map.audit,
          noteOf(options, "gps",
-                "Turned and shifted onto the GPS of the recording, in EPSG:" + std::to_string(result.map.epsg) +
-                    format(", antenna at %.3f, %.3f, %.3f m", antenna.x(), antenna.y(), antenna.z()),
+                "Turned and shifted onto the GPS of the recording, in EPSG:" + std::to_string(result.map.epsg) + ", antenna at " +
+                    antennaText(antenna, unitOf(result.map.units, result.map.epsg)),
                 fingerprint(bag)),
          &from, &result.map);
   saveMap(result.map, out);
@@ -261,10 +272,11 @@ int placeWithGps(const std::string& map, const std::string& bag, const Options& 
 Map openWithControl(const std::string& path, const Options& options) {
   const std::string control = get(options, "--control");
   Map map = openMap(path);
-  applyUnits(options, map);
+  if (control.empty()) checkUnits(options, map);
   if (!control.empty()) {
     const Map before = map;
-    importControl(map, control, epsgOf(options), map.units);
+    importControl(map, control, epsgOf(options),
+                  options.count("--units") ? statedUnits(options) : unitsToRead(map, epsgOf(options)));
     record(map.audit, noteOf(options, "landmarks", describeLandmarkChange(before, map), fingerprint(control)));
   } else if (options.count("--epsg"))
     throw std::runtime_error("--epsg says which system the --control points are in; without them, use export or georeference");
@@ -314,19 +326,23 @@ int localizeMap(const std::string& path, const Options& options) {
       throw std::runtime_error(std::string(name) + ": only yes is possible");
   checkOutputFolder(out);
   Map map = openMap(path);
-  applyUnits(options, map);
   LocalizeOptions o;
   o.scale = options.count("--scale") > 0, o.again = options.count("--again") > 0, o.epsg = epsgOf(options);
-  const double meters = unitOf(map.units, o.epsg ? o.epsg : map.epsg).meters;
+  // The source points are in the map's coordinates. The targets are the survey's, and their unit becomes the map's.
+  const double inMap = unitOf(map.units, map.epsg).meters;
+  const Units stated = options.count("--units") ? statedUnits(options) : unitsToRead(map, o.epsg);
+  const double meters = unitOf(stated, o.epsg ? o.epsg : map.epsg).meters;
   std::vector<AuditFile> files = fingerprint(control);
   if (!source.empty()) {  // in the map's own coordinates, so in its own unit
-    o.sources = readLandmarks(source, unitOf(map.units, map.epsg).meters);
+    o.sources = readLandmarks(source, inMap);
     files.push_back(fingerprintFile(source));
   }
-  const LocalizePlan plan = planLocalization(map, readLandmarks(control, meters), o);
+  const auto targets = readLandmarks(control, meters);
+  map.units = unitsAfterControl(stated, o.epsg ? o.epsg : map.epsg);
+  const LocalizePlan plan = planLocalization(map, targets, o);
   Map result = applyLocalization(map, plan);
   result.audit = map.audit;
-  std::string details = describeLocalization(plan, {1, "m", "meters"});  // the trail is in meters
+  std::string details = describeLocalization(plan, unitOf(result.units, result.epsg));
   for (auto at = details.find('\n'); at != std::string::npos; at = details.find('\n')) details.replace(at, 1, "; ");
   record(result.audit, noteOf(options, "localize", details, files), &map, &result);
   saveMap(result, out);
@@ -382,12 +398,12 @@ double numberOf(const Options& options, const char* name, double otherwise) {
 int rebuild(const std::string& path, const std::string& bag, const Config& config, const Options& options) {
   const std::string out = get(options, "--out"), scans = get(options, "--scans");
   RebuildOptions o;
-  o.spacing = numberOf(options, "--spacing", o.spacing);
   if (!scans.empty() && scans != "all" && scans != "keyframes") throw std::runtime_error("--scans: expected all or keyframes");
   o.everyScan = scans != "keyframes";
-  checkRebuild(o);
   checkOutputFolder(out);
   const Map map = openMap(path);
+  if (options.count("--spacing")) o.spacing = numberOf(options, "--spacing", 0) * unitOfMap(map);
+  checkRebuild(o);
   using Clock = std::chrono::steady_clock;
   const auto begin = Clock::now();
   const auto elapsed = [&] { return std::chrono::duration<double>(Clock::now() - begin).count(); };
@@ -438,7 +454,7 @@ Track readReference(const std::string& path, const Options& options) {
 
 double offsetOf(const Map& map, const Track& reference, const Options& options) {
   if (get(options, "--time-offset") != "auto") return numberOf(options, "--time-offset", 0);
-  const TimeOffset o = findTimeOffset(map, reference, antennaOf(options));
+  const TimeOffset o = findTimeOffset(map, reference, antennaOf(options, map));
   if (!o.certain)
     throw std::runtime_error("the time offset cannot be told from the shapes of the two paths; give it as a number");
   const LengthUnit u = unitOf(map.units, map.epsg);
@@ -449,7 +465,7 @@ double offsetOf(const Map& map, const Track& reference, const Options& options) 
 
 int report(const std::string& path, const Options& options) {
   Map map = openMap(path);
-  applyUnits(options, map);
+  if (!options.count("--reference")) checkUnits(options, map);  // with one, --units says what that file is in
   ReportDetails d;
   d.project = get(options, "--project"), d.client = get(options, "--client"), d.surveyor = get(options, "--surveyor"),
   d.notes = get(options, "--notes");
@@ -458,19 +474,18 @@ int report(const std::string& path, const Options& options) {
   const auto nameOf = [](const std::string& p) { return std::filesystem::path(p + "/").parent_path().filename().string(); };
   d.map = nameOf(path);
   if (!bag.empty()) d.recording = nameOf(bag);
-  if (!bag.empty()) d.gps = compareWithGps(map, readFixes(bag, options), antennaOf(options));
+  if (!bag.empty()) d.gps = compareWithGps(map, readFixes(bag, options), antennaOf(options, map));
   if (const std::string other = get(options, "--reference"); !other.empty()) {
-    Options its = options;
-    its.erase("--units");  // of the report; the file's are those of its coordinate system
-    const Track track = readReference(other, its);
-    d.comparison = compare(map, referenceFor(map, track, {offsetOf(map, track, its), 5}), {antennaOf(options), false});
+    const Track track = readReference(other, options);
+    d.comparison = compare(map, referenceFor(map, track, {offsetOf(map, track, options), 5}), {antennaOf(options, map), false});
     d.reference = nameOf(other), d.referenceSystem = convertedFrom(track, map);
   }
   if (const std::string text = get(options, "--survey-accuracy"); !text.empty()) {
     char extra;
     if (std::sscanf(text.c_str(), "%lf,%lf%c", &d.surveyHorizontal, &d.surveyHeight, &extra) != 2 ||
         !(d.surveyHorizontal >= 0 && d.surveyHeight >= 0))
-      throw std::runtime_error("--survey-accuracy: expected two numbers in meters, such as 0.010,0.015");
+      throw std::runtime_error("--survey-accuracy: expected two numbers in the map's unit, such as 0.010,0.015");
+    d.surveyHorizontal *= unitOfMap(map), d.surveyHeight *= unitOfMap(map);
   }
   try {
     d.doubt = doubtfulPoint(map);
@@ -494,7 +509,7 @@ int compareWith(const std::string& path, const std::string& other, const Options
   const Track track = readReference(other, options);
   const Reference reference = referenceFor(map, track, {offsetOf(map, track, options), 5});
   if (options.count("--fit") && get(options, "--fit") != "yes") throw std::runtime_error("--fit: only yes is possible");
-  const Comparison c = compare(map, reference, {antennaOf(options), options.count("--fit") > 0});
+  const Comparison c = compare(map, reference, {antennaOf(options, map), options.count("--fit") > 0});
   const LengthUnit u = unitOf(map.units, map.epsg);
   std::printf("%zu of %zu positions compared%s\n", c.at.size(), map.trajectory.size(),
               c.fitted ? ", after moving the path onto the reference: this compares shapes" : "");
@@ -526,7 +541,8 @@ int correctWith(const std::string& path, const std::string& other, const Options
   const Track track = readReference(other, options);
   const double sigma = numberOf(options, "--accuracy", 0);
   if (options.count("--accuracy") && !(sigma > 0)) throw std::runtime_error("--accuracy: must be more than 0");
-  Corrected c = correct(map, track, {antennaOf(options), offsetOf(map, track, options), sigma, epsgOf(options)});
+  Corrected c =
+      correct(map, track, {antennaOf(options, map), offsetOf(map, track, options), sigma * unitOfMap(map), epsgOf(options)});
   c.map.audit = map.audit;
   record(c.map.audit, noteOf(options, "reference", describe(c), fingerprint(other)), &map, &c.map);
   saveMap(c.map, out);
@@ -597,7 +613,6 @@ int exportTo(const std::string& path, const Options& options) {
   if (control && (closed || options.count("--positions")))
     throw std::runtime_error("--control-lines draws the keyframes; leave out --positions and --close-outline");
   Map map = track ? openPath(path) : openMap(path);
-  applyUnits(options, map);
   if (const int epsg = epsgOf(options)) {
     if (!map.origin)
       throw std::runtime_error(
@@ -605,8 +620,13 @@ int exportTo(const std::string& path, const Options& options) {
     if (map.epsg != 0 && map.epsg != epsg)
       throw std::runtime_error("this map is in EPSG:" + std::to_string(map.epsg) +
                                "; to change that, use georeference with the other code");
+    if (map.epsg == 0) map.units = unitsAfterSystem(map, epsg);
     map.epsg = epsg;
   }
+  if (track && !std::filesystem::is_directory(path) && options.count("--units"))
+    map.units = statedUnits(options);  // a path file has no map: this is what to write
+  else
+    checkUnits(options, map);
   if (control) {
     const ControlLines n = writeControlLines(map, out);
     std::printf("%zu lead lines, %zu differences, %zu loop closures: %s\n", n.leads, n.differences, n.loops, out.c_str());
@@ -677,9 +697,16 @@ int audit(const std::string& path, const Options& options) {
               problems.empty() ? "the trail is whole, and the map's files are those saved last"
                                : "something is wrong with this trail or map",
               trail.fingerprint().c_str());
-  if (options.count("--out"))
-    exportTrail(trail, std::filesystem::path(path + "/").parent_path().filename().string(), problems, true,
-                get(options, "--out"));
+  if (options.count("--out")) {
+    LengthUnit unit = unitOf(Units::Meters, 0);
+    try {
+      const Map map = openMap(path);
+      unit = unitOf(map.units, map.epsg);
+    } catch (const std::exception&) {  // a damaged map is when its trail matters most: the problems above say what is wrong
+    }
+    exportTrail(trail, std::filesystem::path(path + "/").parent_path().filename().string(), problems, true, get(options, "--out"),
+                unit);
+  }
   return problems.empty() ? 0 : 3;
 }
 
@@ -765,7 +792,8 @@ int run(const std::vector<std::string>& args) {
       std::string value;
       std::size_t n = 0;
       while (std::getline(text, value, ',') && n < 6) clean.selfBox[n++] = std::stod(value);
-      if (n != 6 || std::getline(text, value, ',')) throw std::runtime_error("--self-box: expected six numbers in meters");
+      if (n != 6 || std::getline(text, value, ','))
+        throw std::runtime_error("--self-box: expected six numbers in the map's unit");
     }
     if (has("--moving")) {
       if (options["--moving"] != "no") throw std::runtime_error("--moving: only no is possible");
@@ -773,6 +801,7 @@ int run(const std::vector<std::string>& args) {
     }
     checkOutputFolder(options["--out"]);
     const Map map = openMap(args[1]);
+    for (double& side : clean.selfBox) side *= unitOfMap(map);
     Cleaned done = cleanMap(map, clean);
     record(done.map.audit, noteOf(options, "clean",
                                   "Removed " + std::to_string(done.removed) + " points of " + std::to_string(map.cloud->size())));
@@ -794,7 +823,8 @@ int run(const std::vector<std::string>& args) {
     checkOutputFolder(options["--out"]);
     Merged done = mergeMaps(openMap(args[1]), openMap(args[2]));
     char apart[64];
-    std::snprintf(apart, sizeof apart, "%.3f m RMS apart over %zu points", done.rms, done.overlap);
+    const LengthUnit u = unitOf(done.map.units, done.map.epsg);
+    std::snprintf(apart, sizeof apart, "%.3f %s RMS apart over %zu points", done.rms / u.meters, u.label, done.overlap);
     record(done.map.audit, noteOf(options, "merge", "Merged " + args[2] + " into " + args[1] + ", " + apart));
     saveMap(done.map, options["--out"]);
     std::printf("the two are %s where they overlap\nmap: %s\n", apart, options["--out"].c_str());
@@ -858,9 +888,13 @@ int run(const std::vector<std::string>& args) {
                : -1;
   if (has("--config") == has("--sensor")) return -1;
   const auto settings = [&] {
+    if (has("--units") && unitOf(unitsFrom(options["--units"]), 0).meters != 1)
+      throw std::runtime_error("a rosbag map is in meters: give survey control or a coordinate system in feet instead");
     Config config = has("--config") ? load(options["--config"]) : presetConfig(options["--sensor"]);
     if (!has("--config")) findTopics(args[args[0] == "rebuild" ? 2 : 1], config);
-    if (has("--units")) config.units = unitsFrom(options["--units"]);
+    if (unitOf(config.units, 0).meters != 1)
+      std::fprintf(stderr, "The settings file's units are not used: a rosbag map is in meters.\n");
+    config.units = Units::System;
     return config;
   };
   if (args[0] == "rebuild")

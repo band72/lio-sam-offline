@@ -35,8 +35,8 @@ void MainWindow::showLas() {
   if (!las && !lasSlice_) return;
   lasSlice_ = las != nullptr;
   slice_->setChecked(false);
-  sliceUnit_ = las ? unit().meters : 1;
-  double low = -3, high = 1;
+  sliceUnit_ = unit().meters;
+  double low = -3 / sliceUnit_, high = 1 / sliceUnit_;
   if (las) {
     float least = std::numeric_limits<float>::max(), most = std::numeric_limits<float>::lowest();
     for (const auto& p : *map_.cloud) least = std::min(least, p.z), most = std::max(most, p.z);
@@ -45,7 +45,7 @@ void MainWindow::showLas() {
   for (auto* box : {sliceFrom_, sliceTo_}) {
     const QSignalBlocker quiet(box);
     box->setRange(las ? -100000 : -1000, las ? 100000 : 10000);
-    box->setSuffix(QString(" ") + (las ? unit().label : "m"));
+    box->setSuffix(QString(" ") + unit().label);
     box->setValue(box == sliceFrom_ ? low : high);
   }
   slice_->setToolTip(las ? "Hides roofs and trees, or the ground. Heights are the file's elevations."

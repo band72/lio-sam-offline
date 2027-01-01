@@ -20,7 +20,7 @@ Adjust stops, because their coordinates are then in another system.
 3. **Coordinate system:** choose it from the list, or leave **Automatic** for UTM. Type to search by name or EPSG code. The list
    starts with the systems made for the recording's place, local ones first; untick **Only systems made for this place** to
    see all of some 5,000.
-4. **Units:** those of the coordinate system, meters, or US survey feet. See [Units](#units).
+4. **Units:** the system you choose decides them. Choose its US survey feet version for feet. See [Units](#units).
 5. **Antenna from lidar:** where the GPS antenna is, along the lidar's axes. If you leave it at 0, **heights are off by the
    antenna's height above the lidar**.
 6. The bottom of the window says how well the path fits GPS. **Undo** goes back.
@@ -37,21 +37,25 @@ Bad fixes, for example near tall buildings, are left out as long as most are goo
 cannot tell which way it points.
 
 ## Units
-Every map can be shown and exported in **meters** or **US survey feet**, whatever its coordinate system. Choose under **Units** on
-the left of the viewer, in **Settings…**, or when georeferencing:
+A map is in **meters** or **US survey feet**, decided by where its data came from. The first line that applies:
 
-| Choice | Meaning |
+| What you brought in | The map is in |
 |---|---|
-| Those of the coordinate system | Feet for systems in US survey feet, otherwise meters |
-| Meters, US survey feet | Always these. A system in the other unit is converted |
+| A LAS or LAZ file | The file's own unit |
+| Survey control | The unit you state for the control file |
+| A coordinate system, without control | That system's unit |
+| Only a rosbag | Meters |
 
-- **It applies to** LAS, PLY, PCD and CSV exports, elevations to clip, the coordinates and errors of landmarks, and the
-  [survey report](report.md). Heights are converted too. Change it as often as you like; the map itself does not change.
-- **Still in meters:** the mapping settings, the antenna position, Edit path and the 2D height slice, and the files in a map
-  folder.
+**Settings → Units** shows the map's unit and where it came from. A map is not converted on request. A map saved by an earlier
+version opens in the unit saved with it.
+
+- **Everything follows it:** coordinates, dialogs and their fields, the settings, Measure, messages, reports and exports.
+- **Still in meters:** settings files and the files in a map folder; SBET, TUM, KML and GeoJSON heights; the names of the ASPRS
+  accuracy classes, which are in centimeters; and the audit trail as CSV, whose column names end in `_m`. In `summary.csv` of
+  the certifying map, the columns ending in `_cm` stay, and the last ones give the errors in each map's unit.
 - **LAS files say which unit they use.** A system converted to its other unit keeps its name with "in US survey feet" or "in
   meters" added, and has no EPSG code, because it is no longer the standard one.
-- On the command line, add `--units meters`, `--units us-survey-feet` or `--units system`.
+- On the command line, `--units` says what is in the files you give, such as `--control`. It does not convert a map.
 
 Systems in **international feet**, official in a few US states, are not in the list: use the state's metric system, and
 US survey feet or meters.

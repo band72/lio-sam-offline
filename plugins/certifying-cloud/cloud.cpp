@@ -178,6 +178,8 @@ std::optional<Eigen::Vector2d> cornerAt(const Near& near) {
 
 namespace {
 
+bool inFeet(const Map& map) { return unitOf(map.units, map.epsg).meters != 1; }
+
 std::string folded(std::string name) {
   std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
   return name;
@@ -264,9 +266,8 @@ void judgeSpotsOnce(CloudMeasure& out, const std::function<bool(const Landmark&)
   out.points = std::move(points);
   out.map.landmarks = std::move(landmarks);
   if (!together.empty())
-    out.notes.push_back(
-        "Check points surveyed within 1 m of another test the same spot and were counted once, by the worst of them: " +
-        together + ".");
+    out.notes.push_back("Check points surveyed within " + std::string(inFeet(out.map) ? "3.28 US ft" : "1 m") +
+                        " of another test the same spot and were counted once, by the worst of them: " + together + ".");
 }
 
 }  // namespace
@@ -383,7 +384,10 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
         }
       if (found > 1 && high - low > kAgree && !outside(l)) {
         char text[64];
-        std::snprintf(text, sizeof text, " (%.0f cm)", 100 * (high - low));
+        if (inFeet(out.map))
+          std::snprintf(text, sizeof text, " (%.2f US ft)", (high - low) * 3937 / 1200);
+        else
+          std::snprintf(text, sizeof text, " (%.0f cm)", 100 * (high - low));
         append(disagree, l.name + text);
         out.why.emplace_back(l.name, "the files disagree about the ground here");
         height.reset();
@@ -391,7 +395,8 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
     }
     const auto flat = corner ? cornerAt(near[i]) : std::nullopt;
     if (corner && !flat) {
-      out.why.emplace_back(l.name, "listed as a corner or pole, but none found within 0.5 m");
+      out.why.emplace_back(
+          l.name, std::string("listed as a corner or pole, but none found within ") + (inFeet(out.map) ? "1.64 US ft" : "0.5 m"));
       if (l.check && !outside(l)) append(notFound, l.name);
     }
     l.horizontal = flat.has_value();
@@ -407,16 +412,18 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
 
   for (const auto& name : wanted) append(notFound, name + " (no such point)");
   if (!notFound.empty())
-    out.blocks.push_back({{"Listed corners and poles that were not found in the point cloud within 0.5 m of where they were "
-                           "surveyed, so horizontal accuracy is not tested.",
-                           notFound,
-                           "Check the survey and the name of each, and that the scan shows it from the side. Do not take a "
-                           "point off the list because the cloud is off there."},
-                          true,
-                          false});
+    out.blocks.push_back(
+        {{std::string("Listed corners and poles that were not found in the point cloud within ") +
+              (inFeet(out.map) ? "1.64 US ft" : "0.5 m") + " of where they were surveyed, so horizontal accuracy is not tested.",
+          notFound,
+          "Check the survey and the name of each, and that the scan shows it from the side. Do not take a "
+          "point off the list because the cloud is off there."},
+         true,
+         false});
   if (!disagree.empty())
-    out.blocks.push_back({{"The files disagree about the ground by more than 5 cm, so it was not measured there.", disagree,
-                           "Submit one cloud, or find why its parts do not fit together."},
+    out.blocks.push_back({{std::string("The files disagree about the ground by more than ") +
+                               (inFeet(out.map) ? "0.16 US ft" : "5 cm") + ", so it was not measured there.",
+                           disagree, "Submit one cloud, or find why its parts do not fit together."},
                           false,
                           true});
   if (!unstated.empty())

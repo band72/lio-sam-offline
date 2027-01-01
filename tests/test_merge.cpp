@@ -92,6 +92,19 @@ TEST(Merge, KeepsTheSurveyedCoordinatesThatOnlyTheSecondMapHas) {
   EXPECT_EQ(merged.map.epsg, 32617);
 }
 
+TEST(Merge, KeepsTheUnitOfTheControl) {
+  Map a = drive(2, 6, 0), b = drive(8, 6, 100);
+  a.origin = b.origin = V(1000, 2000, 0);
+  a.units = Units::Meters;
+  b.units = Units::UsSurveyFeet;
+  b.landmarks = {markAt(b, "P1", V(14, 0, 0))};
+  b.landmarks[0].surveyed = V(1014, 2000, 0);
+  EXPECT_EQ(mergeMaps(a, b).map.units, Units::UsSurveyFeet);
+  b.landmarks.clear();
+  b.epsg = 2249;
+  EXPECT_EQ(mergeMaps(a, b).map.units, Units::UsSurveyFeet);
+}
+
 TEST(Merge, RefusesTwoSurveysThatDisagree) {
   Map a = drive(2, 6, 0), b = drive(8, 6, 100);
   a.origin = b.origin = V(1000, 2000, 0);

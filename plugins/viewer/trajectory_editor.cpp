@@ -195,12 +195,13 @@ void MainWindow::moveNode(std::size_t node, const Eigen::Vector3d& shift) {
       [map = map_, node, shift, fade = nodes_->fade()] { return moveStretch(map, {node, node}, {shift, {0, 0, 0}}, fade); },
       QString("Moved node %1 by %2 %3. Undo goes back.").arg(node).arg(shift.norm() / unit().meters, 0, 'f', 3).arg(unit().label),
       {}, "edit",
-      QString("Node %1 shifted by %2, %3, %4 m, fading out over %5 m of path on each side")
+      QString("Node %1 shifted by %2, %3, %4 %6, fading out over %5 %6 of path on each side")
           .arg(node)
-          .arg(shift.x(), 0, 'f', 4)
-          .arg(shift.y(), 0, 'f', 4)
-          .arg(shift.z(), 0, 'f', 4)
-          .arg(nodes_->fade(), 0, 'f', 2));
+          .arg(shift.x() / unit().meters, 0, 'f', 4)
+          .arg(shift.y() / unit().meters, 0, 'f', 4)
+          .arg(shift.z() / unit().meters, 0, 'f', 4)
+          .arg(nodes_->fade() / unit().meters, 0, 'f', 2)
+          .arg(unit().label));
 }
 
 void MainWindow::deleteNode() {

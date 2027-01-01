@@ -81,8 +81,7 @@ class MainWindow : public QMainWindow {
   void georeferenceMap(int epsg, const Eigen::Vector3d& antenna);
   void exportMapTo(const QString& path, const ElevationFilter& filter = {});  // .las, .ply or .pcd
   void exportReportTo(const QString& path, const ReportDetails& details);     // what is known here is filled in
-  void nameSystem(int epsg);   // of control point coordinates; for files, it moves nothing
-  void setUnits(Units units);  // of everything shown, exported and reported; nothing moves
+  void nameSystem(int epsg);  // of control point coordinates; for files, it moves nothing
   // By extension, see writeTrack().
   void exportTrajectoryTo(const QString& path, const Sampling& sampling = {}, bool closed = false);
   // A trajectory to compare the path with. It stays until another is imported or it is cleared, also for other maps.
@@ -105,8 +104,10 @@ class MainWindow : public QMainWindow {
 
   // Places a landmark at a map point. An existing name gains another sighting.
   // Without `hasHeight`, only x and y of `surveyed` count.
-  void addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
-  void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true);
+  void addLandmark(std::size_t point, const QString& name, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true,
+                   Units stated = Units::System);
+  void setSurveyed(int landmark, const std::optional<Eigen::Vector3d>& surveyed, bool hasHeight = true,
+                   Units stated = Units::System);
   void setCheck(int landmark, bool check);                          // Adjust ignores check points
   void setCorrections(int landmark, bool horizontal, bool height);  // what Adjust corrects there; neither: a check point
   void removeLandmark(int landmark);
@@ -242,6 +243,7 @@ class MainWindow : public QMainWindow {
   void dragNode(std::size_t node, const Eigen::Vector2d& shift, bool done);
   void dragging(const PathChange& change, bool done);
   void showSlice();
+  void followUnit();  // tells every panel the unit of the map
   void measureAt(int x, int y);
   std::optional<Snap> snapAt(int x, int y) const;
   std::optional<Snap> measure3At(int x, int y) const;           // what a click would take in 3D, with its height
@@ -254,7 +256,9 @@ class MainWindow : public QMainWindow {
   bool pickingLasPoint() const;
   void pickLasPoint(int x, int y);
   void placeLandmark(const std::function<Sighting()>& seen, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
-                     bool hasHeight);
+                     bool hasHeight, Units stated);
+  // Whether typing this landmark's coordinates (-1: a new one) also says the map's unit: nothing else has.
+  bool mayStateUnit(int landmark) const;
   void measureHover(int x, int y);
   bool measureKey(int key);  // false if it means nothing there
   void drawMeasurements(const std::optional<Eigen::Vector2d>& cursor, std::optional<double> height = {});
@@ -282,7 +286,8 @@ class MainWindow : public QMainWindow {
   void importWith(const QString& bag, std::function<Config()> settings, const QString& done);
   void makeMenu();  // in main_menu.cpp
   void showAbout();
-  void chooseSettings();
+  void chooseSettings(const QString& page);
+  void showUnits();
   void runOrStop();
   void chooseCertifyingMap();
   void chooseLocalize();  // shows what localizing would do, before doing it
@@ -298,6 +303,7 @@ class MainWindow : public QMainWindow {
   void choosePointErrorExport();
   void chooseControlLineExport();
   std::optional<Place> place() const;  // of the imported bag
+  void useUnits(Units units);          // those its source gives the map; nothing moves
   LengthUnit unit() const { return unitOf(map_.units, map_.epsg); }
   bool askSystem();  // false if canceled
   void chooseTrajectoryExport();
@@ -339,7 +345,7 @@ class MainWindow : public QMainWindow {
   QVTKOpenGLNativeWidget* view_;
   QAction *import_, *record_, *run_, *rebuild_, *openFolder_, *openFile_, *openLas_, *export_, *exportTrajectory_,
       *exportLandmarks_, *exportErrors_, *exportLines_, *save_, *saveAs_, *closeMap_, *undoAction_, *georeference_, *report_,
-      *settings_, *view2d_, *view3d_;
+      *view2d_, *view3d_;
   QWidget* viewBar_;             // over the top middle of the map
   QToolButton* viewButtons_[4];  // in the order of View
   PathPanel* path_;
@@ -407,8 +413,9 @@ class MainWindow : public QMainWindow {
   bool busy_ = false;
   Map map_;   // as shown
   Map base_;  // what Adjust starts from: as opened, plus path edits
-  UnitsBox* units_;
-  void showRide();  // the controls of the first person view
+  QLabel* unitSource_;
+  std::vector<QAction*> settings_;  // the lines of the Settings menu
+  void showRide();                  // the controls of the first person view
   void play(bool on);
   bool rideKey(int key);
   QFrame* rideBar_;

@@ -275,6 +275,7 @@ void checkCloud(const fs::path& submittal, CloudOptions options, Result& r) {
                                true,
                                true});
   r.problems.insert(r.problems.end(), measured.notes.begin(), measured.notes.end());
+  r.unit = unitOf(measured.map.units, measured.map.epsg);
   r.verification = verify(measured.map, measured.points, r.criteria);
   // Within an approved area, how far the check points spread is judged against the outline, by verify().
   if (!r.criteria.area.empty()) measured.extentX = measured.extentY = 0, r.site = siteOf(measured.spread);
@@ -311,6 +312,7 @@ void check(const fs::path& submittal, const fs::path& to, Result& r) {
 
   const std::string badArea = readArea(submittal, meters, unitOf(map.units, map.epsg), r);
   const auto submitted = submittedPoints(submittal, folder, meters, 1, r);
+  r.unit = unitOf(map.units, map.epsg);
   r.verification = verify(map, submitted, r.criteria);
   unusableArea(badArea, r.verification);
   if (!r.criteria.area.empty() && map.cloud) {
