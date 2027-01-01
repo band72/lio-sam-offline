@@ -272,10 +272,14 @@ struct MapOptimization::Impl {
     for (int i = int(positions->size()) - 1; i >= 0 && time - toSeconds(keyframes[i].stampNs) < 10.0; --i)
       chosen->push_back((*positions)[i]);
 
+    std::vector<int> ids;
+    for (const auto& p : *chosen)
+      if (distance(p, here) <= config.surroundingKeyframeSearchRadius) ids.push_back(static_cast<int>(p.intensity));
+    // Most scans add no keyframe: the same ones, where they were, give the same map and search trees.
+    if (ids == inSubmap) return;
+
     MapCloud nearCorners, nearSurfaces;
-    for (const auto& p : *chosen) {
-      if (distance(p, here) > config.surroundingKeyframeSearchRadius) continue;
-      const int id = static_cast<int>(p.intensity);
+    for (const int id : ids) {
       auto cached = inMap.find(id);
       if (cached == inMap.end()) {
         const Eigen::Affine3f t = keyframes[id].pose.transform();
@@ -287,13 +291,22 @@ struct MapOptimization::Impl {
     }
     mapCorners = thin(cornerGrid, nearCorners);
     mapSurfaces = thin(surfaceGrid, nearSurfaces);
-    if (inMap.size() > 1000) inMap.clear();
+    inSubmap = std::move(ids);
+    if (!mapCorners->empty() && !mapSurfaces->empty()) {
+      cornerTree.setInputCloud(mapCorners);
+      surfaceTree.setInputCloud(mapSurfaces);
+    }
+    if (inMap.size() > 1000) forgetMoved();
+  }
+
+  // The cached clouds, and so the map made of them, are made again from the keyframes' positions as they are then.
+  void forgetMoved() {
+    inMap.clear();
+    inSubmap.clear();
   }
 
   void matchToSubmap() {
     if (mapCorners->empty() || mapSurfaces->empty()) return;
-    cornerTree.setInputCloud(mapCorners);
-    surfaceTree.setInputCloud(mapSurfaces);
     cv::Mat projection;  // removes steps in directions the surroundings do not constrain
     for (int i = 0; i < 30; ++i)
       if (improve(i == 0, projection)) break;
@@ -450,7 +463,7 @@ struct MapOptimization::Impl {
       p.x = keyframes[i].pose.x, p.y = keyframes[i].pose.y, p.z = keyframes[i].pose.z;
     }
     pose = keyframes.back().pose;
-    inMap.clear();
+    forgetMoved();
   }
 
   std::vector<double> holdToGps(const std::vector<GpsPlace>& places) {
@@ -558,7 +571,7 @@ struct MapOptimization::Impl {
       q.x = p.x, q.y = p.y, q.z = p.z;
     }
     pose = keyframes.back().pose;
-    inMap.clear();
+    forgetMoved();
   }
 
   ForcedClosure forceClosure() {
@@ -606,6 +619,7 @@ struct MapOptimization::Impl {
   std::vector<Loop> loops;
   MapCloud::Ptr positions{new MapCloud};                         // keyframe positions, with the keyframe number as intensity
   std::unordered_map<int, std::pair<MapCloud, MapCloud>> inMap;  // keyframe features moved into the map
+  std::vector<int> inSubmap;                                     // the keyframes that mapCorners and mapSurfaces are made of
 
   std::optional<double> lastTime, lastLoopSearch;
   Pose pose;
