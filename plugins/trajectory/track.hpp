@@ -28,20 +28,20 @@ struct TrackPoint {
   double time = 0;                                          // see Track::clock
   Eigen::Vector3d position = Eigen::Vector3d::Zero();       // see Track::frame
   Eigen::Vector3d rollPitchYaw = Eigen::Vector3d::Zero();   // radians, as in TrajectoryPoint
-  Eigen::Vector3d sigma = Eigen::Vector3d::Zero();          // one standard deviation: east, north, up, in metres. 0: unknown
+  Eigen::Vector3d sigma = Eigen::Vector3d::Zero();          // one standard deviation: east, north, up, in meters. 0: unknown
   Eigen::Vector3d attitudeSigma = Eigen::Vector3d::Zero();  // roll, pitch, heading, in radians. 0: unknown
   int quality = 0;                                          // of a GNSS solution, see qualityName(). 0: unknown
 };
 // As RTKLIB counts: 1 fixed, 2 float, 3 SBAS, 4 DGPS, 5 single, 6 PPP.
 const char* qualityName(int quality);
-// How accurate such a position usually is in each direction, in metres, for files that do not say.
+// How accurate such a position usually is in each direction, in meters, for files that do not say.
 double usualSigma(int quality);
 
 struct Track {
   enum Frame {
-    Local,   // metres, from an unknown place
-    Places,  // latitude, longitude in degrees and height in metres: WGS 84. Yaw is from true east
-    Grid,    // easting, northing and height in metres, in the system `epsg`. Yaw is from grid east
+    Local,   // meters, from an unknown place
+    Places,  // latitude, longitude in degrees and height in meters: WGS 84. Yaw is from true east
+    Grid,    // easting, northing and height in meters, in the system `epsg`. Yaw is from grid east
   } frame = Local;
   int epsg = 0;
   Clock clock = Clock::Unix;
@@ -80,7 +80,7 @@ std::optional<TrackPoint> trackAt(const std::vector<TrackPoint>& points, double 
 
 // A track to hold the path of a map against, with times and positions as in that map.
 struct Reference {
-  std::vector<TrackPoint> points;  // in the map's coordinates: metres, minus `origin`
+  std::vector<TrackPoint> points;  // in the map's coordinates: meters, minus `origin`
   bool attitude = false;
   // Whether it is in the same place as the map. If not, only the shapes can be compared.
   bool placed = false;

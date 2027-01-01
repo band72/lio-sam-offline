@@ -157,17 +157,17 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   page("Units");
   auto* units = new UnitsBox;
   add(units, "units", "Units of the results",
-      "For coordinates and lengths on screen, in exported files and in the survey report. The settings here stay in metres.");
+      "For coordinates and lengths on screen, in exported files and in the survey report. The settings here stay in meters.");
   fill_.push_back([=](const Config& c) { units->setUnits(c.units); });
   read_.push_back([=](Config& c) { c.units = units->units(); });
   connect(units, &UnitsBox::changed, this, &SettingsDialog::check);
 
   page("Loop closure");
   yes(AT(loopClosureEnableFlag), "Correct drift where the path returns",
-      "Recognise places seen before and correct the path between.");
+      "Recognize places seen before and correct the path between.");
   yes(AT(loopClosureForce), "Force closure: the recording ends where it started",
       "Joins the end of the path to its start even if they do not match by themselves. Only for recordings that really return "
-      "to within a few metres of the start: otherwise it bends the map wrongly.");
+      "to within a few meters of the start: otherwise it bends the map wrongly.");
   auto* found = new QLabel;
   found->setObjectName("measuredMisclosure");
   found->setWordWrap(true);
@@ -181,7 +181,7 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   form->addRow("Misclosure of this map", found);
   yes(AT(misclosureDistribute), "Spread the misclosure along the path",
       "Fills in the misclosure of this map below. The next Run takes that amount out of the end of the path, and out of every "
-      "earlier place in proportion to the distance travelled (compass rule).");
+      "earlier place in proportion to the distance traveled (compass rule).");
   matrix(AT(misclosure), "Misclosure to spread (m)",
          "x, y, z: where the end was mapped minus where it should be. Each Run fills in what it measured, unless spreading is "
          "turned on.");
@@ -204,7 +204,7 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   connect(findChild<QCheckBox*>("loopClosureForce"), &QCheckBox::clicked, this, [this](bool on) {
     if (on) findChild<QCheckBox*>("misclosureDistribute")->setChecked(false);
   });
-  real(AT(historyKeyframeSearchRadius), "Search within (m)", "How far off the path may have drifted and still be recognised.");
+  real(AT(historyKeyframeSearchRadius), "Search within (m)", "How far off the path may have drifted and still be recognized.");
   real(AT(historyKeyframeSearchTimeDiff), "Only places seen before (s)", "Ignore places seen more recently than this.");
   whole(AT(historyKeyframeSearchNum), "Keyframes to compare, each side", "How much of the older map a scan is compared with.");
   real(AT(historyKeyframeFitnessScore), "Largest mismatch (m²)", "Smaller accepts only closer matches.");
@@ -288,7 +288,7 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   text(AT(gpsFixTopic), "Topic", "The recording's GPS fix topic (NavSatFix).");
   yes(AT(useGpsElevation), "Use GPS heights too", "GPS heights are usually much worse than its positions.");
   real(AT(gpsCovThreshold), "Largest variance accepted (m²)", "Fixes less certain than this are left out.");
-  real(AT(gpsSampleDistance), "One fix every (m)", "Distance travelled between the fixes that are used.");
+  real(AT(gpsSampleDistance), "One fix every (m)", "Distance traveled between the fixes that are used.");
   matrix(AT(gpsAntenna), "Antenna position from lidar (m)", "x, y, z");
 
   page("Limits");

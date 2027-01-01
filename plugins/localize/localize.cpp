@@ -16,13 +16,13 @@ namespace {
 using Eigen::Matrix2d, Eigen::Matrix3d, Eigen::Vector2d, Eigen::Vector3d;
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr double kApart = 1;            // metres: points nearer than this are one place
-constexpr double kDistanceOff = 0.005;  // metres between the two distances that are worth a warning
+constexpr double kApart = 1;            // meters: points nearer than this are one place
+constexpr double kDistanceOff = 0.005;  // meters between the two distances that are worth a warning
 constexpr double kOddScale = 1000e-6;   // from 1
-constexpr double kOtherFrame = 100;     // metres that a control point moves: then the targets are in other coordinates
-constexpr double kMoved = 1;            // metres that one moves that are worth a word about points without a target
-constexpr double kPoorFit = 0.05;       // metres of RMS that are worth a warning
-constexpr double kNoFit = 1;            // metres of RMS: nothing is written
+constexpr double kOtherFrame = 100;     // meters that a control point moves: then the targets are in other coordinates
+constexpr double kMoved = 1;            // meters that one moves that are worth a word about points without a target
+constexpr double kPoorFit = 0.05;       // meters of RMS that are worth a warning
+constexpr double kNoFit = 1;            // meters of RMS: nothing is written
 
 // How many places there are, points within kApart of one another counting once.
 std::size_t places(const std::vector<Vector2d>& points) {
@@ -32,7 +32,7 @@ std::size_t places(const std::vector<Vector2d>& points) {
   return found.size();
 }
 
-std::string lengthText(double metres, const LengthUnit& unit) { return format("%.3f %s", metres / unit.metres, unit.label); }
+std::string lengthText(double meters, const LengthUnit& unit) { return format("%.3f %s", meters / unit.meters, unit.label); }
 
 // The same turn and scale, seen in the sensor's axes at a keyframe turned by `rotation`. Scaling x and y alike commutes with
 // turning about the vertical, so this holds before and after the turn.
@@ -71,7 +71,7 @@ LocalizeSolution solveLocalization(const std::vector<LocalizePoint>& points, boo
     throw std::runtime_error(needs + ", more than " + lengthText(kApart, unit) + " apart in the map and in their coordinates; " +
                              "these are at " + std::to_string(n) + (n == 1 ? " place" : " places"));
 
-  // About the middles, from the first point, so that millimetres survive coordinates of millions of metres.
+  // About the middles, from the first point, so that millimeters survive coordinates of millions of meters.
   const Vector2d sourceBase = sources[0], targetBase = targets[0];
   Vector2d sourceMiddle = Vector2d::Zero(), targetMiddle = Vector2d::Zero();
   for (std::size_t i = 0; i < flat.size(); ++i)
@@ -195,8 +195,8 @@ LocalizePlan planLocalization(const Map& map, const std::vector<Landmark>& targe
     moved = std::max(moved, (s.apply(p.source) - p.source).head<2>().norm());
   }
   for (const auto& p : map.trajectory) farthest = std::max(farthest, ((p.position + origin).head<2>() - s.from).norm());
-  if (const double farEnd = trust::kSightingMetres * farthest / std::sqrt(squares); farEnd > kFarEndNoticeable)
-    notes.push_back("the points are close together for a map this large: " + lengthText(trust::kSightingMetres, unit) +
+  if (const double farEnd = trust::kSightingMeters * farthest / std::sqrt(squares); farEnd > kFarEndNoticeable)
+    notes.push_back("the points are close together for a map this large: " + lengthText(trust::kSightingMeters, unit) +
                     " at one of them means " + lengthText(farEnd, unit) + " at the far end");
 
   // Named as the map's own system, the targets are in it, however far they are.
@@ -205,8 +205,8 @@ LocalizePlan planLocalization(const Map& map, const std::vector<Landmark>& targe
       map.origin && !same && (moved > kOtherFrame || (options.epsg != 0 && map.epsg != 0 && options.epsg != map.epsg));
   plan.epsg = options.epsg ? options.epsg : plan.newFrame ? 0 : map.epsg;
   plan.units = map.units;
-  // Without its system, a map in US survey feet would change to metres on screen.
-  if (plan.epsg == 0 && map.units == Units::System && unitOf(Units::System, map.epsg).metres != 1)
+  // Without its system, a map in US survey feet would change to meters on screen.
+  if (plan.epsg == 0 && map.units == Units::System && unitOf(Units::System, map.epsg).meters != 1)
     plan.units = Units::UsSurveyFeet;
   if (map.epsg != 0 && plan.epsg == 0)
     notes.push_back("the targets are in other coordinates than the map, so EPSG:" + std::to_string(map.epsg) +
@@ -306,7 +306,7 @@ Map applyLocalization(const Map& map, const LocalizePlan& plan) {
     if (!known) h.localizedFrom.push_back({name, surveyed, hasHeight});
   };
   std::vector<ShapingPoint> shaping = h.localizedFrom;
-  for (auto* points : {&h.placedBy, &h.levelledBy, &h.landmarks, &h.lastAdjust, &h.editedAt})
+  for (auto* points : {&h.placedBy, &h.leveledBy, &h.landmarks, &h.lastAdjust, &h.editedAt})
     shaping.insert(shaping.end(), points->begin(), points->end());
   for (const auto& l : map.landmarks)
     if (l.used && !l.check) shaping.push_back({l.name, l.surveyed, l.surveyed && l.hasHeight});
@@ -318,23 +318,23 @@ Map applyLocalization(const Map& map, const LocalizePlan& plan) {
   for (const auto& r : s.residuals)
     if (const Landmark* t = r.check ? nullptr : target(r.name)) remember(t->name, t->surveyed, t->hasHeight);
   if (plan.newFrame)  // what Adjust starts from is now in the new coordinates
-    for (auto* points : {&h.placedBy, &h.levelledBy, &h.landmarks, &h.lastAdjust, &h.editedAt})
+    for (auto* points : {&h.placedBy, &h.leveledBy, &h.landmarks, &h.lastAdjust, &h.editedAt})
       for (auto& p : *points) {
         if (const Landmark* t = target(p.name))
           p.surveyed = t->surveyed, p.hasHeight = p.hasHeight && t->hasHeight;
         else if (p.surveyed)
           p.surveyed = s.apply(*p.surveyed);
       }
-  std::vector<ShapingPoint> heightsBefore = h.levelledBy;
+  std::vector<ShapingPoint> heightsBefore = h.leveledBy;
   if (heightsBefore.empty())
     std::copy_if(h.placedBy.begin(), h.placedBy.end(), std::back_inserter(heightsBefore),
                  [](const ShapingPoint& p) { return p.hasHeight; });
-  h.levelledBy = s.heights > 0 ? std::vector<ShapingPoint>{} : heightsBefore;
+  h.leveledBy = s.heights > 0 ? std::vector<ShapingPoint>{} : heightsBefore;
   h.placedBy.clear();
   for (const auto& r : s.residuals) {
     const Landmark* t = r.check ? nullptr : target(r.name);
     if (!t) continue;
-    (r.horizontal ? h.placedBy : h.levelledBy).push_back({t->name, t->surveyed, r.height});
+    (r.horizontal ? h.placedBy : h.leveledBy).push_back({t->name, t->surveyed, r.height});
   }
   h.placed = h.movedWhole = false;
   if (h.localized)
@@ -346,8 +346,8 @@ Map applyLocalization(const Map& map, const LocalizePlan& plan) {
 
 std::string describeLocalization(const LocalizePlan& plan, const LengthUnit& unit) {
   const LocalizeSolution& s = plan.solution;
-  const auto n = [&](double metres) { return metres / unit.metres; };
-  std::string out = format("turned %+.6f degrees, anticlockwise seen from above\n", s.turn * 180 / kPi);
+  const auto n = [&](double meters) { return meters / unit.meters; };
+  std::string out = format("turned %+.6f degrees, counterclockwise seen from above\n", s.turn * 180 / kPi);
   out += s.scaled ? format("scale %.8f (%+.1f ppm), horizontal only\n", s.scale, (s.scale - 1) * 1e6)
                   : std::string("scale: not changed\n");
   out += format("shift at the middle of the control points: east %+.3f, north %+.3f %s\n", n(s.to.x() - s.from.x()),
@@ -358,8 +358,8 @@ std::string describeLocalization(const LocalizePlan& plan, const LengthUnit& uni
   out += format("target = scale x R(turn) x source + (%.4f, %.4f) %s\n", n(t.x()), n(t.y()), unit.label);
   out += format("residuals, map minus target, in %s:\n%-16s %-12s %9s %9s %9s\n", unit.name, "point", "use", "dN", "dE", "dH");
   // Nothing left is written as 0.000, never -0.000.
-  const auto part = [&](bool there, double metres) {
-    return there ? format("%.3f", std::abs(n(metres)) < 0.0005 ? 0.0 : n(metres)) : std::string("-");
+  const auto part = [&](bool there, double meters) {
+    return there ? format("%.3f", std::abs(n(meters)) < 0.0005 ? 0.0 : n(meters)) : std::string("-");
   };
   double flat = 0, up = 0;
   std::size_t flats = 0, ups = 0;

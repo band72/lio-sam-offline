@@ -21,7 +21,7 @@ struct P {
   std::uint16_t red = 0;
 };
 
-// LAS 1.2, point format 2 (with colour), with a WKT record if `wkt` is given.
+// LAS 1.2, point format 2 (with color), with a WKT record if `wkt` is given.
 inline std::string las(const std::vector<P>& points, const std::string& wkt = "") {
   constexpr std::size_t kHeader = 227, kPoint = 26;
   const std::size_t vlr = wkt.empty() ? 0 : 54 + wkt.size() + 1;

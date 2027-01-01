@@ -41,7 +41,7 @@ std::vector<ScanPlace> placesOf(const Map& map) {
   return out;
 }
 
-// How the scanner moved on from place i, in metres per second along its axes there. `scaled`: see LocalizeRecord.
+// How the scanner moved on from place i, in meters per second along its axes there. `scaled`: see LocalizeRecord.
 Eigen::Vector3f velocityAt(const std::vector<ScanPlace>& places, std::size_t i, const Eigen::Vector3d& scaled) {
   constexpr double kFarApart = 1;  // seconds: too long to tell the speed at one end
   const auto between = [&](std::size_t a, std::size_t b) -> std::optional<Eigen::Vector3d> {
@@ -140,7 +140,7 @@ std::size_t pointsThatFit() {
 
 void checkRebuild(const RebuildOptions& o) {
   if (!(o.spacing == 0 || (o.spacing >= kFinestSpacing && o.spacing <= 100)))
-    throw std::runtime_error("the spacing of the points must be 0, for every point, or from 0.005 to 100 metres");
+    throw std::runtime_error("the spacing of the points must be 0, for every point, or from 0.005 to 100 meters");
 }
 
 Rebuilt rebuildMap(const Map& map, const std::string& bag, const Config& config, const RebuildOptions& options,

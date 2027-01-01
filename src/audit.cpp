@@ -182,7 +182,7 @@ std::string offsetText(const Map& map, const Landmark& l) {
 
 // Where the path moved between the two maps, and what that did at surveyed points.
 void compare(const Map& before, const Map& after, AuditStep& s) {
-  constexpr double kMoved = 1e-4, kTurned = 1e-5;  // metres, radians
+  constexpr double kMoved = 1e-4, kTurned = 1e-5;  // meters, radians
   const auto &a = before.trajectory, &b = after.trajectory;
   const auto stretch = [&](std::size_t first, std::size_t last) {
     s.from = std::to_string(first), s.to = std::to_string(last);
@@ -534,7 +534,7 @@ std::string auditReport(const AuditTrail& trail, const std::string& map, const s
                 {"Last step", when(steps.back())},
                 {"Written", safe(now()) + ", " + safe(programVersion())},
                 {"Fingerprint of the last step", "<code>" + safe(trail.fingerprint()) + "</code>"}});
-  out += "<p>What was done to the map, in order. Lengths are in metres. Times are those of the clock of the computer used.</p>\n";
+  out += "<p>What was done to the map, in order. Lengths are in meters. Times are those of the clock of the computer used.</p>\n";
 
   out += "<h2>Check</h2>\n";
   if (problems.empty())

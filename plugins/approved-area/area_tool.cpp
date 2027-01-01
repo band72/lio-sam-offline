@@ -89,14 +89,14 @@ void AreaTool::save(const QString& path) {
   Outline full = corners_;
   for (auto& c : full) c += origin_.head<2>();
   QFile file(path);
-  const std::string text = outlineCsv(full, unit_.metres);
+  const std::string text = outlineCsv(full, unit_.meters);
   if (!file.open(QIODevice::WriteOnly) || file.write(text.data(), qint64(text.size())) != qint64(text.size()) || !file.flush())
     emit failed("The approved area could not be saved to " + path);
 }
 
 void AreaTool::open(const QString& path) {
   try {
-    Outline read = readOutline(path.toStdString(), unit_.metres);
+    Outline read = readOutline(path.toStdString(), unit_.meters);
     for (auto& c : read) c -= origin_.head<2>();
     corners_ = std::move(read);
     refresh();
@@ -130,10 +130,10 @@ void AreaTool::draw() {
       return Eigen::Vector2d(at[0], at[1]);
     };
     const Eigen::Vector2d first = corners_.front();
-    const double metre = (pixels(first.x() + 1, first.y()) - pixels(first.x(), first.y())).norm();
+    const double meter = (pixels(first.x() + 1, first.y()) - pixels(first.x(), first.y())).norm();
     double around = 0;
     for (std::size_t i = 0; i < corners_.size(); ++i) around += (corners_[(i + 1) % corners_.size()] - corners_[i]).norm();
-    const double step = std::max(metre > 0 ? 10 / metre : around / 200, around / 5000);
+    const double step = std::max(meter > 0 ? 10 / meter : around / 200, around / 5000);
     const std::size_t sides = corners_.size() < 3 ? corners_.size() - 1 : corners_.size();
     const auto dot = [&](const Eigen::Vector2d& p) {
       const vtkIdType id = points->InsertNextPoint(p.x(), p.y(), floor_);

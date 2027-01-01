@@ -82,7 +82,7 @@ MapCloud::Ptr thin(pcl::VoxelGrid<Point>& grid, const MapCloud& cloud) {
 
 // How far a scan point is from the edge or plane it belongs to, and in which direction.
 struct Match {
-  std::uint8_t valid = 0;  // not vector<bool>: threads write neighbouring entries
+  std::uint8_t valid = 0;  // not vector<bool>: threads write neighboring entries
   Point direction{};       // scaled unit vector, with the scaled distance in `intensity`
 };
 
@@ -105,7 +105,7 @@ Match matchToEdge(const Point& p, const pcl::KdTreeFLANN<Point>& tree, const Map
   cv::Matx31f values;
   cv::Matx33f axes;
   cv::eigen(spread, values, axes);
-  if (!(values(0) > 3 * values(1))) return {};  // the neighbours do not form a line
+  if (!(values(0) > 3 * values(1))) return {};  // the neighbors do not form a line
 
   const float x0 = p.x, y0 = p.y, z0 = p.z;
   const float x1 = cx + 0.1 * axes(0, 0), y1 = cy + 0.1 * axes(0, 1), z1 = cz + 0.1 * axes(0, 2);
@@ -374,7 +374,7 @@ struct MapOptimization::Impl {
     pose.roll += limited(0, 0.1f), pose.pitch += limited(1, 0.1f), pose.yaw += limited(2, 0.1f);
     pose.x += limited(3, 0.3f), pose.y += limited(4, 0.3f), pose.z += limited(5, 0.3f);
     const float turn = cv::norm(step.rowRange(0, 3)) * 180 / kPi, move = cv::norm(step.rowRange(3, 6)) * 100;
-    return turn < 0.05 && move < 0.05;  // degrees, centimetres
+    return turn < 0.05 && move < 0.05;  // degrees, centimeters
   }
 
   // Near vertical, roll and yaw cannot be told apart.
@@ -404,7 +404,7 @@ struct MapOptimization::Impl {
     gtsam::Values values;
     if (id == 0) {
       // Only says where the path starts, as all else is relative. LIO-SAM leaves its position open by 10 km and its heading by
-      // half a turn. Rounding errors outgrow that after some kilometres, and then GTSAM refuses to go on.
+      // half a turn. Rounding errors outgrow that after some kilometers, and then GTSAM refuses to go on.
       factors.addPrior(gtsam::Key(0), now, matchNoise);
     } else {
       factors.add(gtsam::BetweenFactor<gtsam::Pose3>(id - 1, id, toGtsam(keyframes.back().pose).between(now), matchNoise));
@@ -493,7 +493,7 @@ struct MapOptimization::Impl {
   };
   float apart(std::size_t a, std::size_t b) const { return distance((*positions)[a], (*positions)[b]); }
   std::optional<Ends> ends() const {
-    constexpr double kArea = 25;  // metres of path that make up the start
+    constexpr double kArea = 25;  // meters of path that make up the start
     if (keyframes.size() < 3) return std::nullopt;
     const std::size_t last = keyframes.size() - 1;
     const auto old = [&](std::size_t i) {
@@ -512,7 +512,7 @@ struct MapOptimization::Impl {
     bool fromStart;    // found only by supposing that the end is at the start
   };
   std::optional<EndMatch> matchEnds(const Ends& e) const {
-    constexpr float kEnd = 5;  // metres of path to try scans from
+    constexpr float kEnd = 5;  // meters of path to try scans from
     const std::size_t last = keyframes.size() - 1;
     const auto inMapFrame = [&](std::size_t i) {
       const auto t = keyframes[i].pose.transform();
@@ -560,11 +560,11 @@ struct MapOptimization::Impl {
   }
 
   void distribute(const Eigen::Vector3d& error) {
-    std::vector<double> travelled{0};
-    for (std::size_t i = 1; i < keyframes.size(); ++i) travelled.push_back(travelled.back() + apart(i - 1, i));
-    if (!(travelled.back() > 0)) return;
+    std::vector<double> traveled{0};
+    for (std::size_t i = 1; i < keyframes.size(); ++i) traveled.push_back(traveled.back() + apart(i - 1, i));
+    if (!(traveled.back() > 0)) return;
     for (std::size_t i = 0; i < keyframes.size(); ++i) {
-      const Eigen::Vector3d share = error * (travelled[i] / travelled.back());
+      const Eigen::Vector3d share = error * (traveled[i] / traveled.back());
       Pose& p = keyframes[i].pose;
       p.x = float(p.x - share.x()), p.y = float(p.y - share.y()), p.z = float(p.z - share.z());
       auto& q = (*positions)[i];
@@ -611,7 +611,7 @@ struct MapOptimization::Impl {
   Config config;
   pcl::VoxelGrid<Point> cornerGrid, surfaceGrid, poseGrid;
   gtsam::ISAM2 graph;  // calls itself once per keyframe when it is corrected or deleted: use it in withBigStack()
-  // Trust in one match between scans, whether of neighbours or of a revisited place: 1 mrad, 1 cm.
+  // Trust in one match between scans, whether of neighbors or of a revisited place: 1 mrad, 1 cm.
   const gtsam::SharedNoiseModel matchNoise =
       gtsam::noiseModel::Diagonal::Variances((gtsam::Vector(6) << 1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-4).finished());
 

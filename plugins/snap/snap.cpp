@@ -20,7 +20,7 @@ namespace {
 
 using P = Eigen::Vector2d;
 
-// Metres, unless noted. Only this height above the ground is looked at: below are kerbs and plants, above treetops and eaves.
+// Meters, unless noted. Only this height above the ground is looked at: below are curbs and plants, above treetops and eaves.
 constexpr float kLowest = 0.5f, kHighest = 2.5f;
 constexpr double kCell = 0.05;                       // points are averaged in squares of this size
 constexpr double kLargest = 3, kThin = 0.6;          // radius of a tank; width of a pole
@@ -135,7 +135,7 @@ std::optional<Circle> circleOf(const std::vector<Cell>& group) {
   double squares = 0;
   bool seen[36] = {};  // 10 degrees each
   for (const auto& c : group) {
-    const P p = c.at - circle.centre;
+    const P p = c.at - circle.center;
     squares += std::pow(p.norm() - circle.radius, 2);
     seen[std::clamp(int((std::atan2(p.y(), p.x()) + M_PI) * 18 / M_PI), 0, 35)] = true;
   }
@@ -243,8 +243,8 @@ std::optional<Snap> snapTo(const Eigen::Vector2d& at, double reach, const std::v
       continue;
     }
     // Pointing at its rim means it as well.
-    const double distance = (circle->centre - at).norm();
-    offer(circle->centre, SnapKind::Centre, std::min(distance, std::abs(distance - circle->radius)));
+    const double distance = (circle->center - at).norm();
+    offer(circle->center, SnapKind::Center, std::min(distance, std::abs(distance - circle->radius)));
   }
   flat.erase(std::remove_if(flat.begin(), flat.end(), [&](const Cell& c) { return (c.at - at).norm() > reach + 2 * kRun; }),
              flat.end());

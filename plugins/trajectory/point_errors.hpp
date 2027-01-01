@@ -10,7 +10,7 @@
 namespace lio_sam_offline {
 
 // One pass by a surveyed point. Errors are where the map shows the point minus where it was surveyed: east, north and up in
-// metres, with 0 for a height that was not surveyed.
+// meters, with 0 for a height that was not surveyed.
 struct PointError {
   std::string name;
   bool check, hasHeight;
@@ -20,8 +20,8 @@ struct PointError {
   std::size_t pass, passes;  // 1 for the first time that the point was seen, of so many
   std::size_t keyframe;
   double time;                  // seconds, as in the trajectory
-  double sinceStart, distance;  // seconds and metres along the path from its start
-  double range;                 // metres from the scanner to the point
+  double sinceStart, distance;  // seconds and meters along the path from its start
+  double range;                 // meters from the scanner to the point
   Eigen::Vector3d error;
   double ahead, left;  // its horizontal part, seen in the direction of travel. 0 if the path never moves
   // With the map only turned and shifted into place, before Adjust bent it. Empty if it did not. This is the error of the path
@@ -39,7 +39,7 @@ void writePointErrors(const Map& map, const std::string& path);  // as CSV, in t
 // Before Adjust, if that is known. Drift looks like this.
 struct Growth {
   std::size_t first, last;  // in `errors`
-  double from, to;          // metres
+  double from, to;          // meters
   bool height;              // of the height error, not the horizontal one
 };
 std::optional<Growth> growingError(const std::vector<PointError>& errors);

@@ -553,7 +553,7 @@ class ViewerTest : public QObject {
     const auto truth = [](const Eigen::Vector3d& p) -> Eigen::Vector3d {
       return Eigen::AngleAxisd(M_PI / 6, Eigen::Vector3d::UnitZ()) * p + Eigen::Vector3d(1000, 2000, 5);
     };
-    // Map points 0 and 100 are one metre left of the path at its ends.
+    // Map points 0 and 100 are one meter left of the path at its ends.
     QCOMPARE(result(w, [&] { w.addLandmark(0, "A", truth({0, 1, 0})); }), QString());
     QVERIFY(!action->isEnabled());  // one point cannot say which way the map points
     QCOMPARE(result(w, [&] { w.addLandmark(100, "B", truth({100, 3, 0})); }), QString());
@@ -1337,8 +1337,8 @@ class ViewerTest : public QObject {
     vtkNew<vtkRenderWindowInteractor> mouse;
     mouse->SetRenderWindow(scene.window());
     scene.watchClicks(mouse);
-    const Eigen::Vector3d centre(5, 0, 0);
-    const auto at = [&](double x, double y) { return scene.toPixels(centre + scene.handleSize() * Eigen::Vector3d(x, y, 0)); };
+    const Eigen::Vector3d center(5, 0, 0);
+    const auto at = [&](double x, double y) { return scene.toPixels(center + scene.handleSize() * Eigen::Vector3d(x, y, 0)); };
     QCOMPARE(int(scene.pickPath(int(scene.toPixels({3, 0, 0}).x()), 203).value_or(99)), 3);
     QVERIFY(!scene.pickPath(200, 300));
 
@@ -1348,21 +1348,21 @@ class ViewerTest : public QObject {
     scene.onClick([&](int, int) { ++clicks; });
     drag(mouse, at(0.9, 0), at(0.9, 0) + Eigen::Vector2d(50, 0));
     QCOMPARE(done, 0);  // no handles yet, so that turned into moving the view
-    scene.setHandles(centre);
-    const double metre = (scene.toPixels({1, 0, 0}) - scene.toPixels({0, 0, 0})).x();
+    scene.setHandles(center);
+    const double meter = (scene.toPixels({1, 0, 0}) - scene.toPixels({0, 0, 0})).x();
 
     drag(mouse, at(0.9, 0), at(0.9, 0) + Eigen::Vector2d(50, 40));  // the x arrow ignores y
     QCOMPARE(done, 1);
-    QVERIFY(std::abs(last.shift.x() - 50 / metre) < 2 / metre && last.shift.y() == 0);
+    QVERIFY(std::abs(last.shift.x() - 50 / meter) < 2 / meter && last.shift.y() == 0);
     drag(mouse, at(0, 0), at(0, 0) + Eigen::Vector2d(30, -20));  // the square moves freely
-    QVERIFY(std::abs(last.shift.x() - 30 / metre) < 2 / metre && std::abs(last.shift.y() + 20 / metre) < 2 / metre);
+    QVERIFY(std::abs(last.shift.x() - 30 / meter) < 2 / meter && std::abs(last.shift.y() + 20 / meter) < 2 / meter);
     const double r = 0.7 * std::sqrt(0.5);
     drag(mouse, at(r, r), at(-r, r));  // a quarter turn to the left on the ring
     QVERIFY(std::abs(last.turn.z() - M_PI / 2) < 0.05 && last.shift.isZero() && last.turn.x() == 0);
     QCOMPARE(clicks, 0);
 
     scene.setFlat(false);  // now there is a height arrow as well
-    const Eigen::Vector2d top = scene.toPixels(centre + scene.handleSize() * Eigen::Vector3d(0, 0, 0.9));
+    const Eigen::Vector2d top = scene.toPixels(center + scene.handleSize() * Eigen::Vector3d(0, 0, 0.9));
     drag(mouse, top, top + Eigen::Vector2d(0, 30));
     QVERIFY(last.shift.z() > 0 && last.shift.x() == 0 && last.turn.isZero());
   }
@@ -1401,8 +1401,8 @@ class ViewerTest : public QObject {
     // Raising a stretch with its handle, seen from the side.
     w.selectStretch(40, 60);
     const double before = w.map().trajectory[50].position.z();
-    const Eigen::Vector3d centre = middleOf(w.map(), *w.selection());
-    const Eigen::Vector2d top = s.toPixels(centre + s.handleSize() * 0.6 * z);
+    const Eigen::Vector3d center = middleOf(w.map(), *w.selection());
+    const Eigen::Vector2d top = s.toPixels(center + s.handleSize() * 0.6 * z);
     QCOMPARE(result(w, [&] { drag(s.window()->GetInteractor(), top, top + Eigen::Vector2d(0, 40)); }), QString());
     QVERIFY(w.map().trajectory[50].position.z() > before + 0.1);
     QVERIFY(std::abs(w.map().trajectory[50].position.x() - 50) < 1e-9);
@@ -1770,13 +1770,13 @@ class ViewerTest : public QObject {
     if (qEnvironmentVariableIsSet("MEASURE_PICTURE")) w.grab().save(qEnvironmentVariable("MEASURE_PICTURE"));
 
     // Feet change only what the tool shows.
-    const QString metres = list->item(0, 1)->text();
-    QVERIFY(metres.startsWith("50.00 m"));
+    const QString meters = list->item(0, 1)->text();
+    QVERIFY(meters.startsWith("50.00 m"));
     unit->setCurrentIndex(1);
     QVERIFY(list->item(0, 1)->text().startsWith("164.05 US ft"));
     QVERIFY(w.map().units == Units::System);
     unit->setCurrentIndex(0);
-    QCOMPARE(list->item(0, 1)->text(), metres);
+    QCOMPARE(list->item(0, 1)->text(), meters);
 
     // A path ends where its last place is clicked again, and an area at its first.
     w.findChild<QCheckBox*>("measureSnap")->setChecked(false);
@@ -1820,7 +1820,7 @@ class ViewerTest : public QObject {
     QVERIFY(!w.isMeasuring() && !enabled(w, "measure"));
   }
 
-  void measuringSnapsToCornersAndCentres() {
+  void measuringSnapsToCornersAndCenters() {
     // A building's corner at (10, 5) and a pole at (25, 5.2), on the ground beside a path.
     std::vector<TrajectoryPoint> path;
     for (int i = 0; i <= 30; ++i) path.push_back({double(i), {double(i), 0, 1}, {0, 0, 0}});
@@ -1980,7 +1980,7 @@ class ViewerTest : public QObject {
     };
     // At the foot of a corner or of something round; higher up, the point under the mouse.
     QCOMPARE(hover(s.toPixels({10, 5, 0})), std::string("Corner"));
-    QCOMPARE(hover(s.toPixels({25, 5.2, 0})), std::string("Centre"));
+    QCOMPARE(hover(s.toPixels({25, 5.2, 0})), std::string("Center"));
     QCOMPARE(hover(s.toPixels({10, 5, 3})), std::string("Point"));
     const Eigen::Vector3d landmark = positionOf(w.map(), w.map().landmarks[0].seen[0]);
     QCOMPARE(hover(s.toPixels(landmark)), std::string("Landmark"));
@@ -2014,7 +2014,7 @@ class ViewerTest : public QObject {
     QCOMPARE(plain.snapShown(), std::string("Point"));
   }
 
-  void landmarksSnapToCornersAndCentres() {
+  void landmarksSnapToCornersAndCenters() {
     const std::string folder = cornerFolder().toStdString();
 
     MainWindow w;
@@ -2048,7 +2048,7 @@ class ViewerTest : public QObject {
       return int(w.map().landmarks.size());
     };
     QCOMPARE(hover(10, 5), std::string("Corner"));
-    QCOMPARE(hover(25, 5.2), std::string("Centre"));
+    QCOMPARE(hover(25, 5.2), std::string("Center"));
     QCOMPARE(hover(6, 5), std::string());  // a plain wall
     QCOMPARE(click(10, 5, "HC"), 1);
     QCOMPARE(click(25, 5.2, "LP"), 2);
@@ -2112,7 +2112,7 @@ class ViewerTest : public QObject {
     QCOMPARE(hover({10, 5, 2}), std::string("Corner"));
     QCOMPARE(click({10, 5, 2}, "HC"), 1);
     QVERIFY2((placed(0) - Eigen::Vector3d(10, 5, 0)).norm() < 0.02, qPrintable(QString::number(placed(0).z())));
-    QCOMPARE(hover({25, 5.1, 2}), std::string("Centre"));
+    QCOMPARE(hover({25, 5.1, 2}), std::string("Center"));
     QCOMPARE(click({25, 5.1, 2}, "LP"), 2);
     QVERIFY((placed(1) - Eigen::Vector3d(25, 5.2, 0)).norm() < 0.02);
     // Off: the very point that was clicked, up where it is.
@@ -2127,7 +2127,7 @@ class ViewerTest : public QObject {
     SnapMarker m(renderer);
     QCOMPARE(m.label(), std::string());
     for (const auto& [kind, name] : {std::pair{SnapKind::Corner, "Corner"},
-                                     {SnapKind::Centre, "Centre"},
+                                     {SnapKind::Center, "Center"},
                                      {SnapKind::Mark, "Landmark"},
                                      {SnapKind::Wall, "Wall"}}) {
       m.show(Snap{{1, 2}, kind});
@@ -2211,7 +2211,7 @@ class ViewerTest : public QObject {
   void overlayDraws3dAtItsHeights() {
     vtkNew<vtkRenderer> renderer;
     MeasureOverlay o(renderer);
-    const auto m = unitOf(Units::Metres, 0);
+    const auto m = unitOf(Units::Meters, 0);
     const std::vector<Measurement> all{{MeasureKind::Distance, {{0, 0}, {3, 0}}, true, {1, 5}},
                                        {MeasureKind::Distance, {{0, 0}, {0, 2}}, true}};
     // Each tool draws only its own.
@@ -2249,7 +2249,7 @@ class ViewerTest : public QObject {
   void overlaySaysHowLong() {
     vtkNew<vtkRenderer> renderer;
     MeasureOverlay o(renderer);
-    const auto m = unitOf(Units::Metres, 0);
+    const auto m = unitOf(Units::Meters, 0);
     const std::vector<Eigen::Vector2d> three{{0, 0}, {3, 4}, {3, 14}};
     o.show({{MeasureKind::Path, three, true}}, {}, m);
     QCOMPARE(o.labels(), (std::vector<std::string>{"5.00 m", "10.00 m", "Total 15.00 m"}));
@@ -2313,12 +2313,12 @@ class ViewerTest : public QObject {
     // Dragging one node, alone.
     fade->setValue(0);
     const Map before = w.map();
-    const double metre = (at(51) - at(50)).norm() / (before.trajectory[51].position - before.trajectory[50].position).norm();
+    const double meter = (at(51) - at(50)).norm() / (before.trajectory[51].position - before.trajectory[50].position).norm();
     QCOMPARE(result(w, [&] { drag(mouse, at(50), at(50) + Eigen::Vector2d(10, 30)); }), QString());
     const auto moved = [&](std::size_t k) {
       return Eigen::Vector3d(w.map().trajectory[k].position - before.trajectory[k].position);
     };
-    QVERIFY((moved(50) - Eigen::Vector3d(10, 30, 0) / metre).norm() < 1.5 / metre);
+    QVERIFY((moved(50) - Eigen::Vector3d(10, 30, 0) / meter).norm() < 1.5 / meter);
     QVERIFY(moved(49).isZero() && moved(51).isZero() && w.selectedNode() == 50);
     QVERIFY(s.isEditor() && !s.isVisible(Layer::Map));  // still
     QVERIFY(std::abs(y->value() - w.map().trajectory[50].position.y()) < 0.001);
@@ -2327,7 +2327,7 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.undo(); }), QString());
     QVERIFY(moved(50).isZero());
 
-    // By its coordinates, with its neighbours following.
+    // By its coordinates, with its neighbors following.
     fade->setValue(5);
     w.selectNode(50);
     y->setValue(y->value() + 1);
@@ -2358,7 +2358,7 @@ class ViewerTest : public QObject {
     w.findChild<QPushButton*>("closeEditor")->click();
     QVERIFY(!s.isEditor() && s.view() == View::Perspective);
   }
-  void coloursTheNodesThatControlPointsAreTiedTo() {
+  void colorsTheNodesThatControlPointsAreTiedTo() {
     MainWindow w;
     w.resize(1400, 900);
     w.show();
@@ -2417,7 +2417,7 @@ class ViewerTest : public QObject {
     QVERIFY((w.map().trajectory[20].position - Eigen::Vector3d(other.x(), other.y(), here.z())).norm() < 1e-9);
     QCOMPARE(w.snapShown(), std::string());
     QCOMPARE(result(w, [&] { w.undo(); }), QString());
-    // Not onto its own neighbours.
+    // Not onto its own neighbors.
     const Eigen::Vector2d beside = pixel(21) + Eigen::Vector2d(4, 3);
     QCOMPARE(result(w, [&] { drag(mouse, pixel(20), beside); }), QString());
     QVERIFY((w.map().trajectory[20].position - w.map().trajectory[21].position).norm() > 1e-3);
@@ -2431,7 +2431,7 @@ class ViewerTest : public QObject {
   }
 
   void insertsANodeAtAScan() {
-    // The drifted path, with the scans recorded along it: four to a metre, the last of them the next node's own.
+    // The drifted path, with the scans recorded along it: four to a meter, the last of them the next node's own.
     Map drifted = openMap(driftedFolder().toStdString());
     for (std::size_t k = 0; k + 1 < drifted.trajectory.size(); ++k) {
       const Eigen::Isometry3d next = drifted.trajectory[k].transform().inverse() * drifted.trajectory[k + 1].transform();
@@ -2522,7 +2522,7 @@ class ViewerTest : public QObject {
     QVERIFY(result(w, [&] { w.runCertifyingMapAt(in, out); }).contains("already holds files"));
   }
 
-  void listsSlamWarningsColoursTheStretchAndExportsThem() {
+  void listsSlamWarningsColorsTheStretchAndExportsThem() {
     MainWindow w;
     w.resize(1400, 900);
     w.show();
@@ -2759,7 +2759,7 @@ class ViewerTest : public QObject {
     QVERIFY(!QFileInfo::exists(at("not-saved")) && !QFileInfo::exists(at("not-exported.las")));
 
     // It keeps its own unit, whatever is chosen or a settings file says.
-    w.setUnits(Units::Metres);
+    w.setUnits(Units::Meters);
     QCOMPARE(w.map().units, Units::UsSurveyFeet);
     QVERIFY(!w.findChild<QAction*>("saveMap")->isEnabled());
 
@@ -2768,7 +2768,7 @@ class ViewerTest : public QObject {
     w.setMeasuring(true);
     QVERIFY(w.isMeasuring());
     w.setMeasuring(false);
-    // Coloured by what the file holds.
+    // Colored by what the file holds.
     QVERIFY(offered(2) && offered(3));
     const auto colorOf = [&](vtkIdType point) {
       auto* actors = w.scene().renderer()->GetActors();
@@ -2787,7 +2787,7 @@ class ViewerTest : public QObject {
     QVERIFY(info.contains("bridge"));
     colorBy->setCurrentIndex(3);
     QCOMPARE(colorOf(0), QColor(255, 0, 0));  // the file's own
-    QCOMPARE(w.findChild<MeasurePanel*>()->unit().metres, kUsSurveyFoot);
+    QCOMPARE(w.findChild<MeasurePanel*>()->unit().meters, kUsSurveyFoot);
     // The height slice is in the file's elevations and unit.
     w.setView(View::Top);
     auto* from = w.findChild<QDoubleSpinBox*>("sliceFrom");
@@ -2798,7 +2798,7 @@ class ViewerTest : public QObject {
     QCOMPARE(int(w.scene().shownPoints()), 50);
     w.findChild<QCheckBox*>("slice")->setChecked(false);
 
-    // A map of the program's own afterwards is as usable as before.
+    // A map of the program's own afterward is as usable as before.
     QCOMPARE(result(w, [&] { w.openMapAt(normal); }), QString());
     QVERIFY(w.findChild<QPushButton*>("placeLandmark")->isEnabled());
     QVERIFY(w.findChild<QAction*>("saveMapAs")->isEnabled());
@@ -2905,7 +2905,7 @@ class ViewerTest : public QObject {
     QVERIFY(d.config().loopClosureForce && !d.config().misclosureDistribute && ok->isEnabled());
     spread->click();
     QVERIFY(!d.config().loopClosureForce && d.config().misclosureDistribute && ok->isEnabled());
-    SettingsDialog real(c, c, nullptr, found, unitOf(Units::Metres, 0), "That gap is real.");
+    SettingsDialog real(c, c, nullptr, found, unitOf(Units::Meters, 0), "That gap is real.");
     QVERIFY(real.findChild<QLabel*>("measuredMisclosure")->text().endsWith("That gap is real."));
     SettingsDialog none(c, c);
     QVERIFY(!none.findChild<QPushButton*>("useMeasured")->isEnabled());
@@ -2974,7 +2974,7 @@ class ViewerTest : public QObject {
     Map map = driveMap();
     BagSummary bag;
     bag.points = 50000000;
-    map.units = Units::Metres;
+    map.units = Units::Meters;
     RebuildDialog d(map, "a.mcap", bag);
     auto* usual = d.findChild<QComboBox*>("thinning");
     auto* spacing = d.findChild<QDoubleSpinBox*>("spacing");
@@ -3032,6 +3032,29 @@ class ViewerTest : public QObject {
     QCOMPARE(c.selfBox[1], 3.5);
     QVERIFY(c.gpsFactors);
     QCOMPARE(c.gpsFixTopic, std::string("/gnss1/fix"));
+  }
+
+  void headsTheColorChoiceInBritishSpelling() {
+    MainWindow w;
+    QStringList texts;
+    for (const auto* label : w.findChildren<QLabel*>()) texts << label->text();
+    QVERIFY(texts.contains("<b>Color by</b>"));
+  }
+
+  void putsCheckAdjustAndResetOnOneLine() {
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto* check = w.findChild<QPushButton*>("checkOnly");
+    auto* adjust = w.findChild<QPushButton*>("adjust");
+    auto* reset = w.findChild<QPushButton*>("reset");
+    QVERIFY(check && adjust && reset);
+    QCOMPARE(adjust->y(), check->y());
+    QCOMPARE(reset->y(), check->y());
+    QVERIFY(check->x() < adjust->x() && adjust->x() < reset->x());
+    for (const auto* b : {check, adjust, reset}) QVERIFY2(b->width() >= b->sizeHint().width(), qPrintable(b->text()));
+    if (const auto path = qEnvironmentVariable("LANDMARK_SHOT"); !path.isEmpty()) check->parentWidget()->grab().save(path);
   }
 
   void runUsesChangedSettings() {
@@ -3118,8 +3141,8 @@ class ViewerTest : public QObject {
     QCOMPARE(d.epsg(), 26986);
     d.findChild<UnitsBox*>("units")->setUnits(Units::UsSurveyFeet);
     QVERIFY(d.units() == Units::UsSurveyFeet);
-    GeoreferenceDialog anywhere(2249, Units::Metres, {}, {0, 0, 0});  // no GPS to say where
-    QVERIFY(anywhere.epsg() == 2249 && anywhere.units() == Units::Metres);
+    GeoreferenceDialog anywhere(2249, Units::Meters, {}, {0, 0, 0});  // no GPS to say where
+    QVERIFY(anywhere.epsg() == 2249 && anywhere.units() == Units::Meters);
   }
 
   void unitsChangeWhatIsShownNotTheMap() {
@@ -3939,7 +3962,7 @@ class ViewerTest : public QObject {
     ReferenceDialog local("path.tum", t, map, {});
     QVERIFY(!local.findChild<QWidget*>("units")->isHidden());
     QCOMPARE(local.settings().file.epsg, kDriveSystem);  // that of the map, to begin with
-    CorrectDialog known(t, nullptr, true, unitOf(Units::Metres, 0));
+    CorrectDialog known(t, nullptr, true, unitOf(Units::Meters, 0));
     QCOMPARE(known.sigma(), 0.0);
     known.findChild<QRadioButton*>("sigmaTyped")->setChecked(true);
     QCOMPARE(known.sigma(), 0.05);

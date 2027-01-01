@@ -43,7 +43,7 @@ struct Keyframe {
   MapCloud::Ptr corners, surfaces;  // in the sensor frame
 };
 
-// Two keyframes recognised as the same place at different times.
+// Two keyframes recognized as the same place at different times.
 struct Loop {
   std::size_t now, before;
 };
@@ -51,7 +51,7 @@ struct Loop {
 // What became of loopClosureForce.
 struct ForcedClosure {
   enum How { NotAsked, TooShort, AlreadyClosed, ClearMatch, WeakMatch, PositionOnly } how = NotAsked;
-  double moved = 0;  // metres the end of the path moved
+  double moved = 0;  // meters the end of the path moved
 };
 std::string describe(const ForcedClosure& closure);  // one sentence; empty if not asked
 
@@ -73,7 +73,7 @@ class MapOptimization {
   Misclosure misclosure() const;
 
   // Takes `misclosure` out of the end of the path, and out of each earlier keyframe in proportion to the distance
-  // travelled (the compass rule). Only for when all scans have been added.
+  // traveled (the compass rule). Only for when all scans have been added.
   void distribute(const Eigen::Vector3d& misclosure);
 
   // Holds keyframes to places from GPS, and corrects the whole path. Returns how far each stays from its place,

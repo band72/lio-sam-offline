@@ -11,9 +11,9 @@
 | Livox | Mid-360, Avia, HAP | `livox/mid360`, `avia`, `hap` | `livox_ros_driver2` |
 | RIEGL | not supported | | proprietary: [why](../../plugins/sensors/riegl/README.md) |
 
-> **How far each is tested.** Only the VLP-16 has been checked on a real recording in motion. An OS1-64 has been checked
-> standing still, [recorded without ROS](recordings.md#recording-an-ouster). The other Ousters and Livox are tested with
-> made-up data in their drivers' formats. Try a short recording first, and please report what you find.
+> **How far each is tested.** Two real recordings in motion have been checked: one from a VLP-16, and one from a driven
+> Ouster with a separate IMU. An OS1-64 has been checked standing still,
+> [recorded without ROS](recordings.md#recording-an-ouster). Livox is tested only with made-up data in its driver's format. Try a short recording first, and please report what you find.
 
 Each model's settings are in [plugins/sensors/](../../plugins/sensors/). They are a starting point: they suit outdoor surveys
 and cannot know how your IMU is mounted.
@@ -55,7 +55,7 @@ Three settings say how the IMU sits relative to the lidar:
 
 | Setting | Meaning |
 |---|---|
-| `extrinsicTrans` | Where the IMU is, measured from the lidar's origin along the lidar's axes, in metres |
+| `extrinsicTrans` | Where the IMU is, measured from the lidar's origin along the lidar's axes, in meters |
 | `extrinsicRot` | Turns a direction measured by the IMU into the lidar's axes: 9 numbers, row by row |
 | `extrinsicRPY` | The same for the IMU's own orientation. For most IMUs it is `extrinsicRot` with rows and columns swapped. Not used when `imuHasOrientation` is false |
 
@@ -74,7 +74,7 @@ extrinsicRPY: [0.0, 1.0, 0.0,   -1.0, 0.0, 0.0,   0.0, 0.0, 1.0]
 ### See it in the viewer
 **Settings… → IMU** draws the lidar and the IMU on a car or a person with a backpack, and redraws them as you type:
 
-![The IMU page of the settings: the numbers at the left, and at the right a car with the IMU and its axes](../images/imu-mounting.png)
+![The IMU tab of the settings: the numbers at the left, and at the right a car with the IMU and its axes](../images/imu-mounting.png)
 
 - The thick arrows are the IMU's axes according to `extrinsicRot`: x red, y green, z blue. The line below says the same in words.
   Compare them with the axes printed on your IMU.

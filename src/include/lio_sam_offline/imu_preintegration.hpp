@@ -27,7 +27,7 @@ class ImuPreintegration {
   // Nothing until two corrections have been made, or if the IMU data does not reach that far.
   std::optional<Pose> predict(std::int64_t stampNs);
 
-  // Mean velocity of the sensor between two times, in metres per second along its axes at the first.
+  // Mean velocity of the sensor between two times, in meters per second along its axes at the first.
   // Nothing when either pose cannot be predicted.
   std::optional<Eigen::Vector3f> velocity(std::int64_t fromNs, std::int64_t toNs);
 

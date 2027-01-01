@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-# As stated in the paper: standard deviations in metres and radians.
+# As stated in the paper: standard deviations in meters and radians.
 STEP_ROTATION, STEP_POSITION, STEP_LEAST = 0.005, 0.02, 0.05
 SIGHTING, SURVEY, NOT_USED = 0.05, 0.01, 10.0
 LEVEL, HEADING, PLACE, HELD = 0.02, 10.0, 1e3, 1e-4

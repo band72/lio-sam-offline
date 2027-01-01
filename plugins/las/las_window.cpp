@@ -1,4 +1,4 @@
-// Looking at a LAS or LAZ file in the main window: opening one, what it offers to colour and slice by, and what is said of it.
+// Looking at a LAS or LAZ file in the main window: opening one, what it offers to color and slice by, and what is said of it.
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -25,7 +25,7 @@ void MainWindow::showLas() {
   const LasInfo* las = map_.las.get();
   scene_.setLooks(map_.las);
   if (las && audit_) audit_->hide();  // a file has no trail
-  // Colours that the file has; the others cannot be chosen.
+  // Colors that the file has; the others cannot be chosen.
   auto* items = qobject_cast<QStandardItemModel*>(colorBox_->model());
   const bool has[] = {true, true, las && !las->classes.empty(), las && !las->colors.empty()};
   for (int i = 0; items && i < colorBox_->count(); ++i) items->item(i)->setEnabled(has[i]);
@@ -35,7 +35,7 @@ void MainWindow::showLas() {
   if (!las && !lasSlice_) return;
   lasSlice_ = las != nullptr;
   slice_->setChecked(false);
-  sliceUnit_ = las ? unit().metres : 1;
+  sliceUnit_ = las ? unit().meters : 1;
   double low = -3, high = 1;
   if (las) {
     float least = std::numeric_limits<float>::max(), most = std::numeric_limits<float>::lowest();
@@ -62,7 +62,7 @@ void MainWindow::showLasInfo() {
   text += QString("\nIn ") + unit().name;
   if (las.noise > 0) text += "\n" + english.toString(qulonglong(las.noise)) + " noise or withheld points left out";
   if (!las.classes.empty())
-    text += "\nClass colours: ground brown, vegetation green, building red, water blue, bridge yellow, other grey";
+    text += "\nClass colors: ground brown, vegetation green, building red, water blue, bridge yellow, other gray";
   if (!las.note.empty()) text += "\n" + QString::fromStdString(las.note);
   mapInfo_->setText(text);
 }

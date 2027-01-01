@@ -22,7 +22,7 @@ ticks and gets an Insert node button.
 ## Review Focus
 
 - A scan before the first or after the last node in a group, and in the tail after the final node: inserted like any other.
-- A second node inserted between an inserted node and its neighbour: places still unchanged.
+- A second node inserted between an inserted node and its neighbor: places still unchanged.
 - A keyframe scan chosen (already a node): refused, and no tick is shown for it.
 - Zoomed out, where ticks lie under nodes: a click chooses the node, never the tick.
 - Undo after inserting, then another insert: the chosen scan number must not be stale.
@@ -49,7 +49,7 @@ Map removeNode(const Map& map, std::size_t node);        // undoes insertNode; s
 
 ```cpp
 namespace {
-// straight(), with four scans along each metre, the last of them the next keyframe's own.
+// straight(), with four scans along each meter, the last of them the next keyframe's own.
 Map scanned() {
   Map m = straight();
   for (std::size_t k = 0; k < m.trajectory.size(); ++k) m.trajectory[k].timeNs = std::int64_t(k) * 1000000000;

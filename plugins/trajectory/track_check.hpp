@@ -9,7 +9,7 @@
 
 namespace lio_sam_offline {
 
-// The path at one keyframe minus the reference at that moment, in metres and radians.
+// The path at one keyframe minus the reference at that moment, in meters and radians.
 struct Difference {
   std::size_t keyframe;
   double time, distance;   // `distance` along the path from its start
@@ -29,9 +29,9 @@ struct Comparison {
   // The path was first turned (heading only) and shifted onto the reference, so this compares shapes, not places.
   bool fitted = false;
   Spread horizontal, east, north, height, along, across, heading;
-  // How much the difference changes from one place to another, over so many metres of path.
+  // How much the difference changes from one place to another, over so many meters of path.
   struct Drift {
-    double metres;
+    double meters;
     Spread change;  // in 3D
   };
   std::vector<Drift> drift;
@@ -47,7 +47,7 @@ void writeDifferences(const Map& map, const Comparison& comparison, const std::s
 // The difference between the clocks of the map and of a track, found by comparing the shapes of both.
 struct TimeOffset {
   double seconds;        // to add to the track's times
-  double before, after;  // typical distance between the paths without and with it, in metres
+  double before, after;  // typical distance between the paths without and with it, in meters
   bool certain;          // false if another offset fits about as well, as on a straight road at constant speed
 };
 // Looks up to `range` seconds each way. `track` as read from its file. Throws like referenceFor().
@@ -57,7 +57,7 @@ TimeOffset findTimeOffset(const Map& map, const Track& track, const Eigen::Vecto
 struct CorrectOptions {
   Eigen::Vector3d lever = Eigen::Vector3d::Zero();
   double timeOffset = 0;  // seconds to add to the reference's times
-  double sigma = 0;       // metres in each direction; 0: as the reference says, or usual for its kind of solution
+  double sigma = 0;       // meters in each direction; 0: as the reference says, or usual for its kind of solution
   int epsg = 0;           // for a map without coordinates; 0: that of its control points, or the UTM zone
 };
 struct Corrected {
@@ -65,14 +65,14 @@ struct Corrected {
   std::size_t used = 0, rejected = 0;  // reference positions
   // Where the rejected ones are: first and last keyframe of each such stretch.
   std::vector<std::pair<std::size_t, std::size_t>> leftOut;
-  double largestMove = 0;  // metres
-  double sigma = 0;        // typical accuracy that the reference was given, in metres
+  double largestMove = 0;  // meters
+  double sigma = 0;        // typical accuracy that the reference was given, in meters
   bool placed = false;     // the map had no coordinates before
 };
 // Bends the path to a more accurate trajectory, such as post-processed GNSS/INS, and tells how accurate each keyframe is
 // then. Surveyed landmarks count as well. Throws std::runtime_error, saying why, if the two do not fit together.
 Corrected correct(const Map& map, const Track& reference, const CorrectOptions& options = {});
-std::string describe(const Corrected& result);  // for the audit trail, in metres
+std::string describe(const Corrected& result);  // for the audit trail, in meters
 
 // Something about the path itself that deserves a look.
 struct Finding {

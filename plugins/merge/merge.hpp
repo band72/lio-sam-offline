@@ -8,7 +8,7 @@ namespace lio_sam_offline {
 
 struct Merged {
   Map map;                  // in the frame of the first
-  double rms = 0;           // metres between the two where they overlap, after fitting
+  double rms = 0;           // meters between the two where they overlap, after fitting
   std::size_t overlap = 0;  // points of the second, thinned, that lie on the first
 };
 

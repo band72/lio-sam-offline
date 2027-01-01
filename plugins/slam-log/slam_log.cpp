@@ -160,13 +160,13 @@ void exportSlamLog(const Map& map, const std::string& path) {
   std::string extension = std::filesystem::path(path).extension().string();
   std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return char(std::tolower(c)); });
   if (extension != ".csv" && extension != ".html") throw std::runtime_error(path + ": a SLAM log is saved as .csv or .html");
-  const double metres = unitOf(map.units, map.epsg).metres;
+  const double meters = unitOf(map.units, map.epsg).meters;
   const std::string unit = unitOf(map.units, map.epsg).label;
   const auto row = [&](const SlamEvent& e) {
     const SlamPlace p = placeOf(map, e);
     return std::vector<std::string>{
         number(p.seconds, "%.1f"),    std::to_string(e.firstScan),  std::to_string(e.scans),      nameOf(e.kind),  e.detail,
-        number(p.x / metres, "%.2f"), number(p.y / metres, "%.2f"), number(p.z / metres, "%.2f"), whatToDo(e.kind)};
+        number(p.x / meters, "%.2f"), number(p.y / meters, "%.2f"), number(p.z / meters, "%.2f"), whatToDo(e.kind)};
   };
   std::string text;
   if (extension == ".csv") {

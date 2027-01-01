@@ -137,7 +137,7 @@ TEST(PathEdit, SmoothsJitterButKeepsBends) {
   EXPECT_THROW(smoothStretch(m, {10, 90}, 0), std::runtime_error);
 }
 namespace {
-// straight(), with four scans along each metre, the last of them the next keyframe's own.
+// straight(), with four scans along each meter, the last of them the next keyframe's own.
 Map scanned() {
   Map m = straight();
   for (std::size_t k = 0; k < m.trajectory.size(); ++k) m.trajectory[k].timeNs = std::int64_t(k) * 1000000000;

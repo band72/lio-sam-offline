@@ -29,7 +29,7 @@ class MountingPicture : public QWidget {
   void mouseDoubleClickEvent(QMouseEvent*) override;
 
  private:
-  Eigen::Vector3d towardsEye() const;
+  Eigen::Vector3d towardEye() const;
   QPointF project(const Eigen::Vector3d& p) const;
 
   Vehicle vehicle_ = Vehicle::Car;

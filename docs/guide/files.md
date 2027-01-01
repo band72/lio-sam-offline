@@ -42,12 +42,12 @@ On the [command line](command-line.md#only-some-elevations), use `--only-z` and 
 | `transformations.pcd` | The path: one position and orientation per keyframe |
 | `keyframes.csv` | How many points each keyframe added, and its exact time in nanoseconds (`time_ns`) |
 | `scans.csv` | Where the scanner was at every scan, also those between keyframes: relative to the keyframe before it |
-| `misclosure.csv` | The [misclosure](settings.md#spreading-the-misclosure) of the run, in metres, and how much was spread. Only for runs that read the whole recording |
+| `misclosure.csv` | The [misclosure](settings.md#spreading-the-misclosure) of the run, in meters, and how much was spread. Only for runs that read the whole recording |
 | `landmarks.csv` | Landmarks, if there are any |
-| `origin.csv` | Real coordinates of the map's zero point in metres and the EPSG code, after Adjust or Georeference; the chosen units |
+| `origin.csv` | Real coordinates of the map's zero point in meters and the EPSG code, after Adjust or Georeference; the chosen units |
 | `loops.csv` | Which keyframes loop closure matched to each other, if any |
 | `unadjusted.pcd` | The path before Adjust, so that it can start again |
-| `accuracy.csv` | Estimated accuracy of each keyframe in metres and radians, after Adjust or [Correct path](trajectory.md#correct-the-path-to-it). A height of 0 means unknown |
+| `accuracy.csv` | Estimated accuracy of each keyframe in meters and radians, after Adjust or [Correct path](trajectory.md#correct-the-path-to-it). A height of 0 means unknown |
 | `history.csv` | Whether the path was edited by hand and which surveyed points were there, whether a reference corrected and placed the path, which landmarks have placed and bent it, whether the whole map was moved onto them last, and how its points were [rebuilt](editing.md#rebuild-from-the-recording), whether the path was changed since and which landmarks were marked before, for the [report](report.md#asprs-statements) |
 | `audit-trail.csv` | Every step that changed the map, with hashes: the [audit trail](audit.md). Do not edit it, nor save it from a spreadsheet |
 

@@ -10,17 +10,17 @@ std::vector<TrajectoryPoint> toLocalTrack(const std::vector<GnssFix>& fixes) {
   constexpr double kA = 6378137.0, kE2 = 6.69437999014e-3, kRad = M_PI / 180;  // WGS84
   std::vector<TrajectoryPoint> track;
   const GnssFix* origin = nullptr;
-  double metresEast = 0, metresNorth = 0;  // per radian at the origin
+  double metersEast = 0, metersNorth = 0;  // per radian at the origin
   for (const auto& f : fixes) {
     if (f.status < 0 || !std::isfinite(f.latitude) || !std::isfinite(f.longitude) || !std::isfinite(f.altitude)) continue;
     if (!origin) {
       origin = &f;
       const double s = std::sin(f.latitude * kRad), w = std::sqrt(1 - kE2 * s * s);
-      metresEast = kA / w * std::cos(f.latitude * kRad);
-      metresNorth = kA * (1 - kE2) / (w * w * w);
+      metersEast = kA / w * std::cos(f.latitude * kRad);
+      metersNorth = kA * (1 - kE2) / (w * w * w);
     }
     track.push_back({static_cast<double>(f.stampNs) * 1e-9,
-                     {(f.longitude - origin->longitude) * kRad * metresEast, (f.latitude - origin->latitude) * kRad * metresNorth,
+                     {(f.longitude - origin->longitude) * kRad * metersEast, (f.latitude - origin->latitude) * kRad * metersNorth,
                       f.altitude - origin->altitude}});
   }
   return track;

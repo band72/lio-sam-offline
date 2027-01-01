@@ -30,7 +30,7 @@ void note(SlamLog& log, SlamEvent event);
 // The number of warnings in words, for the end of a run and for reports.
 std::string describe(const SlamLog& log);
 
-// Where an event was: the place on the path then, in metres of survey coordinates if the map has them.
+// Where an event was: the place on the path then, in meters of survey coordinates if the map has them.
 struct SlamPlace {
   std::size_t keyframe = 0;
   double seconds = 0;  // after the first position of the path

@@ -2,7 +2,7 @@
 
 [Guide](README.md) · Before: [Step-by-step guide](step-by-step.md) · Next: [Install](install.md)
 
-A small made-up survey to practise on, where the right answer is known. It is a street block with houses, trees, parked cars and
+A small made-up survey to practice on, where the right answer is known. It is a street block with houses, trees, parked cars and
 painted targets, scanned while walking once around it. Nothing in it is real, so you cannot break anything.
 
 The example is a folder named `synthetic-survey-map`. It is about 3.5 GB, so it does not come with the program: ask whoever gave you the
@@ -24,14 +24,14 @@ program for it. Without it, follow the [step-by-step guide](step-by-step.md) wit
 | `control-points.csv` | The same as `landmarks-1-targets.csv` |
 | `true-trajectory.csv` | The true path of maps 1 and 2, to compare with |
 
-**Wherever the program asks,** the coordinate system is **WGS 84 / UTM zone 17N (EPSG:32617)** and the units are **metres**.
+**Wherever the program asks,** the coordinate system is **WGS 84 / UTM zone 17N (EPSG:32617)** and the units are **meters**.
 
 ## Exercise 1: Adjust a map to its control points
 *5 minutes. Start here.*
 
 1. **File → Open map → Map folder…** and choose `1-control-already-placed`.
 2. **View → Top (2D)**. Some houses along the lower street are there twice: the path passed them at the start and again at the end, and
-   had drifted by metres in between.
+   had drifted by meters in between.
 3. **View → Trajectory editor** (Ctrl+E) shows why. A pink dot is where the scan has a target, a green or violet one is where it was
    surveyed, and the red line between them is the difference. Press Ctrl+E again to go back.
 4. **Tools → Adjust map**
@@ -53,7 +53,7 @@ The check points are the honest result, because Adjust did not use them.
 3. **File → Import → Surveyed points…** and choose `landmarks-1-targets.csv`. The points appear in the table, not yet placed.
 4. **Edit → Place landmark**, zoom in on a target, and click its middle, where the bright squares touch.
 5. Choose its name from the list. The plan below shows which is which.
-6. Do this for all 11. The path passes **CP1 twice**, so it shows as two targets some metres apart. Place both under the same name.
+6. Do this for all 11. The path passes **CP1 twice**, so it shows as two targets some meters apart. Place both under the same name.
 7. **Tools → Adjust map**
 
 ![Plan of the targets along the path](../images/example-targets.png)
@@ -62,7 +62,7 @@ The check points are the honest result, because Adjust did not use them.
 the table and place it again.
 
 **More practice:** import `landmarks-2-poles-and-corners.csv` as well, and place some of them. Point near a pole's ring or
-the corner of a house, and click when the marker says "Centre" or "Corner". The file uses them for x and y only.
+the corner of a house, and click when the marker says "Center" or "Corner". The file uses them for x and y only.
 
 ## Exercise 3: Compare with the true path
 On a real job you never have this, so use it to learn what the check points tell you.
@@ -76,7 +76,7 @@ said the same without knowing the truth.
 
 ## Exercise 4: Move single nodes
 1. With a map open, choose **View → Trajectory editor**.
-2. Zoom in until the dots on the path are apart, and drag one. Its neighbours follow over the length of **Blend**.
+2. Zoom in until the dots on the path are apart, and drag one. Its neighbors follow over the length of **Blend**.
 3. **Edit → Undo** puts it back.
 4. Set **Blend** to 0 and drag again. Only that node moves, which leaves a kink, and the map points of its scan move with it. Undo that
    too.
@@ -94,7 +94,7 @@ To try **Insert node**, do this in `6-accurate-map-control-placed`: maps 1 and 2
 5. **Tools → Adjust map**
 6. To compare it, use the `true-trajectory.csv` in `3-recording`, not the one in the main folder.
 
-**Check:** the path had drifted much less this time, so Adjust moves it by some decimetres. The control points end within about 0.03 m, the
+**Check:** the path had drifted much less this time, so Adjust moves it by some decimeters. The control points end within about 0.03 m, the
 check points within about 0.1 m, and the typical height error of the path falls from 0.13 to 0.02 m. Your clicks change these numbers a little.
 
 The simulated scanner measures every distance 0.3% too long. That is why there is something left to correct although the loop closed.
@@ -112,8 +112,7 @@ The simulated scanner measures every distance 0.3% too long. That is why there i
 
 **Check:** the run maps 3536 scans into about 400 positions, and says that the loop is closed.
 
-Your map is less accurate than the ready-made `6-accurate-map-control-placed`. This recording was apparently simulated with each
-scan taken from one spot, while the program allows for the scanner moving during a scan, as a real one does.
+Your map is less accurate than the ready-made `6-accurate-map-control-placed`.
 
 ## Exercise 8: A better scanner
 1. Open `6-accurate-map-control-placed`.

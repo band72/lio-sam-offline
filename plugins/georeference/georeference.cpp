@@ -15,8 +15,8 @@ using Eigen::Vector3d;
 
 constexpr double kLongestGap = 2;    // seconds between fixes that may be bridged
 constexpr std::size_t kFewest = 10;  // positions to compare
-constexpr double kSmallestPath = 5;  // metres from its middle, typically; less gives no reliable heading
-constexpr double kAlwaysKept = 0.5;  // metres: never an outlier
+constexpr double kSmallestPath = 5;  // meters from its middle, typically; less gives no reliable heading
+constexpr double kAlwaysKept = 0.5;  // meters: never an outlier
 
 double quantile(std::vector<double> v, double q) {
   const auto at = v.begin() + long(q * double(v.size() - 1) + 0.5);
@@ -194,7 +194,7 @@ Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, in
   out.map.accuracy.clear();  // that was of where it was before
   out.map.history.placed = out.map.history.movedWhole = false;
   out.map.history.placedBy.clear();
-  out.map.history.levelledBy.clear();
+  out.map.history.leveledBy.clear();
   out.map.epsg = pairs.epsg;
   return out;
 }
@@ -222,7 +222,7 @@ void importControl(Map& map, const std::string& csv, int epsg, Units units) {
     throw std::runtime_error("these points are in " + crsName(epsg) + ", but " +
                              (map.origin ? "the map is in " : "the points already here are in ") + crsName(map.epsg) +
                              (map.origin ? "; georeference the map in the points' system first" : ""));
-  addSurveyed(map.landmarks, readLandmarks(csv, unitOf(units, epsg).metres));
+  addSurveyed(map.landmarks, readLandmarks(csv, unitOf(units, epsg).meters));
   map.epsg = epsg;
 }
 

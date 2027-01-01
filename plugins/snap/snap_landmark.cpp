@@ -34,7 +34,7 @@ P flat(const pcl::PointXYZI& p) { return P(p.x, p.y); }
 // The part of the path that belongs to one visit of a place.
 struct Visit {
   std::size_t first, last;
-  double distance;  // metres, where it came closest
+  double distance;  // meters, where it came closest
   bool has(std::size_t keyframe) const { return keyframe >= first && keyframe <= last; }
 };
 
@@ -44,7 +44,7 @@ double distanceTo(const std::vector<TrajectoryPoint>& path, std::size_t keyframe
 
 // The visit of `at` to which keyframe `seen` belongs: around where it came closest.
 Visit visitOf(const std::vector<TrajectoryPoint>& path, std::size_t seen, const P& at) {
-  constexpr double kSearch = 60, kVisit = 30;  // metres along the path, each way
+  constexpr double kSearch = 60, kVisit = 30;  // meters along the path, each way
   const auto around = [&](std::size_t middle, double length) {
     std::size_t first = middle, last = middle;
     const auto step = [&](std::size_t k) { return (path[k + 1].position - path[k].position).norm(); };
@@ -99,7 +99,7 @@ std::optional<SnappedLandmark> snapLandmark(const Map& map, const Eigen::Vector2
   const float ground = shapes::groundOf(std::move(all));
   const auto find = [&](const Visit* visit) {
     auto s = snapTo(at, reach, {}, cloud, [&](std::size_t i) { return visible[i] && (!visit || visit->has(from[i])); });
-    if (s && s->kind != SnapKind::Corner && s->kind != SnapKind::Centre) s.reset();
+    if (s && s->kind != SnapKind::Corner && s->kind != SnapKind::Center) s.reset();
     return s;
   };
   auto snap = find(nullptr);
@@ -123,7 +123,7 @@ std::optional<SnappedLandmark> snapLandmark(const Map& map, const Eigen::Vector2
     visit = visitOf(path, from[*pointed], at);
     auto alone = find(&visit);
     // Seen from far away it is less exact. If a closer visit shows it in the same place, that one is better.
-    constexpr double kCloser = 10, kSame = 0.1;  // metres
+    constexpr double kCloser = 10, kSame = 0.1;  // meters
     std::size_t closest = 0;
     for (std::size_t k = 0; k < path.size(); ++k)
       if (distanceTo(path, k, at) < distanceTo(path, closest, at)) closest = k;

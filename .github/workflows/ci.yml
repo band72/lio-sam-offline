@@ -38,7 +38,7 @@ jobs:
         run: test -x build/plugins/viewer/lio_sam_viewer_tests
       - run: ctest --test-dir build --output-on-failure -j "$(nproc)"
 
-  # The unit tests again, stopping at any read or write out of bounds, use after free or undefined behaviour.
+  # The unit tests again, stopping at any read or write out of bounds, use after free or undefined behavior.
   sanitize:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

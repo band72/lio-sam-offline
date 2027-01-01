@@ -13,7 +13,7 @@
 
 namespace lio_sam_offline {
 
-// Shows where a click would snap to, over a view from straight above: a square on a corner, a circle on a centre, a diamond on a
+// Shows where a click would snap to, over a view from straight above: a square on a corner, a circle on a center, a diamond on a
 // landmark, a cross on a wall. Keeps its size on screen.
 class SnapMarker {
  public:

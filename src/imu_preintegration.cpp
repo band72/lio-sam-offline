@@ -192,8 +192,8 @@ std::optional<Eigen::Vector3f> ImuPreintegration::velocity(std::int64_t fromNs, 
   const auto from = impl_->lidarAt(fromNs), to = impl_->lidarAt(toNs);
   if (!from || !to || to->second <= from->second) return std::nullopt;
   // Over the time between the samples used, which are up to one sample later than asked for.
-  const gtsam::Point3 travelled = from->first.transformTo(to->first.translation());
-  return (travelled / (double(to->second - from->second) / 1e9)).cast<float>();
+  const gtsam::Point3 traveled = from->first.transformTo(to->first.translation());
+  return (traveled / (double(to->second - from->second) / 1e9)).cast<float>();
 }
 
 }  // namespace lio_sam_offline

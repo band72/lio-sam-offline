@@ -59,8 +59,8 @@ struct LandmarkEntry {
   std::optional<Eigen::Vector3d> surveyed;
   bool hasHeight = true;
 };
-// Asks for a name and optional surveyed coordinates. Nothing if cancelled. With `fixedName`, only
-// the coordinates can be changed. People see `unit`; the entry is in metres.
+// Asks for a name and optional surveyed coordinates. Nothing if canceled. With `fixedName`, only
+// the coordinates can be changed. People see `unit`; the entry is in meters.
 std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Landmark>& existing, const Landmark* fixedName,
                                          const LengthUnit& unit);
 

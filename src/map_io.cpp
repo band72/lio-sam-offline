@@ -202,18 +202,18 @@ bool readFullPly(const fs::path& path, Map& map) {
     if (f.name == "intensity" && f.datatype == pcl::PCLPointField::FLOAT32) intensity = int(f.offset);
   }
   if (at[0] < 0 || at[1] < 0 || at[2] < 0) return false;
-  double metres = 1;
+  double meters = 1;
   std::ifstream in(path, std::ios::binary);
   std::string line;
   for (int i = 0; i < 40 && std::getline(in, line) && line.rfind("end_header", 0) != 0; ++i)
     if (line.rfind("comment", 0) == 0 && line.find("in US survey feet") != std::string::npos)
-      metres = 1200.0 / 3937, map.units = Units::UsSurveyFeet;
+      meters = 1200.0 / 3937, map.units = Units::UsSurveyFeet;
   map.cloud.reset(new MapCloud);
   for (std::size_t i = 0; i < std::size_t{raw.width} * raw.height; ++i) {
     const auto* p = raw.data.data() + i * raw.point_step;
     Eigen::Vector3d full;
     for (int k = 0; k < 3; ++k) std::memcpy(&full[k], p + at[k], sizeof(double));
-    full *= metres;
+    full *= meters;
     if (!full.allFinite()) continue;
     if (!map.origin) map.origin = chooseOrigin(full);
     const Eigen::Vector3d local = full - *map.origin;
@@ -297,7 +297,8 @@ Map open(const std::string& path, bool withCloud) {
       if (cells[0] == "placed") h.placed = true;
       if (cells[0] == "moved_whole") h.movedWhole = true;
       if (cells[0] == "placed_by") h.placedBy.push_back(p);
-      if (cells[0] == "levelled_by") h.levelledBy.push_back(p);
+      if (cells[0] == "leveled_by" || cells[0] == "levelled_by")  // old spelling
+        h.leveledBy.push_back(p);
       if (cells[0] == "shaped_by") h.landmarks.push_back(p);
       if (cells[0] == "adjusted_to") h.lastAdjust.push_back(p);
       if (cells[0] == "localized_from") h.localizedFrom.push_back(p);
@@ -492,7 +493,7 @@ AuditTrail saveAs(const Map& map, const std::string& dir, const std::string& wha
                 (p.surveyed && p.hasHeight ? format("%.4f", p.surveyed->z()) : "") + "\n";
     };
     add("placed_by", h.placedBy);
-    add("levelled_by", h.levelledBy);
+    add("leveled_by", h.leveledBy);
     add("shaped_by", h.landmarks);
     add("adjusted_to", h.lastAdjust);
     add("edited_at", h.editedAt);

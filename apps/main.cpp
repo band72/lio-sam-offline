@@ -46,7 +46,7 @@ namespace {
 constexpr const char* kUsage =
     "usage: lio-sam-offline info BAG (--sensor MODEL | --config PARAMS.yaml)\n"
     "       lio-sam-offline process BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--units UNITS]\n"
-    "       lio-sam-offline rebuild MAP BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--spacing METRES]\n"
+    "       lio-sam-offline rebuild MAP BAG (--sensor MODEL | --config PARAMS.yaml) --out FOLDER [--spacing METERS]\n"
     "                              [--scans all|keyframes]   all points of BAG on the path of MAP; spacing 0 keeps every one\n"
     "       lio-sam-offline georeference MAP BAG --out FOLDER [--epsg CODE] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--units UNITS]\n"
@@ -68,7 +68,7 @@ constexpr const char* kUsage =
     "                              [--close-outline yes] [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline export MAP --out LINES.dxf --control-lines yes [--epsg CODE] [--units UNITS]\n"
     "       lio-sam-offline compare MAP REFERENCE [--out DIFFERENCES.csv] [--fit yes] [REFERENCE OPTIONS]\n"
-    "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METRES] [REFERENCE OPTIONS]\n"
+    "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy METERS] [REFERENCE OPTIONS]\n"
     "       lio-sam-offline convert TRAJECTORY --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--epsg CODE] [--units UNITS]\n"
     "                              [--clock CLOCK] [--accuracy-file FILE]\n"
     "       lio-sam-offline audit MAP [--out TRAIL.html|.csv] [--recording BAG] [--file FILE] [--expect FINGERPRINT]\n"
@@ -84,7 +84,7 @@ constexpr const char* kUsage =
     "REFERENCE OPTIONS: [--antenna X,Y,Z] [--time-offset SECONDS|auto] [--clock unix|gps|gps-week|utc-week] [--epsg CODE]\n"
     "                   [--units UNITS] [--accuracy-file FILE] [--gps-topic TOPIC]\n"
     "Commands that change a map, export or seal also take [--by NAME] and [--reason TEXT], for its audit trail.\n"
-    "UNITS: metres, us-survey-feet, or system (those of the coordinate system)\n";
+    "UNITS: meters, us-survey-feet, or system (those of the coordinate system)\n";
 
 constexpr const char* kLocalizeHelp =
     "usage: lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [options]\n"
@@ -97,7 +97,7 @@ constexpr const char* kLocalizeHelp =
     "  --scale yes           also solve for a horizontal scale; takes 3 points with x and y, without it 2\n"
     "  --again yes           localize a map that already has been\n"
     "  --epsg CODE           the system of the --control points, if it is a named one other than the map's\n"
-    "  --units UNITS         of the files: metres, us-survey-feet or system\n"
+    "  --units UNITS         of the files: meters, us-survey-feet or system\n"
     "  --by NAME, --reason TEXT   for the audit trail\n";
 
 volatile std::sig_atomic_t interrupted = 0;
@@ -206,7 +206,7 @@ Eigen::Vector3d antennaOf(const Options& options) {
   const std::string text = get(options, "--antenna");
   char extra;
   if (!text.empty() && std::sscanf(text.c_str(), "%lf,%lf,%lf%c", &at.x(), &at.y(), &at.z(), &extra) != 3)
-    throw std::runtime_error("--antenna: expected three numbers in metres, such as 0,0,0.35");
+    throw std::runtime_error("--antenna: expected three numbers in meters, such as 0,0,0.35");
   return at;
 }
 
@@ -227,8 +227,8 @@ void print(const GpsFit& f, const LengthUnit& unit) {
   const char* m = unit.label;
   std::printf(
       "GPS: %zu positions compared, %zu used\n     horizontal median %.2f %s, 95%% within %.2f %s, largest %.2f %s\n     height median %.2f %s\n",
-      f.compared, f.used, f.horizontalMedian / unit.metres, m, f.horizontal95 / unit.metres, m, f.horizontalMax / unit.metres, m,
-      f.verticalMedian / unit.metres, m);
+      f.compared, f.used, f.horizontalMedian / unit.meters, m, f.horizontal95 / unit.meters, m, f.horizontalMax / unit.meters, m,
+      f.verticalMedian / unit.meters, m);
 }
 
 int placeWithGps(const std::string& map, const std::string& bag, const Options& options) {
@@ -281,8 +281,8 @@ int moveWhole(const std::string& path, const Options& options) {
   if (m.points.empty() || !m.points[0].before)
     std::printf("the map now has the coordinates of its control points\n");
   else
-    std::printf("shifted by %+.3f, %+.3f, height %+.3f %s; %s\n", m.shift.x() / u.metres, m.shift.y() / u.metres,
-                m.shift.z() / u.metres, u.label,
+    std::printf("shifted by %+.3f, %+.3f, height %+.3f %s; %s\n", m.shift.x() / u.meters, m.shift.y() / u.meters,
+                m.shift.z() / u.meters, u.label,
                 m.turned ? ("turned by " + format("%+.4f", m.turn * 180 / 3.14159265358979323846) + " degrees").c_str()
                          : "not turned: that takes two points");
   std::printf("left at each point, map minus survey, in %s:\n%-16s %9s %9s %9s %11s\n", u.name, "", "east", "north", "height",
@@ -290,8 +290,8 @@ int moveWhole(const std::string& path, const Options& options) {
   for (const auto& p : m.points) {
     const auto& l =
         *std::find_if(m.map.landmarks.begin(), m.map.landmarks.end(), [&](const auto& x) { return x.name == p.name; });
-    std::printf("%-16s %9.3f %9.3f %9s %11.3f%s\n", p.name.c_str(), p.after.x() / u.metres, p.after.y() / u.metres,
-                l.hasHeight ? format("%.3f", p.after.z() / u.metres).c_str() : "-", p.after.head<2>().norm() / u.metres,
+    std::printf("%-16s %9.3f %9.3f %9s %11.3f%s\n", p.name.c_str(), p.after.x() / u.meters, p.after.y() / u.meters,
+                l.hasHeight ? format("%.3f", p.after.z() / u.meters).c_str() : "-", p.after.head<2>().norm() / u.meters,
                 !p.horizontal && !p.height ? "  (check point)"
                 : !p.height && l.hasHeight ? "  (horizontal only)"
                 : !p.horizontal            ? "  (height only)"
@@ -299,7 +299,7 @@ int moveWhole(const std::string& path, const Options& options) {
   }
   if (m.farEnd > kFarEndNoticeable)
     std::printf("note: the points are close together for a path this long: %.2f %s at one of them means %.2f %s at the far end\n",
-                0.05 / u.metres, u.label, m.farEnd / u.metres, u.label);
+                0.05 / u.meters, u.label, m.farEnd / u.meters, u.label);
   std::printf("map: %s\n", out.c_str());
   return 0;
 }
@@ -314,16 +314,16 @@ int localizeMap(const std::string& path, const Options& options) {
   applyUnits(options, map);
   LocalizeOptions o;
   o.scale = options.count("--scale") > 0, o.again = options.count("--again") > 0, o.epsg = epsgOf(options);
-  const double metres = unitOf(map.units, o.epsg ? o.epsg : map.epsg).metres;
+  const double meters = unitOf(map.units, o.epsg ? o.epsg : map.epsg).meters;
   std::vector<AuditFile> files = fingerprint(control);
   if (!source.empty()) {  // in the map's own coordinates, so in its own unit
-    o.sources = readLandmarks(source, unitOf(map.units, map.epsg).metres);
+    o.sources = readLandmarks(source, unitOf(map.units, map.epsg).meters);
     files.push_back(fingerprintFile(source));
   }
-  const LocalizePlan plan = planLocalization(map, readLandmarks(control, metres), o);
+  const LocalizePlan plan = planLocalization(map, readLandmarks(control, meters), o);
   Map result = applyLocalization(map, plan);
   result.audit = map.audit;
-  std::string details = describeLocalization(plan, {1, "m", "metres"});  // the trail is in metres
+  std::string details = describeLocalization(plan, {1, "m", "meters"});  // the trail is in meters
   for (auto at = details.find('\n'); at != std::string::npos; at = details.find('\n')) details.replace(at, 1, "; ");
   record(result.audit, noteOf(options, "localize", details, files), &map, &result);
   saveMap(result, out);
@@ -347,16 +347,16 @@ int adjustMap(const std::string& path, const Options& options) {
     for (const auto& l : result.map.landmarks)
       if (l.name == e.name && l.surveyed && l.hasHeight && !l.check && l.horizontal != l.vertical)
         part = l.horizontal ? "  (horizontal only)" : "  (height only)";
-    std::printf("%-16s %8.3f %s -> %.3f %s%s\n", e.name.c_str(), e.before / u.metres, u.label, e.after / u.metres, u.label, part);
+    std::printf("%-16s %8.3f %s -> %.3f %s%s\n", e.name.c_str(), e.before / u.meters, u.label, e.after / u.meters, u.label, part);
   }
   for (const auto& l : result.map.landmarks)
     if (const auto e = surveyError(result.map, l); e && l.check)
       std::printf("%-16s %8s    %s %.3f %s  (check point)\n", l.name.c_str(), "",
-                  std::string(std::string(u.label).size(), ' ').c_str(), *e / u.metres, u.label);
+                  std::string(std::string(u.label).size(), ' ').c_str(), *e / u.meters, u.label);
   if (const auto doubt = doubtfulPoint(map))
     std::printf("check %s: the other points put it %.2f %s from its surveyed position, where about %.2f %s is normal\n",
-                doubt->name.c_str(), doubt->distance / u.metres, u.label, doubt->expected / u.metres, u.label);
-  std::printf("largest move: %.3f %s\nmap: %s\n", result.largestMove / u.metres, u.label, out.c_str());
+                doubt->name.c_str(), doubt->distance / u.meters, u.label, doubt->expected / u.meters, u.label);
+  std::printf("largest move: %.3f %s\nmap: %s\n", result.largestMove / u.meters, u.label, out.c_str());
   return 0;
 }
 
@@ -439,8 +439,8 @@ double offsetOf(const Map& map, const Track& reference, const Options& options) 
   if (!o.certain)
     throw std::runtime_error("the time offset cannot be told from the shapes of the two paths; give it as a number");
   const LengthUnit u = unitOf(map.units, map.epsg);
-  std::printf("time offset: %.3f s (typical distance %.2f %s with it, %.2f %s without)\n", o.seconds, o.after / u.metres, u.label,
-              o.before / u.metres, u.label);
+  std::printf("time offset: %.3f s (typical distance %.2f %s with it, %.2f %s without)\n", o.seconds, o.after / u.meters, u.label,
+              o.before / u.meters, u.label);
   return o.seconds;
 }
 
@@ -467,7 +467,7 @@ int report(const std::string& path, const Options& options) {
     char extra;
     if (std::sscanf(text.c_str(), "%lf,%lf%c", &d.surveyHorizontal, &d.surveyHeight, &extra) != 2 ||
         !(d.surveyHorizontal >= 0 && d.surveyHeight >= 0))
-      throw std::runtime_error("--survey-accuracy: expected two numbers in metres, such as 0.010,0.015");
+      throw std::runtime_error("--survey-accuracy: expected two numbers in meters, such as 0.010,0.015");
   }
   try {
     d.doubt = doubtfulPoint(map);
@@ -500,18 +500,18 @@ int compareWith(const std::string& path, const std::string& other, const Options
     std::printf("%-12s %9.3f %9.3f %9.3f %9.3f %9.3f\n", name, s.mean / unit, s.median / unit, s.rmse / unit, s.within95 / unit,
                 s.largest / unit);
   };
-  line("horizontal", c.horizontal, u.metres);
-  line("height", c.height, u.metres);
-  line("east", c.east, u.metres);
-  line("north", c.north, u.metres);
-  line("along", c.along, u.metres);
-  line("across", c.across, u.metres);
+  line("horizontal", c.horizontal, u.meters);
+  line("height", c.height, u.meters);
+  line("east", c.east, u.meters);
+  line("north", c.north, u.meters);
+  line("along", c.along, u.meters);
+  line("across", c.across, u.meters);
   if (c.horizontal.median > 10000)
     std::printf("They are far apart: is this the same place, and are the coordinate system and unit right?\n");
   if (reference.attitude) line("heading, deg", c.heading, 3.14159265358979323846 / 180);
   for (const auto& d : c.drift)
-    std::printf("over %.0f %s of path the difference changes by %.3f %s typically, %.3f %s in 95%%\n", d.metres / u.metres,
-                u.label, d.change.median / u.metres, u.label, d.change.within95 / u.metres, u.label);
+    std::printf("over %.0f %s of path the difference changes by %.3f %s typically, %.3f %s in 95%%\n", d.meters / u.meters,
+                u.label, d.change.median / u.meters, u.label, d.change.within95 / u.meters, u.label);
   if (options.count("--out")) writeDifferences(map, c, get(options, "--out"));
   return 0;
 }
@@ -530,7 +530,7 @@ int correctWith(const std::string& path, const std::string& other, const Options
   const LengthUnit u = unitOf(c.map.units, c.map.epsg);
   if (c.placed) std::printf("coordinate system: %s (EPSG:%d)\n", crsName(c.map.epsg).c_str(), c.map.epsg);
   std::printf("reference: %zu positions used, %zu contradicting the rest left out; accuracy taken as %.3f %s\n", c.used,
-              c.rejected, c.sigma / u.metres, u.label);
+              c.rejected, c.sigma / u.meters, u.label);
   const auto at = [&](std::size_t k) { return c.map.trajectory[k].time - c.map.trajectory[0].time; };
   for (const auto& [first, last] : c.leftOut)
     std::printf("  left out: positions %zu to %zu, %.0f to %.0f s from the start\n", first, last, at(first), at(last));
@@ -538,7 +538,7 @@ int correctWith(const std::string& path, const std::string& other, const Options
   for (const auto& a : c.map.accuracy) flat.push_back(a.position.head<2>().norm()), up.push_back(a.position.z());
   std::printf(
       "largest move: %.3f %s\nestimated accuracy of the path (one standard deviation): horizontal %.3f %s, height %.3f %s typically\nmap: %s\n",
-      c.largestMove / u.metres, u.label, spreadOf(flat).median / u.metres, u.label, spreadOf(up).median / u.metres, u.label,
+      c.largestMove / u.meters, u.label, spreadOf(flat).median / u.meters, u.label, spreadOf(up).median / u.meters, u.label,
       out.c_str());
   return 0;
 }
@@ -722,7 +722,7 @@ int listSystems(std::string text) {
     const std::string code = std::to_string(s.epsg);
     if (lower(s.name + " " + s.area).find(text) == std::string::npos && code != text) continue;
     ++found;
-    std::printf("%-6s %-14s %s  [%s]\n", code.c_str(), s.feet ? "US survey feet" : "metres", s.name.c_str(), s.area.c_str());
+    std::printf("%-6s %-14s %s  [%s]\n", code.c_str(), s.feet ? "US survey feet" : "meters", s.name.c_str(), s.area.c_str());
   }
   if (found == 0) std::fprintf(stderr, "no coordinate system matches\n");
   return found == 0 ? 1 : 0;
@@ -762,7 +762,7 @@ int run(const std::vector<std::string>& args) {
       std::string value;
       std::size_t n = 0;
       while (std::getline(text, value, ',') && n < 6) clean.selfBox[n++] = std::stod(value);
-      if (n != 6 || std::getline(text, value, ',')) throw std::runtime_error("--self-box: expected six numbers in metres");
+      if (n != 6 || std::getline(text, value, ',')) throw std::runtime_error("--self-box: expected six numbers in meters");
     }
     if (has("--moving")) {
       if (options["--moving"] != "no") throw std::runtime_error("--moving: only no is possible");

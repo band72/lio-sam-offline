@@ -18,13 +18,13 @@ namespace {
 
 using V = Eigen::Vector3d;
 
-constexpr double kAround = 6.5;  // metres kept around a surveyed point: as far as a corner is looked for
+constexpr double kAround = 6.5;  // meters kept around a surveyed point: as far as a corner is looked for
 constexpr double kBeside = 0.5;  // how far from its surveyed place a corner or pole may be
 // Points kept for one surveyed point, and for all of them together; beyond, every second one is dropped.
 constexpr std::size_t kMost = 300'000, kLeast = 20'000, kAll = 10'000'000;
-constexpr double kAgree = 0.05;      // metres: how far apart the ground of two files may be
-constexpr double kOneSpot = 1.0;     // metres: check points surveyed closer together than this test one spot
-constexpr double kAbove = 1.0;       // metres: unsorted ground this far above the low ground around is not ground
+constexpr double kAgree = 0.05;      // meters: how far apart the ground of two files may be
+constexpr double kOneSpot = 1.0;     // meters: check points surveyed closer together than this test one spot
+constexpr double kAbove = 1.0;       // meters: unsorted ground this far above the low ground around is not ground
 constexpr std::size_t kSpread = 20;  // check points with a height that a pass needs
 
 // What the files hold around one surveyed point. Places are from its x and y; z is the height itself.
@@ -80,7 +80,7 @@ bool leftOut(std::uint8_t cls) {  // vegetation, building, water, bridge
   return (cls >= 3 && cls <= 6) || cls == 9 || cls == 17;
 }
 
-// The height of the low ground around (0, 0): a tenth of the metre squares within reach are lower. `file`: only that one,
+// The height of the low ground around (0, 0): a tenth of the meter squares within reach are lower. `file`: only that one,
 // if not negative.
 std::optional<double> lowGround(const Near& near, int file) {
   std::map<std::pair<int, int>, float> lowest;
@@ -183,11 +183,11 @@ std::string folded(std::string name) {
   return name;
 }
 
-std::string unitName(double metres) {
-  if (std::abs(metres - 1) < 1e-10) return "metres";
-  if (std::abs(metres - kUsSurveyFoot) < 1e-10) return "US survey feet";
-  if (std::abs(metres - 0.3048) < 1e-10) return "feet";
-  return "a unit of " + std::to_string(metres) + " m";
+std::string unitName(double meters) {
+  if (std::abs(meters - 1) < 1e-10) return "meters";
+  if (std::abs(meters - kUsSurveyFoot) < 1e-10) return "US survey feet";
+  if (std::abs(meters - 0.3048) < 1e-10) return "feet";
+  return "a unit of " + std::to_string(meters) + " m";
 }
 
 void append(std::string& list, const std::string& name) { list += (list.empty() ? "" : ", ") + name; }
@@ -314,7 +314,7 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
          unitName(frame.horizontal) + "; heights in " + unitName(frame.vertical * up) + " (" + how + ")."]
         .push_back(name);
     if (!out.map.origin)
-      out.map.units = std::abs(frame.horizontal - kUsSurveyFoot) < 1e-10 ? Units::UsSurveyFeet : Units::Metres,
+      out.map.units = std::abs(frame.horizontal - kUsSurveyFoot) < 1e-10 ? Units::UsSurveyFeet : Units::Meters,
       out.map.origin = V::Zero();
     forEachLasPoint(files[file], [&](const V& raw, std::uint8_t cls) {
       const V p(raw.x(), raw.y(), raw.z() * up);
@@ -420,7 +420,7 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
                           false,
                           true});
   if (!unstated.empty())
-    out.blocks.push_back({{"A file does not state the unit of its heights, and x and y are not in metres.", unstated,
+    out.blocks.push_back({{"A file does not state the unit of its heights, and x and y are not in meters.", unstated,
                            "State it in certifying-map.yaml, as height_unit: m, ft or us_survey_foot."},
                           true,
                           true});

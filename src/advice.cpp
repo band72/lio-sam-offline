@@ -7,9 +7,9 @@
 namespace lio_sam_offline {
 namespace {
 
-// Uncorrected, the path strays by roughly 2 cm times the square root of the metres travelled (see
-// adjustment.cpp), plus heading, so beyond this a gap can hide more than about a decimetre.
-constexpr double kLongGap = 100;  // metres between control points; half as much to either end
+// Uncorrected, the path strays by roughly 2 cm times the square root of the meters traveled (see
+// adjustment.cpp), plus heading, so beyond this a gap can hide more than about a decimeter.
+constexpr double kLongGap = 100;  // meters between control points; half as much to either end
 constexpr std::size_t kMostGaps = 3;
 
 }  // namespace
@@ -52,9 +52,9 @@ std::vector<Advice> coverageAdvice(const Map& map) {
 
   if (horizontal == 0) return out;
 
-  std::vector<double> travelled{0};
+  std::vector<double> traveled{0};
   for (std::size_t k = 1; k < map.trajectory.size(); ++k)
-    travelled.push_back(travelled.back() + (map.trajectory[k].position - map.trajectory[k - 1].position).norm());
+    traveled.push_back(traveled.back() + (map.trajectory[k].position - map.trajectory[k - 1].position).norm());
   std::sort(control.begin(), control.end());
   struct Gap {
     double length, excess;
@@ -63,22 +63,22 @@ std::vector<Advice> coverageAdvice(const Map& map) {
   };
   std::vector<Gap> gaps;
   const auto add = [&](std::size_t from, std::size_t to, double limit, const std::string& where, double aim) {
-    const double length = travelled[to] - travelled[from];
+    const double length = traveled[to] - traveled[from];
     if (length <= limit) return;
-    const auto it = std::lower_bound(travelled.begin(), travelled.end(), travelled[from] + aim * length);
-    gaps.push_back({length, length / limit, where, std::size_t(it - travelled.begin())});
+    const auto it = std::lower_bound(traveled.begin(), traveled.end(), traveled[from] + aim * length);
+    gaps.push_back({length, length / limit, where, std::size_t(it - traveled.begin())});
   };
   add(0, control.front().first, kLongGap / 2, "before " + control.front().second, 0);
   for (std::size_t i = 1; i < control.size(); ++i)
     add(control[i - 1].first, control[i].first, kLongGap, "between " + control[i - 1].second + " and " + control[i].second, 0.5);
-  add(control.back().first, travelled.size() - 1, kLongGap / 2, "after " + control.back().second, 1);
+  add(control.back().first, traveled.size() - 1, kLongGap / 2, "after " + control.back().second, 1);
   std::stable_sort(gaps.begin(), gaps.end(), [](const Gap& a, const Gap& b) { return a.excess > b.excess; });
   if (gaps.size() > kMostGaps) gaps.resize(kMostGaps);
   const LengthUnit unit = unitOf(map.units, map.epsg);
   for (const auto& g : gaps)
     out.push_back({(horizontal < placed ? "No horizontal control for " : "No control for ") +
-                       format("%.0f", g.length / unit.metres) + " " + unit.label + " of path " + g.where + ". Add a point there.",
-                   std::min(g.look, travelled.size() - 1)});
+                       format("%.0f", g.length / unit.meters) + " " + unit.label + " of path " + g.where + ". Add a point there.",
+                   std::min(g.look, traveled.size() - 1)});
   return out;
 }
 

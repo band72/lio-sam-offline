@@ -6,6 +6,7 @@
 #include <QEvent>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -49,7 +50,7 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
     return b;
   };
   place_ = button("placeLandmark", "Place landmark",
-                  "Then click a point in the map. In the Top view it goes to the building corner or the centre of the "
+                  "Then click a point in the map. In the Top view it goes to the building corner or the center of the "
                   "pole that you click near; F3 turns that off.");
   place_->setCheckable(true);
   import_ = button("importLandmarks", "Import CSV…",
@@ -71,10 +72,10 @@ LandmarkPanel::LandmarkPanel(QWidget* parent) : QWidget(parent) {
   grid->addWidget(import_, 0, 1);
   grid->addWidget(edit_, 1, 0);
   grid->addWidget(remove_, 1, 1);
-  grid->addWidget(check_, 2, 0, 1, 2);
-  grid->addWidget(adjust_, 3, 0);
-  grid->addWidget(reset_, 3, 1);
-  grid->addWidget(whole_, 4, 0, 1, 2);
+  auto* three = new QHBoxLayout;
+  for (auto* b : {check_, adjust_, reset_}) three->addWidget(b);
+  grid->addLayout(three, 2, 0, 1, 2);
+  grid->addWidget(whole_, 3, 0, 1, 2);
   column->addLayout(grid);
   hint_ = new QLabel;
   hint_->setObjectName("landmarkHint");
@@ -151,7 +152,7 @@ void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& error
   const QSignalBlocker quiet(table_);  // only what the user ticks is a change
   checks_.clear();
   const LengthUnit unit = unitOf(map.units, map.epsg);
-  const double metres = unit.metres;
+  const double meters = unit.meters;
   table_->horizontalHeaderItem(kError)->setText(QString("Error (%1)").arg(unit.label));
   table_->horizontalHeaderItem(kSurveyed)->setText(QString("Surveyed (%1)").arg(unit.label));
   for (const auto& l : map.landmarks) checks_.push_back(l.check);
@@ -160,13 +161,13 @@ void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& error
   for (int row = 0; row < table_->rowCount(); ++row) {
     const auto& l = map.landmarks[row];
     QString error;
-    if (const auto e = surveyError(map, l)) error = QString::number(*e / metres, 'f', 3);
+    if (const auto e = surveyError(map, l)) error = QString::number(*e / meters, 'f', 3);
     for (const auto& e : errors)
-      if (e.name == l.name) error = QString("%1 → %2").arg(e.before / metres, 0, 'f', 2).arg(e.after / metres, 0, 'f', 3);
+      if (e.name == l.name) error = QString("%1 → %2").arg(e.before / meters, 0, 'f', 2).arg(e.after / meters, 0, 'f', 3);
     const QString surveyed = l.surveyed ? QString("%1, %2, %3")
-                                              .arg(l.surveyed->x() / metres, 0, 'f', 3)
-                                              .arg(l.surveyed->y() / metres, 0, 'f', 3)
-                                              .arg(l.hasHeight ? QString::number(l.surveyed->z() / metres, 'f', 3) : "–")
+                                              .arg(l.surveyed->x() / meters, 0, 'f', 3)
+                                              .arg(l.surveyed->y() / meters, 0, 'f', 3)
+                                              .arg(l.hasHeight ? QString::number(l.surveyed->z() / meters, 'f', 3) : "–")
                                         : "–";
     const QString placed = l.seen.empty() ? "no" : l.seen.size() == 1 ? "yes" : QString("%1 times").arg(l.seen.size());
     const QString cells[] = {QString::fromStdString(l.name), placed, error, l.surveyed ? (l.check ? "check" : "control") : "–",
@@ -174,10 +175,10 @@ void LandmarkPanel::show(const Map& map, const std::vector<LandmarkError>& error
     for (int c = 0; c <= kSurveyed; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
     if (const auto off = surveyOffset(map, l))
       table_->item(row, kError)
-          ->setToolTip(QString("Horizontal %1 %2").arg(off->head<2>().norm() / metres, 0, 'f', 3).arg(unit.label) +
+          ->setToolTip(QString("Horizontal %1 %2").arg(off->head<2>().norm() / meters, 0, 'f', 3).arg(unit.label) +
                        (l.horizontal ? "" : ", not counted") +
                        (!l.hasHeight ? QString()
-                                     : QString("\nHeight %1 %2").arg(off->z() / metres, 0, 'f', 3).arg(unit.label) +
+                                     : QString("\nHeight %1 %2").arg(off->z() / meters, 0, 'f', 3).arg(unit.label) +
                                            (l.vertical ? "" : ", not counted")));
     const auto box = [&](int column, bool known, bool on) {
       auto* item = new QTableWidgetItem(known ? "" : "–");
@@ -258,14 +259,14 @@ std::optional<LandmarkEntry> askLandmark(QWidget* parent, const std::vector<Land
       p[i] = fields[i]->text().trimmed().toDouble(&ok);
       if (!ok || !std::isfinite(p[i])) return std::nullopt;
     }
-    entry.surveyed = p * unit.metres;
+    entry.surveyed = p * unit.meters;
     return entry;
   };
   const auto fill = [&](const QString& chosen) {  // show what is already known about a landmark
     for (const auto& l : existing)
       if (l.surveyed && QString::fromStdString(l.name) == chosen.trimmed())
         for (int i = 0; i < 3; ++i)
-          fields[i]->setText(i < 2 || l.hasHeight ? QString::number((*l.surveyed)[i] / unit.metres, 'f', 4) : "");
+          fields[i]->setText(i < 2 || l.hasHeight ? QString::number((*l.surveyed)[i] / unit.meters, 'f', 4) : "");
   };
   const auto check = [&] { buttons->button(QDialogButtonBox::Ok)->setEnabled(read().has_value()); };
   QObject::connect(name, &QComboBox::currentTextChanged, &dialog, [&](const QString& t) { fill(t), check(); });

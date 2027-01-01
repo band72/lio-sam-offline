@@ -10,7 +10,7 @@ A ROS 1 or ROS 2 recording (`.bag`, `.db3` or `.mcap`; see [Recordings](recordin
 
 - **Lidar scans** from a [supported sensor](sensors.md).
 - **IMU data**, 200 samples a second or more if possible.
-- **GPS fixes**, if you have them. They do not affect how the map is built, but can [place it on Earth](georeference.md) afterwards.
+- **GPS fixes**, if you have them. They do not affect how the map is built, but can [place it on Earth](georeference.md) afterward.
 
 **When recording:** keep the scanner still for the first few seconds, avoid sudden turns, and return to places you have
 already been. Returning lets the program find and correct drift.
@@ -19,7 +19,7 @@ already been. Returning lets the program find and correct drift.
 1. Start **LIO-SAM Viewer** from the desktop.
 2. **Import bag…** Choose the recording, or any part of a split one, then the lidar that recorded it. The left panel shows how many lidar scans, IMU
    samples and GPS fixes there are.
-3. **Settings…** On the **IMU** page, check how the IMU is mounted. A wrong mounting is the most common reason for a bad
+3. **Settings…** On the **IMU** tab, check how the IMU is mounted. A wrong mounting is the most common reason for a bad
    map. See [Sensors](sensors.md#how-the-imu-is-mounted).
 4. **Run.** The map grows as it is built. **Stop** ends early and keeps the map so far. The bottom of the window shows the
    recording time in seconds and nanoseconds.

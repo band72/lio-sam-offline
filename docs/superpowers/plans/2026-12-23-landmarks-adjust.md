@@ -16,7 +16,7 @@
 - All logic in `liblio_sam`; the viewer only calls it.
 
 ## Review Focus
-- UTM coordinates (6-7 digits): millimetres survive adjusting, saving and reopening (Task 2).
+- UTM coordinates (6-7 digits): millimeters survive adjusting, saving and reopening (Task 2).
 - Map folder without `keyframes.csv`, or with counts that do not match the cloud: opens, but landmarks are refused with a reason (Task 1).
 - CSV with a header, Windows line endings or a malformed number: read, or refused naming the line (Task 1).
 - Landmarks that cannot fix the map (one surveyed, or two at one spot): refused with what is needed (Task 2).

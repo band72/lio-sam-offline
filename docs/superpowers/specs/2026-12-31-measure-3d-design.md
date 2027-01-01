@@ -15,7 +15,7 @@ high a wall is, how long a slope is, or how far it is from the foot of a pole to
 ### What a click takes, the first that applies
 1. A place of the unfinished measurement, within 5 pixels on screen.
 2. With snap on: a placed landmark within 10 pixels on screen.
-3. With snap on: **Corner** or **Centre**, if the foot of that object is within 10 pixels on screen. Higher up on the object, this
+3. With snap on: **Corner** or **Center**, if the foot of that object is within 10 pixels on screen. Higher up on the object, this
    does not apply.
 4. The scanned point under the mouse (**Point**): the one nearest the eye within 6 pixels.
 5. Nothing there: nothing is taken, and the status bar says so.
@@ -29,7 +29,7 @@ A marker shows what would be taken. F3 turns snapping off; then only 1 and 4 app
 - Measurements are still not saved with the map.
 
 ## Limits
-- **Corner** and **Centre** need a map that records which scan each point came from. Imported point clouds offer **Point** only.
+- **Corner** and **Center** need a map that records which scan each point came from. Imported point clouds offer **Point** only.
 - Points hidden by the height slice or by turning the map off are not taken.
 
 ## Approaches

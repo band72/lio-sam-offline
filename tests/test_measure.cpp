@@ -5,7 +5,7 @@ using namespace lio_sam_offline;
 using P = Eigen::Vector2d;
 
 namespace {
-const LengthUnit kMetres = unitOf(Units::Metres, 0), kFeet = unitOf(Units::UsSurveyFeet, 0);
+const LengthUnit kMeters = unitOf(Units::Meters, 0), kFeet = unitOf(Units::UsSurveyFeet, 0);
 }  // namespace
 
 TEST(Measure, LengthIsTheSumOfTheLegs) {
@@ -38,10 +38,10 @@ TEST(Measure, AzimuthIsClockwiseFromNorth) {
   EXPECT_DOUBLE_EQ(azimuth({0, 0}, {-1, 1}), 315);
 }
 TEST(Measure, TextHasTheUnit) {
-  EXPECT_EQ(lengthText(12.345678, kMetres), "12.35 m");
+  EXPECT_EQ(lengthText(12.345678, kMeters), "12.35 m");
   EXPECT_EQ(lengthText(1200.0 / 3937 * 100, kFeet), "100.00 US ft");
-  EXPECT_EQ(areaText(250, kMetres), "250.00 m²");
-  EXPECT_EQ(areaText(25000, kMetres), "25000.00 m² (2.500 ha)");
+  EXPECT_EQ(areaText(250, kMeters), "250.00 m²");
+  EXPECT_EQ(areaText(25000, kMeters), "25000.00 m² (2.500 ha)");
   const double foot = 1200.0 / 3937;
   EXPECT_EQ(areaText(100 * foot * foot, kFeet), "100.00 US ft²");
   EXPECT_EQ(areaText(43560 * foot * foot, kFeet), "43560.00 US ft² (1.000 acres)");
@@ -49,7 +49,7 @@ TEST(Measure, TextHasTheUnit) {
 TEST(Measure, TableHasFullCoordinates) {
   const std::vector<Measurement> all{{MeasureKind::Distance, {P(0, 0), P(3, 4)}, true},
                                      {MeasureKind::Area, {P(0, 0), P(2, 0), P(2, 2)}, true}};
-  EXPECT_EQ(measurementTable(all, {436500, 3352200}, kMetres),
+  EXPECT_EQ(measurementTable(all, {436500, 3352200}, kMeters),
             "number\tkind\tlength (m)\tarea (m²)\tcoordinates (m)\n"
             "1\tdistance\t5.000\t\t436500.000, 3352200.000; 436503.000, 3352204.000\n"
             "2\tarea\t6.828\t2.000\t436500.000, 3352200.000; 436502.000, 3352200.000; 436502.000, 3352202.000\n");
@@ -64,7 +64,7 @@ TEST(Measure, WithHeightsTheLengthIsAlongTheSlope) {
 TEST(Measure, TableAddsColumnsOnlyForHeights) {
   const std::vector<Measurement> all{{MeasureKind::Distance, {P(0, 0), P(3, 0)}, true, {1, 5}},
                                      {MeasureKind::Distance, {P(0, 0), P(3, 4)}, true}};
-  EXPECT_EQ(measurementTable(all, {100, 200}, kMetres, 10),
+  EXPECT_EQ(measurementTable(all, {100, 200}, kMeters, 10),
             "number\tkind\tlength (m)\tarea (m²)\thorizontal (m)\theight difference (m)\tcoordinates (m)\n"
             "1\tdistance 3D\t5.000\t\t3.000\t4.000\t100.000, 200.000, 11.000; 103.000, 200.000, 15.000\n"
             "2\tdistance\t5.000\t\t\t\t100.000, 200.000; 103.000, 204.000\n");

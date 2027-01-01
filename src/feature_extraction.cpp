@@ -33,7 +33,7 @@ class Extractor {
       MapCloud::Ptr flat(new MapCloud);
       const int begin = scan_.ringBegin[ring] - 1 + kMargin, end = scan_.ringBegin[ring + 1] - 1 - kMargin;
       for (int s = 0; s < kSegments; ++s) {
-        // Clamped so that every neighbour looked at below exists.
+        // Clamped so that every neighbor looked at below exists.
         const int first = std::max((begin * (kSegments - s) + end * s) / kSegments, kMargin);
         const int last = (begin * (kSegments - 1 - s) + end * (s + 1)) / kSegments - 1;
         if (first < last) pickFromSegment(first, last, out.corners, *flat);
@@ -72,7 +72,7 @@ class Extractor {
     }
   }
 
-  // Marks a point and its close neighbours so features stay spread out.
+  // Marks a point and its close neighbors so features stay spread out.
   void use(int i) {
     used_[i] = 1;
     for (const int step : {1, -1}) {
@@ -97,7 +97,7 @@ class Extractor {
       corners.push_back(scan_.cloud[i]);
       use(i);
     }
-    // Flat points claim their neighbours too, which limits corners in the next segment.
+    // Flat points claim their neighbors too, which limits corners in the next segment.
     for (int k = first; k <= last; ++k) {
       const int i = static_cast<int>(order_[k].index);
       if (!used_[i] && sharpness_[i] < config_.surfThreshold) use(i);

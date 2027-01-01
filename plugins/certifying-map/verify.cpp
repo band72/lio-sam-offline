@@ -15,9 +15,9 @@ namespace lio_sam_offline {
 namespace {
 
 // The ground at `at`, seen from above, as a sighting there, if the map shows open ground: points low down, and nothing
-// rising from it within half a metre. A corner that was not found has walls there, and is not taken for ground.
+// rising from it within half a meter. A corner that was not found has walls there, and is not taken for ground.
 std::optional<Sighting> openGround(const Map& map, const Eigen::Vector2d& at) {
-  constexpr double kNear = 0.5, kSlope = 0.2, kRising = 1.2;  // metres
+  constexpr double kNear = 0.5, kSlope = 0.2, kRising = 1.2;  // meters
   std::vector<std::size_t> near;
   double low = std::numeric_limits<double>::infinity();
   for (std::size_t i = 0; i < map.cloud->size(); ++i) {
@@ -53,16 +53,16 @@ std::optional<Sighting> openGround(const Map& map, const Eigen::Vector2d& at) {
   return seen;
 }
 
-constexpr double kBeside = 0.5;     // metres: how far from its surveyed place an unmarked corner or pole may be
-constexpr double kSame = 0.001;     // metres: coordinates that agree
+constexpr double kBeside = 0.5;     // meters: how far from its surveyed place an unmarked corner or pole may be
+constexpr double kSame = 0.001;     // meters: coordinates that agree
 constexpr std::size_t kFull = 30;   // check points that ASPRS asks for
 constexpr std::size_t kFlat = 20;   // in a point cloud: corners and poles that NSSDA asks for, to judge x and y
 constexpr std::size_t kPass = 20;   // check points that a pass needs, as NSSDA asks
-constexpr double kSameMark = 0.05;  // metres: surveyed this close together, two points are one mark, whatever their names
+constexpr double kSameMark = 0.05;  // meters: surveyed this close together, two points are one mark, whatever their names
 
-std::string cm(double metres) {
+std::string cm(double meters) {
   char text[32];
-  std::snprintf(text, sizeof text, "%.1f cm", 100 * metres);
+  std::snprintf(text, sizeof text, "%.1f cm", 100 * meters);
   return text;
 }
 
@@ -91,7 +91,7 @@ bool shapedThePath(const Map& map, const Landmark& l) {
     });
   };
   const auto& h = map.history;
-  if (in(h.placedBy) || in(h.levelledBy) || in(h.landmarks) || in(h.lastAdjust) || in(h.editedAt) || in(h.localizedFrom))
+  if (in(h.placedBy) || in(h.leveledBy) || in(h.landmarks) || in(h.lastAdjust) || in(h.editedAt) || in(h.localizedFrom))
     return true;
   return std::any_of(map.landmarks.begin(), map.landmarks.end(), [&](const Landmark& m) {
     return m.used && !m.check && (folded(m.name) == folded(l.name) || sameMark(m, l));
@@ -123,7 +123,7 @@ Verification verify(const Map& map, const std::vector<Landmark>& submitted, cons
     else
       append(renamed, same->name + " and " + s.name), same->check = same->check && s.check;  // control wins
   }
-  // Names first, so that a neighbour does not take the place of the point of that name.
+  // Names first, so that a neighbor does not take the place of the point of that name.
   std::vector<const Landmark*> match(map.landmarks.size(), nullptr);
   std::vector<bool> taken(handed.size(), false);
   const auto pair = [&](const auto& same) {

@@ -47,7 +47,7 @@ position, an attitude and the points measured there. The lidar scans about ten t
 moved 1 m or turned 0.2 rad (11°) since the last one. Both can be changed in the [settings](settings.md#mapping): note them for
 the report. The **trajectory** is the row of all keyframes.
 
-A **landmark** is a point that can be recognised in the map. It has one of these uses:
+A **landmark** is a point that can be recognized in the map. It has one of these uses:
 
 - **Control:** surveyed, and used to adjust.
 - **Check point:** surveyed, but left out of the adjustment. It tests the result.
@@ -84,7 +84,7 @@ factors:
 The most probable solution is therefore the one with the smallest weighted sum of squares. This is the least-squares condition of
 survey adjustment [5]:
 
-![The sum of weighted squares that is minimised](../images/methodology/cost.png)
+![The sum of weighted squares that is minimized](../images/methodology/cost.png)
 
 Here ‖**r**‖²<sub>Σ</sub> = **r**ᵀ**Σ**⁻¹**r**. The weight of a measurement is the inverse of its variance.
 
@@ -105,7 +105,7 @@ surveyed positions less their averages over all horizontal control points. *V* i
 
 ## 4. Step 2: the factors
 ### Steps along the path
-Each pair of neighbouring keyframes keeps its mapped relative pose **Z**<sub>k</sub>, except for the correction that the control asks for:
+Each pair of neighboring keyframes keeps its mapped relative pose **Z**<sub>k</sub>, except for the correction that the control asks for:
 
 ![Residual of a step along the path](../images/methodology/step.png)
 
@@ -143,9 +143,9 @@ turned into a check point later is reported as not independent.
 
 ## 5. Solving, and moving the point cloud
 Rotations make the problem nonlinear. It is solved step by step with the Levenberg-Marquardt method [6, 7] in GTSAM [4]. Each step
-solves the normal equations of survey adjustment, with a damping λ that goes towards zero:
+solves the normal equations of survey adjustment, with a damping λ that goes toward zero:
 
-![Linearised residuals and normal equations](../images/methodology/linear.png)
+![Linearized residuals and normal equations](../images/methodology/linear.png)
 
 ![How the unknowns are updated](../images/methodology/update.png)
 
@@ -154,7 +154,7 @@ Then every map point moves with the keyframe that measured it:
 
 ![Moving a map point with its keyframe](../images/methodology/cloud.png)
 
-Points are never moved one by one towards control. A scan stays rigid; only the path between scans bends.
+Points are never moved one by one toward control. A scan stays rigid; only the path between scans bends.
 
 ### How a correction spreads along the path
 Take one direction and a stretch between two control points that misses by *w*. Leaving rotations aside, the least-squares solution is:
@@ -213,7 +213,7 @@ wrong coordinate bends the map around it.
 6. **Compare** the check points before and after. If they get worse, find out why.
 
 **Building corners and poles** are good horizontal control. [Snap](control-points.md#snap-to-corners-and-poles) finds a corner as the
-crossing of two fitted walls, and the centre of a pole from a fitted circle. **Do not use them as vertical check points:** ASPRS wants
+crossing of two fitted walls, and the center of a pole from a fitted circle. **Do not use them as vertical check points:** ASPRS wants
 those on even, open ground, preferably 3 m or more from walls and other abrupt changes of height [8].
 
 ### Moving the whole map last
@@ -242,7 +242,7 @@ an adjustment:** no measurement is weighted, and nothing tests it. If a grip *g*
 
 ![Share of a keyframe in the movement of a grip](../images/methodology/grip.png)
 
-*d* is the distance along the path before the change. The neighbouring grips stay, and the slope of the path does not jump at any grip. Only
+*d* is the distance along the path before the change. The neighboring grips stay, and the slope of the path does not jump at any grip. Only
 heights change: not easting, northing or attitude.
 
 What this does to the evidence:
@@ -356,7 +356,7 @@ Disclose those that matter for your project.
    survey: a point surveyed to 3 cm is still weighted as 1 cm.
 2. **Independent, normal errors.** Real drift is partly systematic. Matching errors and wrong time stamps are not normal.
 3. **No scale.** Distances stay as measured. Grid distances differ from those on the ground by the combined scale and height factor; in
-   UTM by up to 0.4 m per kilometre. Control takes that up as if it were drift. Over long distances use a projection with low distortion.
+   UTM by up to 0.4 m per kilometer. Control takes that up as if it were drift. Over long distances use a projection with low distortion.
 4. **Heights are those of the control.** State their datum and geoid model. With GPS only, heights are above the WGS 84 ellipsoid.
 5. **Coordinate systems are not checked.** Control in the wrong datum or epoch fits just as well.
 6. **Between control points** the path is bridged by lidar and IMU alone. Corridors, open fields, moving objects and rain weaken that.
@@ -368,7 +368,7 @@ Disclose those that matter for your project.
 11. **US survey feet** have been obsolete in the USA since the end of 2022 [12]. Use them only where the coordinate system requires it, and
     say which foot is used.
 12. **Editing by hand** is a decision of the operator, not a measurement. No test in this paper covers it.
-13. **Rebuilt and thinned points** are only as good as the path. The spacing limits what can be recognised and picked.
+13. **Rebuilt and thinned points** are only as good as the path. The spacing limits what can be recognized and picked.
 14. **Not a boundary survey.** The method gives positions of what was scanned. It does not decide property lines and does not by itself meet
     ALTA/NSPS or state standards.
 
@@ -398,7 +398,7 @@ the program works, not of a standards body.
 4. Look for doubled walls and jumps in the path. Correct the cause and map again, rather than editing by hand.
 5. Place the points, note the errors before adjusting, and run **Adjust map**.
 6. Look at the global test, doubtful points, long stretches without control, and the check points.
-7. If you edit the path by hand, also with height grips, give the reason for the [audit trail](audit.md). Afterwards earlier control points are no longer
+7. If you edit the path by hand, also with height grips, give the reason for the [audit trail](audit.md). Afterward earlier control points are no longer
    independent.
 8. Rebuild the points from the recording last, and note the spacing. Then place the check points again in the rebuilt map.
 
@@ -460,7 +460,7 @@ test. Add this statement under **Notes**, or in your own report. Fill in every b
 
 > The site was scanned on [date] with a [lidar and IMU, serial numbers]. The trajectory was computed with lio-sam-offline [version, revision]
 > using lidar-inertial mapping, and then adjusted by weighted least squares to [n] control points: [n] horizontal and [n] vertical. The control
-> was surveyed by [name, licence] on [date] with [method] to [accuracy], in [horizontal datum, epoch, projection, zone] and [vertical datum,
+> was surveyed by [name, license] on [date] with [method] to [accuracy], in [horizontal datum, epoch, projection, zone] and [vertical datum,
 > geoid model], in [unit]. [n] check points, chosen before the adjustment and not used in it, gave RMSE-H = [value] and RMSE-V = [value],
 > including the accuracy of their survey. The global test of the adjustment gave [sum] with redundancy [r]. The following were investigated:
 > [points, reasons, results]. The path [was not / was] edited by hand: [where, by how much and why]. The points of the map [are those of the
@@ -468,7 +468,7 @@ test. Add this statement under **Notes**, or in your own report. Fill in every b
 > thinned]. The standard deviations of the adjustment are fixed in
 > the program. No scale was applied. Method and limits: "Adjusting a lidar trajectory to survey control".
 >
-> This work was done by me or under my responsible charge. [Name, licence number, signature, date, seal]
+> This work was done by me or under my responsible charge. [Name, license number, signature, date, seal]
 
 ## References
 1. T. Shan, B. Englot, D. Meyers, W. Wang, C. Ratti, D. Rus. LIO-SAM: Tightly-coupled Lidar Inertial Odometry via Smoothing and Mapping.

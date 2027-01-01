@@ -15,7 +15,7 @@ struct Stretch {
 
 // A shift, and a turn about the middle of the stretch, both along the map's axes.
 struct PathChange {
-  Eigen::Vector3d shift = Eigen::Vector3d::Zero();  // metres
+  Eigen::Vector3d shift = Eigen::Vector3d::Zero();  // meters
   Eigen::Vector3d turn = Eigen::Vector3d::Zero();   // axis times angle in radians
   // Only what can be seen from above: x, y and heading.
   PathChange flat() const { return {{shift.x(), shift.y(), 0}, {0, 0, turn.z()}}; }
@@ -24,7 +24,7 @@ struct PathChange {
 // The point a stretch turns about: the average of its positions.
 Eigen::Vector3d middleOf(const Map& map, const Stretch& stretch);
 
-// The path after a change that applies fully to the stretch and fades to nothing over `fade` metres of
+// The path after a change that applies fully to the stretch and fades to nothing over `fade` meters of
 // path on each side. The one from moveStretch(), without the cost of moving the points.
 std::vector<TrajectoryPoint> movedPath(const Map& map, const Stretch& stretch, const PathChange& change, double fade);
 
@@ -37,9 +37,9 @@ void noteBent(Map& map, const std::vector<TrajectoryPoint>& before);
 // Both return a new map and leave the input alone. They throw std::runtime_error if the map does not
 // record its scans or the stretch is not on the path.
 Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change, double fade);
-// Takes out what is shorter than about `metres` of path, such as jitter, and keeps bends that are longer. Nothing changes
+// Takes out what is shorter than about `meters` of path, such as jitter, and keeps bends that are longer. Nothing changes
 // at the ends of the stretch.
-Map smoothStretch(const Map& map, const Stretch& stretch, double metres);
+Map smoothStretch(const Map& map, const Stretch& stretch, double meters);
 // Removes the keyframes, their points and what they saw of landmarks. At least two keyframes must remain.
 Map deleteStretch(const Map& map, const Stretch& stretch);
 

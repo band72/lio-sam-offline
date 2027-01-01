@@ -17,17 +17,17 @@ Trajectories from anywhere: reading, writing, comparing, and correcting a map's 
 How to use it: [docs/guide/trajectory.md](../../docs/guide/trajectory.md).
 
 ## Conventions
-- `Track` holds metres, radians, and yaw counter-clockwise from east; heights as in the file. Clocks stay as read until
+- `Track` holds meters, radians, and yaw counter-clockwise from east; heights as in the file. Clocks stay as read until
   `useUnixTime()`.
 - SBET headings are clockwise from true north and reduced by the wander angle. We write a wander angle of 0, and
   velocities as north, west, up. Programs disagree about those, so they are ignored when reading.
-- SMRMSG holds RMS errors: north, east and down in metres, angles in arc-minutes.
+- SMRMSG holds RMS errors: north, east and down in meters, angles in arc-minutes.
 
 ## How the correction works
 `correct()` gives [`adjust()`](../../src/include/lio_sam_offline/adjustment.hpp) the positions of the reference as known positions.
 
-- **Errors that wander.** Neighbouring GNSS positions are wrong in the same direction. So besides its own noise, each has a
-  shared error that changes over about 30 s. Without that, hundreds of positions would promise millimetres. Its own noise is 0.3 of
+- **Errors that wander.** Neighboring GNSS positions are wrong in the same direction. So besides its own noise, each has a
+  shared error that changes over about 30 s. Without that, hundreds of positions would promise millimeters. Its own noise is 0.3 of
   the stated accuracy, or up to all of it if the positions jump about that much.
 - **Between keyframes.** Each position counts for the keyframe closest in time. How the point moved in between is taken from the
   path, along the axes of the sensor, so that it turns with the keyframe. Straight lines between positions would cut the curves.

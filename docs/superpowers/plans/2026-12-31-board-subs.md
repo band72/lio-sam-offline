@@ -26,7 +26,7 @@
 
 ### Task 2: Verify accuracy and deficiencies
 **Files:** create plugins/board-subs/verify.{hpp,cpp}; modify src/report.cpp, report.hpp (make horizontal95 and the ASPRS class public)
-**Interfaces:** `struct Criteria { double targetH, targetV, surveyH, surveyV; }` (metres, 0 unknown);
+**Interfaces:** `struct Criteria { double targetH, targetV, surveyH, surveyV; }` (meters, 0 unknown);
 `struct Deficiency { std::string what, where, advice; };`
 `struct Verification { Accuracy check, control; std::optional<int> classH, classV; double nssdaH, nssdaV; Verdict verdict; std::vector<PointResult> points; std::vector<Deficiency> deficiencies; };`
 `Verification verify(const Map&, const std::vector<Landmark>& submitted, const Criteria&)`

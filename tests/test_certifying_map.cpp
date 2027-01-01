@@ -62,7 +62,7 @@ TEST(CertifyingMap, FindsTheLinesOfAHouseCornerAndAPole) {
   for (const auto& s : ofKind(lines, SegmentKind::Ground)) EXPECT_NEAR((s.b - s.a).norm(), 6, 0.2);
 }
 
-TEST(CertifyingMap, LaysAHalfMetreGridOnWhatWasScannedOfAWall) {
+TEST(CertifyingMap, LaysAHalfMeterGridOnWhatWasScannedOfAWall) {
   // The wall along y = 5 has a window: no points between x = 6 and 8, from 1 to 3 m up.
   MapCloud c;
   for (const auto& p : corner()) {

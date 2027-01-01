@@ -13,7 +13,7 @@ namespace {
 using Eigen::Vector2d;
 using Eigen::Vector3d;
 
-// Which way the path goes at a keyframe, from positions at least a metre apart: a single step may be too short to tell.
+// Which way the path goes at a keyframe, from positions at least a meter apart: a single step may be too short to tell.
 Vector2d directionAt(const std::vector<TrajectoryPoint>& path, std::size_t k) {
   Vector2d ahead = Vector2d::Zero();
   for (std::size_t reach = 1; reach < path.size() && ahead.norm() < 1; ++reach)
@@ -32,9 +32,8 @@ std::vector<PointError> pointErrors(const Map& map) {
   std::vector<PointError> out;
   if (!map.origin) return out;
   const auto& path = map.trajectory;
-  std::vector<double> travelled(path.size(), 0);
-  for (std::size_t k = 1; k < path.size(); ++k)
-    travelled[k] = travelled[k - 1] + (path[k].position - path[k - 1].position).norm();
+  std::vector<double> traveled(path.size(), 0);
+  for (std::size_t k = 1; k < path.size(); ++k) traveled[k] = traveled[k - 1] + (path[k].position - path[k - 1].position).norm();
   for (const auto& l : map.landmarks) {
     if (!l.surveyed) continue;
     const bool shaped = influenceOf(map, l) != Influence::None;
@@ -59,7 +58,7 @@ std::vector<PointError> pointErrors(const Map& map) {
                    s.keyframe,
                    path.at(s.keyframe).time,
                    path[s.keyframe].time - path[0].time,
-                   travelled[s.keyframe],
+                   traveled[s.keyframe],
                    s.local.norm(),
                    errorOn(path, s),
                    0,
@@ -77,7 +76,7 @@ std::vector<PointError> pointErrors(const Map& map) {
 }
 
 void writePointErrors(const Map& map, const std::string& path) {
-  const double unit = unitOf(map.units, map.epsg).metres;
+  const double unit = unitOf(map.units, map.epsg).meters;
   std::string text =
       "name,use,shaped_path,pass,keyframe,time,distance,range,dx,dy,dz,horizontal,ahead,left,before_dx,before_dy,before_dz\n";
   const auto offsets = [&](const Vector3d& e, bool height) {
@@ -95,7 +94,7 @@ void writePointErrors(const Map& map, const std::string& path) {
 
 std::optional<Growth> growingError(const std::vector<PointError>& errors) {
   constexpr double kChance = 0.04;    // of seeing such a run anywhere in errors that are only random
-  constexpr double kSmallest = 0.02;  // metres of growth; less is how exactly points are picked
+  constexpr double kSmallest = 0.02;  // meters of growth; less is how exactly points are picked
   std::optional<Growth> best;
   for (const bool height : {false, true}) {
     std::vector<std::size_t> at;

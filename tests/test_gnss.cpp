@@ -15,11 +15,11 @@ static GnssFix fix(double t, double lat, double lon, double alt, int status = 0)
   return f;
 }
 
-TEST(Gnss, LocalTrackIsEastNorthUpMetres) {
+TEST(Gnss, LocalTrackIsEastNorthUpMeters) {
   auto t = toLocalTrack({fix(1, 45, -71, 10), fix(2, 45.001, -71, 12), fix(3, 45, -70.999, 10)});
   ASSERT_EQ(t.size(), 3u);
   EXPECT_NEAR(t[0].position.norm(), 0, 1e-9);
-  EXPECT_NEAR(t[1].position.y(), 111.13, 0.05);  // WGS84 metres per 0.001 deg at 45 N
+  EXPECT_NEAR(t[1].position.y(), 111.13, 0.05);  // WGS84 meters per 0.001 deg at 45 N
   EXPECT_NEAR(t[1].position.z(), 2, 1e-9);
   EXPECT_NEAR(t[2].position.x(), 78.85, 0.05);
   EXPECT_DOUBLE_EQ(t[2].time, 3);

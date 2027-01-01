@@ -79,7 +79,7 @@ void ShiftOverlay::show(const PathShift& shift, ShiftPart part, ShiftLines way, 
                         const LengthUnit& unit, const std::string& was) {
   const double largest = std::max(std::abs(summarize(shift, part).largest), 1e-6);
   const std::size_t n = shift.after.size();
-  // A guideline moves only the way that is asked for, so that its length says the same as its colour.
+  // A guideline moves only the way that is asked for, so that its length says the same as its color.
   const auto only = [&](Eigen::Vector3d at, std::size_t i) {
     if (part == ShiftPart::Horizontal) at.z() = shift.after[i].z();
     if (part == ShiftPart::Height) at.head<2>() = shift.after[i].head<2>();
@@ -124,7 +124,7 @@ void ShiftOverlay::show(const PathShift& shift, ShiftPart part, ShiftLines way, 
 
   vtkNew<vtkLookupTable> colors;
   constexpr int kSteps = 128;
-  const double high = largest / unit.metres, low = part == ShiftPart::Height ? -high : 0;
+  const double high = largest / unit.meters, low = part == ShiftPart::Height ? -high : 0;
   colors->SetNumberOfTableValues(kSteps);
   colors->SetTableRange(low, high);
   for (int i = 0; i < kSteps; ++i) {
@@ -137,10 +137,10 @@ void ShiftOverlay::show(const PathShift& shift, ShiftPart part, ShiftLines way, 
   const char* what = part == ShiftPart::Height ? "Height" : part == ShiftPart::Horizontal ? "Horizontal" : "Movement";
   scale_->SetTitle((std::string(what) + "\n" + unit.label).c_str());
   scale_->VisibilityOn();
-  std::string text = "Grey: path " + was + "   White: path now\n";
-  text += way == ShiftLines::Moved    ? "Coloured lines: the way each keyframe moved"
-          : part == ShiftPart::Height ? "Coloured lines: how far each keyframe moved, up to the left and down to the right"
-                                      : "Coloured lines: how far each keyframe moved";
+  std::string text = "Gray: path " + was + "   White: path now\n";
+  text += way == ShiftLines::Moved    ? "Colored lines: the way each keyframe moved"
+          : part == ShiftPart::Height ? "Colored lines: how far each keyframe moved, up to the left and down to the right"
+                                      : "Colored lines: how far each keyframe moved";
   text += enlarged > 1 ? "\nMovement drawn " + std::to_string(enlarged) + " times larger" : "\nTrue to scale";
   if (shift.startsJoined) text += "\nBoth starts are laid on each other: before, the map had no place on Earth";
   note_->SetInput(text.c_str());

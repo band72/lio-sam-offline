@@ -8,7 +8,7 @@ namespace lio_sam_offline {
 struct Mounting {
   Eigen::Matrix3d rot = Eigen::Matrix3d::Identity();   // extrinsicRot: IMU to lidar, so its columns are the IMU's axes
   Eigen::Matrix3d rpy = Eigen::Matrix3d::Identity();   // extrinsicRPY: lidar to the IMU's attitude, so its rows are the axes
-  Eigen::Vector3d position = Eigen::Vector3d::Zero();  // extrinsicTrans, metres
+  Eigen::Vector3d position = Eigen::Vector3d::Zero();  // extrinsicTrans, meters
   bool hasOrientation = true;                          // if not, `rpy` is not used
 };
 

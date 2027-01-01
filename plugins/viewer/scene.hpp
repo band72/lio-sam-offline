@@ -50,16 +50,16 @@ class Scene {
   void setGrid(bool on) { grid_ = on; }
   bool hasGrid() const { return grid_; }
   double gridStep() const { return gridStep_; }  // between its lines, in the unit of the coordinates. 0: none drawn
-  void setCoordinates(const Eigen::Vector3d& origin, double metres);  // of the grid: what to add, and one unit in metres
+  void setCoordinates(const Eigen::Vector3d& origin, double meters);  // of the grid: what to add, and one unit in meters
   struct Tie {
     Eigen::Vector3d scanner, shown;          // the lead line
     std::optional<Eigen::Vector3d> control;  // and from `shown` on to here, the difference
     bool check;
-    TieRole role;  // colours the node at `scanner`, and the surveyed point
+    TieRole role;  // colors the node at `scanner`, and the surveyed point
   };
   void setTies(const std::vector<Tie>& ties);
-  std::size_t tiedNodes(TieRole role) const;  // how many nodes are drawn in its colour
-  // A node of the path is dragged this far, in metres; with `done` when it is let go. No distance: it was only clicked.
+  std::size_t tiedNodes(TieRole role) const;  // how many nodes are drawn in its color
+  // A node of the path is dragged this far, in meters; with `done` when it is let go. No distance: it was only clicked.
   void onNode(std::function<void(std::size_t, const Eigen::Vector2d&, bool done)> callback) { onNode_ = std::move(callback); }
   // Places of the editor's scans: ticks on the path that can be clicked, to choose one.
   void setScans(const std::vector<Eigen::Vector3d>& places);
@@ -67,9 +67,9 @@ class Scene {
   void onScan(std::function<void(std::size_t)> callback) { onScan_ = std::move(callback); }
   vtkIdType pointCount(Layer layer);
   void setColorBy(ColorBy mode);
-  // The classes and colours of a LAS file's points, for the map that is shown next. Null: none.
+  // The classes and colors of a LAS file's points, for the map that is shown next. Null: none.
   void setLooks(std::shared_ptr<const LasInfo> looks) { looks_ = std::move(looks); }
-  // For something drawn in colours of its own: the map turns dark grey, and the path is left out.
+  // For something drawn in colors of its own: the map turns dark gray, and the path is left out.
   void setBackdrop(bool on);
   bool isBackdrop() const { return backdrop_; }
   void setPointSize(int pixels);
@@ -99,7 +99,7 @@ class Scene {
   void setAlong(double position);
   double along() const { return along_; }
   std::size_t pathSize() const { return track_.size(); }
-  void ride(double metres);           // along the path, backwards if negative
+  void ride(double meters);           // along the path, backward if negative
   void look(double left, double up);  // turns the first person view by these angles in radians
   // Called when the mouse wheel has moved the first person view.
   void onRide(std::function<void()> callback) { onRide_ = std::move(callback); }
@@ -111,11 +111,11 @@ class Scene {
   // Marks one place, such as the path position pointed at in a graph.
   void setMarker(std::optional<Eigen::Vector3d> place);
   // Handles to move and turn the selection: what can be seen in the top or side view, every axis otherwise.
-  void setHandles(std::optional<Eigen::Vector3d> centre);
+  void setHandles(std::optional<Eigen::Vector3d> center);
   // Called while a handle is dragged, and once more with `done` when it is let go.
   void onDrag(std::function<void(const PathChange&, bool done)> callback) { onDrag_ = std::move(callback); }
   Eigen::Vector2d toPixels(const Eigen::Vector3d& place) const;
-  double handleSize();  // metres; the arrows are this long, the rings 0.7 times this in radius
+  double handleSize();  // meters; the arrows are this long, the rings 0.7 times this in radius
 
   bool viewTouched() const { return touched_; }  // the user moved the camera since frameAll()
   void frameAll();                               // point the camera at everything visible, from above at an angle
@@ -135,7 +135,7 @@ class Scene {
   struct Handle {
     enum Kind { Shift, Turn, Plane } kind;
     int axis;                              // the one moved along or turned about; for Plane, the one that stays
-    std::vector<Eigen::Vector3d> outline;  // for a centre at 0 and a size of 1
+    std::vector<Eigen::Vector3d> outline;  // for a center at 0 and a size of 1
   };
   std::vector<Handle> handles() const;
   void drawHandles();
@@ -153,7 +153,7 @@ class Scene {
   vtkNew<vtkActor> scans_, nodes_, tiedChecks_, tiedControls_, leads_, differences_, controls_, checks_;
   vtkNew<vtkActor2D> gridLines_;
   std::vector<vtkSmartPointer<vtkTextActor>> gridTexts_;
-  double gridStep_ = 0, metres_ = 1;
+  double gridStep_ = 0, meters_ = 1;
   Eigen::Vector3d origin_{0, 0, 0};
   std::vector<Eigen::Vector3d> scanPlaces_;
   std::optional<std::size_t> heldNode_;
@@ -171,7 +171,7 @@ class Scene {
   std::vector<float> heights_;
   std::optional<std::pair<float, float>> slice_;
   std::size_t shown_ = 0;
-  std::optional<Eigen::Vector3d> centre_;
+  std::optional<Eigen::Vector3d> center_;
   std::optional<Handle> held_;
   Eigen::Vector2d heldAt_{0, 0}, last_{0, 0};
   double turned_ = 0;

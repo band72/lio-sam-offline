@@ -64,7 +64,7 @@ void MainWindow::openLinesAt(const QString& path) {
   try {
     const Edges read = readEdges(path.toStdString());
     // A file that does not say its unit is taken to be in the one shown.
-    const double metres = read.metres.value_or(map_.las ? map_.las->horizontal : unit().metres);
+    const double meters = read.meters.value_or(map_.las ? map_.las->horizontal : unit().meters);
     const Eigen::Vector3d origin = map_.origin.value_or(Eigen::Vector3d::Zero());
     Eigen::Vector3d low = Eigen::Vector3d::Constant(1e300), high = -low;
     for (const auto& p : *map_.cloud) {
@@ -75,7 +75,7 @@ void MainWindow::openLinesAt(const QString& path) {
     std::vector<int> kinds;
     bool near = false;
     for (const auto& e : read.lines) {
-      lines.emplace_back(e.a * metres - origin, e.b * metres - origin), kinds.push_back(e.kind);
+      lines.emplace_back(e.a * meters - origin, e.b * meters - origin), kinds.push_back(e.kind);
       for (const auto& end : {lines.back().first, lines.back().second})
         near = near || ((end.head<2>() - low.head<2>()).minCoeff() > -100 && (high.head<2>() - end.head<2>()).minCoeff() > -100);
     }
@@ -100,25 +100,25 @@ void MainWindow::placeEdges() {
   if (edgesOn_ != map_.cloud) edges_.clear(), edgeKinds_.clear();  // the map has moved from under them
   edgesOn_ = map_.cloud;
   // Wall feet, wall tops, corners, poles; white where the file does not say.
-  static constexpr unsigned char kColours[][3] = {{80, 170, 255}, {150, 120, 255}, {255, 80, 80}, {90, 230, 90}, {255, 255, 255}};
+  static constexpr unsigned char kColors[][3] = {{80, 170, 255}, {150, 120, 255}, {255, 80, 80}, {90, 230, 90}, {255, 255, 255}};
   vtkNew<vtkPoints> points;
   points->SetDataTypeToDouble();
   vtkNew<vtkCellArray> cells, grid;
-  vtkNew<vtkUnsignedCharArray> colours;
-  colours->SetNumberOfComponents(3);
+  vtkNew<vtkUnsignedCharArray> colors;
+  colors->SetNumberOfComponents(3);
   for (std::size_t i = 0; i < edges_.size(); ++i) {
     const vtkIdType ids[2] = {points->InsertNextPoint(edges_[i].first.data()), points->InsertNextPoint(edges_[i].second.data())};
     if (edgeKinds_[i] == 4) {
       grid->InsertNextCell(2, ids);
     } else {
       cells->InsertNextCell(2, ids);
-      colours->InsertNextTypedTuple(kColours[edgeKinds_[i] < 0 ? 4 : edgeKinds_[i]]);
+      colors->InsertNextTypedTuple(kColors[edgeKinds_[i] < 0 ? 4 : edgeKinds_[i]]);
     }
   }
   vtkNew<vtkPolyData> data;
   data->SetPoints(points);
   data->SetLines(cells);
-  data->GetCellData()->SetScalars(colours);
+  data->GetCellData()->SetScalars(colors);
   vtkPolyDataMapper::SafeDownCast(edgesActor_->GetMapper())->SetInputData(data);
   edgesActor_->SetVisibility(!edges_.empty() && !scene_.isEditor());
   vtkNew<vtkPolyData> gridData;
@@ -132,7 +132,7 @@ void MainWindow::placeEdges() {
 std::optional<Snap> MainWindow::lineEndAt(int x, int y, bool solid) const {
   if (!snapping() || linesShown() == 0) return std::nullopt;
   const Eigen::Vector2d mouse(x, y), at = solid ? mouse : scene_.fromAbove(x, y);
-  double least = solid ? 10 : snapReach(x, y);  // pixels, or metres
+  double least = solid ? 10 : snapReach(x, y);  // pixels, or meters
   std::optional<Snap> nearest;
   for (const auto& line : edges_)
     for (const auto& end : {line.first, line.second}) {

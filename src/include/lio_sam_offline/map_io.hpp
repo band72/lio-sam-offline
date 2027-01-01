@@ -39,7 +39,7 @@ struct ScanPose {
   Eigen::Isometry3d pose;  // sensor to that keyframe
 };
 
-// One standard deviation of a keyframe's position (x, y, z in metres) and roll, pitch and yaw (radians).
+// One standard deviation of a keyframe's position (x, y, z in meters) and roll, pitch and yaw (radians).
 struct PathAccuracy {
   Eigen::Vector3d position, attitude;
 };
@@ -55,7 +55,7 @@ struct ShapingPoint {
   bool hasHeight = false;  // and it counted
 };
 
-// That the map was localized, see plugins/localize. It stays, whatever is done to the map afterwards.
+// That the map was localized, see plugins/localize. It stays, whatever is done to the map afterward.
 struct LocalizeRecord {
   int times = 1;
   double turn = 0;   // radians, of all of them together
@@ -67,7 +67,7 @@ struct PathHistory {
   bool corrected = false;                // bent to a reference trajectory
   bool placed = false;                   // the coordinates are still those of that reference
   std::vector<ShapingPoint> placedBy;    // the survey coordinates come from these control points
-  std::vector<ShapingPoint> levelledBy;  // only the heights do, from an Adjust that left x and y alone
+  std::vector<ShapingPoint> leveledBy;   // only the heights do, from an Adjust that left x and y alone
   std::vector<ShapingPoint> landmarks;   // bent the path that Adjust starts from, so adjusting again does not undo it
   std::vector<ShapingPoint> lastAdjust;  // used by the last Adjust
   bool edited = false;                   // by hand
@@ -81,7 +81,7 @@ struct PathHistory {
 
 // How rebuildMap() last made the points from the recording again.
 struct RebuildRecord {
-  double spacing = 0;        // metres: one point was kept in each cube with sides this long. 0: every point
+  double spacing = 0;        // meters: one point was kept in each cube with sides this long. 0: every point
   bool everyScan = true;     // or the keyframes only
   std::size_t scans = 0;     // whose points were used
   std::size_t missing = 0;   // that have a place on the path, but could not be read
@@ -103,7 +103,7 @@ struct Map {
   // If set, the map is in survey coordinates minus this. Keeps large coordinates precise.
   std::optional<Eigen::Vector3d> origin;
   int epsg = 0;                 // the coordinate system, or 0 if unknown. Without `origin`: that of the control points
-  Units units = Units::System;  // for people and other programs; everything here is in metres
+  Units units = Units::System;  // for people and other programs; everything here is in meters
   // The path before Adjust bent it, in the same coordinates. Adjust starts from it again, so that correcting a
   // control point leaves no trace of the mistake. Empty if not adjusted, or if the path was edited since.
   std::vector<TrajectoryPoint> unadjusted;

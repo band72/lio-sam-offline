@@ -26,7 +26,7 @@ Context quietContext() {
 }
 
 struct Axes {
-  bool metres = false, feet = false, eastNorth = false;
+  bool meters = false, feet = false, eastNorth = false;
 };
 Axes axesOf(PJ_CONTEXT* c, const PJ* crs) {
   const Object axes(proj_crs_get_coordinate_system(c, crs));
@@ -40,7 +40,7 @@ Axes axesOf(PJ_CONTEXT* c, const PJ* crs) {
   }
   Axes out;
   if (unit[0] != unit[1]) return out;
-  out.metres = unit[0] == 1;
+  out.meters = unit[0] == 1;
   out.feet = std::abs(unit[0] - kUsSurveyFoot) < 1e-12;  // not the international foot, 0.3048
   // Either order: convert() puts eastings first.
   out.eastNorth = (directions[0] == "east" && directions[1] == "north") || (directions[0] == "north" && directions[1] == "east");
@@ -54,16 +54,16 @@ Object open(PJ_CONTEXT* c, int epsg) {
     throw std::runtime_error(code(epsg) + " (" + proj_get_name(crs.get()) +
                              ") has no eastings and northings; choose a projected system, such as UTM");
   const Axes a = axesOf(c, crs.get());
-  if (!a.metres && !a.feet)
+  if (!a.meters && !a.feet)
     throw std::runtime_error(code(epsg) + " (" + proj_get_name(crs.get()) +
-                             ") is not in metres or US survey feet; choose its version in one of those");
+                             ") is not in meters or US survey feet; choose its version in one of those");
   if (!a.eastNorth)
     throw std::runtime_error(code(epsg) + " (" + proj_get_name(crs.get()) +
                              ") does not count east and north, so the map would come out mirrored or turned; choose another");
   return crs;
 }
 
-// Metres in one of the system's units.
+// Meters in one of the system's units.
 double unitIn(PJ_CONTEXT* c, const PJ* crs) { return axesOf(c, crs).feet ? kUsSurveyFoot : 1; }
 
 std::vector<Eigen::Vector3d> convert(const std::vector<Eigen::Vector3d>& in, int epsg, bool toGrid) {
@@ -161,7 +161,7 @@ const std::vector<CoordinateSystem>& coordinateSystems() {
       const auto& s = *list[i];
       const Object crs(proj_create_from_database(c.get(), "EPSG", s.code, PJ_CATEGORY_CRS, 0, nullptr));
       const Axes a = crs ? axesOf(c.get(), crs.get()) : Axes{};
-      if (!a.eastNorth || !(a.metres || a.feet) || !s.bbox_valid) continue;
+      if (!a.eastNorth || !(a.meters || a.feet) || !s.bbox_valid) continue;
       if (std::string(s.name).find("UTM grid system") != std::string::npos) continue;  // all zones in one: not a grid
       out.push_back({std::atoi(s.code), s.name, s.area_name ? s.area_name : "", a.feet, s.west_lon_degree, s.south_lat_degree,
                      s.east_lon_degree, s.north_lat_degree});
@@ -180,17 +180,17 @@ LengthUnit unitOf(Units units, int epsg) {
     const Context c = quietContext();
     feet = unitIn(c.get(), open(c.get(), epsg).get()) != 1;
   }
-  return feet ? LengthUnit{kUsSurveyFoot, "US ft", "US survey feet"} : LengthUnit{1, "m", "metres"};
+  return feet ? LengthUnit{kUsSurveyFoot, "US ft", "US survey feet"} : LengthUnit{1, "m", "meters"};
 }
 
 std::string crsWkt(int epsg, Units units) {
   const Context c = quietContext();
   Object crs = open(c.get(), epsg);
   const LengthUnit own = unitOf(Units::System, epsg), wanted = unitOf(units, epsg);
-  if (own.metres != wanted.metres) {  // no longer the EPSG system itself, so not under its name or code
-    const bool feet = wanted.metres != 1;
-    crs.reset(proj_crs_alter_cs_linear_unit(c.get(), crs.get(), feet ? "US survey foot" : "metre", wanted.metres, "EPSG",
-                                            feet ? "9003" : "9001"));
+  if (own.meters != wanted.meters) {  // no longer the EPSG system itself, so not under its name or code
+    const bool feet = wanted.meters != 1;
+    crs.reset(proj_crs_alter_cs_linear_unit(c.get(), crs.get(), feet ? "US survey foot" : "metre",  // old spelling: PROJ's name
+                                            wanted.meters, "EPSG", feet ? "9003" : "9001"));
     if (crs) crs.reset(proj_alter_name(c.get(), crs.get(), (crsName(epsg) + " in " + wanted.name).c_str()));
     if (!crs) throw std::runtime_error(code(epsg) + " cannot be changed to " + wanted.name);
   }

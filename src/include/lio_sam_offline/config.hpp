@@ -12,7 +12,7 @@ namespace lio_sam_offline {
 struct Config {
   std::string pointCloudTopic = "points", imuTopic = "imu/data";
   SensorType sensor = SensorType::Ouster;
-  Units units = Units::System;  // not in LIO-SAM-V2: of what comes out. The settings here are always in metres
+  Units units = Units::System;  // not in LIO-SAM-V2: of what comes out. The settings here are always in meters
   int N_SCAN = 64, Horizon_SCAN = 512, downsampleRate = 1;
   float lidarMinRange = 5.5f, lidarMaxRange = 1000.0f;
 
@@ -35,8 +35,8 @@ struct Config {
   float surroundingKeyframeDensity = 2.0f, surroundingKeyframeSearchRadius = 50.0f;
   bool loopClosureEnableFlag = true;
   bool loopClosureForce = false;  // not in LIO-SAM-V2: the recording ends where it started, so join the two
-  // Not in LIO-SAM-V2. `misclosure`: the end of the path as mapped minus where it should be, in metres, as the last run
-  // measured it. If misclosureDistribute, the next run takes it out in proportion to the distance travelled.
+  // Not in LIO-SAM-V2. `misclosure`: the end of the path as mapped minus where it should be, in meters, as the last run
+  // measured it. If misclosureDistribute, the next run takes it out in proportion to the distance traveled.
   bool misclosureDistribute = false;
   Eigen::Vector3d misclosure = Eigen::Vector3d::Zero();
   float loopClosureFrequency = 1.0f;
@@ -52,10 +52,10 @@ struct Config {
   Eigen::Vector3d gpsAntenna = Eigen::Vector3d::Zero();  // in the lidar's frame
 
   // Returns in this box, in the scanner's frame, are the recording vehicle and are dropped: xmin xmax ymin ymax zmin
-  // zmax, metres. All 0: none. Not in LIO-SAM-V2.
+  // zmax, meters. All 0: none. Not in LIO-SAM-V2.
   Eigen::Matrix<double, 6, 1> selfBox = Eigen::Matrix<double, 6, 1>::Zero();
 
-  // Keys in the file that nothing recognises (probably typos).
+  // Keys in the file that nothing recognizes (probably typos).
   std::vector<std::string> unknownKeys;
 };
 

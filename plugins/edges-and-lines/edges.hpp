@@ -14,7 +14,7 @@ struct Edge {
 
 struct Edges {
   std::vector<Edge> lines;
-  std::optional<double> metres;  // what the file's unit is in metres, if its comments say
+  std::optional<double> meters;  // what the file's unit is in meters, if its comments say
 };
 
 // Ascii or binary little-endian. Throws std::runtime_error if it cannot be read or holds no lines.

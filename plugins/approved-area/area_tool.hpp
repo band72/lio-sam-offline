@@ -23,7 +23,7 @@ class AreaTool : public QWidget {
   ~AreaTool() override;
   // `origin`: full coordinates of the map's zero. `floor`: the height the outline is drawn at.
   void setMap(const std::optional<Eigen::Vector3d>& origin, const LengthUnit& unit, double floor);
-  const Outline& corners() const { return corners_; }  // metres, in the map's own frame
+  const Outline& corners() const { return corners_; }  // meters, in the map's own frame
   void add(const Eigen::Vector2d& corner);
   void removeLast();
   void clear();
@@ -47,7 +47,7 @@ class AreaTool : public QWidget {
   vtkNew<vtkActor2D> actor_;
   Outline corners_;
   Eigen::Vector3d origin_ = Eigen::Vector3d::Zero();
-  LengthUnit unit_{1, "m", "metres"};
+  LengthUnit unit_{1, "m", "meters"};
   double floor_ = 0;
   int dots_ = 0;
   QLabel* size_;

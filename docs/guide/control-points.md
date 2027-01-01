@@ -2,11 +2,11 @@
 
 [Guide](README.md) · Before: [Trajectory](trajectory.md) · Next: [Georeferencing and LAS](georeference.md)
 
-A landmark is a point in the map that you can recognise. With surveyed coordinates it is a control point, and **Adjust map** bends
+A landmark is a point in the map that you can recognize. With surveyed coordinates it is a control point, and **Adjust map** bends
 the whole path so that the map meets those coordinates.
 
 ## 1. Prepare the coordinates
-A CSV file, one point per line, in metres or US survey feet:
+A CSV file, one point per line, in meters or US survey feet:
 
 ```text
 name,x,y,z
@@ -23,12 +23,12 @@ CP3,382260.430,4971011.905
 
 ## 2. Bring them in
 Click **Import CSV…** in the Landmarks panel and choose the file, then its **coordinate system** and **units**. If the units are
-wrong, the map cannot be made to fit. They appear in the table, not yet placed in the map.
+wrong, the map cannot be made to fit. The points appear in the table, not yet placed in the map.
 
 ## 3. Show where they are
 1. Click **Place landmark**.
 2. Click the point in the map. Zoom in first; in 2D, the height slice helps. [Snap](#snap-to-corners-and-poles) finds building
-   corners and the centre of poles for you.
+   corners and the center of poles for you.
 3. Choose the name from the list, or type a new one with its coordinates.
 
 If the path passes the same object twice, place it on both visits under the same name. This also removes doubled walls, and works
@@ -36,7 +36,7 @@ without surveyed coordinates.
 
 ### Snap to corners and poles
 **Place landmark** turns [Snap](viewer.md#snap) on. In the Top view, a marker appears when the mouse is near a building corner (square)
-or the centre of a pole, trunk or column (circle), and a click places the landmark there:
+or the center of a pole, trunk or column (circle), and a click places the landmark there:
 
 - **In 3D** (Side, Perspective and FPV), click a corner or a pole anywhere up its height: the landmark goes to its foot. On open
   ground or a plain wall it goes to the point you click.
@@ -56,7 +56,7 @@ map has survey coordinates or enough other points are placed. That makes the res
 How Adjust works, and how far apart control should be: [Method and mathematics](methodology.md).
 
 Click **Adjust map**. The table shows each point's error. Change anything and click it again as often as you like. **Undo** goes back one step; **Reset** goes back to the map as opened.
-The [path shift](viewer.md#path-shift) then opens and shows with coloured lines how far each part of the path moved.
+The [path shift](viewer.md#path-shift) then opens and shows with colored lines how far each part of the path moved.
 
 You need at least two control points, or one landmark placed on two visits. **Use five or more, spread along the whole path**: two or three can leave a long path no
 better than before.
@@ -80,7 +80,7 @@ Each surveyed point has two boxes in the table, before its coordinates:
 
 ## Draw the control and lead lines
 **Export → Control and lead lines…** writes a DXF drawing for CAD, in the map's units. Before **Adjust map**, it shows what
-Adjust is going to correct; afterwards, both what it corrected and what is left. Differences need at least two placed control points.
+Adjust is going to correct; afterward, both what it corrected and what is left. Differences need at least two placed control points.
 Its layers:
 
 | Layer | Shows |
@@ -105,11 +105,11 @@ shows what is left at each point, and so does the [report](report.md).
 - **How it differs from Adjust map:** Adjust also shifts and turns the map first, but then bends the path to the points. Use Adjust to
   correct the path, and this at the end, for example after moving a part by hand or correcting the path to a reference.
 - If you click **Adjust map** after it, the path is bent again. Repeat the last step then, if you still want it.
-- It turns the map only as seen from above. The map stays level, because gravity has levelled it.
+- It turns the map only as seen from above. The map stays level, because gravity has leveled it.
 - It uses the points with H or V ticked, as Adjust does. Check points are left out, so they stay a fair test.
 - Two points with H, more than 1 m apart, say where the map is and which way it points. If the map is placed already, one point is
   enough to shift it, and points with only V change only the heights.
-- **Use points far apart, near the ends of the path.** An error of 5 cm at one of two points close together can mean metres at the far
+- **Use points far apart, near the ends of the path.** An error of 5 cm at one of two points close together can mean meters at the far
   end. The viewer says so if it is more than 25 cm.
 - Large errors that are left do not go away by repeating it. Look for a mistyped or misplaced point, or use **Adjust map**.
 

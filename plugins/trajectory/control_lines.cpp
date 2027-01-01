@@ -48,7 +48,7 @@ class Drawing {
   double unit_;
 };
 
-enum Color { kRed = 1, kYellow = 2, kGreen = 3, kCyan = 4, kBlue = 5, kMagenta = 6, kWhite = 7, kGrey = 8 };
+enum Color { kRed = 1, kYellow = 2, kGreen = 3, kCyan = 4, kBlue = 5, kMagenta = 6, kWhite = 7, kGray = 8 };
 
 // The map where Adjust would put it before bending it. Nothing if Adjust cannot work with these landmarks.
 std::optional<Map> inPlace(Map map) {
@@ -99,9 +99,9 @@ ControlLines writeControlLines(const Map& original, const std::string& path) {
   ControlLines count;
   count.preview = placed.has_value();
   writeFile(path, [&](std::ostream& out) {
-    Drawing d(out, unit.metres);
+    Drawing d(out, unit.meters);
     const Vector3d beside(0.2, 0.2, 0);  // of texts
-    if (bent) d.path("TRAJECTORY_BEFORE", kGrey, map.unadjusted, origin);
+    if (bent) d.path("TRAJECTORY_BEFORE", kGray, map.unadjusted, origin);
     d.path("TRAJECTORY", kWhite, map.trajectory, origin);
     for (const auto& l : map.loops) {
       d.line("LOOP_CLOSURES", kBlue, map.trajectory.at(l.now).position + origin, map.trajectory.at(l.before).position + origin);
@@ -128,12 +128,12 @@ ControlLines writeControlLines(const Map& original, const std::string& path) {
         if (!surveyed) return;
         const Vector3d to(l.surveyed->x(), l.surveyed->y(), l.hasHeight ? l.surveyed->z() : shown.z());
         d.line(difference, differenceColor, shown, to);
-        const Vector3d off = (to - shown) / unit.metres;
+        const Vector3d off = (to - shown) / unit.meters;
         d.text(difference, differenceColor, shown - beside,
                format("dx %+.3f dy %+.3f", off.x(), off.y()) + (l.hasHeight ? format(" dz %+.3f", off.z()) : ""));
       };
       for (const auto& s : l.seen) {
-        if (bent) lines(map.unadjusted, s, "LEAD_LINES_BEFORE", kGrey, "DIFFERENCES_BEFORE", kMagenta);
+        if (bent) lines(map.unadjusted, s, "LEAD_LINES_BEFORE", kGray, "DIFFERENCES_BEFORE", kMagenta);
         lines(map.trajectory, s, "LEAD_LINES", kYellow, "DIFFERENCES", kRed);
         ++count.leads, count.differences += surveyed;
       }

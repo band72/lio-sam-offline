@@ -7,7 +7,7 @@
 
 namespace lio_sam_offline {
 
-// How far the path is from GPS, in metres.
+// How far the path is from GPS, in meters.
 struct GpsFit {
   std::size_t compared = 0, used = 0;  // path positions with GPS at that time, and those not left out as outliers
   double horizontalMedian = 0, horizontalRmse = 0, horizontal95 = 0, horizontalMax = 0;  // over all compared

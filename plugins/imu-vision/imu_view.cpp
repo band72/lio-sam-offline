@@ -74,7 +74,7 @@ Body cylinder(const Vector3d& from, const Vector3d& to, double radius, const QCo
 struct Model {
   std::vector<Body> bodies;
   Vector3d lidar, imu, middle;
-  double across, front, imuSize;  // metres; `front`: where the arrow on the ground starts
+  double across, front, imuSize;  // meters; `front`: where the arrow on the ground starts
 };
 
 Model car() {
@@ -164,13 +164,13 @@ void MountingPicture::setFaded(bool faded) {
   update();
 }
 
-Vector3d MountingPicture::towardsEye() const {
+Vector3d MountingPicture::towardEye() const {
   const double a = around_ * kDegree, e = above_ * kDegree;
   return {std::cos(e) * std::cos(a), std::cos(e) * std::sin(a), std::sin(e)};
 }
 QPointF MountingPicture::project(const Vector3d& p) const {
   const Model& m = modelOf(vehicle_);
-  const Vector3d eye = towardsEye(), right(-std::sin(around_ * kDegree), std::cos(around_ * kDegree), 0), up = eye.cross(right);
+  const Vector3d eye = towardEye(), right(-std::sin(around_ * kDegree), std::cos(around_ * kDegree), 0), up = eye.cross(right);
   const Vector3d q = p - m.middle;
   const double scale = std::min(width() / m.across, height() / (m.across * 0.85));
   return {width() / 2.0 + scale * right.dot(q), height() / 2.0 - scale * up.dot(q)};
@@ -186,7 +186,7 @@ void MountingPicture::paintEvent(QPaintEvent*) {
   paint.fillRect(rect(), QColor(0x1a, 0x1d, 0x21));
   if (faded_) paint.setOpacity(0.35);
   const Model& m = modelOf(vehicle_);
-  const Vector3d eye = towardsEye(), light = Vector3d(-0.3, -0.5, 1).normalized();
+  const Vector3d eye = towardEye(), light = Vector3d(-0.3, -0.5, 1).normalized();
   const auto polygon = [&](const Corners& corners) {
     QPolygonF out;
     for (const auto& c : corners) out << project(c);

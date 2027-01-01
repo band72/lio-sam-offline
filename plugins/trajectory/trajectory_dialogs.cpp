@@ -102,7 +102,7 @@ ReferenceSettings ReferenceDialog::settings() const {
 
 CorrectDialog::CorrectDialog(const Track& reference, const Comparison* comparison, bool placed, const LengthUnit& unit,
                              QWidget* parent)
-    : QDialog(parent), unit_(unit.metres) {
+    : QDialog(parent), unit_(unit.meters) {
   setWindowTitle("Correct the path");
   auto* form = new QFormLayout(this);
   QString text =
@@ -111,8 +111,8 @@ CorrectDialog::CorrectDialog(const Track& reference, const Comparison* compariso
   if (!placed) text += "<br><br>The map has no coordinates yet, so it is georeferenced with the reference first.";
   if (comparison)
     text += QString("<br><br>Now the path is %1 %3 from it horizontally and %2 %3 in height (RMSE).")
-                .arg(comparison->horizontal.rmse / unit.metres, 0, 'f', 3)
-                .arg(comparison->height.rmse / unit.metres, 0, 'f', 3)
+                .arg(comparison->horizontal.rmse / unit.meters, 0, 'f', 3)
+                .arg(comparison->height.rmse / unit.meters, 0, 'f', 3)
                 .arg(unit.label);
   auto* about = new QLabel(text);
   about->setWordWrap(true);
@@ -177,7 +177,7 @@ PathExportDialog::PathExportDialog(const Map& map, const QString& path, QWidget*
   const bool line = drawsLine(path.toStdString());
   const LengthUnit unit = unitOf(map.units, map.epsg);
   const double apart =
-      map.trajectory.empty() ? 0 : (map.trajectory.back().position - map.trajectory.front().position).norm() / unit.metres;
+      map.trajectory.empty() ? 0 : (map.trajectory.back().position - map.trajectory.front().position).norm() / unit.meters;
   closed_ = new QCheckBox(
       line ? QString("Close it: draw a line of %1 %2 from the end back to the start").arg(apart, 0, 'f', 2).arg(unit.label)
            : QString("Close it: only for DXF, KML and GeoJSON"));

@@ -34,11 +34,11 @@ ShiftPanel::ShiftPanel(QWidget* parent) : QWidget(parent) {
     controls->addWidget(b, line++, 1);
     return b;
   };
-  since_ = box("shiftSince", "Compare with", "Where the path was then is drawn in grey");
+  since_ = box("shiftSince", "Compare with", "Where the path was then is drawn in gray");
   since_->addItem("Before Adjust", int(ShiftSince::Adjust));
   since_->addItem("Before the last change", int(ShiftSince::LastChange));
   since_->addItem("The map as opened", int(ShiftSince::Opened));
-  part_ = box("shiftPart", "Colour by", "What the colours, the lines and the graph show");
+  part_ = box("shiftPart", "Color by", "What the colors, the lines and the graph show");
   part_->addItems({"All movement", "Horizontal", "Height, up and down"});
   lines_ = box(
       "shiftLines", "Lines",
@@ -46,7 +46,7 @@ ShiftPanel::ShiftPanel(QWidget* parent) : QWidget(parent) {
   lines_->addItems({"Beside the path", "The way it moved"});
   enlarge_ =
       box("shiftEnlarge", "Enlarge",
-          "Centimetres cannot be seen on a map of hundreds of metres, so the movement is drawn larger. The figures stay true.");
+          "Centimeters cannot be seen on a map of hundreds of meters, so the movement is drawn larger. The figures stay true.");
   enlarge_->addItem("Automatic", 0);
   for (int k : {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000}) enlarge_->addItem(k == 1 ? "True to scale" : QString("%1×").arg(k), k);
   figures_ = new QLabel;
@@ -71,7 +71,7 @@ ShiftPanel::ShiftPanel(QWidget* parent) : QWidget(parent) {
   largest_->setObjectName("shiftLargest");
   auto* picture = new QPushButton("Save picture…");
   picture->setObjectName("shiftPicture");
-  picture->setToolTip("The view of the map as it is now, with the colour scale, as a PNG for a report");
+  picture->setToolTip("The view of the map as it is now, with the color scale, as a PNG for a report");
   auto* close = new QPushButton("Close");
   close->setObjectName("shiftClose");
   run->addWidget(play_);
@@ -168,19 +168,19 @@ void ShiftPanel::refresh() {
   enlarge_->setItemText(0, QString("Automatic (%1×)").arg(enlargementFor(*shift_)));
   const auto s = summarize(*shift_, part());
   const bool height = part() == ShiftPart::Height;
-  const auto text = [&](double metres) {
-    return (height && metres > 0 ? "+" : "") + QString::number(metres / unit_.metres, 'f', 3);
+  const auto text = [&](double meters) {
+    return (height && meters > 0 ? "+" : "") + QString::number(meters / unit_.meters, 'f', 3);
   };
   figures_->setText(QString("<b>Largest %1 %2</b> at keyframe %3<br>Mean %4 %2, RMS %5 %2<br>Heading by up to %6°")
                         .arg(text(s.largest), unit_.label)
                         .arg(shift_->keyframe[s.largestAt])
                         .arg(text(s.mean))
-                        .arg(s.rms / unit_.metres, 0, 'f', 3)
+                        .arg(s.rms / unit_.meters, 0, 'f', 3)
                         .arg(std::abs(s.turned), 0, 'f', 3));
   std::vector<double> along, values;
   for (std::size_t i = 0; i < shift_->after.size(); ++i) {
-    along.push_back(shift_->along[i] / unit_.metres);
-    values.push_back(shift_->moved(i, part()) / unit_.metres);
+    along.push_back(shift_->along[i] / unit_.meters);
+    values.push_back(shift_->moved(i, part()) / unit_.meters);
   }
   graph_->setData(std::move(along), QString("Along the path (%1)").arg(unit_.label), {{part_->currentText(), std::move(values)}},
                   unit_.label, 3, {});

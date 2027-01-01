@@ -23,7 +23,7 @@ Test what is there on real data before adding features. In this order:
 - [ ] Process the Ouster drive again with GPS inside SLAM turned on: the first real test of that and of the SLAM log. Compare with
       the map made without, above all where the drive comes back to the same place
 - [ ] Record a small site as two separate, overlapping drives, with RTK GPS if there is one, and survey at least 20 check points that
-      can be recognised in the scans (painted marks, building corners). This tests merging and gives a first real accuracy figure.
+      can be recognized in the scans (painted marks, building corners). This tests merging and gives a first real accuracy figure.
       The sample dataset cannot: its points come from the map itself
 - [ ] Keep the box around the vehicle (`selfBox`) in the rig's settings file, so that it is not typed in before each cleaning
 - [ ] Find the building corners still missed or inaccurate (9 of 29), then draw a plan of the walls
@@ -31,7 +31,7 @@ Test what is there on real data before adding features. In this order:
 ## Phase 1: Baseline
 The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Velodyne** data: its points have `ring` (uint16) and `time` fields. LIO-SAM-V2 never reads the `sensor:` setting and always assumes Ouster, so it cannot read this bag correctly as is.
 
-- [x] In a separate working copy of LIO-SAM-V2 (not `upstream/`), make it honour `sensor:`; ideally send that fix upstream
+- [x] In a separate working copy of LIO-SAM-V2 (not `upstream/`), make it honor `sensor:`; ideally send that fix upstream
 - [x] Run it several times on the campus bag with the same config. Save the trajectory, keyframe poses and map point count from each run
 - [x] Measure the run-to-run spread. It is 7 to 15 m, too large to be a target, so GPS is used instead; see `tests/baseline/`
 - [ ] Do the same for the Ouster sample bags once they are located
@@ -40,7 +40,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] CMake project with `liblio_sam`, `lio-sam-offline` and tests, linking GTSAM, PCL, OpenCV and Eigen from the start
 - [x] Request OpenMP explicitly (LIO-SAM-V2 never does)
 - [x] CI on `ubuntu-24.04`: build and test, warnings as errors, `clang-format`
-- [x] YAML config loader that accepts the existing `params*.yaml` files. It must honour `sensor:`, and report unknown keys
+- [x] YAML config loader that accepts the existing `params*.yaml` files. It must honor `sensor:`, and report unknown keys
 - [x] Bag reader for ROS 2 `.mcap` first, with no ROS dependency
 - [ ] `docs/architecture.md`: map each ROS topic between the nodes to a direct call, and define the processing order
 - [x] Viewer plugin (`plugins/viewer/`): import a bag, open and export PCD/PLY maps
@@ -49,7 +49,7 @@ The campus sample bag (408 s; `/points_raw`, `/imu_correct`, `/gps/fix`) is **Ve
 - [x] Split `utility.hpp`: its non-inline functions and globals fail to link once all stages share one library
 - [x] Replace custom messages with plain structs, and TF2 with Eigen
 - [x] `ImageProjection` (Velodyne and Ouster) and `FeatureExtraction`; checked against upstream's code on 999 campus scans (Velodyne)
-- [x] `MapOptimization`; from the same state, each step matches upstream's code to about 0.001 mm (200 campus scans; worst 5 mm, on a scan that does not converge). Over many scans tiny rounding differences grow to centimetres, so compare whole runs by trajectory error, not point by point
+- [x] `MapOptimization`; from the same state, each step matches upstream's code to about 0.001 mm (200 campus scans; worst 5 mm, on a scan that does not converge). Over many scans tiny rounding differences grow to centimeters, so compare whole runs by trajectory error, not point by point
 - [x] `ImuPreintegration`
 - [x] Move the function-local `static` state into class members, so two runs in one process are independent
 - [x] Replace the `std::vector<bool>` match flags, which parallel loops write to (a data race), with `std::vector<uint8_t>`
@@ -153,7 +153,7 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
 - [x] ROS 1 `.bag` and ROS 2 `.db3`, compressed and split recordings ([guide](docs/guide/recordings.md))
 - [ ] Check `.db3` and split recordings from a real recorder; so far only the campus recording converted
 - [x] Refuse damaged files cleanly: PCD headers that cannot be true, message indices that point past their chunk (patched in the
-      MCAP library), and impossible qualities, dates, rings and times. CI runs the unit tests with address and undefined behaviour
+      MCAP library), and impossible qualities, dates, rings and times. CI runs the unit tests with address and undefined behavior
       checks (`-DLIO_SAM_SANITIZE=ON`)
 - [ ] Fuzz the readers again, LAS, LAZ and PLY above all. Leaks are not checked
 - [ ] The Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)

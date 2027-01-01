@@ -33,7 +33,7 @@ A point with only H (2D) takes part horizontally, one with only V in height, a 3
 dz. Each H point gives two equations, so 2 points are the fewest without a scale, with one equation to spare; with a scale 3 are
 required, though 2 would determine it, so that something is left to check. Points less than 1 m apart count as one.
 
-The solution is computed about the points' own mean, so that millimetres survive coordinates of millions of metres.
+The solution is computed about the points' own mean, so that millimeters survive coordinates of millions of meters.
 
 ## What a scale does to the data kept for each scan
 

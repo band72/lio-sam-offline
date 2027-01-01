@@ -104,7 +104,7 @@ TEST(MapOptimization, AddsKeyframesOnlyAfterMoving) {
   EXPECT_LE(moving.keyframes().size(), 9u);
 }
 
-TEST(MapOptimization, HonoursProcessInterval) {
+TEST(MapOptimization, HonorsProcessInterval) {
   auto c = boxConfig();
   c.mappingProcessInterval = 0.15;
   MapOptimization m(c);

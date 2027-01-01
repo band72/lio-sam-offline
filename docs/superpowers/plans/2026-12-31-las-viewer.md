@@ -19,15 +19,15 @@
 ### Task 1: Reader
 **Files:** create src/las_read.cpp, src/include/lio_sam_offline/las_read.hpp; modify CMakeLists.txt, plugins/georeference/coordinates.{hpp,cpp}; test tests/test_las_read.cpp
 **Interfaces:** `struct LasInfo { std::uint64_t total, noise; std::size_t every; std::vector<std::uint8_t> classes; std::vector<std::array<std::uint8_t,3>> colors; std::string system, note; };`
-`Map openLas(const std::string& path, std::size_t mostPoints = 20'000'000)` — cloud local to `origin` in metres, intensity, `units`,
-`las` (a `std::shared_ptr<const LasInfo>` member of Map). `LinearUnits linearUnitsOf(const std::string& wkt)` {horizontal, vertical metres; name}.
+`Map openLas(const std::string& path, std::size_t mostPoints = 20'000'000)` — cloud local to `origin` in meters, intensity, `units`,
+`las` (a `std::shared_ptr<const LasInfo>` member of Map). `LinearUnits linearUnitsOf(const std::string& wkt)` {horizontal, vertical meters; name}.
 - [ ] Tests: LAS written by exportLas reads back to 1 mm with its units; LAZ written by laz-perf likewise; US-feet WKT; thinning 1 in k with the count; noise left out; no system gives a note; longitude/latitude refused; truncated and non-LAS files throw.
 - [ ] Implement, run, commit
 
 ### Task 2: Viewer
 **Files:** modify plugins/viewer (main_window, main_menu, scene), test_viewer.cpp
 **Interfaces:** consumes openLas and Map::las.
-- [ ] Tests: menu entry; opening a LAS shows its points and says view only; save, export, landmarks, adjust, audit are off; measuring works and is in feet for a feet file; Class and File colour appear only when the file has them; a normal map afterwards is fully usable.
+- [ ] Tests: menu entry; opening a LAS shows its points and says view only; save, export, landmarks, adjust, audit are off; measuring works and is in feet for a feet file; Class and File color appear only when the file has them; a normal map afterward is fully usable.
 - [ ] Implement, run, commit
 
 ### Task 3: Docs and a real file

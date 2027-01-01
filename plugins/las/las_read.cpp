@@ -84,8 +84,8 @@ Header headerOf(std::ifstream& in, std::uint64_t size) {
 }
 
 struct Frame {
-  double horizontal = 1, vertical = 1;  // metres in one of the file's units
-  Units units = Units::Metres;
+  double horizontal = 1, vertical = 1;  // meters in one of the file's units
+  Units units = Units::Meters;
   std::string system, note;
   bool verticalStated = false;
 };
@@ -100,17 +100,17 @@ Frame frameOf(const Header& h) {
           return int(get<std::uint16_t>(&h.geoKeys[at + 6]));
       return 0;
     };
-    const auto metresOf = [](int code) {
+    const auto metersOf = [](int code) {
       return code == 9001 ? 1.0 : code == 9002 ? 0.3048 : code == 9003 ? kUsSurveyFoot : 0.0;
     };
     if (const int epsg = key(3072); epsg > 0 && epsg < 32767) found = unitsOfSystem("EPSG:" + std::to_string(epsg));
     if (!found && key(1024) == 2) found = SystemUnits{1, 1, true, "", false};
-    if (const double unit = metresOf(key(3076)); unit > 0) {
+    if (const double unit = metersOf(key(3076)); unit > 0) {
       if (!found) found = SystemUnits{unit, unit, false, "", false};
       found->horizontal = found->vertical = unit;
     }
     // The heights may say their own unit, or name a vertical system that has one.
-    if (const double unit = metresOf(key(4099)); unit > 0 && found) {
+    if (const double unit = metersOf(key(4099)); unit > 0 && found) {
       found->vertical = unit, found->verticalStated = true;
     } else if (const int epsg = key(4096); found && epsg > 0 && epsg < 32767) {
       if (const auto up = unitsOfSystem("EPSG:" + std::to_string(epsg)); up && !up->degrees)
@@ -119,7 +119,7 @@ Frame frameOf(const Header& h) {
   }
   Frame out;
   if (!found) {
-    out.note = "The file states no coordinate system: its numbers are taken as metres.";
+    out.note = "The file states no coordinate system: its numbers are taken as meters.";
     return out;
   }
   if (found->degrees)
@@ -129,15 +129,15 @@ Frame frameOf(const Header& h) {
   if (std::abs(out.horizontal - kUsSurveyFoot) < 1e-10)
     out.units = Units::UsSurveyFeet;
   else if (std::abs(out.horizontal - 1) > 1e-12)
-    out.note = "The file's unit is " + std::to_string(out.horizontal) + " m, which the program does not show: it shows metres.";
+    out.note = "The file's unit is " + std::to_string(out.horizontal) + " m, which the program does not show: it shows meters.";
   if (std::abs(out.vertical - out.horizontal) > 1e-10) {
-    const auto named = [](double metres) {
-      return std::abs(metres - 1) < 1e-10               ? std::string("metres")
-             : std::abs(metres - kUsSurveyFoot) < 1e-10 ? std::string("US survey feet")
-                                                        : "a unit of " + std::to_string(metres) + " m";
+    const auto named = [](double meters) {
+      return std::abs(meters - 1) < 1e-10               ? std::string("meters")
+             : std::abs(meters - kUsSurveyFoot) < 1e-10 ? std::string("US survey feet")
+                                                        : "a unit of " + std::to_string(meters) + " m";
     };
     out.note += std::string(out.note.empty() ? "" : "\n") + "Heights in the file are in " + named(out.vertical) + "; shown in " +
-                (out.units == Units::UsSurveyFeet ? "US survey feet." : "metres.");
+                (out.units == Units::UsSurveyFeet ? "US survey feet." : "meters.");
   }
   return out;
 }

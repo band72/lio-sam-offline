@@ -44,7 +44,7 @@ is a named one other than the map's; `--units` the unit of the files. See `lio-s
 
 ## What it reports
 The turn, the scale in parts per million (ppm), the shift, and at each point the difference **map minus target** in north (dN),
-east (dE) and height (dH), with their RMS. Check points are listed and totalled apart. All of it goes into the
+east (dE) and height (dH), with their RMS. Check points are listed and totaled apart. All of it goes into the
 [audit trail](audit.md).
 
 It warns when:

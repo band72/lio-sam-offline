@@ -13,8 +13,8 @@
 
 namespace lio_sam_offline {
 
-// Draws how the path moved: where it was in grey, and at each keyframe a line coloured by how far.
-// With a scale of the colours, and a note that says how much larger than true the movement is drawn.
+// Draws how the path moved: where it was in gray, and at each keyframe a line colored by how far.
+// With a scale of the colors, and a note that says how much larger than true the movement is drawn.
 class ShiftOverlay {
  public:
   explicit ShiftOverlay(vtkRenderer* renderer);

@@ -37,9 +37,9 @@ std::string link(const std::string& name) {
   return out;
 }
 
-std::string cm(double metres) {
+std::string cm(double meters) {
   char text[32];
-  std::snprintf(text, sizeof text, "%.1f", 100 * metres);
+  std::snprintf(text, sizeof text, "%.1f", 100 * meters);
   return text;
 }
 

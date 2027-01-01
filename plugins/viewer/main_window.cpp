@@ -296,7 +296,7 @@ MainWindow::MainWindow() {
   heading("Color by");
   auto* color = colorBox_ = new QComboBox;
   color->setObjectName("colorBy");
-  color->addItems({"Height", "Intensity", "Class", "File colour"});
+  color->addItems({"Height", "Intensity", "Class", "File color"});
   connect(color, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int i) {
     scene_.setColorBy(static_cast<ColorBy>(i));
     redraw();
@@ -482,16 +482,16 @@ MainWindow::MainWindow() {
   makeAreaTool();
   overlay_ = std::make_unique<MeasureOverlay>(scene_.renderer());
   snapMarker_ = std::make_unique<SnapMarker>(scene_.renderer());
-  snapAction_ = action("snap", "Snap to corners and centres", nullptr);
+  snapAction_ = action("snap", "Snap to corners and centers", nullptr);
   snapAction_->setCheckable(true);
   snapAction_->setChecked(true);
   snapAction_->setToolTip(
-      "While measuring or placing landmarks: go to building corners and the centre of poles and other round things");
+      "While measuring or placing landmarks: go to building corners and the center of poles and other round things");
   connect(snapAction_, &QAction::triggered, this, &MainWindow::setSnapping);
   connect(measure_, &MeasurePanel::snapsToggled, this, &MainWindow::setSnapping);
   measureAction_ = action("measure", "Measure in 2D", nullptr);
   measureAction_->setCheckable(true);
-  measureAction_->setToolTip("Distances and areas seen from above, in metres or feet");
+  measureAction_->setToolTip("Distances and areas seen from above, in meters or feet");
   connect(measureAction_, &QAction::triggered, this, [this](bool on) { setMeasuring(on); });
   measure3Action_ = action("measure3d", "Measure in 3D", nullptr);
   measure3Action_->setCheckable(true);
@@ -511,7 +511,7 @@ MainWindow::MainWindow() {
   shiftOverlay_ = std::make_unique<ShiftOverlay>(scene_.renderer());
   shiftAction_ = action("pathShift", "Path shift", nullptr);
   shiftAction_->setCheckable(true);
-  shiftAction_->setToolTip("How far each keyframe moved when the path was adjusted or placed, as coloured lines");
+  shiftAction_->setToolTip("How far each keyframe moved when the path was adjusted or placed, as colored lines");
   connect(shiftAction_, &QAction::triggered, this, &MainWindow::setShift);
   connect(shiftPanel_, &ShiftPanel::sinceChanged, this, &MainWindow::showShift);
   connect(shiftPanel_, &ShiftPanel::changed, this, &MainWindow::drawShift);
@@ -746,7 +746,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   map_.trajectory.empty() ? time_->clear() : showTime(map_.trajectory.front());
   showLas();
   showMap(true);
-  measure_->setFeet(unit().metres != 1);
+  measure_->setFeet(unit().meters != 1);
 }
 
 void MainWindow::runOrStop() {
@@ -1016,7 +1016,7 @@ void MainWindow::setUnits(Units units) {
     note("units", QString("Shown and exported in: ") + textOf(units) + ". Nothing moved", {}, false);
   }
   units_->setUnits(units);
-  measure_->setFeet(unit().metres != 1);
+  measure_->setFeet(unit().meters != 1);
   if (!map_.cloud) return;
   showMap(false);
   updateControls();
@@ -1064,9 +1064,9 @@ void MainWindow::georeferenceMap(int epsg, const Eigen::Vector3d& antenna) {
         statusBar()->showMessage(
             QString("In %1: typically %2 %7 from GPS (95% within %3 %7), heights %4 %7. %5 of %6 positions used.")
                 .arg(QString::fromStdString(crsName(map_.epsg)))
-                .arg(r.fit.horizontalMedian / unit().metres, 0, 'f', 2)
-                .arg(r.fit.horizontal95 / unit().metres, 0, 'f', 2)
-                .arg(r.fit.verticalMedian / unit().metres, 0, 'f', 2)
+                .arg(r.fit.horizontalMedian / unit().meters, 0, 'f', 2)
+                .arg(r.fit.horizontal95 / unit().meters, 0, 'f', 2)
+                .arg(r.fit.verticalMedian / unit().meters, 0, 'f', 2)
                 .arg(r.fit.used)
                 .arg(r.fit.compared)
                 .arg(unit().label));
@@ -1234,7 +1234,7 @@ void MainWindow::raiseProfile(const std::vector<double>& rise, const QString& se
   const LengthUnit u = unit();
   QString done = QString("%1 the path by up to %2 %3")
                      .arg(most > 0 ? "Raised" : "Lowered")
-                     .arg(std::abs(most) / u.metres, 0, 'f', 3)
+                     .arg(std::abs(most) / u.meters, 0, 'f', 3)
                      .arg(u.label);
   if (!setTo.isEmpty()) done += ", to the surveyed height of " + setTo;
   done += ". Undo goes back.";
@@ -1242,7 +1242,7 @@ void MainWindow::raiseProfile(const std::vector<double>& rise, const QString& se
     done += QString(" Careful: positions %1 and %2 are at the same place, and are now %3 %4 further apart in height.")
                 .arg(apart->loop.before)
                 .arg(apart->loop.now)
-                .arg(apart->metres / u.metres, 0, 'f', 3)
+                .arg(apart->meters / u.meters, 0, 'f', 3)
                 .arg(u.label);
   changePath(
       "Changing the heights …", [map = map_, rise, name = setTo.toStdString()] { return raiseHeights(map, rise, name); }, done,
@@ -1285,7 +1285,7 @@ void MainWindow::correctPath(double sigma) {
         afterCorrection(ShiftSince::LastChange);
         statusBar()->showMessage(
             QString("Corrected: the path moved by up to %1 %2, with %3 positions of the reference%4. Undo goes back.")
-                .arg(c.largestMove / unit().metres, 0, 'f', 3)
+                .arg(c.largestMove / unit().meters, 0, 'f', 3)
                 .arg(unit().label)
                 .arg(c.used)
                 .arg(c.rejected ? QString("; %1 contradicted the rest and were left out").arg(c.rejected) : ""));
@@ -1296,7 +1296,7 @@ void MainWindow::exportLandmarksTo(const QString& path) {
   inBackground<AuditFile>(
       "Exporting " + path + " …",
       [map = map_, p = path.toStdString()] {
-        writeLandmarks(map, p, unitOf(map.units, map.epsg).metres);
+        writeLandmarks(map, p, unitOf(map.units, map.epsg).meters);
         return fingerprintFile(p);
       },
       [this, path](const AuditFile& file) {
@@ -1503,7 +1503,7 @@ void MainWindow::adjustMap() {
         showMap(true);
         afterCorrection(ShiftSince::Adjust);
         statusBar()->showMessage(
-            QString("Adjusted: the path moved by up to %1 %2").arg(a.largestMove / unit().metres, 0, 'f', 2).arg(unit().label));
+            QString("Adjusted: the path moved by up to %1 %2").arg(a.largestMove / unit().meters, 0, 'f', 2).arg(unit().label));
       });
 }
 
@@ -1514,7 +1514,7 @@ void MainWindow::moveWholeMap() {
         const QString details = QString::fromStdString(describe(m));
         remember();
         const LengthUnit u = unit();
-        const auto metres = [&](double v, int digits = 3) { return QString::number(v / u.metres, 'f', digits); };
+        const auto meters = [&](double v, int digits = 3) { return QString::number(v / u.meters, 'f', digits); };
         const bool placed = map_.origin.has_value();
         base_ = map_ = std::move(m.map);
         errors_.clear();
@@ -1533,16 +1533,16 @@ void MainWindow::moveWholeMap() {
         showMap(true);
         afterCorrection(ShiftSince::LastChange);
         QString text = placed ? QString("The whole map was shifted by %1 %2, height %3 %2")
-                                        .arg(metres(m.shift.head<2>().norm()), u.label, metres(m.shift.z())) +
+                                        .arg(meters(m.shift.head<2>().norm()), u.label, meters(m.shift.z())) +
                                     (m.turned ? QString(", and turned by %1°").arg(m.turn * 180 / M_PI, 0, 'f', 3) : QString())
                               : QString("The whole map now has the coordinates of its control points");
         text += QString(". Left at %1 control point%2: up to %3 %4.")
                     .arg(points)
                     .arg(points == 1 ? "" : "s")
-                    .arg(metres(worst), u.label);
+                    .arg(meters(worst), u.label);
         if (m.farEnd > kFarEndNoticeable)
           text += QString(" The points are close together for this path: %1 %3 at one of them means %2 %3 at the far end.")
-                      .arg(metres(0.05, 2), metres(m.farEnd, 2), u.label);
+                      .arg(meters(0.05, 2), meters(m.farEnd, 2), u.label);
         statusBar()->showMessage(text);
       });
 }
@@ -1938,12 +1938,12 @@ void MainWindow::editPath(const PathChange& change, double fade) {
           .arg(fade, 0, 'f', 2));
 }
 
-void MainWindow::smoothSelected(double metres) {
+void MainWindow::smoothSelected(double meters) {
   if (busy_ || !selection_ || scene_.isFlat()) return;
   changePath(
-      "Smoothing the stretch …", [map = map_, s = *selection_, metres] { return smoothStretch(map, s, metres); },
+      "Smoothing the stretch …", [map = map_, s = *selection_, meters] { return smoothStretch(map, s, meters); },
       "Smoothed. Undo goes back.", selection_, "smooth",
-      QString("Positions %1 to %2, over %3 m of path").arg(selection_->first()).arg(selection_->last()).arg(metres, 0, 'f', 2));
+      QString("Positions %1 to %2, over %3 m of path").arg(selection_->first()).arg(selection_->last()).arg(meters, 0, 'f', 2));
 }
 
 void MainWindow::placePosition(std::size_t position, const Eigen::Vector3d& place, double fade) {
@@ -2025,8 +2025,8 @@ void MainWindow::showLandmarks() {
     advice.insert(advice.begin(),
                   {QString("Check %1: the other points put it %2 %4 from its surveyed position, where about %3 %4 is normal.")
                        .arg(QString::fromStdString(doubt_->name))
-                       .arg(doubt_->distance / unit().metres, 0, 'f', 2)
-                       .arg(doubt_->expected / unit().metres, 0, 'f', 2)
+                       .arg(doubt_->distance / unit().meters, 0, 'f', 2)
+                       .arg(doubt_->expected / unit().meters, 0, 'f', 2)
                        .arg(unit().label)
                        .toStdString(),
                    {}});
@@ -2399,7 +2399,7 @@ void MainWindow::chooseReport() {
     box->setSuffix(QString(" ") + unit().label);
     box->setSpecialValueText("Not known");
     box->setToolTip("The accuracy (RMSE) of their own survey. The ASPRS standard counts it as part of the map's accuracy.");
-    box->setValue(details_.*field / unit().metres);
+    box->setValue(details_.*field / unit().meters);
     accuracies.push_back(box);
     form->addRow(label, box);
   }
@@ -2410,7 +2410,7 @@ void MainWindow::chooseReport() {
   if (dialog.exec() != QDialog::Accepted) return;
   ReportDetails details;
   for (std::size_t i = 0; i < edits.size(); ++i) details.*(fields[i].second) = edits[i]->text().trimmed().toStdString();
-  for (std::size_t i = 0; i < accuracies.size(); ++i) details.*(surveys[i].second) = accuracies[i]->value() * unit().metres;
+  for (std::size_t i = 0; i < accuracies.size(); ++i) details.*(surveys[i].second) = accuracies[i]->value() * unit().meters;
   QFileDialog file(this, "Save survey report", "survey-report.html", "Web page (*.html)");
   file.setAcceptMode(QFileDialog::AcceptSave);
   file.setDefaultSuffix("html");

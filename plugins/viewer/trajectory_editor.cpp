@@ -124,7 +124,7 @@ void MainWindow::showTies(const std::vector<TrajectoryPoint>& path) {
   for (const auto& t : ties_)
     lines.push_back({path.at(t.keyframe).position, path[t.keyframe].transform() * t.local, t.control, t.check, t.role});
   scene_.setTies(lines);
-  scene_.setCoordinates(map_.origin.value_or(Eigen::Vector3d::Zero()), unit().metres);
+  scene_.setCoordinates(map_.origin.value_or(Eigen::Vector3d::Zero()), unit().meters);
 }
 
 void MainWindow::markNode(std::optional<std::size_t> node) {
@@ -147,7 +147,7 @@ void MainWindow::nodeHover(int x, int y) {
 
 std::optional<std::size_t> MainWindow::nodeToLandOn(std::size_t dragged, const Eigen::Vector2d& at) const {
   constexpr double kReach = 10;   // pixels, as for the other snaps
-  constexpr double kOwnPath = 2;  // metres: nodes this near along the path are neighbours, never a place to land
+  constexpr double kOwnPath = 2;  // meters: nodes this near along the path are neighbors, never a place to land
   const auto& path = map_.trajectory;
   if (!snapping()) return std::nullopt;
   const double pixels = (scene_.toPixels({1, 0, 0}) - scene_.toPixels({0, 0, 0})).norm();
@@ -193,7 +193,7 @@ void MainWindow::moveNode(std::size_t node, const Eigen::Vector3d& shift) {
   changePath(
       "Moving the node …",
       [map = map_, node, shift, fade = nodes_->fade()] { return moveStretch(map, {node, node}, {shift, {0, 0, 0}}, fade); },
-      QString("Moved node %1 by %2 %3. Undo goes back.").arg(node).arg(shift.norm() / unit().metres, 0, 'f', 3).arg(unit().label),
+      QString("Moved node %1 by %2 %3. Undo goes back.").arg(node).arg(shift.norm() / unit().meters, 0, 'f', 3).arg(unit().label),
       {}, "edit",
       QString("Node %1 shifted by %2, %3, %4 m, fading out over %5 m of path on each side")
           .arg(node)

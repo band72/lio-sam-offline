@@ -19,7 +19,7 @@ void check(const Map& map, const Stretch& s) {
 std::int64_t timeOf(const TrajectoryPoint& p) { return p.timeNs != 0 ? p.timeNs : std::llround(p.time * 1e9); }
 bool sameTime(std::int64_t a, std::int64_t b) { return std::abs(a - b) < 1000; }  // older maps kept only a rounded time
 
-// 1 on the stretch, falling smoothly to 0 at `fade` metres of travel from it.
+// 1 on the stretch, falling smoothly to 0 at `fade` meters of travel from it.
 std::vector<double> weights(const std::vector<TrajectoryPoint>& path, const Stretch& s, double fade) {
   std::vector<double> out(path.size(), 0);
   const auto at = [&](double away) {
@@ -95,8 +95,8 @@ void rememberEdit(Map& out, const Map& before, const std::function<bool(std::siz
 }  // namespace
 
 void noteBent(Map& map, const std::vector<TrajectoryPoint>& before) {
-  // Above the rounding of saved positions, kilometres from the start.
-  constexpr double kMetres = 1e-3, kRadians = 1e-4;
+  // Above the rounding of saved positions, kilometers from the start.
+  constexpr double kMeters = 1e-3, kRadians = 1e-4;
   const auto& path = map.trajectory;
   if (!map.rebuilt || path.empty()) return;
   // The one move that turns `before` into the path, if there is one: what is left over at any keyframe is a bend.
@@ -111,7 +111,7 @@ void noteBent(Map& map, const std::vector<TrajectoryPoint>& before) {
   const Eigen::Matrix3d turn = Eigen::Quaterniond(sum.normalized()).toRotationMatrix();
   for (std::size_t k = 0; k < path.size(); ++k) {
     const Eigen::Matrix3d off = (turn * before[k].transform().linear()).transpose() * path[k].transform().linear();
-    if ((path[k].position - to - turn * (before[k].position - from)).norm() > kMetres ||
+    if ((path[k].position - to - turn * (before[k].position - from)).norm() > kMeters ||
         Eigen::AngleAxisd(off).angle() > kRadians) {
       map.rebuilt->pathChanged = true;
       return;
@@ -142,16 +142,16 @@ Map moveStretch(const Map& map, const Stretch& stretch, const PathChange& change
   return withPath(map, movedPath(map, stretch, change, fade));
 }
 
-Map smoothStretch(const Map& map, const Stretch& s, double metres) {
+Map smoothStretch(const Map& map, const Stretch& s, double meters) {
   check(map, s);
-  if (!(metres > 0)) throw std::runtime_error("smooth over a length above 0");
+  if (!(meters > 0)) throw std::runtime_error("smooth over a length above 0");
   const auto& path = map.trajectory;
   std::vector<double> at(path.size(), 0);
   for (std::size_t k = 1; k < path.size(); ++k) at[k] = at[k - 1] + (path[k].position - path[k - 1].position).norm();
   auto out = path;
   for (std::size_t k = s.first(); k <= s.last(); ++k) {
     const double inside = std::min(at[k] - at[s.first()], at[s.last()] - at[k]);
-    const double share = inside >= metres ? 1 : std::pow(inside / metres, 2) * (3 - 2 * inside / metres);
+    const double share = inside >= meters ? 1 : std::pow(inside / meters, 2) * (3 - 2 * inside / meters);
     if (share <= 0) continue;
     // The parabola that fits best around it, seen from it: a plain average would cut corners.
     const Eigen::Matrix3d here = path[k].transform().linear();
@@ -159,7 +159,7 @@ Map smoothStretch(const Map& map, const Stretch& s, double metres) {
     Eigen::Matrix<double, 3, 6> right = Eigen::Matrix<double, 3, 6>::Zero();
     std::size_t used = 0;
     const auto add = [&](std::size_t i) {
-      const double x = (at[i] - at[k]) / metres, taper = 1 - std::abs(x * x * x), weight = taper * taper * taper;
+      const double x = (at[i] - at[k]) / meters, taper = 1 - std::abs(x * x * x), weight = taper * taper * taper;
       const Eigen::AngleAxisd turn(Eigen::Matrix3d(here.transpose() * path[i].transform().linear()));
       Eigen::Matrix<double, 6, 1> value;
       value << path[i].position - path[k].position, turn.angle() * turn.axis();
@@ -168,8 +168,8 @@ Map smoothStretch(const Map& map, const Stretch& s, double metres) {
       right += weight * row * value.transpose();
       ++used;
     };
-    for (std::size_t i = k; i < path.size() && at[i] - at[k] < metres; ++i) add(i);
-    for (std::size_t i = k; i-- > 0 && at[k] - at[i] < metres;) add(i);
+    for (std::size_t i = k; i < path.size() && at[i] - at[k] < meters; ++i) add(i);
+    for (std::size_t i = k; i-- > 0 && at[k] - at[i] < meters;) add(i);
     if (used < 5) continue;  // the parabola would go through all of them
     const Eigen::FullPivLU<Eigen::Matrix3d> solver(normal);
     if (!solver.isInvertible()) continue;

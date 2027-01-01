@@ -30,7 +30,7 @@ Or drag over the stretch in the graph of the [Trajectory panel](trajectory.md).
 
 The path follows while you drag; the map points follow when you let go.
 
-**With numbers,** type the amounts and click **Move**: X, Y, Z in metres, and Tilt X, Tilt Y and Heading in degrees. In 2D
+**With numbers,** type the amounts and click **Move**: X, Y, Z in meters, and Tilt X, Tilt Y and Heading in degrees. In 2D
 only X, Y and Heading count.
 
 **Blend** is how much of the path on each side shares the change, so that there is no jump. The default is 10 m. Use more for
@@ -64,7 +64,7 @@ points. Where a map is good, the pink dots and red lines are hidden under the gr
 - **Blend** is how much of the path on each side follows. With 0 only that node moves, which leaves a kink.
 - **Insert node** adds a node where a scan was taken. The small ticks between the nodes are those scans: zoom in, click one,
   then click **Insert node**. Nothing moves when you insert it. It has no map points of its own, so dragging it moves the
-  points of its neighbours as far as **Blend** reaches; with Blend 0 no point moves until you
+  points of its neighbors as far as **Blend** reaches; with Blend 0 no point moves until you
   [rebuild from the recording](#rebuild-from-the-recording). A map that did not record its scans has no ticks: process
   the recording again.
 - **Delete node** removes that position and the map points it recorded. On a node that you inserted, and that has no
@@ -109,7 +109,7 @@ million at 0.05 m, and 75.9 million without thinning.
 - The errors at control and check points do not change: each point stays where you placed it. To test the new points,
   [remove the check points and place them again](methodology.md#rebuilding-the-points-from-the-recording) in the rebuilt map.
   The report names those that were marked before.
-- After a rebuild, editing the path or Adjust moves the points with their keyframes, in blocks. Rebuild again afterwards; the
+- After a rebuild, editing the path or Adjust moves the points with their keyframes, in blocks. Rebuild again afterward; the
   report says so until you do.
 - Rebuild last, after correcting: editing a map with many points is slower.
 

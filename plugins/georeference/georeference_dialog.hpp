@@ -30,7 +30,7 @@ class GeoreferenceDialog : public SystemDialog {
  public:
   GeoreferenceDialog(int epsg, Units units, const std::optional<Place>& place, const Eigen::Vector3d& antenna,
                      QWidget* parent = nullptr);
-  Eigen::Vector3d antenna() const;  // metres
+  Eigen::Vector3d antenna() const;  // meters
 
  private:
   QDoubleSpinBox* at_[3];

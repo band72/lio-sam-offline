@@ -18,7 +18,7 @@ inline const Eigen::Vector3d kDriveOrigin{691000, 5335000, 500};
 // Relative to kDriveOrigin; attitude too.
 inline TrajectoryPoint driveAt(double seconds) {
   const auto place = [](double s) {
-    const double way = 5 * s + 12 * std::sin(s / 9);  // metres, 3.7 to 6.3 m/s
+    const double way = 5 * s + 12 * std::sin(s / 9);  // meters, 3.7 to 6.3 m/s
     return Eigen::Vector3d(way * 0.8, 60 * std::sin(way / 90) + 0.3 * way, 4 * std::sin(way / 130));
   };
   const Eigen::Vector3d ahead = place(seconds + 0.01) - place(seconds - 0.01);
@@ -28,7 +28,7 @@ inline TrajectoryPoint driveAt(double seconds) {
           std::llround((kDriveStart + seconds) * 1e9)};
 }
 
-// A map of it, one keyframe per second. `drift` metres of sideways and upward error per 100 m grow from the start.
+// A map of it, one keyframe per second. `drift` meters of sideways and upward error per 100 m grow from the start.
 inline Map driveMap(double drift = 0, bool placed = true) {
   std::vector<TrajectoryPoint> path;
   double way = 0;

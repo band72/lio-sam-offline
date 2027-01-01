@@ -100,7 +100,7 @@ void MainWindow::localizeMap(const LocalizeOptions& options) {
       [this](Result r) {
         remember();
         const LocalizePlan& plan = r.first;
-        QString details = QString::fromStdString(describeLocalization(plan, {1, "m", "metres"}));  // the trail is in metres
+        QString details = QString::fromStdString(describeLocalization(plan, {1, "m", "meters"}));  // the trail is in meters
         base_ = map_ = std::move(r.second);
         errors_.clear();
         doubt_.reset();
@@ -115,7 +115,7 @@ void MainWindow::localizeMap(const LocalizeOptions& options) {
         statusBar()->showMessage(QString("Localized: turned %1°%2. Left at the control points, RMS: %3 %4")
                                      .arg(s.turn * 180 / M_PI, 0, 'f', 4)
                                      .arg(s.scaled ? QString(", scale %1 ppm").arg((s.scale - 1) * 1e6, 0, 'f', 1) : QString())
-                                     .arg(s.rmsHorizontal / unit().metres, 0, 'f', 3)
+                                     .arg(s.rmsHorizontal / unit().meters, 0, 'f', 3)
                                      .arg(unit().label));
       });
 }

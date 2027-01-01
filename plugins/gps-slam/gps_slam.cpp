@@ -8,8 +8,8 @@ namespace lio_sam_offline {
 
 namespace {
 
-// Earth-centred coordinates of a place on the WGS 84 ellipsoid.
-Eigen::Vector3d earthCentred(const GnssFix& f) {
+// Earth-centered coordinates of a place on the WGS 84 ellipsoid.
+Eigen::Vector3d earthCentered(const GnssFix& f) {
   constexpr double kA = 6378137.0, kE2 = 6.69437999014e-3, kRad = M_PI / 180;
   const double lat = f.latitude * kRad, lon = f.longitude * kRad;
   const double n = kA / std::sqrt(1 - kE2 * std::sin(lat) * std::sin(lat));
@@ -35,12 +35,12 @@ std::vector<GpsPlace> gpsPlaces(const std::vector<GnssFix>& fixes, const std::ve
       good.push_back(&f);
   if (good.size() < 2 || keyframes.size() < 3) return {};
   const Eigen::Matrix3d axes = localAxes(*good.front());
-  const Eigen::Vector3d origin = earthCentred(*good.front());
+  const Eigen::Vector3d origin = earthCentered(*good.front());
 
   // A fix that jumps away from those around it is wrong. Along a path, the middle of five fixes in a row is near the
   // third; drift moves all five, slowly, and is what GPS is there to show.
   std::vector<Eigen::Vector3d> places;
-  for (const auto* f : good) places.push_back(axes * (earthCentred(*f) - origin));
+  for (const auto* f : good) places.push_back(axes * (earthCentered(*f) - origin));
   std::vector<const GnssFix*> steady;
   for (std::size_t i = 0; i < good.size(); ++i) {
     const std::size_t reach = std::min({std::size_t(2), i, good.size() - 1 - i});
@@ -68,12 +68,12 @@ std::vector<GpsPlace> gpsPlaces(const std::vector<GnssFix>& fixes, const std::ve
     const GnssFix &a = *good[next - 1], &b = *good[next];
     if (b.stampNs - a.stampNs > 1'500'000'000) continue;  // a gap: what happened in it is not known
     const double share = double(t - a.stampNs) / double(std::max<std::int64_t>(1, b.stampNs - a.stampNs));
-    const Eigen::Vector3d at = axes * ((1 - share) * earthCentred(a) + share * earthCentred(b) - origin);
+    const Eigen::Vector3d at = axes * ((1 - share) * earthCentered(a) + share * earthCentered(b) - origin);
     const Pose& p = keyframes[k].pose;
     const Eigen::Vector3d here(p.x, p.y, p.z);
     if ((here - last).norm() < config.gpsSampleDistance) continue;
     last = here;
-    // A receiver that states no variance is taken to be good to a metre.
+    // A receiver that states no variance is taken to be good to a meter.
     const auto sigma = [&](double va, double vb) {
       const double v = (1 - share) * va + share * vb;
       return v > 0 ? std::max(0.01, std::sqrt(v)) : 1.0;

@@ -14,14 +14,14 @@ enum class ShiftLines { Beside, Moved };
 
 struct PathShift {
   std::vector<std::size_t> keyframe;           // of the path now. Those that were added or cannot be matched are left out
-  std::vector<Eigen::Vector3d> before, after;  // metres, both in the coordinates of the map now
-  std::vector<double> along;                   // metres of path now, from its start
-  std::vector<double> turned;                  // degrees that the heading changed, -180 to 180, positive anticlockwise
+  std::vector<Eigen::Vector3d> before, after;  // meters, both in the coordinates of the map now
+  std::vector<double> along;                   // meters of path now, from its start
+  std::vector<double> turned;                  // degrees that the heading changed, -180 to 180, positive counterclockwise
   // Only one of the two was in survey coordinates, so that their distance means nothing. The path before is then laid with its
   // start on that of the path now: what is left is how it turned and bent.
   bool startsJoined = false;
 
-  // Metres. Height is positive upwards, the others are never negative.
+  // Meters. Height is positive upward, the others are never negative.
   double moved(std::size_t i, ShiftPart part) const;
 };
 
@@ -33,7 +33,7 @@ bool pathMoved(const std::vector<TrajectoryPoint>& before, const std::optional<E
                const std::vector<TrajectoryPoint>& after, const std::optional<Eigen::Vector3d>& originAfter);
 
 struct ShiftSummary {
-  double largest = 0;         // metres, with its sign
+  double largest = 0;         // meters, with its sign
   std::size_t largestAt = 0;  // index into the PathShift
   double mean = 0, rms = 0;
   double turned = 0;  // the largest change of heading, in degrees with its sign
@@ -50,7 +50,7 @@ Eigen::Vector3d drawnAt(const PathShift& shift, std::size_t i, double enlarged, 
 Eigen::Vector3d besideAt(const PathShift& shift, std::size_t i);
 
 // Red, green and blue from 0 to 1. `share` is the movement as a part of the largest, from 0 to 1: blue, cyan, green, yellow, red.
-// For heights from -1 to 1: blue is down, grey unmoved, red up.
+// For heights from -1 to 1: blue is down, gray unmoved, red up.
 Eigen::Vector3d shiftColor(ShiftPart part, double share);
 
 }  // namespace lio_sam_offline

@@ -31,7 +31,7 @@ struct Differences {
   void print(const char* name) {
     std::sort(all.begin(), all.end());
     if (all.empty()) return void(std::printf("%s: nothing compared\n", name));
-    std::printf("%s: %zu compared; metres apart: median %.2g, 99%% %.2g, max %.2g\n", name, all.size(), all[all.size() / 2],
+    std::printf("%s: %zu compared; meters apart: median %.2g, 99%% %.2g, max %.2g\n", name, all.size(), all[all.size() / 2],
                 all[all.size() * 99 / 100], all.back());
   }
 };

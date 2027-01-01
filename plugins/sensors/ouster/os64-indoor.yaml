@@ -1,5 +1,5 @@
 # Ouster with 64 channels in a small room: finer, and from 0.5 m on
-# As os64.yaml, but for the ranges and the leaf sizes. Tried on one OS1-64 standing still in a room of a few metres: with nobody
+# As os64.yaml, but for the ranges and the leaf sizes. Tried on one OS1-64 standing still in a room of a few meters: with nobody
 # moving near it, the path stayed within 1.4 cm in two recordings; with os64.yaml it jumped by up to 78 cm in one of them.
 # Not tried in motion yet.
 # ouster-ros topics. For 512 or 2048 columns, change Horizon_SCAN.

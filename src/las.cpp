@@ -32,9 +32,9 @@ double gpsTime(const TrajectoryPoint& p) {
 }
 
 struct Elevation {
-  double base, metres;
-  explicit Elevation(const Map& map) : base(map.origin ? map.origin->z() : 0), metres(unitOf(map.units, map.epsg).metres) {}
-  double operator()(const pcl::PointXYZI& p) const { return std::round((double(p.z) + base) / metres * 1000) / 1000; }
+  double base, meters;
+  explicit Elevation(const Map& map) : base(map.origin ? map.origin->z() : 0), meters(unitOf(map.units, map.epsg).meters) {}
+  double operator()(const pcl::PointXYZI& p) const { return std::round((double(p.z) + base) / meters * 1000) / 1000; }
 };
 
 bool keeps(const ElevationFilter& f, double z) {
@@ -115,12 +115,12 @@ void exportLas(const Map& map, const std::string& path) {
   const std::string wkt = map.origin && map.epsg != 0 ? crsWkt(map.epsg, map.units) + '\0' : "";
   const Eigen::Vector3d origin = map.origin.value_or(Eigen::Vector3d::Zero());
 
-  const double metres = unitOf(map.units, map.epsg).metres;
+  const double meters = unitOf(map.units, map.epsg).meters;
 
   // Whole thousandths from `offset`, so that the header's limits are exactly those of the points.
   Eigen::Vector3f low = cloud[0].getVector3fMap(), high = low;
   for (const auto& p : cloud) low = low.cwiseMin(p.getVector3fMap()), high = high.cwiseMax(p.getVector3fMap());
-  const auto full = [&](const Eigen::Vector3f& p) -> Eigen::Vector3d { return (p.cast<double>() + origin) / metres; };
+  const auto full = [&](const Eigen::Vector3f& p) -> Eigen::Vector3d { return (p.cast<double>() + origin) / meters; };
   const Eigen::Vector3d offset = full(low).array().floor();
   if (!((full(high) - offset).maxCoeff() < 2e6)) throw std::runtime_error("the map is too large for a LAS file");
   const auto grid = [&](const Eigen::Vector3f& p) -> Eigen::Array3i {
@@ -196,7 +196,7 @@ void exportLas(const Map& map, const std::string& path) {
 
 std::optional<Eigen::Vector3d> shiftOf(const Map& map) {
   if (!map.origin || map.origin->isZero()) return std::nullopt;
-  return *map.origin / unitOf(map.units, map.epsg).metres;
+  return *map.origin / unitOf(map.units, map.epsg).meters;
 }
 
 void exportMap(const Map& map, const std::string& path) {
@@ -208,10 +208,10 @@ void exportMap(const Map& map, const std::string& path) {
     throw std::runtime_error(
         path +
         ": choose a .las, .ply or .pcd file name for the map's points, or .csv, .sbet, .tum, .dxf, .kml or .geojson for the path");
-  const double metres = unitOf(map.units, map.epsg).metres;
-  if (metres == 1) return exportCloud(*map.cloud, path);
+  const double meters = unitOf(map.units, map.epsg).meters;
+  if (meters == 1) return exportCloud(*map.cloud, path);
   MapCloud scaled = *map.cloud;
-  for (auto& p : scaled) p.getVector3fMap() = (p.getVector3fMap().cast<double>() / metres).cast<float>();
+  for (auto& p : scaled) p.getVector3fMap() = (p.getVector3fMap().cast<double>() / meters).cast<float>();
   exportCloud(scaled, path);
 }
 

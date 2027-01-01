@@ -18,7 +18,7 @@ UnitsBox::UnitsBox(QWidget* parent) : QWidget(parent), box_(new QComboBox) {
   row->setContentsMargins(0, 0, 0, 0);
   row->addWidget(box_);
   box_->addItem("Those of the coordinate system", int(Units::System));
-  box_->addItem("Metres", int(Units::Metres));
+  box_->addItem("Meters", int(Units::Meters));
   box_->addItem("US survey feet", int(Units::UsSurveyFeet));
   box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   box_->setMinimumContentsLength(14);
@@ -93,7 +93,7 @@ void SystemPicker::fill() {
   if (!listed) list_->addItem(QString("%1  ·  EPSG:%2").arg(QString::fromStdString(crsName(start_))).arg(start_), start_);
   for (const auto* s : shown)
     list_->addItem(
-        QString("%1  ·  %2  ·  EPSG:%3").arg(QString::fromStdString(s->name), s->feet ? "US survey feet" : "metres").arg(s->epsg),
+        QString("%1  ·  %2  ·  EPSG:%3").arg(QString::fromStdString(s->name), s->feet ? "US survey feet" : "meters").arg(s->epsg),
         s->epsg);
   list_->setCurrentIndex(std::max(0, list_->findData(start_)));
   list_->view()->setMinimumWidth(list_->view()->sizeHintForColumn(0) + 30);
@@ -134,7 +134,7 @@ void SystemPicker::describe() {
   for (const auto& s : coordinateSystems())
     if (s.epsg == *chosen)
       about_->setText(
-          QString("In %1. For: %2").arg(s.feet ? "US survey feet" : "metres", QString::fromStdString(s.area).left(110)));
+          QString("In %1. For: %2").arg(s.feet ? "US survey feet" : "meters", QString::fromStdString(s.area).left(110)));
 }
 
 }  // namespace lio_sam_offline

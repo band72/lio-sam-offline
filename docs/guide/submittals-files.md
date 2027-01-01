@@ -23,7 +23,7 @@ Export → Trajectory, as CSV, named `trajectory-adjusted.csv`. It is a file of 
 | Columns | Holds |
 |---|---|
 | `time` | Seconds on the recording's clock |
-| `x,y,z` | Position, in metres or US survey feet |
+| `x,y,z` | Position, in meters or US survey feet |
 | `roll,pitch,yaw` | Attitude, in radians |
 | `latitude,longitude` | Only with a named coordinate system |
 | `sd_x,sd_y,sd_z,sd_roll,sd_pitch,sd_yaw` | Estimated accuracy, normally only after adjustment |
@@ -34,7 +34,7 @@ See [Trajectory](trajectory.md).
 ## 3D edges and lines
 
 [Checking the submittals](certifying-map.md) makes `edges-and-lines.ply` from the map: the feet and tops of straight walls, the
-corners where they meet, and poles. Kerbs, roof lines and other edges are not among them: draw those in other software, from
+corners where they meet, and poles. Curbs, roof lines and other edges are not among them: draw those in other software, from
 the point cloud, and say which software. The Export menu's PLY holds points only, and the DXF files hold the path, the lines to
 control points and the loop links.
 

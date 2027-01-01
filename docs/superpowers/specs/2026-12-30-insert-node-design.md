@@ -12,11 +12,11 @@ The map records where the scanner was at every scan, so the node has that scan's
 - Inserting alone changes neither the path nor any point.
 
 ## How it behaves
-- A new node has no map points of its own. Moving it moves the neighbouring nodes, and their points, as far as **Blend**
+- A new node has no map points of its own. Moving it moves the neighboring nodes, and their points, as far as **Blend**
   reaches. With Blend 0 no point moves until **Rebuild from recording**, which places every scan along the new path.
 - The new node lies where Rebuild would put that scan, so a rebuild before any drag gives the same result as without it.
 - **Delete node** on a node without points removes just the node and keeps its scan, undoing the insertion. It does not
-  remove the neighbouring scans, as deleting an ordinary node does.
+  remove the neighboring scans, as deleting an ordinary node does.
 - Landmarks, loop links and the scans keep pointing at the same places although nodes are renumbered.
 - The insertion is saved with the map and written to the audit trail. It does not count as editing the path by hand;
   dragging the node does.

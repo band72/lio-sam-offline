@@ -15,22 +15,22 @@ int utmZone(double latitude, double longitude);
 struct CoordinateSystem {
   int epsg;
   std::string name, area;
-  bool feet;                        // US survey feet; otherwise metres
+  bool feet;                        // US survey feet; otherwise meters
   double west, south, east, north;  // degrees; `west` is more than `east` across the 180th meridian
   bool covers(double latitude, double longitude) const;
 };
-// Every current system that maps can be in: projected, eastings and northings, in metres or US survey feet.
+// Every current system that maps can be in: projected, eastings and northings, in meters or US survey feet.
 // By name. Read from the PROJ library's database on first use, in about 0.3 s.
 const std::vector<CoordinateSystem>& coordinateSystems();
 
 struct LengthUnit {
-  double metres;      // in one of these
+  double meters;      // in one of these
   const char* label;  // short, for behind numbers
   const char* name;
 };
 LengthUnit unitOf(Units units, int epsg);  // `epsg` 0: none
 
-// What a system given as WKT or "EPSG:code" counts in: metres in one of its units. Nothing if it cannot be understood.
+// What a system given as WKT or "EPSG:code" counts in: meters in one of its units. Nothing if it cannot be understood.
 struct SystemUnits {
   double horizontal = 1, vertical = 1;
   bool degrees = false;  // longitude and latitude
@@ -44,7 +44,7 @@ std::string crsName(int epsg);
 // As LAS files want it, changed to `units` if the system itself has others.
 std::string crsWkt(int epsg, Units units = Units::System);
 
-// (latitude, longitude, height) in WGS 84 to and from (easting, northing, height), in metres whatever the system's
+// (latitude, longitude, height) in WGS 84 to and from (easting, northing, height), in meters whatever the system's
 // unit is. Heights stay above the WGS 84 ellipsoid. toGrid() also throws if the first place is outside the area the
 // system is made for.
 std::vector<Eigen::Vector3d> toGrid(const std::vector<Eigen::Vector3d>& places, int epsg);

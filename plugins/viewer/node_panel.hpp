@@ -17,17 +17,17 @@ class NodePanel : public QWidget {
   Q_OBJECT
  public:
   explicit NodePanel(QWidget* parent = nullptr);
-  // `place`: full coordinates in metres.
+  // `place`: full coordinates in meters.
   void show(int node, int nodes, const Eigen::Vector3d& place, const LengthUnit& unit);
   void setUsable(bool usable);
   void setTied(const QString& about);  // the control and check points that the shown node is tied to
   // The chosen scan, which Insert node makes a node; empty: none. `recorded`: the map has scans to choose.
   void setScan(const QString& about, bool recorded = true);
-  double fade() const;  // metres
+  double fade() const;  // meters
 
  signals:
   void nodeChosen(int node);
-  void moveRequested(const Eigen::Vector3d& place);  // full coordinates in metres
+  void moveRequested(const Eigen::Vector3d& place);  // full coordinates in meters
   void deleteRequested();
   void insertRequested();
   void gridToggled(bool on);

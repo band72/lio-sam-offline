@@ -12,8 +12,8 @@ namespace lio_sam_offline {
 
 struct GpsPlace {
   std::size_t keyframe = 0;
-  Eigen::Vector3d at = Eigen::Vector3d::Zero();     // where the keyframe belongs, metres in the map's frame
-  Eigen::Vector3d sigma = Eigen::Vector3d::Zero();  // metres
+  Eigen::Vector3d at = Eigen::Vector3d::Zero();     // where the keyframe belongs, meters in the map's frame
+  Eigen::Vector3d sigma = Eigen::Vector3d::Zero();  // meters
 };
 
 // The fixes that are good enough (gpsCovThreshold), turned and shifted to best fit the path, one every gpsSampleDistance.

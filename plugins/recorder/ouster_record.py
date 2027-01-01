@@ -73,7 +73,7 @@ class Sensor:
 
 
 class Decoder:
-    """Legacy packets to scans, with points along the lidar's axes in metres."""
+    """Legacy packets to scans, with points along the lidar's axes in meters."""
 
     def __init__(self, beams, form):
         if form["udp_profile_lidar"] != "LEGACY":

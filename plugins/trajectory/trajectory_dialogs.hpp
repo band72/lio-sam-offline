@@ -16,7 +16,7 @@ namespace lio_sam_offline {
 // How a reference is to be read and compared.
 struct ReferenceSettings {
   TrackFileOptions file;
-  Eigen::Vector3d lever = Eigen::Vector3d::Zero();  // the point it is of, in the lidar's axes, metres
+  Eigen::Vector3d lever = Eigen::Vector3d::Zero();  // the point it is of, in the lidar's axes, meters
   double timeOffset = 0;                            // seconds to add to its times
   bool findOffset = false;                          // find timeOffset from the shapes instead
 };
@@ -42,7 +42,7 @@ class CorrectDialog : public QDialog {
  public:
   CorrectDialog(const Track& reference, const Comparison* comparison, bool placed, const LengthUnit& unit,
                 QWidget* parent = nullptr);
-  double sigma() const;  // metres; 0: as the file says
+  double sigma() const;  // meters; 0: as the file says
 
  private:
   double unit_;

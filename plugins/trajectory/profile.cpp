@@ -53,7 +53,7 @@ std::vector<std::size_t> usualGrips(const std::vector<TrajectoryPoint>& path, co
 }
 
 std::vector<double> riseOf(const std::vector<TrajectoryPoint>& path, const std::vector<std::size_t>& grips, std::size_t grip,
-                           double metres) {
+                           double meters) {
   const auto here = std::find(grips.begin(), grips.end(), grip);
   if (here == grips.end() || grip >= path.size()) throw std::runtime_error("there is no grip at this position");
   const auto at = distances(path);
@@ -67,7 +67,7 @@ std::vector<double> riseOf(const std::vector<TrajectoryPoint>& path, const std::
   const std::size_t last = here + 1 == grips.end() ? path.size() - 1 : *(here + 1);
   for (std::size_t k = first; k <= last && k < path.size(); ++k) {
     const bool open = k <= grip ? here == grips.begin() : here + 1 == grips.end();
-    rise[k] = metres * (open || k == grip ? 1 : share(k, k < grip ? first : last));
+    rise[k] = meters * (open || k == grip ? 1 : share(k, k < grip ? first : last));
   }
   return rise;
 }
@@ -91,7 +91,7 @@ std::optional<LoopApart> loopApart(const Map& map, const std::vector<double>& ri
   std::optional<LoopApart> worst;
   for (const auto& l : map.loops) {
     const double apart = std::abs(rise.at(l.now) - rise.at(l.before));
-    if (apart > (worst ? worst->metres : kNoticeable)) worst = LoopApart{l, apart};
+    if (apart > (worst ? worst->meters : kNoticeable)) worst = LoopApart{l, apart};
   }
   return worst;
 }

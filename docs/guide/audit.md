@@ -33,7 +33,7 @@ own, for when a court, a state board or a client asks how the result came about.
 For each step that moves the path, the trail has the errors of the surveyed points that moved with it, before and after. So it shows if a **check
 point** came to fit better because of an edit by hand.
 
-Lengths are always in metres. Times are UTC, by the clock of the computer.
+Lengths are always in meters. Times are UTC, by the clock of the computer.
 
 **Exports** of a saved map go into the trail in its folder at once. If the map has changes that are not saved, save it to keep them.
 

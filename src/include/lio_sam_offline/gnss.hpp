@@ -6,7 +6,7 @@
 
 namespace lio_sam_offline {
 
-// East/north/up metres from the first valid fix. Entries without a fix are dropped.
+// East/north/up meters from the first valid fix. Entries without a fix are dropped.
 // Meant for display over survey-sized areas, not for georeferencing.
 std::vector<TrajectoryPoint> toLocalTrack(const std::vector<GnssFix>& fixes);
 
