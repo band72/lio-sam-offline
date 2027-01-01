@@ -1,4 +1,5 @@
 #include "las_read.hpp"
+#include "localize_las_dialog.hpp"
 #include "main_window.hpp"
 #include "clean.hpp"
 #include "submittal.hpp"
@@ -255,6 +256,9 @@ MainWindow::MainWindow() {
 
   localize_ = action("localize", "Localize: the very last step…", &MainWindow::chooseLocalize);
   localize_->setToolTip("Turn, shift and if asked scale the finished map onto its surveyed points");
+
+  localizeLas_ = action("localizeLas", "Localize LAS or LAZ file…", &MainWindow::chooseLocalizeLas);
+  localizeLas_->setToolTip("Click points of the open file, give their coordinates, and save a new file");
 
   settings_ = action("settings", "Settings…", &MainWindow::chooseSettings);
   settings_->setToolTip("Change how the next Run builds the map");
@@ -616,6 +620,9 @@ template void MainWindow::inBackground<Cleaned>(const QString&, std::function<Cl
 // For plugins/localize, likewise.
 using Localized = std::pair<LocalizePlan, Map>;
 template void MainWindow::inBackground<Localized>(const QString&, std::function<Localized()>, std::function<void(Localized)>);
+// For plugins/localize-las, likewise.
+template void MainWindow::inBackground<LasLocalized>(const QString&, std::function<LasLocalized()>,
+                                                     std::function<void(LasLocalized)>);
 
 void MainWindow::openMapAt(const QString& path) {
   const QString ext = QFileInfo(path).suffix().toLower();
@@ -627,6 +634,7 @@ void MainWindow::openMapAt(const QString& path) {
       [this, path, lines](Map map) {
         setMap(std::move(map), QFileInfo(path).fileName(), false);
         if (QFileInfo(path).isDir()) folder_ = path;
+        if (map_.las) lasPath_ = path;
         const auto steps = trail_.steps();
         statusBar()->showMessage(!steps.empty() && steps.back().step == "outside"
                                      ? "Careful: " + QString::fromStdString(steps.back().details) + " See Tools → Audit trail."
@@ -1977,7 +1985,8 @@ void MainWindow::keyPressEvent(QKeyEvent* event) {
 
 void MainWindow::showMap(bool frame) {
   map_.cloud ? scene_.setMap(map_.cloud, heightsAbovePath(map_)) : scene_.setMap(MapCloud::Ptr(new MapCloud));
-  if (measuredIn_ != map_.cloud) measure_->clear(), area_->clear();  // the map has moved from under them
+  if (measuredIn_ != map_.cloud) measure_->clear(), area_->clear();      // the map has moved from under them
+  if (measuredIn_ != map_.cloud && lasLocalize_) lasLocalize_->close();  // its points were picked in another file
   measuredIn_ = map_.cloud;
   measure_->setOrigin(map_.origin);
   placeAreaTool();
@@ -2062,6 +2071,7 @@ void MainWindow::zoomToLandmark(int landmark, bool next) {
 
 void MainWindow::clicked(int x, int y) {
   if (busy_) return;
+  if (pickingLasPoint()) return pickLasPoint(x, y);
   if (measuring_) return measureAt(x, y);
   if (drawingArea_) return area_->add(scene_.fromAbove(x, y));
   if (path_->selecting()) {
@@ -2219,6 +2229,7 @@ void MainWindow::updateControls() {
   undoAction_->setEnabled(!busy_ && !undo_.empty());
   cleanAction_->setEnabled(!busy_ && map_.cloud && !map_.sizes.empty() && !viewOnly);
   updateGuide();
+  localizeLas_->setEnabled(!busy_ && map_.las);
   localize_->setEnabled(
       !busy_ && map_.cloud && !viewOnly &&
       std::count_if(map_.landmarks.begin(), map_.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); }) >= 2);

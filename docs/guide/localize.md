@@ -43,7 +43,21 @@ coordinates in the map as it is: `--source NOW.csv`, with lines `name,x,y,z`. `-
 is a named one other than the map's; `--units` the unit of the files. See `lio-sam-offline localize --help`.
 
 ## A LAS or LAZ file
-A point cloud from any maker can be localized on the command line. The viewer cannot do this yet.
+A point cloud from any maker can be localized, in the viewer or on the command line. The original is left as it is.
+
+In the viewer:
+
+1. Open the file, and choose **Tools → Localize LAS or LAZ file…**
+2. **Load coordinates…**: a CSV with `name,x,y,z[,use]` for each point, where it must be, in the file's own units.
+3. Click each point in the map, in the order of the list. With **Snap** on, a building corner or pole gives its foot, at ground
+   height. To pick one again, select its row; double-click it to look there.
+4. Read what would be left at each point, then **Save new file…**. Beside it are written the report and the points that you
+   clicked, as `…-picked.csv`.
+
+A very large file is shown thinned, so click on features that are still clear. The new file keeps every point. To name a new
+coordinate system, use the command line.
+
+On the command line:
 
 ```text
 lio-sam-offline localize-las IN.las --control TARGETS.csv --source NOW.csv --out OUT.las [--scale yes] [--epsg CODE]

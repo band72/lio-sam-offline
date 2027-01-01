@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 #include <QMainWindow>
+#include <QPointer>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -46,6 +47,7 @@ class AreaTool;
 
 class AuditWindow;
 class HelpWindow;
+class LasLocalizeDialog;
 class NodePanel;
 class LandmarkPanel;
 class MeasureOverlay;
@@ -114,6 +116,9 @@ class MainWindow : public QMainWindow {
   void moveWholeMap();  // the last step: onto the control points, without bending the path
   // Turns, shifts and if asked scales the finished map onto its surveyed points. In plugins/localize.
   void localizeMap(const LocalizeOptions& options);
+  // The same for the LAS or LAZ file that is open, into a new file at `out`. In plugins/localize-las.
+  void localizeLasTo(const QString& out);
+  void chooseLocalizeLas();
   // The warnings of the run that made the map, and their export. In plugins/slam-log.
   void exportSlamLogTo(const QString& path);
   std::size_t slamStretchesShown() const;
@@ -245,6 +250,9 @@ class MainWindow : public QMainWindow {
   std::optional<SnappedLandmark> objectAt(int x, int y) const;  // that a landmark placed here would go to
   double pixelsPerMeter(const Eigen::Vector3d& place) const;    // across the line of sight. In plugins/snap
   void placeHover(int x, int y);
+  // Whether a click gives a point to the dialog of plugins/localize-las, and that click.
+  bool pickingLasPoint() const;
+  void pickLasPoint(int x, int y);
   void placeLandmark(const std::function<Sighting()>& seen, const QString& name, const std::optional<Eigen::Vector3d>& surveyed,
                      bool hasHeight);
   void measureHover(int x, int y);
@@ -339,7 +347,9 @@ class MainWindow : public QMainWindow {
   QDockWidget *trajectoryDock_, *pathDock_, *nodeDock_;
   NodePanel* nodes_;
   QAction *editorAction_, *sealAction_, *checkSealAction_, *measureAction_, *measure3Action_, *snapAction_, *shiftAction_,
-      *localize_;
+      *localize_, *localizeLas_;
+  QPointer<LasLocalizeDialog> lasLocalize_;
+  QString lasPath_;  // of the LAS or LAZ file that is open
   MeasurePanel* measure_;
   QDockWidget* measureDock_;
   ShiftPanel* shiftPanel_;
