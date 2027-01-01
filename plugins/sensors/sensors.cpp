@@ -1,5 +1,7 @@
 #include "sensors.hpp"
 
+#include "my_sensors.hpp"
+
 #include <algorithm>
 #include <stdexcept>
 
@@ -34,7 +36,7 @@ void checkSensor(const LidarScan& scan, const Config& config) {
 
 Config presetConfig(const std::string& name) {
   std::string names;
-  for (const auto& p : sensorPresets()) {
+  for (const auto& p : presetsWithMine()) {
     if (p.name == name) return parseConfig(p.yaml, p.name);
     names += "\n  " + p.name;
   }

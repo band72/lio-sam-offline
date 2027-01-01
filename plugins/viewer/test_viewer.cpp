@@ -275,6 +275,8 @@ class ViewerTest : public QObject {
   void initTestCase() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, at("settings"));  // not those of whoever runs this
     qputenv("LIO_SAM_ERROR_LOG", at("errors.csv").toUtf8());                         // nor their error log
+    qputenv("LIO_SAM_SENSORS", at("my-sensors").toUtf8());                           // nor their sensor models
+    qputenv("LIO_SAM_LAST_SETTINGS", at("last-settings.yaml").toUtf8());             // nor their last settings
     MapCloud c;
     for (int i = 0; i < 5; ++i) {
       pcl::PointXYZI p;
@@ -3874,6 +3876,38 @@ class ViewerTest : public QObject {
     QCOMPARE(int(w.map().landmarks.size()), 1);
     QVERIFY(w.map().landmarks[0].surveyed && w.map().landmarks[0].seen.size() == 1);
     QVERIFY((positionOf(w.map(), w.map().landmarks[0].seen[0]) - before).norm() < 0.1);
+  }
+
+  void savesMySensorAndTheSettingsLastUsed() {
+    QDir(at("my-sensors")).removeRecursively();
+    QFile::remove(at("last-settings.yaml"));
+    Config rig = presetConfig("velodyne/vlp16");
+    rig.extrinsicRot << -1, 0, 0, 0, 1, 0, 0, 0, -1;
+    rig.extrinsicRPY << 0, 1, 0, -1, 0, 0, 0, 0, 1;
+
+    // Settings, Save as sensor model: among the models from then on.
+    SettingsDialog d(rig, rig);
+    QVERIFY(d.findChild<QPushButton*>("saveAsSensor"));
+    QVERIFY(d.saveAsSensor("Test rig").contains("Test rig"));
+    MainWindow w;
+    QVERIFY(w.importChoices().contains("Test rig (yours)"));
+    QVERIFY(!w.importChoices().first().startsWith("Settings I last used"));  // none yet
+
+    // OK in Settings remembers them; importing offers them first.
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.importBagFrom(at("box.mcap"), "velodyne/vlp16"); }), QString());
+    Config changed = w.config();
+    changed.extrinsicRot = rig.extrinsicRot, changed.extrinsicRPY = rig.extrinsicRPY;
+    QCOMPARE(result(w, [&] { w.setConfig(changed); }), QString());
+    MainWindow again;
+    const QString first = again.importChoices().first();
+    QVERIFY2(first.startsWith("Settings I last used") && first.contains("x back"), qPrintable(first));
+    QCOMPARE(result(again, [&] { again.importBagChoosing(at("box.mcap"), first); }), QString());
+    QCOMPARE(again.config().extrinsicRPY, rig.extrinsicRPY);
+    QCOMPARE(again.config().imuTopic, std::string("/imu"));
+    // And my own model imports too.
+    QCOMPARE(result(again, [&] { again.importBagChoosing(at("box.mcap"), "Test rig (yours)"); }), QString());
+    QCOMPARE(again.config().extrinsicRot, rig.extrinsicRot);
   }
 
   void importsWithASensorModel() {
