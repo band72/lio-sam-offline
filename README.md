@@ -24,12 +24,23 @@ cd lio-sam-offline
 
 Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`, `.db3` or `.bag`) and lidar, then **Run**.
 
+## New since version 0.4.0
+
+- **Localize a LAS or LAZ file** from any maker into a new LAS file, keeping every point. Command line only for now:
+  [how](docs/guide/localize.md#a-las-or-laz-file).
+- **Best fit map** is the new name of the last step, which shifts and turns the whole map onto control without bending it:
+  [how](docs/guide/control-points.md#5-best-fit-map-the-last-step). The command is still `move-to-control`.
+- **Settings…** is on the menu bar, and the Landmarks buttons are in pairs.
+- **US English** throughout. Maps and settings saved earlier still open. Version 0.4.0 and earlier cannot read a map saved with
+  its units written as `meters`.
+- **Help pages** corrected.
+
 ## Milestones
 
 | | Milestone | Guide |
 |---|---|---|
-| ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure, and last move the whole map onto control | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
-| ✅ | **Localize** (the very last step): turn, shift and if asked scale the finished map so that two or more points, 2D, 3D or height only, get the coordinates they must have | [Localize](docs/guide/localize.md) |
+| ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure, and last use **Best fit map** to put the whole map on control | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
+| ✅ | **Localize** (the very last step): turn, shift and if asked scale the finished map so that two or more points, 2D, 3D or height only, get the coordinates they must have. Also for any maker's LAS or LAZ file, on the command line | [Localize](docs/guide/localize.md) |
 | ✅ | **Trajectory survey grade support**: compare the path with post-processed GNSS/INS and correct it to that, estimated accuracy, graphs; SBET, RTKLIB, NMEA, CSV, TUM in, and SBET, CSV, DXF, KML, GeoJSON, TUM out | [Trajectory](docs/guide/trajectory.md) |
 | ✅ | **Survey report**: errors at control and check points, and where along the path they occur, ASPRS accuracy statements, landmarks used, misclosure, [method of adjustment](docs/guide/methodology.md) | [Survey report](docs/guide/report.md) |
 | ✅ | **View LAS and LAZ files**: look at and measure finished clouds, such as aerial surveys, in their own unit | [The viewer](docs/guide/viewer.md#las-and-laz-files) |
@@ -80,6 +91,7 @@ corners and poles), and **not the imagery**. Vendors using other software can fo
 | **Places** | Puts the map in any of some 5,000 coordinate systems with GPS, in meters or US survey feet |
 | **Reports** | A printable survey report with the errors at control and check points |
 | **Edits** | Moves, turns, smooths or deletes parts of the path in 2D or 3D, with Undo |
+| **Localizes** | A finished map, or any LAS or LAZ file, onto given coordinates |
 | **Writes** | LAS, PLY and PCD maps; the path as CSV, SBET, DXF, KML, GeoJSON or TUM; landmarks as CSV |
 
 ## License and attribution

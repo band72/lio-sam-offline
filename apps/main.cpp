@@ -17,6 +17,7 @@
 
 #include "clean.hpp"
 #include "lio_sam_offline/audit.hpp"
+#include "localize_las.hpp"
 #include "merge.hpp"
 #include "guide.hpp"
 #include "lio_sam_offline/bag_summary.hpp"
@@ -58,6 +59,8 @@ constexpr const char* kUsage =
     "       lio-sam-offline merge FIRST SECOND --out FOLDER   one map from two drives over overlapping ground\n"
     "       lio-sam-offline status MAP   which survey steps the map has behind it\n"
     "       lio-sam-offline slam-log MAP --out FILE.csv|.html   the warnings of the run that made the map\n"
+    "       lio-sam-offline localize-las IN.las --control TARGETS.csv --source NOW.csv --out OUT.las [--scale yes]\n"
+    "                              [--epsg CODE]   the same for a LAS or LAZ file; both CSV files in the file's units\n"
     "       lio-sam-offline report MAP --out REPORT.html [--bag BAG] [--antenna X,Y,Z] [--gps-topic TOPIC]\n"
     "                              [--project TEXT] [--client TEXT] [--surveyor TEXT] [--notes TEXT] [--units UNITS]\n"
     "                              [--survey-accuracy HORIZONTAL,HEIGHT] [--reference REFERENCE, with its options]\n"
@@ -833,6 +836,15 @@ int run(const std::vector<std::string>& args) {
                    has("--control")
                ? localizeMap(args[1], options)
                : -1;
+  if (args[0] == "localize-las") {
+    if (!only({"--out", "--control", "--source", "--scale", "--epsg"}) || !has("--control") || !has("--source") || !has("--out"))
+      return -1;
+    if (has("--scale") && options["--scale"] != "yes") throw std::runtime_error("--scale: only yes is possible");
+    LasLocalizeOptions o;
+    o.scale = has("--scale"), o.epsg = epsgOf(options);
+    std::fputs(localizeLas(args[1], options["--source"], options["--control"], options["--out"], o).report.c_str(), stdout);
+    return 0;
+  }
   if (args[0] == "report")
     return only({"--out", "--bag", "--antenna", "--gps-topic", "--project", "--client", "--surveyor", "--notes", "--units",
                  "--survey-accuracy", "--point-errors", "--reference", "--time-offset", "--clock", "--epsg", "--accuracy-file",

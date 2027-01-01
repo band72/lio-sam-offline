@@ -11,6 +11,7 @@ lio-sam-offline adjust MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--
 lio-sam-offline move-to-control MAP --out FOLDER [--control POINTS.csv] [--epsg CODE] [--units UNITS]
 lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [--source NOW.csv] [--scale yes] [--again yes]
                          [--epsg CODE] [--units UNITS]
+lio-sam-offline localize-las IN.las --control TARGETS.csv --source NOW.csv --out OUT.las [--scale yes] [--epsg CODE]
 lio-sam-offline clean MAP --out FOLDER [--self-box XMIN,XMAX,YMIN,YMAX,ZMIN,ZMAX] [--moving no]
 lio-sam-offline merge FIRST SECOND --out FOLDER
 lio-sam-offline status MAP
@@ -42,6 +43,7 @@ lio-sam-viewer [MAP]
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |
 | `move-to-control` | As [Best fit map](control-points.md#5-best-fit-map-the-last-step): shifts and turns the whole map onto the landmarks, without bending it, and lists what is left at each. Options as for `adjust` |
 | `localize` | The very last step: [turns, shifts and if asked scales](localize.md) the finished map so that points get given coordinates |
+| `localize-las` | The same for [a LAS or LAZ file](localize.md#a-las-or-laz-file) from any maker, into a new LAS file |
 | `clean` | Removes the vehicle and [things that moved](viewer.md#clean-map), into a new map folder |
 | `merge` | Makes one map from [two drives](#merging-two-drives) over the same ground |
 | `status` | Lists the [survey steps](viewer.md#survey-steps) the map has behind it |

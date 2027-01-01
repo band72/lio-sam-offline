@@ -42,6 +42,25 @@ lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [--scale yes]
 coordinates in the map as it is: `--source NOW.csv`, with lines `name,x,y,z`. `--epsg` says which system the targets are in, if it
 is a named one other than the map's; `--units` the unit of the files. See `lio-sam-offline localize --help`.
 
+## A LAS or LAZ file
+A point cloud from any maker can be localized on the command line. The viewer cannot do this yet.
+
+```text
+lio-sam-offline localize-las IN.las --control TARGETS.csv --source NOW.csv --out OUT.las [--scale yes] [--epsg CODE]
+```
+
+- `NOW.csv` says where the points are in the file now, and `TARGETS.csv` where they must be. Both have lines
+  `name,x,y,z[,use]`, **in the file's own units**, and points are matched by name. The rules for [the points](#the-points) are
+  the same.
+- Every point is kept, noise and withheld ones too, with its class, intensity, color and time. Only x, y, z and the file's
+  header change. `IN.las` is left as it is.
+- LAZ is read, but the new file is always LAS.
+- The coordinate system of the file is kept, unless the points move more than 100 m: then it is removed. `--epsg` names the
+  system of the targets, which is written into the new file.
+- `OUT.txt`, beside the new file, holds the turn, shift, scale, what is left at each point, warnings, and the SHA-256 of the
+  files read and written. Keep it: a LAS file has no audit trail.
+- Files in longitude and latitude cannot be localized.
+
 ## What it reports
 The turn, the scale in parts per million (ppm), the shift, and at each point the difference **map minus target** in north (dN),
 east (dE) and height (dH), with their RMS. Check points are listed and totaled apart. All of it goes into the
