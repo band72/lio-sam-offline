@@ -11,7 +11,7 @@ mounting. Opened by a click on the car on the IMU page of the viewer's settings.
 
 - The IMU's axes are the columns of `extrinsicRot`; its roll, pitch and yaw turn about the rows of `extrinsicRPY`
   (see [imu-vision](../imu-vision/README.md#which-way-round)). Each turn is counter-clockwise seen from the tip of its axis.
-- LIO-SAM's example, for a MicroStrain 3DM-GX5 turned over under the lidar (its x back, its z down): `extrinsicRot: [-1, 0, 0, 0, 1,
+- LIO-SAM's example, for a MicroStrain 3DM-GX5-25 turned over under the lidar (its x back, its z down): `extrinsicRot: [-1, 0, 0, 0, 1,
   0, 0, 0, -1]`, `extrinsicRPY: [0, 1, 0, -1, 0, 0, 0, 0, 1]`: "IMU x points back; y left; z down" and "IMU roll+ is lidar
   pitch+; pitch+ is lidar roll−; yaw+ is lidar yaw+". The IMU page has a button that fills these in.
 

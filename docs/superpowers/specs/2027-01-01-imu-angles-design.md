@@ -3,7 +3,7 @@
 ## Why
 LIO-SAM's README checks the mounting with one picture: the lidar's axes with Roll+, Pitch+ and Yaw+, beside the IMU's axes
 with its own Roll+, Pitch+ and Yaw+. Its example (IMU turned over under the lidar: x back, z down) has `extrinsicRot:
-[-1, 0, 0, 0, 1, 0, 0, 0, -1]` and `extrinsicRPY: [0, 1, 0, -1, 0, 0, 0, 0, 1]`: for that IMU (MicroStrain 3DM-GX5) the
+[-1, 0, 0, 0, 1, 0, 0, 0, -1]` and `extrinsicRPY: [0, 1, 0, -1, 0, 0, 0, 0, 1]`: for that IMU (MicroStrain 3DM-GX5-25) the
 orientation uses other axes than the acceleration, so one matrix is not the transpose of the other. The program showed the
 attitude only as dashed arrows, and IMU visual always set it to the transpose.
 

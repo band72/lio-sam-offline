@@ -286,7 +286,7 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   auto* example = new QPushButton("LIO-SAM example: IMU turned over under the lidar (x back, z down)");
   example->setObjectName("lioSamExample");
   example->setAutoDefault(false);
-  example->setToolTip("Both rotations of LIO-SAM's params.yaml, for its MicroStrain 3DM-GX5 mounted under the lidar");
+  example->setToolTip("Both rotations of LIO-SAM's params.yaml, for its MicroStrain 3DM-GX5-25 mounted under the lidar");
   viewColumn->addWidget(example);
   row->addLayout(viewColumn, 1);
   const std::vector<std::function<void(Config&)>> mounting(read_.end() - 3, read_.end());

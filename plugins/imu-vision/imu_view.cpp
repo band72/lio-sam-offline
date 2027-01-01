@@ -419,7 +419,7 @@ void ImuView::setMounting(const Mounting& m) {
   else if (off > 1)
     problem = QString(
                   "The attitude (dashed) is turned %1° from the rotation. That is right only for IMUs that report "
-                  "their orientation in other axes than their acceleration, such as the 3DM-GX5 in LIO-SAM's example. Click "
+                  "their orientation in other axes than their acceleration, such as the 3DM-GX5-25 in LIO-SAM's example. Click "
                   "the car to check.")
                   .arg(off, 0, 'f', 0);
   problem_->setText(problem);
