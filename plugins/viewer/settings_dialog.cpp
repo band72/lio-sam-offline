@@ -1,5 +1,6 @@
 #include "settings_dialog.hpp"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -9,6 +10,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -19,6 +21,7 @@
 #include <type_traits>
 
 #include "imu_view.hpp"
+#include "imu_visual_dialog.hpp"
 #include "sensors.hpp"
 
 namespace lio_sam_offline {
@@ -292,14 +295,58 @@ SettingsDialog::SettingsDialog(const Config& current, const Config& imported, QW
   connect(measures, &QCheckBox::toggled, view, draw);
   for (const char* name : {"extrinsicTrans", "extrinsicRot", "extrinsicRPY"})
     connect(findChild<QLineEdit*>(name), &QLineEdit::textChanged, view, draw);
-  connect(view, &ImuView::edited, this, [this](const Mounting& m) {
-    const auto put = [this](const char* name, const Eigen::Matrix3d& value) {
-      QStringList cells;
-      for (int i = 0; i < 9; ++i) cells << exact(value(i / 3, i % 3));
-      findChild<QLineEdit*>(name)->setText(cells.join(", "));
-    };
+  const auto put = [this](const char* name, const Eigen::Matrix3d& value) {
+    QStringList cells;
+    for (int i = 0; i < 9; ++i) cells << exact(value(i / 3, i % 3));
+    findChild<QLineEdit*>(name)->setText(cells.join(", "));
+  };
+  connect(view, &ImuView::edited, this, [put](const Mounting& m) {
     put("extrinsicRot", m.rot);
     put("extrinsicRPY", m.rpy);
+  });
+  view->picture()->setToolTip(
+      "Drag to look from another side. Double-click to go back. Click for IMU visual: what the "
+      "IMU measured in the recording, and its rotation solved from it.");
+  connect(view, &ImuView::pictureClicked, this, [=] {
+    if (recording_.isEmpty()) {
+      auto* box = new QMessageBox(QMessageBox::Information, "IMU visual",
+                                  "Import a recording first: IMU visual shows what its IMU measured and solves the "
+                                  "rotation from it. A short one is enough: stand still for two seconds, then drive off.",
+                                  QMessageBox::Ok, this);
+      box->setObjectName("imuVisualMessage");
+      box->setAttribute(Qt::WA_DeleteOnClose);
+      box->open();
+      return;
+    }
+    Config c = base_;
+    Mounting page;
+    try {
+      for (const auto& read : mounting) read(c);
+      page = {c.extrinsicRot, c.extrinsicRPY, c.extrinsicTrans, measures->isChecked()};
+    } catch (const std::exception&) {  // the arrows can still follow the solved rotation
+    }
+    ImuTrace trace;
+    try {
+      QApplication::setOverrideCursor(Qt::WaitCursor);
+      trace = readImuTrace(recording_.toStdString(), findChild<QLineEdit*>("imuTopic")->text().trimmed().toStdString(),
+                           findChild<QCheckBox*>("imuAccelerationInG")->isChecked(),
+                           findChild<QLineEdit*>("imuGravity")->text().toDouble());
+      QApplication::restoreOverrideCursor();
+    } catch (const std::exception& e) {
+      QApplication::restoreOverrideCursor();
+      auto* box = new QMessageBox(QMessageBox::Warning, "IMU visual", QString::fromUtf8(e.what()), QMessageBox::Ok, this);
+      box->setObjectName("imuVisualMessage");
+      box->setAttribute(Qt::WA_DeleteOnClose);
+      box->open();
+      return;
+    }
+    auto* visual = new ImuVisualDialog(std::move(trace), page, this);
+    visual->setAttribute(Qt::WA_DeleteOnClose);
+    connect(visual, &ImuVisualDialog::chosen, this, [put](const Eigen::Matrix3d& rot, const Eigen::Matrix3d& rpy) {
+      put("extrinsicRot", rot);
+      put("extrinsicRPY", rpy);
+    });
+    visual->open();
   });
 
   page("GPS");

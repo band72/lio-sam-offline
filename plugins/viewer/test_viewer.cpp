@@ -12,6 +12,7 @@
 #include <QDirIterator>
 #include <QAction>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -1651,6 +1652,67 @@ class ViewerTest : public QObject {
     QVERIFY(picture->grab().toImage() != plain);
     picture->setMotion(std::nullopt, std::nullopt);
     QCOMPARE(picture->grab().toImage(), plain);
+  }
+
+  void solvesTheImuFromTheRecording() {
+    // An IMU on its side: x left, y up, z forward. Still for 3 s, then pulling away while turning left.
+    Eigen::Matrix3d turn;
+    turn.col(0) = Eigen::Vector3d(0, 1, 0), turn.col(1) = Eigen::Vector3d(0, 0, 1), turn.col(2) = Eigen::Vector3d(1, 0, 0);
+    const auto drive = [&](double pull) {
+      std::vector<ImuSample> out;
+      for (int i = 0; i < 500; ++i) {
+        ImuSample s;
+        s.stampNs = 1'000'000'000'000LL + std::int64_t(i) * 10'000'000;
+        const bool moving = i >= 300;
+        s.linearAcceleration = turn.transpose() * Eigen::Vector3d(moving ? pull : 0.0, 0, 9.81);
+        s.angularVelocity = turn.transpose() * Eigen::Vector3d(0, 0, moving && pull > 0 ? 0.3 : 0.0);
+        out.push_back(s);
+      }
+      return out;
+    };
+    const QString moving = at("imu-visual.mcap"), still = at("imu-still.mcap");
+    writeBag(moving.toStdString(), {}, drive(1.5));
+    writeBag(still.toStdString(), {}, drive(0));
+    const auto open = [](SettingsDialog& d) {
+      d.openPage("IMU");
+      d.findChild<QLineEdit*>("imuTopic")->setText("/imu");
+      emit d.findChild<ImuView*>("imuView")->pictureClicked();
+      return d.findChild<QDialog*>("imuVisual");
+    };
+
+    SettingsDialog d(Config{}, Config{});
+    d.setRecording(moving);
+    auto* visual = open(d);
+    QVERIFY(visual && visual->isVisible());
+    auto* words = visual->findChild<QLabel*>("imuWords");
+    QVERIFY2(words->text().contains("x left; y up; z forward"), qPrintable(words->text()));
+    QVERIFY(visual->findChild<QCheckBox*>("imuRound")->isChecked());
+    // The slider shows what was measured then, in the lidar's axes.
+    auto* time = visual->findChild<QSlider*>("imuTime");
+    auto* now = visual->findChild<QLabel*>("imuNow");
+    time->setValue(400);
+    QVERIFY2(now->text().contains("turning left"), qPrintable(now->text()));
+    QVERIFY2(now->text().contains("forward 1.50"), qPrintable(now->text()));
+    visual->findChild<QPushButton*>("imuCopy")->click();
+    QVERIFY(QApplication::clipboard()->text().contains("extrinsicRot: [0, 0, 1, 1, 0, 0, 0, 1, 0]"));
+    visual->findChild<QPushButton*>("imuUse")->click();
+    QVERIFY(!visual->isVisible());
+    QCOMPARE(d.findChild<QLineEdit*>("extrinsicRot")->text(), QString("0, 0, 1, 1, 0, 0, 0, 1, 0"));
+    QCOMPARE(d.findChild<QLineEdit*>("extrinsicRPY")->text(), QString("0, 1, 0, 0, 0, 1, 1, 0, 0"));
+    QVERIFY(d.findChild<QLabel*>("imuWords")->text().contains("x left; y up; z forward"));
+
+    SettingsDialog calm(Config{}, Config{});  // never pulls away: nothing to use
+    calm.setRecording(still);
+    auto* nothing = open(calm);
+    QVERIFY(nothing);
+    QVERIFY(!nothing->findChild<QPushButton*>("imuUse")->isEnabled());
+    QVERIFY(nothing->findChild<QLabel*>("imuWords")->text().contains("no push"));
+
+    SettingsDialog none(Config{}, Config{});  // no recording: says what to do
+    emit none.findChild<ImuView*>("imuView")->pictureClicked();
+    auto* box = none.findChild<QMessageBox*>("imuVisualMessage");
+    QVERIFY(box && box->text().contains("Import a recording"));
+    QVERIFY(!none.findChild<QDialog*>("imuVisual"));
   }
 
   void imuPictureFollowsTheNumbers() {

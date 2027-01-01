@@ -315,7 +315,7 @@ void MountingPicture::paintEvent(QPaintEvent*) {
       }
     }
     paint.setPen(color);
-    const QPointF at = b + along * 24;
+    const QPointF at = b + along * 24 + (arc ? side * 44 : QPointF());  // clear of the ring
     paint.drawText(QRectF(at - QPointF(50, 10), QSizeF(100, 20)), Qt::AlignCenter, text);
   };
   if (acceleration_)

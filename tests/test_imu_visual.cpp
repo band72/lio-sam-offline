@@ -42,7 +42,7 @@ Eigen::Matrix3d turnedMount() {
 }
 
 SolvedMounting solve(const ImuTrace& t) {
-  const Stretch still = findStill(t);
+  const ImuStretch still = findStill(t);
   return solveMounting(t, still, findPullingAway(t, still));
 }
 
@@ -76,7 +76,7 @@ TEST(ImuVisual, SolvesATurnedMount) {
 
 TEST(ImuVisual, FindsTheStretches) {
   const auto t = traceOf(drive(turnedMount()), false, 9.81);
-  const Stretch still = findStill(t), away = findPullingAway(t, still);
+  const ImuStretch still = findStill(t), away = findPullingAway(t, still);
   ASSERT_FALSE(still.empty());
   EXPECT_LE(t.seconds[still.to - 1], 3.0);
   ASSERT_FALSE(away.empty());
@@ -94,7 +94,7 @@ TEST(ImuVisual, ReadsGAsAcceleration) {
 
 TEST(ImuVisual, SaysWhenItNeverMoves) {
   const auto t = traceOf(drive(turnedMount(), 5, 0), false, 9.81);
-  const Stretch still = findStill(t);
+  const ImuStretch still = findStill(t);
   EXPECT_TRUE(findPullingAway(t, still).empty());
   EXPECT_NE(solveMounting(t, still, {}).problem.find("no push"), std::string::npos);
 }

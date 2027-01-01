@@ -19,7 +19,7 @@ struct ImuTrace {
 };
 
 // Samples [from, to).
-struct Stretch {
+struct ImuStretch {
   std::size_t from = 0, to = 0;
   bool empty() const { return to <= from; }
 };
@@ -40,9 +40,9 @@ ImuTrace traceOf(const std::vector<ImuSample>& samples, bool inG, double gravity
 ImuTrace readImuTrace(const std::string& recording, const std::string& topic, bool inG, double gravity, double seconds = 120);
 
 // The calmest second.
-Stretch findStill(const ImuTrace& t);
+ImuStretch findStill(const ImuTrace& t);
 // The first half second after `still` with a clear push across gravity (over 0.3 m/s²), or an empty stretch.
-Stretch findPullingAway(const ImuTrace& t, const Stretch& still);
-SolvedMounting solveMounting(const ImuTrace& t, const Stretch& still, const Stretch& away);
+ImuStretch findPullingAway(const ImuTrace& t, const ImuStretch& still);
+SolvedMounting solveMounting(const ImuTrace& t, const ImuStretch& still, const ImuStretch& away);
 
 }  // namespace lio_sam_offline

@@ -16,7 +16,7 @@ constexpr double kDegree = 180 / M_PI;
 
 struct Enough {};  // stops reading once the trace is long enough
 
-Eigen::Vector3d meanOf(const std::vector<Eigen::Vector3d>& v, const Stretch& s) {
+Eigen::Vector3d meanOf(const std::vector<Eigen::Vector3d>& v, const ImuStretch& s) {
   Eigen::Vector3d sum = Eigen::Vector3d::Zero();
   for (std::size_t i = s.from; i < s.to; ++i) sum += v[i];
   return sum / double(s.to - s.from);
@@ -76,12 +76,12 @@ ImuTrace readImuTrace(const std::string& recording, const std::string& topic, bo
   return traceOf(samples, inG, gravity);
 }
 
-Stretch findStill(const ImuTrace& t) {
-  Stretch best;
+ImuStretch findStill(const ImuTrace& t) {
+  ImuStretch best;
   double calmest = std::numeric_limits<double>::infinity();
   if (t.seconds.empty()) return best;
   for (double from = 0; from + 1 <= t.seconds.back() + 1e-9; from += 0.1) {
-    const Stretch s{at(t, from), at(t, from + 1)};
+    const ImuStretch s{at(t, from), at(t, from + 1)};
     if (s.to - s.from < 2) continue;
     double sum = 0, squares = 0;
     for (std::size_t i = s.from; i < s.to; ++i) {
@@ -95,7 +95,7 @@ Stretch findStill(const ImuTrace& t) {
   return best;
 }
 
-Stretch findPullingAway(const ImuTrace& t, const Stretch& still) {
+ImuStretch findPullingAway(const ImuTrace& t, const ImuStretch& still) {
   if (still.empty()) return {};
   const Eigen::Vector3d rest = meanOf(t.acceleration, still), up = rest.normalized();
   // From the first reading of a run of 0.05 s that all push across gravity, for half a second.
@@ -105,13 +105,13 @@ Stretch findPullingAway(const ImuTrace& t, const Stretch& still) {
     if (run == 0) continue;
     const std::size_t first = i + 1 - run;
     if (t.seconds[i] - t.seconds[first] < 0.05) continue;
-    const Stretch s{first, at(t, t.seconds[first] + 0.5)};
-    return s.to - s.from >= 2 ? s : Stretch{};
+    const ImuStretch s{first, at(t, t.seconds[first] + 0.5)};
+    return s.to - s.from >= 2 ? s : ImuStretch{};
   }
   return {};
 }
 
-SolvedMounting solveMounting(const ImuTrace& t, const Stretch& still, const Stretch& away) {
+SolvedMounting solveMounting(const ImuTrace& t, const ImuStretch& still, const ImuStretch& away) {
   SolvedMounting out;
   if (still.empty()) {
     out.problem = "The IMU is never still: stand the vehicle still for a second or two.";
