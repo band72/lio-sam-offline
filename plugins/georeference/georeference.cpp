@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "coordinates.hpp"
+#include "map_unit.hpp"
 
 namespace lio_sam_offline {
 namespace {
@@ -195,6 +196,7 @@ Georeferenced georeference(const Map& map, const std::vector<GnssFix>& fixes, in
   out.map.history.placed = out.map.history.movedWhole = false;
   out.map.history.placedBy.clear();
   out.map.history.leveledBy.clear();
+  out.map.units = unitsAfterSystem(map, pairs.epsg);
   out.map.epsg = pairs.epsg;
   return out;
 }
@@ -223,6 +225,7 @@ void importControl(Map& map, const std::string& csv, int epsg, Units units) {
                              (map.origin ? "the map is in " : "the points already here are in ") + crsName(map.epsg) +
                              (map.origin ? "; georeference the map in the points' system first" : ""));
   addSurveyed(map.landmarks, readLandmarks(csv, unitOf(units, epsg).meters));
+  map.units = unitsAfterControl(units, epsg);
   map.epsg = epsg;
 }
 

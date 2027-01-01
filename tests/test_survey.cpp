@@ -186,9 +186,10 @@ TEST(Units, ConvertAnyMapBothWays) {
   EXPECT_EQ(clip(d.map, {ElevationRange{3, 4}, {}}).cloud->size(), 200u);
   exportMap(d.map, dir("ft.ply"));
   EXPECT_NEAR(openMap(dir("ft.ply")).cloud->points[150].x, d.map.cloud->points[150].x * 3937 / 1200, 1e-3);
-  // A metric system in feet, and a system in feet in meters.
+  // Without control points, the system given decides the unit. The export of a map saved in the other unit converts.
   Map m = georeference(d.map, d.fixes, 32619, kAntenna).map;
-  EXPECT_EQ(m.units, Units::UsSurveyFeet);
+  EXPECT_EQ(m.units, Units::Meters);
+  m.units = Units::UsSurveyFeet;
   EXPECT_NEAR(shiftOf(m)->x() * 1200 / 3937, m.origin->x(), 1e-6);
   saveMap(m, dir("map"));
   const Map again = openMap(dir("map"));
