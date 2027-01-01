@@ -28,6 +28,8 @@ class SettingsDialog : public QDialog {
   Config config() const;
   void show(const Config& config);
   void openPage(const QString& title);  // the tab of that name
+  // The imported recording, which IMU visual reads when the car on the IMU page is clicked. Empty if none.
+  void setRecording(const QString& path) { recording_ = path; }
 
  private:
   void check();
@@ -39,6 +41,7 @@ class SettingsDialog : public QDialog {
 
   std::map<std::string, double> factor_;  // of the fields not shown as stored: meters, or m², in one
   Config base_;                           // carries what the form does not show
+  QString recording_;
   std::vector<std::function<void(const Config&)>> fill_;
   std::vector<std::function<void(Config&)>> read_;
   std::vector<TuningPreset> presets_;

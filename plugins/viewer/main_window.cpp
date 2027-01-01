@@ -760,6 +760,7 @@ void MainWindow::showUnits() {
 void MainWindow::chooseSettings(const QString& page) {
   SettingsDialog dialog(config_, imported_, this, map_.misclosure, unit(), QString::fromStdString(gapOf(original_, unit())));
   dialog.openPage(page);
+  dialog.setRecording(bagPath_);
   if (dialog.exec() == QDialog::Accepted) setConfig(dialog.config());
 }
 

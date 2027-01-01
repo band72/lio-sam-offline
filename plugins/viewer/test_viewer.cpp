@@ -12,6 +12,7 @@
 #include <QDirIterator>
 #include <QAction>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -77,6 +78,7 @@
 #include "measure_panel.hpp"
 #include "snap_marker.hpp"
 #include "imu_view.hpp"
+#include "imu_visual_dialog.hpp"
 #include "rebuild_dialog.hpp"
 #include "record_dialog.hpp"
 #include "sensors.hpp"
@@ -1619,6 +1621,142 @@ class ViewerTest : public QObject {
     QVERIFY(rotationProblem(left).find("mirrors") != std::string::npos);
     QCOMPARE(directionOf({std::cos(0.5), std::sin(0.5), 0}), std::string("forward, 29° off"));
     QCOMPARE(positionInWords({0.011, 0, -0.044}), std::string("0.011 m forward, 0.044 m down of the lidar"));
+  }
+
+  void carClickOpensButDragDoesNot() {
+    ImuView view;
+    view.resize(500, 450);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto* picture = view.picture();
+    QSignalSpy clicks(&view, &ImuView::pictureClicked);
+    const QPoint middle = picture->rect().center();
+    const QPointF ahead = picture->arrow(0);
+    const int wait = QApplication::doubleClickInterval() + 150;
+    QTest::mouseClick(picture, Qt::LeftButton, {}, middle);
+    QTRY_COMPARE_WITH_TIMEOUT(clicks.count(), 1, wait * 2);
+    QTest::mousePress(picture, Qt::LeftButton, {}, middle);  // a drag turns the view and opens nothing
+    QMouseEvent move(QEvent::MouseMove, middle + QPoint(40, 0), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(picture, &move);
+    QTest::mouseRelease(picture, Qt::LeftButton, {}, middle + QPoint(40, 0));
+    QTest::qWait(wait);
+    QCOMPARE(clicks.count(), 1);
+    QVERIFY(picture->arrow(0) != ahead);
+    const QPointF turned = picture->arrow(0);  // a shaky click: opens, and does not turn the view
+    QTest::mousePress(picture, Qt::LeftButton, {}, middle);
+    QMouseEvent shake(QEvent::MouseMove, middle + QPoint(2, 1), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(picture, &shake);
+    QTest::mouseRelease(picture, Qt::LeftButton, {}, middle + QPoint(2, 1));
+    QTRY_COMPARE_WITH_TIMEOUT(clicks.count(), 2, wait * 2);
+    QVERIFY((picture->arrow(0) - turned).manhattanLength() < 1e-9);
+    QTest::mouseDClick(picture, Qt::LeftButton, {}, middle);  // a double-click goes back and opens nothing
+    QTest::qWait(wait);
+    QCOMPARE(clicks.count(), 2);
+    QVERIFY((picture->arrow(0) - ahead).manhattanLength() < 1e-9);
+
+    // What the IMU measures, as arrows from it.
+    const QImage plain = picture->grab().toImage();
+    picture->setMotion(Eigen::Vector3d(1.5, 0, 9.81), Eigen::Vector3d(0, 0, 0.5));
+    QVERIFY(picture->grab().toImage() != plain);
+    picture->setMotion(std::nullopt, std::nullopt);
+    QCOMPARE(picture->grab().toImage(), plain);
+  }
+
+  void solvesTheImuFromTheRecording() {
+    // An IMU on its side: x left, y up, z forward. Still for 3 s, then pulling away while turning left.
+    Eigen::Matrix3d turn;
+    turn.col(0) = Eigen::Vector3d(0, 1, 0), turn.col(1) = Eigen::Vector3d(0, 0, 1), turn.col(2) = Eigen::Vector3d(1, 0, 0);
+    const auto drive = [&](double pull) {
+      std::vector<ImuSample> out;
+      for (int i = 0; i < 500; ++i) {
+        ImuSample s;
+        s.stampNs = 1'000'000'000'000LL + std::int64_t(i) * 10'000'000;
+        const bool moving = i >= 300;
+        s.linearAcceleration = turn.transpose() * Eigen::Vector3d(moving ? pull : 0.0, 0, 9.81);
+        s.angularVelocity = turn.transpose() * Eigen::Vector3d(0, 0, moving && pull > 0 ? 0.3 : 0.0);
+        out.push_back(s);
+      }
+      return out;
+    };
+    const QString moving = at("imu-visual.mcap"), still = at("imu-still.mcap");
+    writeBag(moving.toStdString(), {}, drive(1.5));
+    writeBag(still.toStdString(), {}, drive(0));
+    const auto open = [](SettingsDialog& d) {
+      d.openPage("IMU");
+      d.findChild<QLineEdit*>("imuTopic")->setText("/imu");
+      emit d.findChild<ImuView*>("imuView")->pictureClicked();
+      return d.findChild<QDialog*>("imuVisual");
+    };
+
+    SettingsDialog d(Config{}, Config{});
+    d.setRecording(moving);
+    auto* visual = open(d);
+    QVERIFY(visual && visual->isVisible());
+    auto* words = visual->findChild<QLabel*>("imuVisualWords");
+    QVERIFY(visual->findChild<QLabel*>("imuMatrices")->text().contains("extrinsicRot"));  // as in the settings file
+    QVERIFY2(words->text().contains("x left; y up; z forward"), qPrintable(words->text()));
+    QVERIFY(visual->findChild<QCheckBox*>("imuRound")->isChecked());
+    // The slider shows what was measured then, in the lidar's axes.
+    auto* time = visual->findChild<QSlider*>("imuTime");
+    auto* now = visual->findChild<QLabel*>("imuNow");
+    time->setValue(400);
+    QVERIFY2(now->text().contains("turning left"), qPrintable(now->text()));
+    QVERIFY2(now->text().contains("forward 1.50"), qPrintable(now->text()));
+    // Marking by hand: a "pull" where it stood still is no push; marking still again finds the real pull again.
+    auto* plot = visual->findChild<QWidget*>("imuPlot");
+    const auto drag = [&](double from, double to) {
+      const auto x = [&](double s) { return int(40 + (plot->width() - 46) * s / 4.99); };
+      QTest::mousePress(plot, Qt::LeftButton, {}, QPoint(x(from), plot->height() / 2));
+      QTest::mouseRelease(plot, Qt::LeftButton, {}, QPoint(x(to), plot->height() / 2));
+    };
+    visual->findChild<QRadioButton*>("markPull")->setChecked(true);
+    drag(1.2, 2.2);
+    QVERIFY2(words->text().contains("no push across gravity"), qPrintable(words->text()));
+    visual->findChild<QRadioButton*>("markStill")->setChecked(true);
+    drag(0.2, 1.2);
+    QVERIFY2(words->text().contains("x left; y up; z forward"), qPrintable(words->text()));
+    visual->findChild<QPushButton*>("imuCopy")->click();
+    QVERIFY(QApplication::clipboard()->text().contains("extrinsicRot: [0, 0, 1, 1, 0, 0, 0, 1, 0]"));
+    visual->findChild<QPushButton*>("imuUse")->click();
+    QVERIFY(!visual->isVisible());
+    QCOMPARE(d.findChild<QLineEdit*>("extrinsicRot")->text(), QString("0, 0, 1, 1, 0, 0, 0, 1, 0"));
+    QCOMPARE(d.findChild<QLineEdit*>("extrinsicRPY")->text(), QString("0, 1, 0, 0, 0, 1, 1, 0, 0"));
+    QVERIFY(d.findChild<ImuView*>("imuView")->findChild<QLabel*>("imuWords")->text().contains("x left; y up; z forward"));
+
+    // Readings in g, with the page's checkbox: the same solution.
+    std::vector<ImuSample> inG = drive(1.5);
+    for (auto& s : inG) s.linearAcceleration /= 9.81;
+    const QString gPath = at("imu-in-g.mcap");
+    writeBag(gPath.toStdString(), {}, inG);
+    SettingsDialog g(Config{}, Config{});
+    g.setRecording(gPath);
+    g.openPage("IMU");
+    g.findChild<QCheckBox*>("imuAccelerationInG")->setChecked(true);
+    g.findChild<QLineEdit*>("imuGravity")->setText("9.81");
+    auto* inGVisual = open(g);
+    QVERIFY(inGVisual);
+    QVERIFY(inGVisual->findChild<QLabel*>("imuVisualWords")->text().contains("x left; y up; z forward"));
+
+    // Nothing read: no crash, nothing to use.
+    ImuVisualDialog empty(ImuTrace{}, Mounting{});
+    auto* emptyPlot = empty.findChild<QWidget*>("imuPlot");
+    QTest::mouseClick(emptyPlot, Qt::LeftButton, {}, QPoint(50, 50));
+    empty.findChild<QPushButton*>("imuPlay")->click();
+    QTest::qWait(120);
+    QVERIFY(!empty.findChild<QPushButton*>("imuUse")->isEnabled());
+
+    SettingsDialog calm(Config{}, Config{});  // never pulls away: nothing to use
+    calm.setRecording(still);
+    auto* nothing = open(calm);
+    QVERIFY(nothing);
+    QVERIFY(!nothing->findChild<QPushButton*>("imuUse")->isEnabled());
+    QVERIFY(nothing->findChild<QLabel*>("imuVisualWords")->text().contains("no push"));
+
+    SettingsDialog none(Config{}, Config{});  // no recording: says what to do
+    emit none.findChild<ImuView*>("imuView")->pictureClicked();
+    auto* box = none.findChild<QMessageBox*>("imuVisualMessage");
+    QVERIFY(box && box->text().contains("Import a recording"));
+    QVERIFY(!none.findChild<QDialog*>("imuVisual"));
   }
 
   void imuPictureFollowsTheNumbers() {

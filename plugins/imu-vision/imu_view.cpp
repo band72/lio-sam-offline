@@ -1,11 +1,13 @@
 #include "imu_view.hpp"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -148,6 +150,14 @@ MountingPicture::MountingPicture(QWidget* parent) : QWidget(parent), around_(kAr
   setMinimumSize(400, 290);
   setCursor(Qt::OpenHandCursor);
   setToolTip("Drag to look from another side. Double-click to go back.");
+  click_ = new QTimer(this);
+  click_->setSingleShot(true);
+  connect(click_, &QTimer::timeout, this, &MountingPicture::clicked);
+}
+
+void MountingPicture::setMotion(const std::optional<Vector3d>& acceleration, const std::optional<Vector3d>& turning) {
+  acceleration_ = acceleration, turning_ = turning;
+  update();
 }
 
 void MountingPicture::setVehicle(Vehicle vehicle) {
@@ -268,14 +278,72 @@ void MountingPicture::paintEvent(QPaintEvent*) {
   axes(m.imu, mounting_.rot, m.imuSize * 2, 3, false);
   if (attitude_) axes(m.imu, mounting_.rpy.transpose(), m.imuSize * 1.6, 2, true);
 
+  // What the IMU measures: white for acceleration (9.81 m/s² as long as its axes), yellow for turning (1 rad/s so).
+  const auto measured = [&](const Vector3d& v, double full, const QColor& color, const QString& text, bool arc) {
+    const Vector3d end = m.imu + v / full * m.imuSize * 2.4;
+    const QPointF a = project(m.imu), b = project(end), d = b - a;
+    const double size = std::hypot(d.x(), d.y());
+    paint.setPen(QPen(color, 3.5, Qt::SolidLine, Qt::RoundCap));
+    paint.drawLine(a, b);
+    const QPointF along = size > 0 ? d / size : QPointF(0, 0), side(-along.y(), along.x());
+    paint.setPen(Qt::NoPen);
+    paint.setBrush(color);
+    if (size < 6)
+      paint.drawEllipse(b, 6, 6);
+    else
+      paint.drawPolygon(QPolygonF({b + along * 13, b + side * 6.5, b - side * 6.5}));
+    if (arc && v.norm() > 1e-9) {  // the way it turns, around the arrow near its tip
+      const Vector3d axis = v.normalized();
+      const Vector3d u = (std::abs(axis.z()) < 0.9 ? axis.cross(Vector3d::UnitZ()) : axis.cross(Vector3d::UnitX())).normalized();
+      const Vector3d w = axis.cross(u), middle = m.imu + 0.7 * (end - m.imu);
+      const double radius = m.imuSize * 0.45;
+      QPolygonF ring;
+      for (int i = 0; i <= 24; ++i) {
+        const double t = i / 24.0 * 1.6 * M_PI;
+        ring << project(middle + radius * (std::cos(t) * u + std::sin(t) * w));
+      }
+      paint.setPen(QPen(color, 2));
+      paint.setBrush(Qt::NoBrush);
+      paint.drawPolyline(ring);
+      const QPointF last = ring.back(), dir = ring.back() - ring[ring.size() - 2];
+      const double n = std::hypot(dir.x(), dir.y());
+      if (n > 0) {
+        const QPointF f = dir / n, s(-f.y(), f.x());
+        paint.setPen(Qt::NoPen);
+        paint.setBrush(color);
+        paint.drawPolygon(QPolygonF({last + f * 9, last + s * 4.5, last - s * 4.5}));
+      }
+    }
+    paint.setPen(color);
+    const QPointF at = b + along * 24 + (arc ? side * 44 : QPointF());  // clear of the ring
+    paint.drawText(QRectF(at - QPointF(50, 10), QSizeF(100, 20)), Qt::AlignCenter, text);
+  };
+  if (acceleration_)
+    measured(*acceleration_, 9.81, QColor(0xf4, 0xf6, 0xf8), QString("%1 m/s²").arg(acceleration_->norm(), 0, 'f', 2), false);
+  if (turning_)
+    measured(*turning_, 1.0, QColor(0xff, 0xd6, 0x3a), QString("%1°/s").arg(turning_->norm() / kDegree, 0, 'f', 0), true);
+
   paint.setPen(QColor(0xc9, 0xd1, 0xd9));
   const QPointF top = project(m.lidar + Vector3d(0, 0, m.imuSize * 1.1));
   paint.drawText(QRectF(top - QPointF(40, 40), QSizeF(80, 18)), Qt::AlignCenter, "Lidar");
 }
 
-void MountingPicture::mousePressEvent(QMouseEvent* e) { dragged_ = e->pos(); }
+void MountingPicture::mousePressEvent(QMouseEvent* e) {
+  dragged_ = pressed_ = e->pos();
+  moved_ = false;
+}
+void MountingPicture::mouseReleaseEvent(QMouseEvent* e) {
+  if (e->button() != Qt::LeftButton) return;
+  if (doubled_) {  // the end of a double-click
+    doubled_ = false;
+    return;
+  }
+  if (!moved_) click_->start(QApplication::doubleClickInterval());
+}
 void MountingPicture::mouseMoveEvent(QMouseEvent* e) {
   if (!(e->buttons() & Qt::LeftButton)) return;
+  if ((e->pos() - pressed_).manhattanLength() >= 4) moved_ = true;
+  if (!moved_) return;  // a shaky click is still a click
   const QPoint d = e->pos() - dragged_;
   dragged_ = e->pos();
   around_ = std::remainder(around_ - 0.5 * d.x(), 360);
@@ -283,6 +351,8 @@ void MountingPicture::mouseMoveEvent(QMouseEvent* e) {
   update();
 }
 void MountingPicture::mouseDoubleClickEvent(QMouseEvent*) {
+  click_->stop();
+  doubled_ = true;
   around_ = kAround, above_ = kAbove;
   update();
 }
@@ -301,6 +371,7 @@ ImuView::ImuView(QWidget* parent) : QWidget(parent) {
   top->addStretch();
   column->addLayout(top);
   picture_ = new MountingPicture;
+  connect(picture_, &MountingPicture::clicked, this, &ImuView::pictureClicked);
   column->addWidget(picture_, 1);
   words_ = new QLabel;
   words_->setObjectName("imuWords");

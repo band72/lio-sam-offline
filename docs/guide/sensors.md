@@ -78,7 +78,8 @@ extrinsicRPY: [0.0, 1.0, 0.0,   -1.0, 0.0, 0.0,   0.0, 0.0, 1.0]
 
 - The thick arrows are the IMU's axes according to `extrinsicRot`: x red, y green, z blue. The line below says the same in words.
   Compare them with the axes printed on your IMU.
-- The front of the vehicle is the lidar's x axis. Drag to look from another side; double-click to go back.
+- The front of the vehicle is the lidar's x axis. Drag to look from another side; double-click to go back; click for
+  [IMU visual](#solve-it-from-a-recording-imu-visual).
 - **Turn 90° about the IMU's x, y or z** changes both matrices, so you need not work them out.
 - Dashed arrows appear if `extrinsicRPY` says something else than `extrinsicRot`. For most IMUs that is a mistake, and **Match the
   attitude to the rotation** corrects it.
@@ -86,6 +87,24 @@ extrinsicRPY: [0.0, 1.0, 0.0,   -1.0, 0.0, 0.0,   0.0, 0.0, 1.0]
 
 Sizes and the distance between lidar and IMU are not to scale. The picture shows what the numbers say; it cannot know how the IMU is
 really mounted, so also do the check above.
+
+### Solve it from a recording: IMU visual
+**Click the car** (without dragging) to open **IMU visual**. It reads the first 2 minutes of the imported recording's IMU and shows
+what the IMU measured, so the rotation comes from the data, not from a photo. Before a survey, a short setup recording is enough:
+stand still for two seconds, then drive off, and turn once.
+
+- The white arrow is the acceleration and the yellow arrow the turning, drawn from the IMU in the lidar's axes. The yellow ring shows
+  which way it turns. Move the slider, or **Play**, and watch them follow what the vehicle did: standing still, white points up;
+  pulling away, it leans forward; turning left, yellow points up.
+- The plot shows the IMU's own x, y and z over time. The blue stretch is where it stood still (which gives up), the green where it
+  pulled away (which gives forward). Both are found by themselves; to set one by hand, choose **still** or **pulling away** and
+  drag on the plot.
+- The result is said in words and as both matrices. **Round to right angles** gives the nearest square mounting and how far the
+  measurement is from it. **Arrows in the lidar's axes by the rotation on the IMU page** checks the numbers already there.
+- **Copy** puts both rotations on the clipboard as the settings file writes them; **Use these** puts them on the IMU page.
+
+Pulling away is taken as forward, so do not start by reversing or braking. This is the IMU against the vehicle, which is the IMU
+against the lidar if the lidar's x faces forward and its z up.
 
 ## Adding a model or make
 See [plugins/sensors/README.md](../../plugins/sensors/README.md).
