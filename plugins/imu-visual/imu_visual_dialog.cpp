@@ -113,6 +113,7 @@ class ImuPlot : public QWidget {
   }
   void mousePressEvent(QMouseEvent* e) override { from_ = e->pos(); }
   void mouseReleaseEvent(QMouseEvent* e) override {
+    if (trace_.seconds.empty()) return;
     const std::size_t a = sampleAt(from_.x()), b = sampleAt(e->pos().x());
     if (std::abs(e->pos().x() - from_.x()) < 4) {
       if (onPicked) onPicked(a);
@@ -230,14 +231,14 @@ ImuVisualDialog::ImuVisualDialog(ImuTrace trace, const Mounting& page, QWidget* 
   play_ = new QTimer(this);
   play_->setInterval(50);
   connect(play_, &QTimer::timeout, this, [this] {
-    const double next = trace_.seconds[std::size_t(time_->value())] + 0.05;
-    const auto it = std::lower_bound(trace_.seconds.begin(), trace_.seconds.end(), next);
-    if (it == trace_.seconds.end()) {
+    const std::size_t now = std::size_t(time_->value());
+    if (now + 1 >= trace_.seconds.size()) {
       play_->stop();
       playButton_->setText("Play");
       return;
     }
-    time_->setValue(int(it - trace_.seconds.begin()));
+    const auto it = std::lower_bound(trace_.seconds.begin(), trace_.seconds.end(), trace_.seconds[now] + 0.05);
+    time_->setValue(int(std::max<std::size_t>(now + 1, std::size_t(it - trace_.seconds.begin()))));  // always on
   });
   connect(playButton_, &QPushButton::clicked, this, [this] {
     if (play_->isActive()) {
@@ -313,8 +314,8 @@ void ImuVisualDialog::solve() {
         QString(" Up is steady to ±%1°, forward to ±%2°.").arg(solved_.spreadUp, 0, 'f', 1).arg(solved_.spreadForward, 0, 'f', 1);
     if (round_->isChecked()) text += QString(" Rounded by %1°.").arg(solved_.roundingOff, 0, 'f', 1);
     words_->setText(text);
-    matrices_->setText("IMU rotation to lidar: " + cells(r, round_->isChecked()) +
-                       "\nIMU attitude rotation: " + cells(r.transpose(), round_->isChecked()));
+    matrices_->setText("IMU rotation to lidar (extrinsicRot): " + cells(r, round_->isChecked()) +
+                       "\nIMU attitude rotation (extrinsicRPY): " + cells(r.transpose(), round_->isChecked()));
   }
   showTime();
 }

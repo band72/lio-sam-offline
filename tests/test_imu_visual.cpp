@@ -169,6 +169,18 @@ TEST(ImuVisual, RefusesAGravityThatCannotBe) {
   EXPECT_NO_THROW(traceOf({s}, false, std::nan("")));  // not used
 }
 
+// Stamps that go back are put in order, so time only moves forward.
+TEST(ImuVisual, PutsStampsInOrder) {
+  auto samples = drive(turnedMount());
+  std::swap(samples[100], samples[101]);
+  samples.insert(samples.begin() + 200, samples[50]);  // a stray repeat from the past
+  const auto t = traceOf(samples, false, 9.81);
+  EXPECT_TRUE(std::is_sorted(t.seconds.begin(), t.seconds.end()));
+  EXPECT_EQ(t.seconds.front(), 0);
+  EXPECT_EQ(t.acceleration.size(), t.seconds.size());
+  EXPECT_EQ(t.angularVelocity.size(), t.seconds.size());
+}
+
 TEST(ImuVisual, RoundsWithoutMinusZero) {
   const auto s = solve(traceOf(drive(turnedMount()), false, 9.81));
   for (int i = 0; i < 9; ++i) {

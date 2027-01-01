@@ -50,9 +50,10 @@ bool snap(const Eigen::Vector3d& v, Eigen::Vector3d& out) {
 
 }  // namespace
 
-ImuTrace traceOf(const std::vector<ImuSample>& samples, bool inG, double gravity) {
+ImuTrace traceOf(std::vector<ImuSample> samples, bool inG, double gravity) {
   if (inG && !(std::isfinite(gravity) && gravity > 0))
     throw std::runtime_error("Gravity must be a number above 0 to turn readings in g into m/s².");
+  std::stable_sort(samples.begin(), samples.end(), [](const auto& a, const auto& b) { return a.stampNs < b.stampNs; });
   ImuTrace t;
   for (const auto& s : samples) {
     t.seconds.push_back(double(s.stampNs - samples.front().stampNs) * 1e-9);
@@ -67,7 +68,10 @@ ImuTrace readImuTrace(const std::string& recording, const std::string& topic, bo
   BagHandlers h;
   h.imuTopic = topic;
   h.onImu = [&](const ImuSample& s) {
-    if (!samples.empty() && double(s.stampNs - samples.front().stampNs) * 1e-9 >= seconds) throw Enough{};
+    // By the order of arrival: one wrong stamp far ahead does not end it.
+    if (samples.size() >= 2 && double(samples.back().stampNs - samples.front().stampNs) * 1e-9 >= seconds &&
+        double(s.stampNs - samples.front().stampNs) * 1e-9 >= seconds)
+      throw Enough{};
     samples.push_back(s);
   };
   try {

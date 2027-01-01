@@ -343,6 +343,7 @@ void MountingPicture::mouseReleaseEvent(QMouseEvent* e) {
 void MountingPicture::mouseMoveEvent(QMouseEvent* e) {
   if (!(e->buttons() & Qt::LeftButton)) return;
   if ((e->pos() - pressed_).manhattanLength() >= 4) moved_ = true;
+  if (!moved_) return;  // a shaky click is still a click
   const QPoint d = e->pos() - dragged_;
   dragged_ = e->pos();
   around_ = std::remainder(around_ - 0.5 * d.x(), 360);

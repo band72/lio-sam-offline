@@ -34,8 +34,8 @@ struct SolvedMounting {
   std::string problem;     // why nothing was solved, or empty
 };
 
-// Acceleration in g is multiplied by `gravity`.
-ImuTrace traceOf(const std::vector<ImuSample>& samples, bool inG, double gravity);
+// In order of stamp. Acceleration in g is multiplied by `gravity`.
+ImuTrace traceOf(std::vector<ImuSample> samples, bool inG, double gravity);
 // The first `seconds` of the recording's IMU topic. Throws std::runtime_error if it cannot be read or has no IMU there.
 ImuTrace readImuTrace(const std::string& recording, const std::string& topic, bool inG, double gravity, double seconds = 120);
 

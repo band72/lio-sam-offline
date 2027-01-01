@@ -15,7 +15,7 @@
 - US English in every label, message, comment and doc (`python3 .claude/skills/american-english/us_english.py`).
 - clang-format 18 clean (`$S/fmt/bin/clang-format`).
 - `extrinsicRot` rows = forward, left, up in IMU axes; `extrinsicRPY` = its transpose.
-- Read at most 120 s of IMU time. Still = calmest 1 s window. Pull = first 0.5 s window after still whose mean horizontal acceleration exceeds 0.3 m/s². Round offered when both directions are within 10° of an axis.
+- Read at most 120 s of IMU time. Still = earliest calm 1 s window with a push after it. Pull = first 1 s stretch after still whose smoothed push across gravity exceeds 0.3 m/s² and holds. Round offered when both directions are within 10° of an axis.
 
 ## Review Focus
 - A recording whose IMU reports g (`imuAccelerationInG`): readings multiplied by the page's gravity before solving.
@@ -36,7 +36,7 @@
 - Produces:
   ```cpp
   struct ImuTrace { std::vector<double> seconds; std::vector<Eigen::Vector3d> acceleration; };  // from the first sample, m/s², IMU axes
-  struct Stretch { std::size_t from = 0, to = 0; bool empty() const { return to <= from; } };  // samples [from, to)
+  struct ImuStretch { std::size_t from = 0, to = 0; bool empty() const { return to <= from; } };  // samples [from, to)
   struct SolvedMounting {
     Eigen::Matrix3d rot = Eigen::Matrix3d::Identity(), rpy = Eigen::Matrix3d::Identity();
     double spreadUp = 0, spreadForward = 0;  // degrees: how far single readings stray from the mean direction
@@ -47,9 +47,9 @@
   };
   ImuTrace readImuTrace(const std::string& recording, const std::string& topic, bool inG, double gravity, double seconds = 120);
   ImuTrace traceOf(const std::vector<ImuSample>& samples, bool inG, double gravity);  // used by readImuTrace and tests
-  Stretch findStill(const ImuTrace& t);
-  Stretch findPullingAway(const ImuTrace& t, const Stretch& still);
-  SolvedMounting solveMounting(const ImuTrace& t, const Stretch& still, const Stretch& away);
+  ImuStretch findStill(const ImuTrace& t);
+  ImuStretch findPullingAway(const ImuTrace& t, const ImuStretch& still);
+  SolvedMounting solveMounting(const ImuTrace& t, const ImuStretch& still, const ImuStretch& away);
   ```
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_imu_visual.cpp` (suite `ImuVisual`). A helper builds a 100 Hz trace for an IMU turned by a known `Eigen::Matrix3d turn` (IMU→vehicle): 3 s still reading `turn.transpose() * (0,0,9.81)`, then 2 s reading `turn.transpose() * (1.5,0,9.81)`, plus ±0.02 noise.

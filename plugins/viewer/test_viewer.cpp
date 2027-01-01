@@ -78,6 +78,7 @@
 #include "measure_panel.hpp"
 #include "snap_marker.hpp"
 #include "imu_view.hpp"
+#include "imu_visual_dialog.hpp"
 #include "rebuild_dialog.hpp"
 #include "record_dialog.hpp"
 #include "sensors.hpp"
@@ -1641,9 +1642,16 @@ class ViewerTest : public QObject {
     QTest::qWait(wait);
     QCOMPARE(clicks.count(), 1);
     QVERIFY(picture->arrow(0) != ahead);
+    const QPointF turned = picture->arrow(0);  // a shaky click: opens, and does not turn the view
+    QTest::mousePress(picture, Qt::LeftButton, {}, middle);
+    QMouseEvent shake(QEvent::MouseMove, middle + QPoint(2, 1), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(picture, &shake);
+    QTest::mouseRelease(picture, Qt::LeftButton, {}, middle + QPoint(2, 1));
+    QTRY_COMPARE_WITH_TIMEOUT(clicks.count(), 2, wait * 2);
+    QVERIFY((picture->arrow(0) - turned).manhattanLength() < 1e-9);
     QTest::mouseDClick(picture, Qt::LeftButton, {}, middle);  // a double-click goes back and opens nothing
     QTest::qWait(wait);
-    QCOMPARE(clicks.count(), 1);
+    QCOMPARE(clicks.count(), 2);
     QVERIFY((picture->arrow(0) - ahead).manhattanLength() < 1e-9);
 
     // What the IMU measures, as arrows from it.
@@ -1685,6 +1693,7 @@ class ViewerTest : public QObject {
     auto* visual = open(d);
     QVERIFY(visual && visual->isVisible());
     auto* words = visual->findChild<QLabel*>("imuVisualWords");
+    QVERIFY(visual->findChild<QLabel*>("imuMatrices")->text().contains("extrinsicRot"));  // as in the settings file
     QVERIFY2(words->text().contains("x left; y up; z forward"), qPrintable(words->text()));
     QVERIFY(visual->findChild<QCheckBox*>("imuRound")->isChecked());
     // The slider shows what was measured then, in the lidar's axes.
@@ -1713,6 +1722,28 @@ class ViewerTest : public QObject {
     QCOMPARE(d.findChild<QLineEdit*>("extrinsicRot")->text(), QString("0, 0, 1, 1, 0, 0, 0, 1, 0"));
     QCOMPARE(d.findChild<QLineEdit*>("extrinsicRPY")->text(), QString("0, 1, 0, 0, 0, 1, 1, 0, 0"));
     QVERIFY(d.findChild<ImuView*>("imuView")->findChild<QLabel*>("imuWords")->text().contains("x left; y up; z forward"));
+
+    // Readings in g, with the page's checkbox: the same solution.
+    std::vector<ImuSample> inG = drive(1.5);
+    for (auto& s : inG) s.linearAcceleration /= 9.81;
+    const QString gPath = at("imu-in-g.mcap");
+    writeBag(gPath.toStdString(), {}, inG);
+    SettingsDialog g(Config{}, Config{});
+    g.setRecording(gPath);
+    g.openPage("IMU");
+    g.findChild<QCheckBox*>("imuAccelerationInG")->setChecked(true);
+    g.findChild<QLineEdit*>("imuGravity")->setText("9.81");
+    auto* inGVisual = open(g);
+    QVERIFY(inGVisual);
+    QVERIFY(inGVisual->findChild<QLabel*>("imuVisualWords")->text().contains("x left; y up; z forward"));
+
+    // Nothing read: no crash, nothing to use.
+    ImuVisualDialog empty(ImuTrace{}, Mounting{});
+    auto* emptyPlot = empty.findChild<QWidget*>("imuPlot");
+    QTest::mouseClick(emptyPlot, Qt::LeftButton, {}, QPoint(50, 50));
+    empty.findChild<QPushButton*>("imuPlay")->click();
+    QTest::qWait(120);
+    QVERIFY(!empty.findChild<QPushButton*>("imuUse")->isEnabled());
 
     SettingsDialog calm(Config{}, Config{});  // never pulls away: nothing to use
     calm.setRecording(still);
