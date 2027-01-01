@@ -177,6 +177,9 @@ void MainWindow::makeMenu() {
   topic(help, "&Guidelines for the trajectory", "methodology#11-guidelines-for-the-trajectory");
   topic(help, "How Adjust works: method and &mathematics", "methodology");
   topic(help, "When something goes &wrong", "troubleshooting");
+  auto* errors = help->addAction("&Error log…", this, &MainWindow::showErrorLog);
+  errors->setObjectName("errorLog");
+  errors->setToolTip("Every error the viewer and the command line met, newest first");
   help->addSeparator();
   auto* web = help->addAction("Project page on the web");
   connect(web, &QAction::triggered, this, [] { QDesktopServices::openUrl(QUrl("https://github.com/band72/lio-sam-offline")); });

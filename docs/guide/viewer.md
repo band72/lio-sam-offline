@@ -229,6 +229,10 @@ measure. A `.las` or `.laz` file chosen elsewhere is recognized by its name. LAS
   which, such as "1 in 4 of 72,082,368". Points marked as noise or withheld are left out and counted.
 - A file of 72 million points (430 MB LAZ) took about half a minute to open.
 
+## Error log
+**Help → Error log…** lists every error the viewer and the command line met, newest first, with what was being done and
+which map or recording. **Export log…** saves it as CSV or a web page. See [the error log](troubleshooting.md#the-error-log).
+
 ## SLAM warnings
 **Tools → SLAM warnings** lists where the run that made the map had trouble. Those stretches of the path are orange.
 Double-click a warning to go there; **Export log…** saves the list as CSV or a web page.

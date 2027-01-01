@@ -130,6 +130,7 @@ MainWindow::MainWindow() {
   const QSize room = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableSize() : QSize(1200, 800);
   resize(QSize(1600, 1000).boundedTo(room - QSize(40, 80)));
 
+  connect(this, &MainWindow::failed, this, &MainWindow::logFailure);  // before anyone else hears of it
   view_ = new QVTKOpenGLNativeWidget(this);
   view_->setRenderWindow(scene_.window());
   scene_.attach(view_->interactor());
@@ -586,7 +587,7 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
   setBusy(what);
   // The watcher belongs to this window, so closing it mid-load simply drops the result.
   auto* watcher = new QFutureWatcher<Result>(this);
-  connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, done] {
+  connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, done, what] {
     const Result r = watcher->result();
     watcher->deleteLater();
     const bool ran = run_state_ != nullptr;
@@ -604,7 +605,9 @@ void MainWindow::inBackground(const QString& what, std::function<T()> work, std:
         redraw();
       }
       statusBar()->showMessage(r->error);
+      doing_ = what;
       emit failed(r->error);
+      doing_.clear();
       return;
     }
     done(std::move(*r->value));

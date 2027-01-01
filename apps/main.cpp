@@ -32,6 +32,7 @@
 #include "lio_sam_offline/seal.hpp"
 #include "../src/platform.hpp"
 #include "control_lines.hpp"
+#include "error_log.hpp"
 #include "localize.hpp"
 #include "../src/text_file.hpp"
 #include "board_report.hpp"
@@ -916,6 +917,12 @@ int main(int argc, char** argv) {
     std::fputs(kUsage, stderr);
     return 2;
   } catch (const std::exception& e) {
+    // The command, and the name of what it worked on: the log says what was being done, not where the files are.
+    ErrorEntry entry{"", "lio-sam-offline", "", e.what()};
+    if (argc > 1) entry.where += std::string(" ") + argv[1];
+    if (argc > 2 && argv[2][0] != '-')
+      entry.about = std::filesystem::path(std::string(argv[2]) + "/").parent_path().filename().string();
+    logError(entry);
     std::fprintf(stderr, "error: %s\n", e.what());
     return 1;
   }

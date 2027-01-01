@@ -83,6 +83,7 @@
 #include "settings_dialog.hpp"
 #include "export_dialog.hpp"
 #include "georeference_dialog.hpp"
+#include "error_log.hpp"
 #include "landmark_panel.hpp"
 #include "path_panel.hpp"
 #include "node_panel.hpp"
@@ -269,6 +270,7 @@ class ViewerTest : public QObject {
  private slots:
   void initTestCase() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, at("settings"));  // not those of whoever runs this
+    qputenv("LIO_SAM_ERROR_LOG", at("errors.csv").toUtf8());                         // nor their error log
     MapCloud c;
     for (int i = 0; i < 5; ++i) {
       pcl::PointXYZI p;
@@ -3375,6 +3377,45 @@ class ViewerTest : public QObject {
     QCOMPARE(result(other, [&] { other.undo(); }), QString());
     QVERIFY2(other.findChild<QLabel*>("unitSource")->text().startsWith("meters"),
              qPrintable(other.findChild<QLabel*>("unitSource")->text()));
+  }
+
+  void keepsEveryErrorInTheLog() {
+    const QString log = at("errors-here.csv");
+    QFile::remove(log);
+    qputenv("LIO_SAM_ERROR_LOG", log.toUtf8());
+    MainWindow w;
+    const QString folder = driftedFolder();
+    QCOMPARE(result(w, [&] { w.openMapAt(folder); }), QString());
+    std::ofstream(at("bad-survey.csv").toStdString()) << "A,1\n";
+    const QString first = result(w, [&] { w.importLandmarksFrom(at("bad-survey.csv")); });
+    QVERIFY(!first.isEmpty());
+    const QString second = result(w, [&] { w.openMapAt(at("no-such-map")); });  // in the background
+    QVERIFY(!second.isEmpty());
+    qputenv("LIO_SAM_ERROR_LOG", at("errors.csv").toUtf8());
+    const auto all = readErrorLog(log.toStdString());
+    QCOMPARE(int(all.size()), 2);
+    QCOMPARE(QString::fromStdString(all[0].message), first);
+    QCOMPARE(QString::fromStdString(all[0].where), QString("viewer"));
+    QCOMPARE(QString::fromStdString(all[0].about), QFileInfo(folder).fileName());
+    QCOMPARE(QString::fromStdString(all[1].message), second);
+    QCOMPARE(QString::fromStdString(all[1].where), QString("viewer: Opening no-such-map"));  // names, not paths
+
+    // Help, Error log: newest first, and exported.
+    qputenv("LIO_SAM_ERROR_LOG", log.toUtf8());
+    QString firstRow;
+    QTimer::singleShot(0, this, [&] {
+      auto* dialog = w.findChild<QDialog*>("errorLogDialog");
+      if (!dialog) return;
+      auto* table = dialog->findChild<QTableWidget*>("errorLogTable");
+      if (table && table->rowCount() == 2) firstRow = table->item(0, 3)->text();
+      dialog->close();
+    });
+    w.findChild<QAction*>("errorLog")->trigger();
+    QTRY_COMPARE(firstRow, second);
+    QCOMPARE(result(w, [&] { w.exportErrorLogTo(at("errors.html")); }), QString());
+    QFile html(at("errors.html"));
+    QVERIFY(html.open(QIODevice::ReadOnly) && html.readAll().contains("Error log"));
+    qputenv("LIO_SAM_ERROR_LOG", at("errors.csv").toUtf8());
   }
 
   void settingsMenuOpensEachPage() {

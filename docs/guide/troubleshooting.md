@@ -51,6 +51,11 @@
 - **"Viewer: skipped":** install `qtbase5-dev` and `libvtk9-qt-dev`, then build again.
 - **The build stops or the computer hangs:** too little memory. Use `-j2`.
 
+## The error log
+Every error the viewer showed, and every error that ended a command, is kept in `~/.local/state/lio-sam-offline/errors.csv`
+with the time, what was being done, and which map or recording. **Help → Error log…** lists them, newest first;
+**Export log…** saves them as CSV or a web page. The last 2000 are kept. `LIO_SAM_ERROR_LOG` names another file.
+
 ## Still stuck?
-[Open an issue](https://github.com/band72/lio-sam-offline/issues) with the full message, the lidar and IMU models, and what
-`lio-sam-offline info` prints.
+[Open an issue](https://github.com/band72/lio-sam-offline/issues) with the full message, the exported error log, the
+lidar and IMU models, and what `lio-sam-offline info` prints.
