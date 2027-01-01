@@ -338,6 +338,20 @@ TEST(CertifyingCloudReview, FilesThatDisagreeAreNotAveragedIntoAPass) {
   EXPECT_NE(r.report.find("files disagree"), std::string::npos);
 }
 
+TEST(CertifyingCloudReview, SaysADisagreementInFeet) {
+  auto high = field(), low = field();
+  for (auto& p : high) p.z += 0.1;
+  for (auto& p : low) p.z -= 0.1;
+  auto surveyed = grid();
+  for (auto& l : surveyed) *l.surveyed *= 1200.0 / 3937;
+  const auto r = run({{"v1.las", las_file::las(high, kFeet)},
+                      {"v2.las", las_file::las(low, kFeet)},
+                      {"check.csv", csv(surveyed, 1200.0 / 3937)}},
+                     "height_unit: us_survey_foot\n");
+  EXPECT_NE(r.report.find("by more than 0.16 US ft"), std::string::npos) << r.report;
+  EXPECT_NE(r.report.find("0.20 US ft)"), std::string::npos) << r.report;
+}
+
 TEST(CertifyingCloudReview, NeitherTreesNorRoofsAreTheGround) {
   // Classified: no ground return within 1 m of the point, and leaves that are not classified lower down than a roof.
   auto cloud = field();

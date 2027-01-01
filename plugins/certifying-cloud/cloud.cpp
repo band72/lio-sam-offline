@@ -384,7 +384,10 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
         }
       if (found > 1 && high - low > kAgree && !outside(l)) {
         char text[64];
-        std::snprintf(text, sizeof text, " (%.0f cm)", 100 * (high - low));
+        if (inFeet(out.map))
+          std::snprintf(text, sizeof text, " (%.2f US ft)", (high - low) * 3937 / 1200);
+        else
+          std::snprintf(text, sizeof text, " (%.0f cm)", 100 * (high - low));
         append(disagree, l.name + text);
         out.why.emplace_back(l.name, "the files disagree about the ground here");
         height.reset();
@@ -418,8 +421,9 @@ CloudMeasure measureCloud(const std::vector<std::string>& files, const std::vect
          true,
          false});
   if (!disagree.empty())
-    out.blocks.push_back({{"The files disagree about the ground by more than 5 cm, so it was not measured there.", disagree,
-                           "Submit one cloud, or find why its parts do not fit together."},
+    out.blocks.push_back({{std::string("The files disagree about the ground by more than ") +
+                               (inFeet(out.map) ? "0.16 US ft" : "5 cm") + ", so it was not measured there.",
+                           disagree, "Submit one cloud, or find why its parts do not fit together."},
                           false,
                           true});
   if (!unstated.empty())

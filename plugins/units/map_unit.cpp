@@ -5,21 +5,19 @@
 #include <stdexcept>
 
 namespace lio_sam_offline {
-namespace {
-
 bool hasControl(const Map& map) {
   return std::any_of(map.landmarks.begin(), map.landmarks.end(), [](const Landmark& l) { return l.surveyed.has_value(); });
 }
-
-}  // namespace
 
 Units unitsOfSystem(int epsg) { return unitOf(Units::System, epsg).meters == 1 ? Units::Meters : Units::UsSurveyFeet; }
 
 Units unitsAfterControl(Units stated, int epsg) { return stated == Units::System ? unitsOfSystem(epsg) : stated; }
 
 Units unitsAfterSystem(const Map& map, int epsg) {
-  return hasControl(map) ? unitsAfterControl(map.units, map.epsg ? map.epsg : epsg) : unitsOfSystem(epsg);
+  return hasControl(map) ? unitsAfterControl(map.units, map.epsg) : unitsOfSystem(epsg);  // their numbers were read so
 }
+
+Units unitsToRead(const Map& map, int epsg) { return epsg != 0 && epsg != map.epsg ? Units::System : map.units; }
 
 UnitSource unitSourceOf(const Map& map) {
   if (map.las) return UnitSource::LasFile;

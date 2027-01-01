@@ -62,7 +62,8 @@ lio-sam-viewer [MAP]
 
 - `BAG` is a `.mcap`, `.db3` or `.bag` file, or a folder with one [recording](recordings.md), which may be split into parts.
 - `MODEL` is a name from `sensors`, such as `livox/mid360`.
-- `UNITS` is `meters`, `us-survey-feet` or `system`, for [what comes out](georeference.md#units). Kept in the map folder.
+- `UNITS` is `meters`, `us-survey-feet` or `system`: the unit of the files read, or of a written trajectory. A map's own unit
+  [comes from its source](georeference.md#units) and is kept in the map folder.
 - Commands that change a map, `export`, `report` and `seal` also take `--by NAME` and `--reason TEXT`, for the [audit trail](audit.md).
 - `export`, `report` and `seal` add a step to the audit trail in the map folder. If they cannot, they say so and still write the file.
 - `--close-outline yes` with `export` draws a line from the end of the path [back to its start](trajectory.md#formats), in `.dxf`, `.kml`
@@ -104,6 +105,8 @@ Each step writes a new folder or file and leaves its input as it was.
 - `compare --fit yes` compares only the shapes, also if both are in the same place.
 - `--units` says what unit the input files are in. It never converts a map: if it differs from the map's unit, the command stops
   and says why. For `convert`, and for exporting a path file, it is the unit written. See [Units](georeference.md#units).
+- With `--control` and no `--units`, the file is read in the map's unit, or in that of the `--epsg` system if that is not the
+  map's system.
 - `process` and `rebuild` make maps in meters, as recordings are.
 - `convert --epsg` says which system the file is in; for files with latitudes and longitudes, which one you want.
 

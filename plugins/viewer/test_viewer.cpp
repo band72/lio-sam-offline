@@ -3279,6 +3279,35 @@ class ViewerTest : public QObject {
     QVERIFY(other.findChild<QTableWidget*>("landmarkTable")->item(0, 4)->text().startsWith("775000.000"));
     QCOMPARE(result(other, [&] { other.undo(); }), QString());
     QCOMPARE(other.map().epsg, 0);
+    QVERIFY(other.findChild<QLabel*>("unitSource")->text().startsWith("meters"));
+  }
+  void aSystemOrAMoveKeepsToItsUnit() {
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(driftedFolder()); }), QString());
+    QCOMPARE(result(w, [&] { w.nameSystem(2249); }), QString());
+    QVERIFY(w.map().units == Units::UsSurveyFeet);
+    QVERIFY(w.findChild<QLabel*>("unitSource")->text().startsWith("US survey feet, from the coordinate system"));
+    QCOMPARE(result(w, [&] { w.moveNode(50, {1, 0, 0}); }), QString());
+    const QString note = QString::fromStdString(w.trail().steps().back().reason + w.trail().steps().back().details);
+    QVERIFY2(note.contains("3.2808") && note.contains("US ft") && !note.contains(" m,"), qPrintable(note));
+
+    // Another system in the import dialog starts again from that system's unit.
+    SystemDialog dialog("Surveyed coordinates", "", 32619, Units::Meters, {}, "Not stated");
+    dialog.unitsFollowSystem(32619, Units::Meters);
+    auto* list = dialog.findChild<QComboBox*>("system");
+    list->setCurrentIndex(list->findText("2249", Qt::MatchContains));
+    QCOMPARE(dialog.epsg(), 2249);
+    QVERIFY(dialog.units() == Units::System);
+    list->setCurrentIndex(list->findText("32619", Qt::MatchContains));
+    QVERIFY(dialog.units() == Units::Meters);
+
+    // Undo of control that changed only the unit says so.
+    MainWindow other;
+    QCOMPARE(result(other, [&] { other.openMapAt(driftedFolder()); }), QString());
+    giveFeetControl(other);
+    QCOMPARE(result(other, [&] { other.undo(); }), QString());
+    QVERIFY2(other.findChild<QLabel*>("unitSource")->text().startsWith("meters"),
+             qPrintable(other.findChild<QLabel*>("unitSource")->text()));
   }
 
   void settingsMenuOpensEachPage() {

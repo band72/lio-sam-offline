@@ -845,7 +845,7 @@ void MainWindow::runMapping() {
                                      .arg(seconds, 0, 'f', 0)
                                      .arg(state->loops.load())
                                      .arg(carried ? " Landmarks kept: Adjust map uses them again." : "")
-                                     .arg(state->forced.how ? " " + QString::fromStdString(describe(state->forced)) : "")
+                                     .arg(state->forced.how ? " " + QString::fromStdString(describe(state->forced, unit())) : "")
                                      .arg(text.isEmpty() ? "" : " " + text));
       });
 }
@@ -1028,8 +1028,10 @@ void MainWindow::nameSystem(int epsg) {
     emit failed(e.what());
     return;
   }
+  if (!map_.las) map_.units = base_.units = unitsAfterSystem(map_, epsg);
   map_.epsg = epsg;
   unsaved_ = true;
+  followUnit();
   note("system", "The coordinates of the control points are in EPSG:" + QString::number(epsg) + ". Nothing moved", {}, false);
   showMap(false);
   updateControls();
@@ -1654,7 +1656,10 @@ void MainWindow::undo() {
   record(trail_, {"undo", "", "", operatorName().toStdString(), {}, {s.steps + 1}}, &gone, &map_);
   trailChanged();
   reasons_->ask(reasons_->isHidden() ? std::vector<std::size_t>{} : withoutReason(trail_));
-  moved ? showMap(elsewhere) : showLandmarks();
+  if (moved)
+    showMap(elsewhere);
+  else
+    showLandmarks(), showInfo();  // the unit may be another again
   updateControls();
   redraw();
   statusBar()->showMessage("Undone");
@@ -2566,6 +2571,8 @@ void MainWindow::chooseLandmarkImport() {
                       "Which coordinate system and units are the numbers in this file in? If you choose the wrong units, the map "
                       "cannot be adjusted to them.",
                       map_.epsg, map_.units, place(), "Not stated", this);
+  // Control keeps the unit it had; for anything else, and for another system, the system says the unit.
+  dialog.unitsFollowSystem(map_.epsg, unitSourceOf(map_) == UnitSource::Control ? map_.units : Units::System);
   if (dialog.exec() != QDialog::Accepted) return;
   importLandmarksFrom(path, dialog.epsg(), dialog.units());
 }

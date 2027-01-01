@@ -11,6 +11,7 @@
 #include "las_read.hpp"
 #include "lio_sam_offline/adjustment.hpp"
 #include "lio_sam_offline/audit.hpp"
+#include "lio_sam_offline/map_optimization.hpp"
 #include "lio_sam_offline/rebuild.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "map_unit.hpp"
@@ -81,6 +82,16 @@ TEST(Units, ASystemGivenLaterKeepsTheControlUnit) {
   EXPECT_EQ(unitsAfterSystem(Map{}, 32619), Units::Meters);
 }
 
+TEST(Units, AnotherSystemSaysItsOwnUnit) {
+  Map map = surveyed(Units::Meters);
+  map.epsg = 32619;
+  EXPECT_EQ(unitsToRead(map, 2249), Units::System);
+  EXPECT_EQ(unitsToRead(map, 32619), Units::Meters);
+  EXPECT_EQ(unitsToRead(map, 0), Units::Meters);
+  Map unnamed = surveyed(Units::System);
+  EXPECT_EQ(unitsAfterSystem(unnamed, 2249), Units::Meters);  // its numbers were read as meters
+}
+
 TEST(Units, WritesALength) {
   EXPECT_EQ(lengthText(0.5, unitOf(Units::UsSurveyFeet, 0), 3), "1.640 US ft");
   EXPECT_EQ(lengthText(0.5, unitOf(Units::Meters, 0), 2), "0.50 m");
@@ -127,6 +138,75 @@ TEST(UnitsCommandLine, StatesInputUnitsAndNeverConvertsAMap) {
   std::filesystem::remove_all(dir);
 }
 
+TEST(UnitsCommandLine, KeepsEachNumberInItsOwnUnit) {
+  const auto dir = std::filesystem::temp_directory_path() / "lio_units_cli2";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const auto at = [&](const char* name) { return "\"" + (dir / name).string() + "\""; };
+  Map map;
+  map.cloud.reset(new MapCloud);
+  map.cloud->push_back({});
+  map.trajectory.resize(2);
+  map.trajectory[1].position = {30, 0, 0}, map.trajectory[1].time = 1;
+  map.sizes = {{1, 0}, {0, 0}};
+  map.landmarks = {{"F1", {{0, {0, 0, 0}}}, {}}, {"F2", {{1, {0, 0, 0}}}, {}}};
+  // Placed in a meter system, by control that was in meters.
+  map.units = Units::Meters, map.epsg = 32619, map.origin = Eigen::Vector3d(500000, 4600000, 0);
+  saveMap(map, (dir / "map").string());
+  // 30 m apart, in feet.
+  std::ofstream(dir / "feet.csv") << "F1,775000,2960000,30\nF2,775098.425,2960000,30\n";
+  std::string said;
+
+  Map result;
+  EXPECT_EQ(run("localize " + at("map") + " --control " + at("feet.csv") + " --epsg 2249 --out " + at("l"), said), 0) << said;
+  if (std::filesystem::exists(dir / "l")) {
+    result = openMap((dir / "l").string());
+    EXPECT_EQ(result.units, Units::UsSurveyFeet);
+    EXPECT_NEAR((result.trajectory[1].position - result.trajectory[0].position).norm(), 30, 0.01);
+  }
+
+  map.origin.reset(), map.epsg = 0;
+  saveMap(map, (dir / "local").string());
+  EXPECT_EQ(run("adjust " + at("local") + " --control " + at("feet.csv") + " --epsg 2249 --out " + at("a"), said), 0) << said;
+  result = openMap((dir / "a").string());
+  EXPECT_EQ(result.units, Units::UsSurveyFeet);
+  EXPECT_NEAR((result.trajectory[1].position - result.trajectory[0].position).norm(), 30, 0.05);
+
+  // A map folder is not converted by way of a path file.
+  EXPECT_NE(run("export " + at("map") + " --out " + at("p.csv") + " --units us-survey-feet", said), 0);
+  EXPECT_NE(said.find("is not converted"), std::string::npos) << said;
+
+  // --units says what the reference file is in: this one lies on the path only when read as feet.
+  Map meters = map;
+  meters.trajectory.resize(3);
+  meters.trajectory[1].position = {30, 0, 0};
+  meters.trajectory[2].position = {60, 0, 0}, meters.trajectory[2].time = 2;
+  meters.sizes.push_back({0, 0});
+  saveMap(meters, (dir / "plain").string());
+  std::ofstream(dir / "ref.csv") << "time,x,y,z\n0,0,0,0\n1,98.425,0,0\n2,196.85,0,0\n";
+  const std::string unix = " --clock unix";
+  EXPECT_EQ(
+      run("report " + at("plain") + " --out " + at("r.html") + " --reference " + at("ref.csv") + unix + " --units us-survey-feet",
+          said),
+      0)
+      << said;
+  std::stringstream page;
+  page << std::ifstream(dir / "r.html").rdbuf();
+  EXPECT_EQ(page.str().find("68.4"), std::string::npos);
+
+  // The trail of a damaged map can still be written out.
+  std::filesystem::remove(dir / "map" / "GlobalMap.pcd");
+  run("audit " + at("map") + " --out " + at("trail.html"), said);
+  EXPECT_TRUE(std::filesystem::exists(dir / "trail.html")) << said;
+
+  // Naming the system of a placed map gives it that system's unit.
+  Map nameless = meters;
+  nameless.units = Units::System, nameless.origin = Eigen::Vector3d(775000, 2960000, 0);
+  saveMap(nameless, (dir / "nameless").string());
+  EXPECT_EQ(run("export " + at("nameless") + " --out " + at("n.ply") + " --epsg 2249 --units us-survey-feet", said), 0) << said;
+  std::filesystem::remove_all(dir);
+}
+
 namespace {
 
 // A length written in meters, or meters spoken of. Class names are in centimeters and do not match.
@@ -168,4 +248,28 @@ TEST(Units, FeetReportsSayNoMeters) {
   record(trail, {"edit", "Moved", "", "", {}, {}});
   const std::string page = auditReport(trail, "m", {}, true, feet);
   EXPECT_FALSE(saysMeters(page)) << page;
+}
+
+TEST(Units, FeetSurveyReportStatesTheMethodInFeet) {
+  Map map;
+  map.units = Units::UsSurveyFeet;
+  map.cloud.reset(new MapCloud);
+  map.cloud->push_back({});
+  map.trajectory.resize(2);
+  map.trajectory[1].position = {30, 0, 0}, map.trajectory[1].time = 1;
+  map.sizes = {{1, 0}, {0, 0}};
+  map.origin = Eigen::Vector3d(775000, 2960000, 0);
+  map.landmarks = {{"A", {{0, {0, 0, 0}}}, {}}, {"B", {{1, {0, 0, 0}}}, {}}};
+  map.landmarks[0].surveyed = *map.origin, map.landmarks[1].surveyed = *map.origin + Eigen::Vector3d(30, 0, 0);
+  map.landmarks[0].used = map.landmarks[1].used = true;
+  const std::string page = surveyReport(map, {});
+  ASSERT_NE(page.find("Method of adjustment"), std::string::npos);
+  EXPECT_EQ(page.find("meters"), std::string::npos) << page.substr(page.find("meters") - 150, 250);
+  EXPECT_NE(page.find("0.3048 × step in US ft"), std::string::npos);
+}
+
+TEST(Units, AForcedClosureSaysTheMapsUnit) {
+  const ForcedClosure closed{ForcedClosure::ClearMatch, 1};
+  EXPECT_NE(describe(closed).find("1.00 m"), std::string::npos) << describe(closed);
+  EXPECT_NE(describe(closed, unitOf(Units::UsSurveyFeet, 0)).find("3.28 US ft"), std::string::npos);
 }

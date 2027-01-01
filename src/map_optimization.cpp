@@ -642,9 +642,9 @@ Misclosure MapOptimization::misclosure() const { return impl_->misclosure(); }
 void MapOptimization::distribute(const Eigen::Vector3d& misclosure) { impl_->distribute(misclosure); }
 ForcedClosure MapOptimization::forceClosure() { return impl_->forceClosure(); }
 
-std::string describe(const ForcedClosure& c) {
+std::string describe(const ForcedClosure& c, const LengthUnit& unit) {
   char moved[80];
-  std::snprintf(moved, sizeof moved, " The end moved %.2f m.", c.moved);
+  std::snprintf(moved, sizeof moved, " The end moved %.2f %s.", c.moved / unit.meters, unit.label);
   switch (c.how) {
     case ForcedClosure::NotAsked: return "";
     case ForcedClosure::TooShort: return "Closure not forced: the recording is too short.";

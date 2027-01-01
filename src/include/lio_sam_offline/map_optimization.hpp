@@ -53,7 +53,7 @@ struct ForcedClosure {
   enum How { NotAsked, TooShort, AlreadyClosed, ClearMatch, WeakMatch, PositionOnly } how = NotAsked;
   double moved = 0;  // meters the end of the path moved
 };
-std::string describe(const ForcedClosure& closure);  // one sentence; empty if not asked
+std::string describe(const ForcedClosure& closure, const LengthUnit& unit = {1, "m", "meters"});  // empty if not asked
 
 // Matches each scan to the map built so far and extends the map with keyframes.
 class MapOptimization {

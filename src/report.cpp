@@ -318,13 +318,19 @@ std::string methodSection(const Map& map) {
   const auto row = [&](const std::string& what, const std::string& formula, const std::string& sigma) {
     out += "<tr><th>" + what + "</th><td>" + formula + "</td><td>" + sigma + "</td></tr>\n";
   };
+  const LengthUnit unit = unitOf(map.units, map.epsg);
+  const bool metric = unit.meters == 1;
+  const std::string name = metric ? "meters" : unit.label;
+  const auto each = [&](double meters) { return format("σ = %.3f %s on each axis", meters / unit.meters, name.c_str()); };
+  // The weights are made from the step in meters, whatever the map is shown in.
+  const std::string step = metric ? "step in meters" : format("%.4f × step in %s", unit.meters, unit.label);
   row("Steps of the path", "Log(<b>Z</b><sub>k</sub><sup>−1</sup> <b>T</b><sub>k−1</sub><sup>−1</sup> <b>T</b><sub>k</sub>)",
-      format("σ = %.3f meters · √s and %.3f radians · √s, with s = step in meters + turn in radians + %.2f", trust::kStepMeters,
-             trust::kStepRadians, trust::kStepLeast));
+      format("σ = %.3f %s · √s and %.3f radians · √s, with s = %s + turn in radians + %.2f", trust::kStepMeters / unit.meters,
+             name.c_str(), trust::kStepRadians, step.c_str(), trust::kStepLeast));
   row("Landmarks seen by a scan", "<b>T</b><sub>k</sub><sup>−1</sup> <b>l</b><sub>i</sub> − <b>m</b><sub>ik</sub>",
-      format("σ = %.3f meters on each axis", trust::kSightingMeters));
+      each(trust::kSightingMeters));
   row("Surveyed control", "<b>l</b><sub>i</sub> − <b>p</b><sub>i</sub>, only the parts ticked: E and N, H, or all",
-      format("σ = %.3f meters on each axis", trust::kSurveyMeters));
+      each(trust::kSurveyMeters));
   row("Level of the first keyframe", "roll and pitch as mapped", format("σ = %.3f radians", trust::kLevelRadians));
   out +=
       "</table>\n<p><b>Z</b><sub>k</sub> is the step between two keyframes as mapped from lidar and IMU, <b>m</b><sub>ik</sub> where "

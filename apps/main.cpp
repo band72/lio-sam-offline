@@ -101,7 +101,7 @@ constexpr const char* kLocalizeHelp =
     "  --scale yes           also solve for a horizontal scale; takes 3 points with x and y, without it 2\n"
     "  --again yes           localize a map that already has been\n"
     "  --epsg CODE           the system of the --control points, if it is a named one other than the map's\n"
-    "  --units UNITS         of the input files: meters, us-survey-feet or system. A map is not converted\n"
+    "  --units UNITS         of the --control file: meters, us-survey-feet or system. --source is in the map's unit\n"
     "  --by NAME, --reason TEXT   for the audit trail\n";
 
 volatile std::sig_atomic_t interrupted = 0;
@@ -271,7 +271,8 @@ Map openWithControl(const std::string& path, const Options& options) {
   if (control.empty()) checkUnits(options, map);
   if (!control.empty()) {
     const Map before = map;
-    importControl(map, control, epsgOf(options), options.count("--units") ? statedUnits(options) : map.units);
+    importControl(map, control, epsgOf(options),
+                  options.count("--units") ? statedUnits(options) : unitsToRead(map, epsgOf(options)));
     record(map.audit, noteOf(options, "landmarks", describeLandmarkChange(before, map), fingerprint(control)));
   } else if (options.count("--epsg"))
     throw std::runtime_error("--epsg says which system the --control points are in; without them, use export or georeference");
@@ -325,7 +326,7 @@ int localizeMap(const std::string& path, const Options& options) {
   o.scale = options.count("--scale") > 0, o.again = options.count("--again") > 0, o.epsg = epsgOf(options);
   // The source points are in the map's coordinates. The targets are the survey's, and their unit becomes the map's.
   const double inMap = unitOf(map.units, map.epsg).meters;
-  const Units stated = options.count("--units") ? statedUnits(options) : map.units;
+  const Units stated = options.count("--units") ? statedUnits(options) : unitsToRead(map, o.epsg);
   const double meters = unitOf(stated, o.epsg ? o.epsg : map.epsg).meters;
   std::vector<AuditFile> files = fingerprint(control);
   if (!source.empty()) {  // in the map's own coordinates, so in its own unit
@@ -460,7 +461,7 @@ double offsetOf(const Map& map, const Track& reference, const Options& options) 
 
 int report(const std::string& path, const Options& options) {
   Map map = openMap(path);
-  checkUnits(options, map);
+  if (!options.count("--reference")) checkUnits(options, map);  // with one, --units says what that file is in
   ReportDetails d;
   d.project = get(options, "--project"), d.client = get(options, "--client"), d.surveyor = get(options, "--surveyor"),
   d.notes = get(options, "--notes");
@@ -471,10 +472,8 @@ int report(const std::string& path, const Options& options) {
   if (!bag.empty()) d.recording = nameOf(bag);
   if (!bag.empty()) d.gps = compareWithGps(map, readFixes(bag, options), antennaOf(options));
   if (const std::string other = get(options, "--reference"); !other.empty()) {
-    Options its = options;
-    its.erase("--units");  // of the report; the file's are those of its coordinate system
-    const Track track = readReference(other, its);
-    d.comparison = compare(map, referenceFor(map, track, {offsetOf(map, track, its), 5}), {antennaOf(options), false});
+    const Track track = readReference(other, options);
+    d.comparison = compare(map, referenceFor(map, track, {offsetOf(map, track, options), 5}), {antennaOf(options), false});
     d.reference = nameOf(other), d.referenceSystem = convertedFrom(track, map);
   }
   if (const std::string text = get(options, "--survey-accuracy"); !text.empty()) {
@@ -608,10 +607,6 @@ int exportTo(const std::string& path, const Options& options) {
   if (control && (closed || options.count("--positions")))
     throw std::runtime_error("--control-lines draws the keyframes; leave out --positions and --close-outline");
   Map map = track ? openPath(path) : openMap(path);
-  if (track && options.count("--units"))
-    map.units = statedUnits(options);  // a path file has no map: this is what to write
-  else
-    checkUnits(options, map);
   if (const int epsg = epsgOf(options)) {
     if (!map.origin)
       throw std::runtime_error(
@@ -619,8 +614,13 @@ int exportTo(const std::string& path, const Options& options) {
     if (map.epsg != 0 && map.epsg != epsg)
       throw std::runtime_error("this map is in EPSG:" + std::to_string(map.epsg) +
                                "; to change that, use georeference with the other code");
+    if (map.epsg == 0) map.units = unitsAfterSystem(map, epsg);
     map.epsg = epsg;
   }
+  if (track && !std::filesystem::is_directory(path) && options.count("--units"))
+    map.units = statedUnits(options);  // a path file has no map: this is what to write
+  else
+    checkUnits(options, map);
   if (control) {
     const ControlLines n = writeControlLines(map, out);
     std::printf("%zu lead lines, %zu differences, %zu loop closures: %s\n", n.leads, n.differences, n.loops, out.c_str());
@@ -692,9 +692,14 @@ int audit(const std::string& path, const Options& options) {
                                : "something is wrong with this trail or map",
               trail.fingerprint().c_str());
   if (options.count("--out")) {
-    const Map map = openMap(path);
+    LengthUnit unit = unitOf(Units::Meters, 0);
+    try {
+      const Map map = openMap(path);
+      unit = unitOf(map.units, map.epsg);
+    } catch (const std::exception&) {  // a damaged map is when its trail matters most: the problems above say what is wrong
+    }
     exportTrail(trail, std::filesystem::path(path + "/").parent_path().filename().string(), problems, true, get(options, "--out"),
-                unitOf(map.units, map.epsg));
+                unit);
   }
   return problems.empty() ? 0 : 3;
 }

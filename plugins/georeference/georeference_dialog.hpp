@@ -18,6 +18,8 @@ class SystemDialog : public QDialog {
   int epsg() const { return picker_->epsg().value_or(0); }
   Units units() const { return units_->units(); }
   void hideUnits();  // where no file is read, there is nothing to state
+  // `units` for the system `epsg`; with another system chosen, that system's own.
+  void unitsFollowSystem(int epsg, Units units);
 
  protected:
   QFormLayout* form_;  // the buttons are its last row

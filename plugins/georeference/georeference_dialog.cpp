@@ -27,6 +27,13 @@ SystemDialog::SystemDialog(const QString& title, const QString& about, int epsg,
           [this, ok = buttons->button(QDialogButtonBox::Ok)] { ok->setEnabled(picker_->epsg().has_value()); });
 }
 
+void SystemDialog::unitsFollowSystem(int epsg, Units units) {
+  units_->setUnits(units);
+  connect(picker_, &SystemPicker::changed, this, [this, epsg, units] {
+    if (const auto chosen = picker_->epsg()) units_->setUnits(*chosen == epsg ? units : Units::System);
+  });
+}
+
 void SystemDialog::hideUnits() {
   units_->hide();
   form_->labelForField(units_)->hide();

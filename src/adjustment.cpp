@@ -121,6 +121,9 @@ gtsam::Pose3 levelFit(const std::vector<Vector3d>& from, const std::vector<Vecto
   return {turn, shift};
 }
 
+// kMinimumSpread, as it is said in the map's unit.
+const char* oneMeterIn(const Map& map) { return unitOf(map.units, map.epsg).meters == 1 ? "1 m" : "3.3 US ft"; }
+
 double spread(const std::vector<Vector3d>& points) {
   double widest = 0;
   for (const auto& p : points)
@@ -210,7 +213,7 @@ Solution solveHere(const Map& map, const Sighting* about, const Known& known, bo
     if (!l.check && (l.seen.size() >= 2 || (bySurvey && l.surveyed && !l.seen.empty()))) used.push_back(&l);
   if (used.empty() && known.positions.empty())
     throw std::runtime_error(
-        flat.size() >= 2 ? "the surveyed landmarks must be more than 1 m apart horizontally"
+        flat.size() >= 2 ? std::string("the surveyed landmarks must be more than ") + oneMeterIn(map) + " apart horizontally"
         : surveyed.size() > flat.size() && surveyed.size() >= 2
             ? "heights alone do not say where the map is: let at least two landmarks correct it horizontally "
               "(H) too"
@@ -505,8 +508,9 @@ WholeMove moveToControl(const Map& map) {
   out.turned = flat.size() >= 2 && spread(flat) > kMinimumSpread;
   if (!map.origin && !out.turned)
     throw std::runtime_error(
-        "the map is not in survey coordinates yet, so moving it takes at least two control points that correct it horizontally (H) "
-        "and are more than 1 m apart");
+        std::string("the map is not in survey coordinates yet, so moving it takes at least two control points that correct it "
+                    "horizontally (H) and are more than ") +
+        oneMeterIn(map) + " apart");
 
   const auto fitTo = [&](const Vector3d& origin) {
     std::vector<Vector3d> targets = to;

@@ -40,7 +40,7 @@ lio-sam-offline localize MAP --out FOLDER --control POINTS.csv [--scale yes]
 
 `MAP` stays as it is, and the localized map is written to `FOLDER`. A point that is not placed as a landmark can be given by its
 coordinates in the map as it is: `--source NOW.csv`, with lines `name,x,y,z`. `--epsg` says which system the targets are in, if it
-is a named one other than the map's; `--units` the unit of the files. See `lio-sam-offline localize --help`.
+is a named one other than the map's; `--units` the unit of the target file, which becomes the map's; `--source` is in the map's unit. See `lio-sam-offline localize --help`.
 
 ## A LAS or LAZ file
 A point cloud from any maker can be localized, in the viewer or on the command line. The original is left as it is.
