@@ -131,6 +131,7 @@ void MainWindow::makeMenu() {
   press(tools, named("adjust"), "Adjust map");
   press(tools, named("moveWhole"), "Best fit map");
   tools->addAction(localize_);
+  tools->addAction(localizeLas_);
   tools->addAction(georeference_);
   tools->addSeparator();
   press(tools, named("useGps"), "Compare with the bag's GPS");

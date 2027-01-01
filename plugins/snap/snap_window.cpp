@@ -96,7 +96,16 @@ std::optional<Snap> MainWindow::snap3At(int x, int y) const {
 }
 
 void MainWindow::placeHover(int x, int y) {
-  if (!landmarks_->placing() || busy_) return;
+  if (busy_) return;
+  if (pickingLasPoint()) {
+    const auto at = snapping() ? snap3At(x, y) : std::nullopt;
+    const bool object = at && at->kind != SnapKind::Point;
+    if (!object && snapMarker_->label().empty()) return;
+    snapMarker_->show(object ? std::optional(Snap{at->at, at->kind, {}, scene_.isFlat() ? 0 : at->height}) : std::nullopt);
+    redraw();
+    return;
+  }
+  if (!landmarks_->placing()) return;
   const auto object = objectAt(x, y);
   if (!object && snapMarker_->label().empty()) return;
   snapMarker_->show(object ? std::optional(Snap{object->at.head<2>(), object->kind, {}, scene_.isFlat() ? 0 : object->at.z()})

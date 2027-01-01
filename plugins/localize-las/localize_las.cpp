@@ -55,31 +55,6 @@ LasLocalizeOptions checked(const std::string& in, const std::string& out, const 
   return options;
 }
 
-// The points of both files, matched by name, in meters.
-std::vector<LocalizePoint> pointsOf(const std::string& source, const std::string& target, const LasFrame& frame,
-                                    std::vector<std::string>& notes) {
-  const auto read = [&](const std::string& path) {
-    auto out = readLandmarks(path, frame.horizontal);
-    for (auto& l : out)
-      if (l.surveyed) l.surveyed->z() *= frame.vertical / frame.horizontal;
-    return out;
-  };
-  const std::vector<Landmark> now = read(source);
-  std::vector<LocalizePoint> points;
-  for (const Landmark& t : read(target)) {
-    if (!t.surveyed) continue;
-    const auto s = std::find_if(now.begin(), now.end(), [&](const Landmark& o) { return o.name == t.name && o.surveyed; });
-    if (s == now.end()) {
-      notes.push_back(t.name + " has no place in " + fs::path(source).filename().string() + ", so it was left out");
-      continue;
-    }
-    const bool horizontal = t.check || correctsHorizontal(t);
-    const bool height = (t.check ? t.hasHeight : correctsHeight(t)) && s->hasHeight;
-    if (horizontal || height) points.push_back({t.name, *s->surveyed, *t.surveyed, horizontal, height, t.check});
-  }
-  return points;
-}
-
 // Reads `in` and writes all of it to `out` with its points moved. With `newSystem`, the coordinate system records are left
 // out and `wkt`, if not empty, put in their place.
 std::uint64_t rewrite(const std::string& in, std::ofstream& out, const LasFrame& frame, const LocalizeSolution& solution,
@@ -212,16 +187,46 @@ std::uint64_t rewrite(const std::string& in, std::ofstream& out, const LasFrame&
 
 }  // namespace
 
+LengthUnit lasUnit(const LasFrame& frame) {
+  return std::abs(frame.horizontal - kUsFoot) < 1e-10 ? LengthUnit{kUsFoot, "US ft", "US survey feet"}
+                                                      : LengthUnit{1, "m", "meters"};
+}
+
+std::vector<Landmark> readLasPoints(const std::string& path, const LasFrame& frame) {
+  auto out = readLandmarks(path, frame.horizontal);
+  for (auto& l : out)
+    if (l.surveyed) l.surveyed->z() *= frame.vertical / frame.horizontal;
+  return out;
+}
+
+std::vector<LocalizePoint> lasPoints(const std::vector<Landmark>& now, const std::vector<Landmark>& targets,
+                                     const std::string& from, std::vector<std::string>& notes) {
+  std::vector<LocalizePoint> points;
+  for (const Landmark& t : targets) {
+    if (!t.surveyed) continue;
+    const auto s = std::find_if(now.begin(), now.end(), [&](const Landmark& o) { return o.name == t.name && o.surveyed; });
+    if (s == now.end()) {
+      notes.push_back(t.name + " has no place in " + from + ", so it was left out");
+      continue;
+    }
+    const bool horizontal = t.check || correctsHorizontal(t);
+    const bool height = (t.check ? t.hasHeight : correctsHeight(t)) && s->hasHeight;
+    if (horizontal || height) points.push_back({t.name, *s->surveyed, *t.surveyed, horizontal, height, t.check});
+  }
+  return points;
+}
+
 LasLocalized localizeLas(const std::string& in, const std::string& source, const std::string& target, const std::string& out,
                          const LasLocalizeOptions& options) {
   checked(in, out, options);
   const LasFrame frame = lasFrame(in);  // also checks the file, and refuses longitude and latitude
-  const bool feet = std::abs(frame.horizontal - kUsFoot) < 1e-10;
-  const LengthUnit unit = feet ? LengthUnit{kUsFoot, "US ft", "US survey feet"} : LengthUnit{1, "m", "meters"};
+  const LengthUnit unit = lasUnit(frame);
+  const bool feet = unit.meters != 1;
 
   std::vector<std::string> leftOut;
   LocalizePlan plan;
-  const std::vector<LocalizePoint> points = pointsOf(source, target, frame, leftOut);
+  const std::vector<LocalizePoint> points =
+      lasPoints(readLasPoints(source, frame), readLasPoints(target, frame), fs::path(source).filename().string(), leftOut);
   plan.solution = solveLocalization(points, options.scale, unit);
   auto& notes = plan.solution.notes;
   notes.insert(notes.end(), leftOut.begin(), leftOut.end());

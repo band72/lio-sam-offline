@@ -26,7 +26,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 
 ## New since version 0.4.0
 
-- **Localize a LAS or LAZ file** from any maker into a new LAS file, keeping every point. Command line only for now:
+- **Localize a LAS or LAZ file** from any maker into a new LAS file, keeping every point, in the viewer or on the command line:
   [how](docs/guide/localize.md#a-las-or-laz-file).
 - **Best fit map** is the new name of the last step, which shifts and turns the whole map onto control without bending it:
   [how](docs/guide/control-points.md#5-best-fit-map-the-last-step). The command is still `move-to-control`.
@@ -40,7 +40,7 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 | | Milestone | Guide |
 |---|---|---|
 | ✅ | **Survey-grade editable trajectory** (most important): move, turn or delete parts of the path, adjust it to control points, spread the misclosure, and last use **Best fit map** to put the whole map on control | [Editing](docs/guide/editing.md) · [Control points](docs/guide/control-points.md) · [Misclosure](docs/guide/settings.md#spreading-the-misclosure) |
-| ✅ | **Localize** (the very last step): turn, shift and if asked scale the finished map so that two or more points, 2D, 3D or height only, get the coordinates they must have. Also for any maker's LAS or LAZ file, on the command line | [Localize](docs/guide/localize.md) |
+| ✅ | **Localize** (the very last step): turn, shift and if asked scale the finished map so that two or more points, 2D, 3D or height only, get the coordinates they must have. Also for any maker's LAS or LAZ file | [Localize](docs/guide/localize.md) |
 | ✅ | **Trajectory survey grade support**: compare the path with post-processed GNSS/INS and correct it to that, estimated accuracy, graphs; SBET, RTKLIB, NMEA, CSV, TUM in, and SBET, CSV, DXF, KML, GeoJSON, TUM out | [Trajectory](docs/guide/trajectory.md) |
 | ✅ | **Survey report**: errors at control and check points, and where along the path they occur, ASPRS accuracy statements, landmarks used, misclosure, [method of adjustment](docs/guide/methodology.md) | [Survey report](docs/guide/report.md) |
 | ✅ | **View LAS and LAZ files**: look at and measure finished clouds, such as aerial surveys, in their own unit | [The viewer](docs/guide/viewer.md#las-and-laz-files) |

@@ -71,6 +71,7 @@
 #include "help_window.hpp"
 #include "shift_overlay.hpp"
 #include "las_file.hpp"
+#include "localize_las_dialog.hpp"
 #include "main_window.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
@@ -2707,6 +2708,64 @@ class ViewerTest : public QObject {
     QVERIFY2(std::abs(east - 328.083) < 0.002, written.constData());
     w.setMeasuring(true);
     QVERIFY(!w.isDrawingArea());
+  }
+
+  void localizesAnOpenLasByClickingItsPoints() {
+    const auto write = [&](const char* name, const std::string& text) {
+      std::ofstream(at(name).toStdString(), std::ios::binary) << text;
+      return at(name);
+    };
+    const QString las = write("site.las", las_file::las({{100, 200, 10}, {140, 200, 11}, {100, 230, 12}}));
+    // Where A and B must be: a quarter turn about A, then 5 east, and 5 up.
+    const QString targets = write("site-to.csv", "name,x,y,z\nA,105,200,15\nB,105,240,16\n");
+
+    MainWindow w;
+    w.resize(1400, 900);
+    w.show();
+    QVERIFY(!enabled(w, "localizeLas"));
+    QCOMPARE(result(w, [&] { w.openMapAt(las); }), QString());
+    QVERIFY(enabled(w, "localizeLas"));
+    w.setView(View::Top);
+    w.setSnapping(false);
+    w.findChild<QAction*>("localizeLas")->trigger();
+    auto* dialog = w.findChild<LasLocalizeDialog*>();
+    QVERIFY(dialog && dialog->isVisible() && !dialog->isModal());
+    auto* save = dialog->findChild<QPushButton*>("lasSave");
+    auto* table = dialog->findChild<QTableWidget*>("lasPoints");
+    QVERIFY(!dialog->waiting() && !save->isEnabled());
+    dialog->loadTargets(targets);
+    QCOMPARE(table->rowCount(), 2);
+    QVERIFY(dialog->waiting() && table->currentRow() == 0 && !save->isEnabled());
+
+    Scene& s = w.scene();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QTest::qWait(100);
+    // With graphics the view has the size that the layout gives it, and takes a size set by hand back at any moment.
+    // Without, as on a server with no display, it has none.
+    if (s.window()->GetSize()[0] == 0) s.window()->SetSize(1000, 600);
+    const auto click = [&](double x, double y, double z) {
+      const Eigen::Vector2d pixel = s.toPixels(Eigen::Vector3d(x, y, z) - *w.map().origin);
+      drag(s.window()->GetInteractor(), pixel, pixel);
+      QTest::qWait(1);
+    };
+    click(100, 200, 10);
+    QCOMPARE(table->currentRow(), 1);
+    click(140, 200, 11);
+    QVERIFY(!dialog->waiting());  // all are picked: a click is for looking again
+    QVERIFY2(save->isEnabled(), qPrintable(dialog->findChild<QPlainTextEdit*>("lasReport")->toPlainText()));
+    QVERIFY(dialog->findChild<QPlainTextEdit*>("lasReport")->toPlainText().contains("turned +90"));
+
+    if (const auto shot = qEnvironmentVariable("LOCALIZE_LAS_SHOT"); !shot.isEmpty()) dialog->grab().save(shot);
+    QCOMPARE(result(w, [&] { w.localizeLasTo(at("moved.las")); }), QString());
+    const Map moved = openLas(at("moved.las").toStdString());
+    QCOMPARE(int(moved.cloud->size()), 3);
+    const auto& c = (*moved.cloud)[2];
+    QVERIFY(std::abs(c.x + moved.origin->x() - 75) < 0.01 && std::abs(c.y + moved.origin->y() - 200) < 0.01);
+    QVERIFY(QFile::exists(at("moved.txt")) && QFile::exists(at("moved-picked.csv")));
+
+    // Another file: what was picked in this one is no use there.
+    QCOMPARE(result(w, [&] { w.openMapAt(at("moved.las")); }), QString());
+    QTRY_VERIFY(!w.findChild<LasLocalizeDialog*>() || !w.findChild<LasLocalizeDialog*>()->isVisible());
   }
 
   void opensLasFilesForLookingAt() {
