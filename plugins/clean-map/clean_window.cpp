@@ -1,4 +1,5 @@
 // Clean map in the main window.
+#include <QInputDialog>
 #include <QStatusBar>
 
 #include "clean.hpp"
@@ -8,8 +9,23 @@ namespace lio_sam_offline {
 
 void MainWindow::cleanTheMap() {
   if (map_.sizes.empty()) return;
+  QStringList now;
+  for (int i = 0; i < 6; ++i) now << QString::number(config_.selfBox[i]);
+  bool ok = false;
+  const QString typed =
+      QInputDialog::getText(this, "Clean map",
+                            "Box around the vehicle, as the lidar sees it (m): x from, x to, y from, y to, z from, z to.\n"
+                            "All 0 removes only things that moved.",
+                            QLineEdit::Normal, now.join(", "), &ok);
+  if (!ok) return;
+  const QStringList cells = typed.split(',');
   CleanOptions options;
-  for (int i = 0; i < 6; ++i) options.selfBox[std::size_t(i)] = config_.selfBox[i];
+  for (int i = 0; i < 6; ++i) {
+    bool number = cells.size() == 6;
+    const double v = number ? cells[i].trimmed().toDouble(&number) : 0;
+    if (!number) return statusBar()->showMessage("The box needs six numbers separated by commas. Nothing was removed.");
+    options.selfBox[std::size_t(i)] = config_.selfBox[i] = v;
+  }
   inBackground<Cleaned>(
       "Removing the vehicle and moving things …", [map = map_, options] { return cleanMap(map, options); },
       [this](Cleaned c) {

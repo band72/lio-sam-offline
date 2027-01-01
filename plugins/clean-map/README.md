@@ -15,4 +15,4 @@ lio-sam-offline clean MAP --out FOLDER [--self-box XMIN,XMAX,YMIN,YMAX,ZMIN,ZMAX
 
 The cleaned map is written to a new folder; the original is left as it is.
 
-In the viewer: Tools → Clean map, with the box around the vehicle taken from the settings. Undo takes it back.
+In the viewer: Tools → Clean map. It asks for the box around the vehicle, filled in from the settings. Undo takes it back.

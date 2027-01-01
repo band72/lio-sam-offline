@@ -30,8 +30,8 @@ std::vector<GuideStep> surveySteps(const Map& map, const AuditTrail& trail) {
   }
   steps.push_back(slam);
 
-  steps.push_back({"Remove the vehicle and moving things", done(did("clean")),
-                   "Set the box around the vehicle under Settings first", "cleanMap"});
+  steps.push_back(
+      {"Remove the vehicle and moving things", done(did("clean")), "Asks for the box around the vehicle", "cleanMap"});
   steps.push_back({"Put it in survey coordinates", done(map.origin.has_value()), "Needed for control points", "georeference"});
 
   const auto surveyed =

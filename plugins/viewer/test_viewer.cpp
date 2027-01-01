@@ -16,6 +16,7 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QLabel>
+#include <QInputDialog>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QSlider>
@@ -2566,8 +2567,19 @@ class ViewerTest : public QObject {
     QVERIFY(clean->isEnabled());
     QCOMPARE(table->item(0, 1)->text(), QString("Done"));
     QVERIFY(next->text().contains("moving"));
+    // It asks for the box around the vehicle; Settings cannot be opened here, without a bag.
+    QString asked;
+    QTimer::singleShot(0, &w, [&] {
+      if (auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget())) {
+        asked = dialog->textValue();
+        dialog->setTextValue("-100, 100, -100, 100, -100, 100");
+        dialog->accept();
+      }
+    });
     QCOMPARE(result(w, [&] { next->click(); }), QString());
+    QCOMPARE(asked, QString("0, 0, 0, 0, 0, 0"));
     QVERIFY(w.statusBar()->currentMessage().startsWith("Removed "));
+    QVERIFY(!w.statusBar()->currentMessage().startsWith("Removed 0 "));
   }
 
   void showsEdgesAndLinesAndSnapsToTheirEnds() {
