@@ -3,6 +3,7 @@
 #include "main_window.hpp"
 #include "map_unit.hpp"
 #include "clean.hpp"
+#include "ros_topics.hpp"
 #include "submittal.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
@@ -16,6 +17,10 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <QTextBrowser>
+#include <QTabWidget>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -98,6 +103,7 @@ struct MainWindow::Run {
   std::atomic<std::size_t> read{0}, total{0}, loops{0};
   std::atomic<std::int64_t> stampNs{0};
   ForcedClosure forced;  // read once the run has ended
+  std::string topics;    // ROSTOPICS.md of the recording and settings, read once the map is made
   std::mutex mutex;      // for the preview
   MapCloud::Ptr cloud;
   std::vector<TrajectoryPoint> path;
@@ -374,9 +380,43 @@ MainWindow::MainWindow() {
   addDockWidget(Qt::LeftDockWidgetArea, dock);
 
   landmarks_ = new LandmarkPanel;
-  auto* right = new QDockWidget("Landmarks");
+  auto* right = new QDockWidget("Landmarks, topics and logs");
+  right->setObjectName("rightDock");
   right->setFeatures(QDockWidget::DockWidgetClosable);
-  right->setWidget(new ScrollPanel(landmarks_));
+  rightTabs_ = new QTabWidget;
+  rightTabs_->setObjectName("rightTabs");
+  rightTabs_->addTab(new ScrollPanel(landmarks_), "Landmarks");
+  topicsView_ = new QTextBrowser;
+  topicsView_->setObjectName("topicsView");
+  topicsView_->setOpenLinks(false);
+  rightTabs_->addTab(topicsView_, "Topics");
+  auto* logs = new QWidget;
+  auto* logsLayout = new QVBoxLayout(logs);
+  logsLayout->setContentsMargins(4, 4, 4, 4);
+  logsLayout->addWidget(new QLabel("Errors, newest first"));
+  logsTable_ = new QTableWidget(0, 4);
+  logsTable_->setObjectName("logsTable");
+  logsTable_->setHorizontalHeaderLabels({"Time (UTC)", "Where", "About", "What went wrong"});
+  logsTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  logsTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  logsTable_->setWordWrap(false);
+  logsTable_->horizontalHeader()->setStretchLastSection(true);
+  logsTable_->verticalHeader()->hide();
+  logsLayout->addWidget(logsTable_, 2);
+  auto* exportLog = new QPushButton("Export log…");
+  exportLog->setObjectName("logsExport");
+  connect(exportLog, &QPushButton::clicked, this, [this] {
+    const auto path =
+        QFileDialog::getSaveFileName(this, "Export error log", "error-log.csv", "Comma-separated (*.csv);;Web page (*.html)");
+    if (!path.isEmpty()) exportErrorLogTo(path);
+  });
+  logsLayout->addWidget(exportLog, 0, Qt::AlignRight);
+  logsLayout->addWidget(new QLabel("SLAM warnings of this map"));
+  slamView_ = new QTextBrowser;
+  slamView_->setObjectName("slamView");
+  logsLayout->addWidget(slamView_, 1);
+  rightTabs_->addTab(logs, "Logs");
+  right->setWidget(rightTabs_);
   addDockWidget(Qt::RightDockWidgetArea, right);
   resizeDocks({right}, {320}, Qt::Horizontal);
   connect(landmarks_, &LandmarkPanel::importRequested, this, &MainWindow::chooseLandmarkImport);
@@ -571,6 +611,7 @@ MainWindow::MainWindow() {
   addToolBar(Qt::BottomToolBarArea, reasons_);
   connect(reasons_, &ReasonBar::given, this, &MainWindow::giveReason);
   makeMenu();  // which takes over what can be used now
+  updateLogs();
   statusBar()->showMessage("Open a map or import a bag in the File menu to begin. Help → Step-by-step guide (F1) shows how.");
 }
 
@@ -648,6 +689,7 @@ void MainWindow::openMapAt(const QString& path) {
       "Opening " + path + " …", [p = path.toStdString(), las] { return las ? openLas(p) : openMap(p); },
       [this, path, lines](Map map) {
         setMap(std::move(map), QFileInfo(path).fileName(), false);
+        openedPath_ = path;
         if (QFileInfo(path).isDir()) folder_ = path;
         if (map_.las) lasPath_ = path;
         const auto steps = trail_.steps();
@@ -689,6 +731,7 @@ void MainWindow::importWith(const QString& bag, std::function<Config()> settings
         if (bag != bagPath_ || !bag_) imported_ = in.config;
         bag_ = std::move(in.summary);
         bagPath_ = bag;
+        openedPath_.clear();  // the recording is what to describe now
         config_ = std::move(in.config);
         const bool asked = unitOf(config_.units, 0).meters != 1;
         config_.units = Units::System;  // a rosbag map is in meters
@@ -782,6 +825,8 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   path_->stopSelecting();
   unsaved_ = unsaved;
   folder_.clear();
+  madeFrom_.clear();
+  openedPath_.clear();
   exports_.clear();
   trail_ = map_.audit;
   if (map_.cloud && !map_.las && trail_.empty())
@@ -797,6 +842,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   showLas();
   showMap(true);
   followUnit();
+  updateLogs();  // the SLAM warnings of this map
 }
 
 void MainWindow::runOrStop() {
@@ -826,6 +872,10 @@ void MainWindow::runMapping() {
         mapBag(bag, config, mapper, [&](const RunProgress& p) { return state->update(p); });
         state->loops = mapper.loops().size();
         state->forced = mapper.forcedClosure();
+        try {  // here, once: at each save it could take long for a large or compressed recording
+          state->topics = describeDataFile(bag, &config);
+        } catch (const std::exception&) {
+        }
         Map map = toMap(mapper);
         const std::string details = "Mapped the recording: " + std::to_string(mapper.mapped()) + " scans, " +
                                     std::to_string(map.trajectory.size()) + " positions, " +
@@ -834,7 +884,7 @@ void MainWindow::runMapping() {
         record(map.audit, {"run", details, "", by, files.get(), {}});
         return map;
       },
-      [this, state, name](Map map) {
+      [this, state, name, bag = bagPath_](Map map) {
         const bool stopped = state->stop;
         const Map bare = map;
         map.landmarks = carryLandmarks(map_, map);  // from the last run, to try other settings with the same points
@@ -851,6 +901,7 @@ void MainWindow::runMapping() {
                                    : QString();
         const QString gap = QString::fromStdString(gapOf(map, unit()));
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
+        madeFrom_ = bag, madeTopics_ = state->topics;
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
         QString text = QString::fromStdString(describe(closure, unit()));
         if (!gap.isEmpty()) text += " " + gap;
@@ -1391,10 +1442,26 @@ void MainWindow::exportPointErrorsTo(const QString& path) {
       });
 }
 
+namespace {
+// What the recording holds beside the settings, in the map folder. The map is saved without it if it cannot be written.
+void keepRosTopics(const std::string& text, const std::string& folder) {
+  if (text.empty()) return;
+  try {
+    writeRosTopicsText(text, folder);
+  } catch (const std::exception&) {
+  }
+}
+}  // namespace
+
 void MainWindow::saveMapTo(const QString& folder) {
   if (map_.las) return;  // only looked at; and only part of it may be loaded
   inBackground<AuditTrail>(
-      "Saving " + folder + " …", [map = withTrail(), p = folder.toStdString()] { return saveMap(map, p); },
+      "Saving " + folder + " …",
+      [map = withTrail(), p = folder.toStdString(), topics = madeFrom_.isEmpty() ? std::string() : madeTopics_] {
+        AuditTrail trail = saveMap(map, p);
+        keepRosTopics(topics, p);
+        return trail;
+      },
       [this, folder](AuditTrail trail) {
         trail_ = std::move(trail);
         saved(folder, "Saved " + folder);
@@ -1405,7 +1472,12 @@ void MainWindow::save() {
   if (busy_ || !map_.cloud) return;
   if (folder_.isEmpty()) return chooseSave();
   inBackground<AuditTrail>(
-      "Saving " + folder_ + " …", [map = withTrail(), p = folder_.toStdString()] { return replaceMap(map, p); },
+      "Saving " + folder_ + " …",
+      [map = withTrail(), p = folder_.toStdString(), topics = madeFrom_.isEmpty() ? std::string() : madeTopics_] {
+        AuditTrail trail = replaceMap(map, p);
+        keepRosTopics(topics, p);
+        return trail;
+      },
       [this, folder = folder_](AuditTrail trail) {
         trail_ = std::move(trail);
         saved(folder, "Saved " + folder + ". The version before is in its subfolder previous-version.");
@@ -2298,6 +2370,7 @@ void MainWindow::setBusy(const QString& what) {
 }
 
 void MainWindow::updateControls() {
+  updateTopics();
   for (auto* a : {import_, record_, openFolder_, openFile_, openLas_}) a->setEnabled(!busy_);
   // A LAS or LAZ file is only looked at and measured.
   const bool viewOnly = map_.las != nullptr;

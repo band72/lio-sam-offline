@@ -31,6 +31,7 @@ lio-sam-offline check-seal SIGNATURE.txt [--expect SHA256]
 lio-sam-offline systems TEXT
 lio-sam-offline sensors
 lio-sam-offline settings MODEL --out PARAMS.yaml
+lio-sam-offline topics FILE [--sensor MODEL | --config PARAMS.yaml] --out FOLDER
 lio-sam-offline certifying-map FOLDER --out RESULTS
 lio-sam-viewer [MAP]
 ```
@@ -61,6 +62,7 @@ lio-sam-viewer [MAP]
 | `certifying-map` | Checks each submitted map in a folder against [ASPRS 2024 and NSSDA](certifying-map.md), and writes the reports |
 | `sensors` | Lists the models, yours too ([saved in the viewer](settings.md)) |
 | `settings` | Writes a model's settings to a file, for you to change |
+| `topics` | Writes `ROSTOPICS.md`: what a recording, LAS, PLY, PCD or pcap file holds and, with settings, [where they disagree](../../plugins/ros-topics/README.md). `process` writes one into each map folder |
 
 - `BAG` is a `.mcap`, `.db3` or `.bag` file, or a folder with one [recording](recordings.md), which may be split into parts.
 - `MODEL` is a name from `sensors`, such as `livox/mid360`, or `mine/…` for one you saved.

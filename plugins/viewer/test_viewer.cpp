@@ -26,6 +26,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -3261,6 +3262,56 @@ class ViewerTest : public QObject {
     QVERIFY(w.map().trajectory.front().position == start);
     QVERIFY(w.statusBar()->currentMessage().contains("0.224 m spread along the path"));
     QCOMPARE(w.config().misclosure.x(), 0.2);  // the amount being used stays
+  }
+
+  void rightPanelHasLandmarksTopicsAndLogs() {
+    const QString log = at("errors-tabs.csv");
+    QFile::remove(log);
+    qputenv("LIO_SAM_ERROR_LOG", log.toUtf8());
+    MainWindow w;
+    auto* tabs = w.findChild<QTabWidget*>("rightTabs");
+    QVERIFY(tabs);
+    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->tabText(0), QString("Landmarks"));
+    QCOMPARE(tabs->tabText(1), QString("Topics"));
+    QCOMPARE(tabs->tabText(2), QString("Logs"));
+    QVERIFY(w.findChild<QPushButton*>("placeLandmark"));  // the landmarks are on the first tab, as before
+
+    // Topics: the imported recording, beside the settings.
+    auto* topics = w.findChild<QTextBrowser*>("topicsView");
+    QVERIFY(topics);
+    importBox(w);
+    QTRY_VERIFY2(topics->toPlainText().contains("box.mcap"), qPrintable(topics->toPlainText()));
+    QTRY_VERIFY(topics->toPlainText().contains("Conflicts with the settings"));
+
+    // Logs: each error as it happens, newest first.
+    auto* errors = w.findChild<QTableWidget*>("logsTable");
+    QVERIFY(errors);
+    std::ofstream(at("bad-tabs.csv").toStdString()) << "A,1\n";
+    const QString said = result(w, [&] { w.importLandmarksFrom(at("bad-tabs.csv")); });
+    QVERIFY(!said.isEmpty());
+    QTRY_COMPARE(errors->rowCount(), 1);
+    QCOMPARE(errors->item(0, 3)->text(), QString(said).remove(QFileInfo(at("x")).absolutePath() + "/"));  // as the log keeps it
+    qputenv("LIO_SAM_ERROR_LOG", at("errors.csv").toUtf8());
+  }
+
+  void savingWritesRosTopics() {
+    MainWindow w;
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    // Read when the map was made, not again at each save: that can take long for a large or compressed recording.
+    QVERIFY(QFile::rename(at("box.mcap"), at("box-away.mcap")));
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("with-topics")); }), QString());
+    QVERIFY(QFile::rename(at("box-away.mcap"), at("box.mcap")));
+    QFile report(at("with-topics/ROSTOPICS.md"));
+    QVERIFY(report.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(report.readAll());
+    QVERIFY2(text.startsWith("# box.mcap"), qPrintable(text));
+    QVERIFY2(text.contains("## Conflicts with the settings"), qPrintable(text));
+    // A map that was opened, not made from the recording, gets none.
+    QCOMPARE(result(w, [&] { w.openMapAt(at("with-topics")); }), QString());
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("opened-again")); }), QString());
+    QVERIFY(!QFile::exists(at("opened-again/ROSTOPICS.md")));
   }
 
   void rebuildsAlongTheEditedPath() {

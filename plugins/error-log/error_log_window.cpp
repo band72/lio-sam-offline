@@ -42,6 +42,7 @@ void MainWindow::logFailure(const QString& message) {
     if (about.isEmpty() && !p.isEmpty()) about = QFileInfo(p).fileName();
   if (about.isEmpty()) about = title_;
   logError({"", doing.isEmpty() ? "viewer" : ("viewer: " + doing).toStdString(), about.toStdString(), message.toStdString()});
+  updateLogs();
 }
 
 void MainWindow::showErrorLog() {
