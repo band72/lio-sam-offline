@@ -1,0 +1,34 @@
+# ROS topics
+
+What a data file holds, and where it disagrees with the settings, in one file: `ROSTOPICS.md`. It shows the custom
+settings an import needs before a long run, not after.
+
+- **Command line:** `lio-sam-offline topics FILE [--sensor MODEL | --config PARAMS.yaml] --out FOLDER` writes
+  `FOLDER/ROSTOPICS.md`. The settings are taken as given, so a topic they name that is not in the file shows up.
+- **Map folders:** `process`, and **Save map** in the viewer for a map made from a recording, write one beside the map, for
+  that recording and the settings the map was made with. Writing it never stops the map being saved.
+
+For a recording (`.bag`, `.mcap`, `.db3`, or a folder of one):
+
+- Every topic, with its type, messages and rate over the whole recording.
+- The first scan of each lidar topic: rows by columns, fields, rings, and how long one scan takes.
+- The first 50 readings of each IMU topic: whether it has an orientation, and whether it reads in m/s² or in g.
+- With settings, **Conflicts with the settings**, each with what to set: a topic that is not in the file, more than one
+  lidar or IMU topic, an IMU under 100 Hz, N_SCAN or Horizon_SCAN unlike the scans, the wrong make, orientation and g
+  settings unlike the readings. "None found." if there are none.
+
+For a file without topics, its header:
+
+| File | What it says |
+|---|---|
+| `.las`, `.laz` | Version, point format, compressed or not, points (the 64-bit count of LAS 1.4 too), scale, offset, bounds, coordinate system, units, made by |
+| `.ply` | Text or binary, each element with its count and properties, comments |
+| `.pcd` | Its header lines: fields, sizes, types, width, height, points, data |
+| `.pcap` | Packets, time span, and the packets to each UDP port with the make they belong to (Ouster 7502 and 7503, Velodyne 2368 and 8308). The program cannot make a map from a pcap. A pcapng file is named, not read |
+
+| File | Purpose |
+|---|---|
+| [ros_topics](ros_topics.hpp) | Reading each kind of file, the conflicts, and writing `ROSTOPICS.md` |
+
+Tests: `RosTopics*` in [tests/test_ros_topics.cpp](../../tests/test_ros_topics.cpp) and `savingWritesRosTopics` in the
+viewer's tests.
