@@ -39,7 +39,7 @@ lio-sam-viewer [MAP]
 | Command | Does |
 |---|---|
 | `info` | Counts scans, IMU samples and GPS fixes. Quick way to check a recording and its settings |
-| `process` | Builds a map into a new or empty folder. Shows progress |
+| `process` | Builds a map into a new or empty folder. Shows progress. Writes `ROSTOPICS.md` and `RUN-Config.md`, [every setting it used by sensor](../../plugins/report-config/README.md), beside the map |
 | `rebuild` | Puts all points of a recording on the path of its map, as corrected: [Rebuild](editing.md#rebuild-from-the-recording). `--spacing` thins them, to 0.05 m unless you say otherwise; 0 keeps every point |
 | `georeference` | Puts a map in real coordinates with [GPS](georeference.md) |
 | `adjust` | Adjusts to the landmarks in the map folder; `--control` replaces their surveyed coordinates, read in `--epsg` and `--units` |

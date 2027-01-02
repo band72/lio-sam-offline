@@ -11,6 +11,7 @@
 | Middle | The map |
 | Right, tab **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
 | Right, tab **Topics** | What the imported recording holds and where it disagrees with the settings, or the header of an opened LAS, LAZ, PLY or PCD file: [ROS topics](../../plugins/ros-topics/README.md) |
+| Right, tab **Config** | Every setting of the map's run by sensor, or of the next run: [report config](../../plugins/report-config/README.md) |
 | Right, tab **Logs** | The [error log](#error-log), newest first, with **Export log…**, and the [SLAM warnings](#slam-warnings) of the map |
 | Right: **Edit path** | [Moving and deleting](editing.md) parts of the path. In the [trajectory editor](#trajectory-editor), its nodes |
 | Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path, and [grips to correct its heights](trajectory.md#correct-the-heights). **View → Panels** hides and shows it |
