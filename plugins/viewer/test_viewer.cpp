@@ -3,6 +3,7 @@
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
 #include <vtkWindowToImageFilter.h>
+#include <QDockWidget>
 #include <QMenu>
 #include <QOpenGLWidget>
 #include <QTextBlock>
@@ -3324,6 +3325,9 @@ class ViewerTest : public QObject {
     QFile::remove(log);
     qputenv("LIO_SAM_ERROR_LOG", log.toUtf8());
     MainWindow w;
+    auto* dock = w.findChild<QDockWidget*>("rightDock");
+    QVERIFY(dock);
+    QCOMPARE(dock->windowTitle(), QString("Properties"));
     auto* tabs = w.findChild<QTabWidget*>("rightTabs");
     QVERIFY(tabs);
     QCOMPARE(tabs->count(), 4);

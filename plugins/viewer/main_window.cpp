@@ -386,7 +386,7 @@ MainWindow::MainWindow() {
   addDockWidget(Qt::LeftDockWidgetArea, dock);
 
   landmarks_ = new LandmarkPanel;
-  auto* right = new QDockWidget("Landmarks, topics, config and logs");
+  auto* right = new QDockWidget("Properties");
   right->setObjectName("rightDock");
   right->setFeatures(QDockWidget::DockWidgetClosable);
   rightTabs_ = new QTabWidget;
