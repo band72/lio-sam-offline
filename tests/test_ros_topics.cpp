@@ -6,11 +6,13 @@
 #include <sstream>
 
 #include "bag_formats.hpp"
+#include "bag_writer.hpp"
 #include "cdr_writer.hpp"
 #include "lio_sam_offline/config.hpp"
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/map_io.hpp"
 #include "ros_topics.hpp"
+#include "synthetic.hpp"
 
 using namespace lio_sam_offline;
 namespace fs = std::filesystem;
@@ -220,4 +222,55 @@ TEST(RosTopics, RefusesWhatItCannotRead) {
   } catch (const std::runtime_error& e) {
     EXPECT_TRUE(has(e.what(), "notes.txt: not a file this reads")) << e.what();
   }
+}
+
+namespace {
+
+std::string contentsOf(const std::string& path) {
+  std::ifstream in(path);
+  std::stringstream text;
+  text << in.rdbuf();
+  return text.str();
+}
+
+int run(const std::string& arguments, const std::string& said) {
+  return std::system(("\"" LIO_SAM_PROGRAM "\" " + arguments + " > \"" + said + "\" 2>&1").c_str());
+}
+
+}  // namespace
+
+TEST(RosTopicsCommandLine, WritesTheReport) {
+  Folder f;
+  std::vector<LidarScan> scans;
+  std::vector<ImuSample> imu;
+  const double start = 100;
+  for (int i = 0; i < 40; ++i) scans.push_back(boxScan(start + 0.1 * i, 0, 0.05 * i - 1, 0, {0, 0.5}));
+  for (int i = -50; i <= 40 * 50 + 50; ++i) imu.push_back(imuAt(start + i * 0.002)), imu.back().linearAcceleration.z() = 9.80511;
+  writeBag(f.at("box.mcap"), scans, imu);
+  std::ofstream(f.at("box.yaml")) << "/**:\n  ros__parameters:\n    pointCloudTopic: /points\n    imuTopic: /imu\n"
+                                     "    sensor: velodyne\n    N_SCAN: 16\n    Horizon_SCAN: 1800\n    lidarMinRange: 1.0\n";
+  std::ofstream(f.at("notes.txt")) << "hello";
+  const std::string said = f.at("said.txt");
+
+  ASSERT_EQ(run("topics \"" + f.at("box.mcap") + "\" --out \"" + f.at("plain") + "\"", said), 0) << contentsOf(said);
+  const std::string plain = contentsOf(f.at("plain/ROSTOPICS.md"));
+  EXPECT_TRUE(has(plain, "## Topics")) << plain;
+  EXPECT_FALSE(has(plain, "Conflicts")) << plain;
+  EXPECT_TRUE(has(contentsOf(said), "ROSTOPICS.md")) << contentsOf(said);
+
+  ASSERT_EQ(
+      run("topics \"" + f.at("box.mcap") + "\" --config \"" + f.at("box.yaml") + "\" --out \"" + f.at("checked") + "\"", said), 0)
+      << contentsOf(said);
+  EXPECT_TRUE(has(contentsOf(f.at("checked/ROSTOPICS.md")), "## Conflicts with the settings"));
+
+  EXPECT_NE(run("topics \"" + f.at("notes.txt") + "\" --out \"" + f.at("none") + "\"", said), 0);
+  EXPECT_TRUE(has(contentsOf(said), "not a file this reads")) << contentsOf(said);
+
+  // A run keeps the report of its recording and settings in the map folder.
+  ASSERT_EQ(run("process \"" + f.at("box.mcap") + "\" --config \"" + f.at("box.yaml") + "\" --out \"" + f.at("map") + "\"", said),
+            0)
+      << contentsOf(said);
+  const std::string kept = contentsOf(f.at("map/ROSTOPICS.md"));
+  EXPECT_TRUE(has(kept, "# box.mcap")) << kept;
+  EXPECT_TRUE(has(kept, "## Conflicts with the settings")) << kept;
 }

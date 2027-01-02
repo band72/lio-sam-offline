@@ -3,6 +3,7 @@
 #include "main_window.hpp"
 #include "map_unit.hpp"
 #include "clean.hpp"
+#include "ros_topics.hpp"
 #include "submittal.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
@@ -782,6 +783,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   path_->stopSelecting();
   unsaved_ = unsaved;
   folder_.clear();
+  madeFrom_.clear();
   exports_.clear();
   trail_ = map_.audit;
   if (map_.cloud && !map_.las && trail_.empty())
@@ -834,7 +836,7 @@ void MainWindow::runMapping() {
         record(map.audit, {"run", details, "", by, files.get(), {}});
         return map;
       },
-      [this, state, name](Map map) {
+      [this, state, name, bag = bagPath_, config = config_](Map map) {
         const bool stopped = state->stop;
         const Map bare = map;
         map.landmarks = carryLandmarks(map_, map);  // from the last run, to try other settings with the same points
@@ -851,6 +853,7 @@ void MainWindow::runMapping() {
                                    : QString();
         const QString gap = QString::fromStdString(gapOf(map, unit()));
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
+        madeFrom_ = bag, madeWith_ = config;
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
         QString text = QString::fromStdString(describe(closure, unit()));
         if (!gap.isEmpty()) text += " " + gap;
@@ -1391,10 +1394,26 @@ void MainWindow::exportPointErrorsTo(const QString& path) {
       });
 }
 
+namespace {
+// What the recording holds beside the settings, in the map folder. The map is saved without it if it cannot be written.
+void keepRosTopics(const std::string& bag, const Config& config, const std::string& folder) {
+  if (bag.empty()) return;
+  try {
+    writeRosTopics(bag, &config, folder);
+  } catch (const std::exception&) {
+  }
+}
+}  // namespace
+
 void MainWindow::saveMapTo(const QString& folder) {
   if (map_.las) return;  // only looked at; and only part of it may be loaded
   inBackground<AuditTrail>(
-      "Saving " + folder + " …", [map = withTrail(), p = folder.toStdString()] { return saveMap(map, p); },
+      "Saving " + folder + " …",
+      [map = withTrail(), p = folder.toStdString(), bag = madeFrom_.toStdString(), config = madeWith_] {
+        AuditTrail trail = saveMap(map, p);
+        keepRosTopics(bag, config, p);
+        return trail;
+      },
       [this, folder](AuditTrail trail) {
         trail_ = std::move(trail);
         saved(folder, "Saved " + folder);
@@ -1405,7 +1424,12 @@ void MainWindow::save() {
   if (busy_ || !map_.cloud) return;
   if (folder_.isEmpty()) return chooseSave();
   inBackground<AuditTrail>(
-      "Saving " + folder_ + " …", [map = withTrail(), p = folder_.toStdString()] { return replaceMap(map, p); },
+      "Saving " + folder_ + " …",
+      [map = withTrail(), p = folder_.toStdString(), bag = madeFrom_.toStdString(), config = madeWith_] {
+        AuditTrail trail = replaceMap(map, p);
+        keepRosTopics(bag, config, p);
+        return trail;
+      },
       [this, folder = folder_](AuditTrail trail) {
         trail_ = std::move(trail);
         saved(folder, "Saved " + folder + ". The version before is in its subfolder previous-version.");

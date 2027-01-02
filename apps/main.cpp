@@ -34,6 +34,7 @@
 #include "control_lines.hpp"
 #include "error_log.hpp"
 #include "my_sensors.hpp"
+#include "ros_topics.hpp"
 #include "localize.hpp"
 #include "../src/text_file.hpp"
 #include "board_report.hpp"
@@ -77,6 +78,9 @@ constexpr const char* kUsage =
     "       lio-sam-offline correct MAP REFERENCE --out FOLDER [--accuracy LENGTH] [REFERENCE OPTIONS]\n"
     "       lio-sam-offline convert TRAJECTORY --out PATH.csv|.sbet|.tum|.dxf|.kml|.geojson [--epsg CODE] [--units UNITS]\n"
     "                              [--clock CLOCK] [--accuracy-file FILE]\n"
+    "       lio-sam-offline topics FILE [--sensor MODEL | --config PARAMS.yaml] --out FOLDER\n"
+    "                              what a recording, LAS, PLY, PCD or pcap file holds, and where it disagrees with the\n"
+    "                              settings, in FOLDER/ROSTOPICS.md\n"
     "       lio-sam-offline audit MAP [--out TRAIL.html|.csv] [--recording BAG] [--file FILE] [--expect FINGERPRINT]\n"
     "                              checks what was done to the map; ends with 3 if something is wrong\n"
     "       lio-sam-offline seal MAP FILE... --out SIGNATURE.txt --surveyor NAME --psm NUMBER --description TEXT\n"
@@ -184,6 +188,11 @@ int process(const std::string& bag, const Config& config, const std::string& out
                     " loops closed" + (interrupted ? ", stopped early" : "") + ". Settings: " + settingsLine(config),
                 files.get()));
   saveMap(map, out);
+  try {  // what the recording holds beside the settings; the map is saved without it
+    writeRosTopics(bag, &config, out);
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "note: ROSTOPICS.md not written: %s\n", e.what());
+  }
   std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n",
               mapper.mapped(), mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());
   std::printf("%s\n", describe(mapper.slamLog()).c_str());
@@ -786,6 +795,14 @@ int run(const std::vector<std::string>& args) {
     return std::all_of(options.begin(), options.end(), [&](const auto& o) { return names.count(o.first) == 1; });
   };
   const auto only = [&](const std::set<std::string>& names) { return known(names) && has("--out"); };
+  if (args[0] == "topics") {
+    if (!only({"--out", "--sensor", "--config"}) || (has("--sensor") && has("--config"))) return -1;
+    std::optional<Config> settings;  // as given: findTopics() would hide a topic that is not there
+    if (has("--config")) settings = load(options["--config"]);
+    if (has("--sensor")) settings = presetConfig(options["--sensor"]);
+    std::printf("%s\n", writeRosTopics(args[1], settings ? &*settings : nullptr, options["--out"]).c_str());
+    return 0;
+  }
   if (args[0] == "clean") {
     if (!only({"--out", "--self-box", "--moving", "--by", "--reason"})) return -1;
     CleanOptions clean;

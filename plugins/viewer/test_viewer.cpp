@@ -3263,6 +3263,22 @@ class ViewerTest : public QObject {
     QCOMPARE(w.config().misclosure.x(), 0.2);  // the amount being used stays
   }
 
+  void savingWritesRosTopics() {
+    MainWindow w;
+    importBox(w);
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("with-topics")); }), QString());
+    QFile report(at("with-topics/ROSTOPICS.md"));
+    QVERIFY(report.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(report.readAll());
+    QVERIFY2(text.startsWith("# box.mcap"), qPrintable(text));
+    QVERIFY2(text.contains("## Conflicts with the settings"), qPrintable(text));
+    // A map that was opened, not made from the recording, gets none.
+    QCOMPARE(result(w, [&] { w.openMapAt(at("with-topics")); }), QString());
+    QCOMPARE(result(w, [&] { w.saveMapTo(at("opened-again")); }), QString());
+    QVERIFY(!QFile::exists(at("opened-again/ROSTOPICS.md")));
+  }
+
   void rebuildsAlongTheEditedPath() {
     MainWindow w;
     importBox(w);
