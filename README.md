@@ -36,6 +36,8 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 - **US English** throughout. Maps and settings saved earlier still open. Version 0.4.0 and earlier cannot read a map saved with
   its units written as `meters`.
 - **Help pages** corrected.
+- **Color themes**: Theme-1 rainbow elevation, Theme-2 grayscale intensity and Theme-3 elevation shaded by intensity, in
+  **Color by**: [what they show](plugins/color-themes/README.md).
 
 ## Milestones
 

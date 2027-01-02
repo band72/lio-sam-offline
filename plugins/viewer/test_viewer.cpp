@@ -3023,6 +3023,61 @@ class ViewerTest : public QObject {
     QTRY_VERIFY(!w.findChild<LasLocalizeDialog*>() || !w.findChild<LasLocalizeDialog*>()->isVisible());
   }
 
+  void colorsByTheThreeThemes() {
+    Map varied = driveMap(0.5, true);
+    for (std::size_t i = 0; i < varied.cloud->size(); ++i) (*varied.cloud)[i].intensity = float(i % 100);
+    saveMap(varied, at("themes").toStdString());
+    MainWindow w;
+    QCOMPARE(result(w, [&] { w.openMapAt(at("themes")); }), QString());
+    auto* colorBy = w.findChild<QComboBox*>("colorBy");
+    QCOMPARE(colorBy->count(), 7);
+    for (int i = 0; i < 3; ++i) {
+      QCOMPARE(colorBy->itemText(4 + i), QString("Theme-%1").arg(i + 1));
+      QVERIFY(!colorBy->itemData(4 + i, Qt::ToolTipRole).toString().isEmpty());
+      QVERIFY(colorBy->model()->flags(colorBy->model()->index(4 + i, 0)) & Qt::ItemIsEnabled);
+    }
+    const MapCloud* cloud = w.map().cloud.get();  // again after opening another map
+    const auto colorOf = [&](std::size_t point) {
+      auto* actors = w.scene().renderer()->GetActors();
+      actors->InitTraversal();
+      while (auto* actor = actors->GetNextActor()) {
+        auto* data = actor->GetMapper() ? vtkPolyData::SafeDownCast(actor->GetMapper()->GetInput()) : nullptr;
+        auto* rgb = data ? vtkUnsignedCharArray::SafeDownCast(data->GetPointData()->GetScalars()) : nullptr;
+        if (rgb && rgb->GetNumberOfTuples() == vtkIdType(cloud->size()))
+          return QColor(rgb->GetValue(3 * point), rgb->GetValue(3 * point + 1), rgb->GetValue(3 * point + 2));
+      }
+      return QColor();
+    };
+    const auto lowest = [&](auto value) {
+      return std::size_t(std::min_element(cloud->begin(), cloud->end(), [&](auto& a, auto& b) { return value(a) < value(b); }) -
+                         cloud->begin());
+    };
+    const auto highest = [&](auto value) {
+      return std::size_t(std::max_element(cloud->begin(), cloud->end(), [&](auto& a, auto& b) { return value(a) < value(b); }) -
+                         cloud->begin());
+    };
+    const auto z = [](const pcl::PointXYZI& p) { return p.z; };
+    const auto intensity = [](const pcl::PointXYZI& p) { return p.intensity; };
+
+    colorBy->setCurrentIndex(4);  // rainbow by height
+    QCOMPARE(colorOf(lowest(z)), QColor(0, 0, 255));
+    QCOMPARE(colorOf(highest(z)), QColor(255, 0, 0));
+    colorBy->setCurrentIndex(5);  // grayscale by intensity
+    QCOMPARE(colorOf(lowest(intensity)), QColor(0, 0, 0));
+    QCOMPARE(colorOf(highest(intensity)), QColor(255, 255, 255));
+    colorBy->setCurrentIndex(6);  // the rainbow, shaded by intensity
+    const QColor top = colorOf(highest(z));
+    QVERIFY2(top.red() > 0 && top.green() == 0 && top.blue() == 0, qPrintable(top.name()));
+
+    // All of one intensity: as if all were strong, not all black.
+    QCOMPARE(result(w, [&] { w.openMapAt(driveFolder()); }), QString());
+    cloud = w.map().cloud.get();
+    QCOMPARE(colorBy->currentIndex(), 6);
+    QCOMPARE(colorOf(highest(z)), QColor(255, 0, 0));
+    colorBy->setCurrentIndex(5);
+    QCOMPARE(colorOf(0), QColor(255, 255, 255));
+  }
+
   void opensLasFilesForLookingAt() {
     std::vector<las_file::P> points;
     for (int i = 0; i < 200; ++i)

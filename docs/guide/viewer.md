@@ -7,7 +7,7 @@
 | Where | What |
 |---|---|
 | Menus at the top | Everything in order: see [below](#the-menus) |
-| Left: **Display** | What is shown and how; facts about the map and the bag |
+| Left: **Display** | What is shown and how; facts about the map and the bag. **Color by** height, intensity, class, the file's colors, or [Theme-1, Theme-2 and Theme-3](../../plugins/color-themes/README.md): rainbow elevation, grayscale intensity, and elevation shaded by intensity |
 | Middle | The map |
 | Right, tab **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
 | Right, tab **Topics** | What the imported recording holds and where it disagrees with the settings, or the header of an opened LAS, LAZ, PLY or PCD file: [ROS topics](../../plugins/ros-topics/README.md) |
@@ -222,7 +222,8 @@ measure. A `.las` or `.laz` file chosen elsewhere is recognized by its name. LAS
 - **Views and measuring:** Top, Side and Perspective, and [Measure](#measuring) in 2D and 3D with Snap. A foot of a corner or pole is
   found only where the file has points up its sides, which aerial surveys mostly do not.
 - **Color by** height or intensity, and by **class** or the points' own **color** where the file has them. Classes: ground brown,
-  vegetation green, building red, water blue, bridge deck yellow, every other class gray.
+  vegetation green, building red, water blue, bridge deck yellow, every other class gray. Or by one of the
+  [three themes](../../plugins/color-themes/README.md), as for maps.
 - **Height slice** takes the file's own elevations.
 - **Units** are those the file states, meters or US survey feet, for distances, coordinates and heights. A file in another unit, or
   that states none, is shown in meters, and the window says so. A file in longitude and latitude cannot be opened.

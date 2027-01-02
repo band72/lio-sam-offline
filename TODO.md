@@ -157,6 +157,7 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
       checks (`-DLIO_SAM_SANITIZE=ON`)
 - [ ] Fuzz the readers again, LAS, LAZ and PLY above all. Leaks are not checked
 - [ ] The Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
+- [x] Color themes in Color by: rainbow elevation, grayscale intensity, shaded elevation ([plugins/color-themes/](plugins/color-themes/README.md))
 
 ## Later
 - [x] Install for one user, with a desktop icon (`install-local.sh`)

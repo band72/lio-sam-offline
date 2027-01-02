@@ -1,3 +1,4 @@
+#include "color_themes.hpp"
 #include "las_read.hpp"
 #include "localize_las_dialog.hpp"
 #include "main_window.hpp"
@@ -320,6 +321,10 @@ MainWindow::MainWindow() {
   auto* color = colorBox_ = new QComboBox;
   color->setObjectName("colorBy");
   color->addItems({"Height", "Intensity", "Class", "File color"});
+  for (int i = 0; i < kThemes; ++i) {  // plugins/color-themes
+    color->addItem(themeName(Theme(i)));
+    color->setItemData(color->count() - 1, themeAbout(Theme(i)), Qt::ToolTipRole);
+  }
   connect(color, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int i) {
     scene_.setColorBy(static_cast<ColorBy>(i));
     redraw();

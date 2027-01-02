@@ -1,5 +1,7 @@
 #include "scene.hpp"
 
+#include "color_themes.hpp"
+
 #include <limits>
 #include <vtkAxesActor.h>
 #include <vtkCallbackCommand.h>
@@ -328,18 +330,44 @@ void Scene::colorMap() {
     mapper->SetScalarVisibility(!backdrop_);
     return;
   }
+  // Spread the colors over the middle 96% so a few stray points don't wash them out. Returns false if all are alike.
+  const auto spread = [n](std::vector<float> sorted, double& low, double& high) {
+    const auto at = [&](double fraction) {
+      auto it = sorted.begin() + static_cast<std::ptrdiff_t>(fraction * static_cast<double>(n - 1));
+      std::nth_element(sorted.begin(), it, sorted.end());
+      return double{*it};
+    };
+    low = at(0.02), high = at(0.98);
+    const bool varies = high > low;
+    high = std::max(high, low + 1e-3);
+    return varies;
+  };
+  if (colorBy_ >= ColorBy::Theme1) {  // plugins/color-themes: a color for each point, from its height and intensity
+    std::vector<float> z(std::size_t(n), 0.f), strength(std::size_t(n), 0.f);
+    for (std::size_t i = 0; i < std::size_t(n); ++i) z[i] = (*cloud_)[i].z, strength[i] = (*cloud_)[i].intensity;
+    double zLow, zHigh, iLow, iHigh;
+    spread(z, zLow, zHigh);
+    const bool shaded = spread(strength, iLow, iHigh);  // else all alike: as if all were strong
+    const auto theme = static_cast<Theme>(int(colorBy_) - int(ColorBy::Theme1));
+    vtkNew<vtkUnsignedCharArray> rgb;
+    rgb->SetNumberOfComponents(3);
+    rgb->SetNumberOfTuples(n);
+    for (vtkIdType i = 0; i < n; ++i) {
+      const auto& p = (*cloud_)[std::size_t(i)];
+      rgb->SetTypedTuple(
+          i, themeColor(theme, (p.z - zLow) / (zHigh - zLow), shaded ? (p.intensity - iLow) / (iHigh - iLow) : 1.0).data());
+    }
+    auto* mapper = mapperOf(actor(Layer::Map));
+    mapper->GetInput()->GetPointData()->SetScalars(rgb);
+    mapper->SetColorModeToDirectScalars();
+    mapper->SetScalarVisibility(!backdrop_);
+    return;
+  }
   vtkNew<vtkFloatArray> values;
   values->SetNumberOfValues(n);
   for (vtkIdType i = 0; i < n; ++i) values->SetValue(i, colorBy_ == ColorBy::Height ? (*cloud_)[i].z : (*cloud_)[i].intensity);
-
-  // Spread the colors over the middle 96% so a few stray points don't wash them out.
-  std::vector<float> sorted(values->GetPointer(0), values->GetPointer(0) + n);
-  const auto at = [&](double fraction) {
-    auto it = sorted.begin() + static_cast<std::ptrdiff_t>(fraction * static_cast<double>(n - 1));
-    std::nth_element(sorted.begin(), it, sorted.end());
-    return double{*it};
-  };
-  const double low = at(0.02), high = std::max(at(0.98), low + 1e-3);
+  double low, high;
+  spread(std::vector<float>(values->GetPointer(0), values->GetPointer(0) + n), low, high);
 
   static constexpr double kViridis[][3] = {
       {0.267, 0.005, 0.329}, {0.229, 0.322, 0.546}, {0.128, 0.567, 0.551}, {0.369, 0.789, 0.383}, {0.993, 0.906, 0.144}};

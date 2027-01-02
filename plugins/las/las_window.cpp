@@ -10,6 +10,7 @@
 #include <limits>
 
 #include "audit_window.hpp"
+#include "color_themes.hpp"
 #include "las_read.hpp"
 #include "main_window.hpp"
 
@@ -27,7 +28,8 @@ void MainWindow::showLas() {
   if (las && audit_) audit_->hide();  // a file has no trail
   // Colors that the file has; the others cannot be chosen.
   auto* items = qobject_cast<QStandardItemModel*>(colorBox_->model());
-  const bool has[] = {true, true, las && !las->classes.empty(), las && !las->colors.empty()};
+  const bool has[] = {true, true, las && !las->classes.empty(), las && !las->colors.empty(), true, true, true};
+  static_assert(sizeof has / sizeof *has == 4 + kThemes, "one for each choice in Color by");
   for (int i = 0; items && i < colorBox_->count(); ++i) items->item(i)->setEnabled(has[i]);
   if (!has[colorBox_->currentIndex()]) colorBox_->setCurrentIndex(0);
 
