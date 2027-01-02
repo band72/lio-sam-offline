@@ -8,27 +8,19 @@
 
 #include "my_sensors.hpp"
 #include "sensors.hpp"
+#include "shell.hpp"
 
 using namespace lio_sam_offline;
+using namespace test_shell;
 
 namespace {
 
 // For the whole test program and the programs it runs: the tests never write to the real folders.
 const bool kAside = [] {
-  ::setenv("LIO_SAM_SENSORS", (std::filesystem::temp_directory_path() / "lio_sam_test_sensors").c_str(), 0);
-  ::setenv("LIO_SAM_LAST_SETTINGS", (std::filesystem::temp_directory_path() / "lio_sam_test_last.yaml").c_str(), 0);
+  setIfUnset("LIO_SAM_SENSORS", (std::filesystem::temp_directory_path() / "lio_sam_test_sensors").string());
+  setIfUnset("LIO_SAM_LAST_SETTINGS", (std::filesystem::temp_directory_path() / "lio_sam_test_last.yaml").string());
   return true;
 }();
-
-struct Restore {
-  explicit Restore(const char* name) : name_(name) {
-    if (const char* v = std::getenv(name)) value_ = v, had_ = true;
-  }
-  ~Restore() { had_ ? ::setenv(name_, value_.c_str(), 1) : ::unsetenv(name_); }
-  const char* name_;
-  std::string value_;
-  bool had_ = false;
-};
 
 std::string freshFolder(const char* name) {
   const auto path = std::filesystem::temp_directory_path() / name;
@@ -71,7 +63,7 @@ TEST(MySensors, SavesAndLoadsOneOfMyOwn) {
 TEST(MySensors, AreAmongTheModelsEverywhere) {
   const std::string folder = freshFolder("lio_my_sensors_b");
   Restore keep("LIO_SAM_SENSORS");
-  ::setenv("LIO_SAM_SENSORS", folder.c_str(), 1);
+  setVariable("LIO_SAM_SENSORS", folder);
   saveMySensor(rig(), "My rig", folder);
   const auto all = presetsWithMine();
   ASSERT_EQ(all.size(), sensorPresets().size() + 1);
@@ -104,23 +96,30 @@ TEST(MySensors, RemembersTheSettingsLastUsed) {
   EXPECT_EQ(back->extrinsicRPY, rig().extrinsicRPY);
   EXPECT_EQ(back->imuTopic, "/imu/data");
   std::ofstream(path) << "not: [settings";
-  EXPECT_FALSE(lastSettings(path));                                      // damaged: as if none
-  EXPECT_NO_THROW(rememberSettings(rig(), "/proc/no/such/place.yaml"));  // never a second error
+  EXPECT_FALSE(lastSettings(path));                                       // damaged: as if none
+  EXPECT_NO_THROW(rememberSettings(rig(), path + "/below/a/file.yaml"));  // never a second error
 }
 
 TEST(MySensors, AreWhereTheyAreToldOrInTheUsualFolders) {
   Restore a("LIO_SAM_SENSORS"), b("LIO_SAM_LAST_SETTINGS"), c("XDG_DATA_HOME"), d("XDG_STATE_HOME"), e("HOME");
-  ::setenv("LIO_SAM_SENSORS", "/somewhere/sensors", 1);
-  ::setenv("LIO_SAM_LAST_SETTINGS", "/somewhere/last.yaml", 1);
+  setVariable("LIO_SAM_SENSORS", "/somewhere/sensors");
+  setVariable("LIO_SAM_LAST_SETTINGS", "/somewhere/last.yaml");
   EXPECT_EQ(mySensorsFolder(), "/somewhere/sensors");
   EXPECT_EQ(lastSettingsPath(), "/somewhere/last.yaml");
-  ::unsetenv("LIO_SAM_SENSORS"), ::unsetenv("LIO_SAM_LAST_SETTINGS");
-  ::setenv("XDG_DATA_HOME", "/data", 1), ::setenv("XDG_STATE_HOME", "/state", 1);
+  unsetVariable("LIO_SAM_SENSORS"), unsetVariable("LIO_SAM_LAST_SETTINGS");
+#ifdef _WIN32
+  const Restore local("LOCALAPPDATA");
+  setVariable("LOCALAPPDATA", "C:\\Users\\someone\\AppData\\Local");
+  EXPECT_EQ(mySensorsFolder(), "C:\\Users\\someone\\AppData\\Local\\lio-sam-offline\\sensors");
+  EXPECT_EQ(lastSettingsPath(), "C:\\Users\\someone\\AppData\\Local\\lio-sam-offline\\last-settings.yaml");
+#else
+  setVariable("XDG_DATA_HOME", "/data"), setVariable("XDG_STATE_HOME", "/state");
   EXPECT_EQ(mySensorsFolder(), "/data/lio-sam-offline/sensors");
   EXPECT_EQ(lastSettingsPath(), "/state/lio-sam-offline/last-settings.yaml");
-  ::unsetenv("XDG_DATA_HOME"), ::unsetenv("XDG_STATE_HOME"), ::setenv("HOME", "/home/someone", 1);
+  unsetVariable("XDG_DATA_HOME"), unsetVariable("XDG_STATE_HOME"), setVariable("HOME", "/home/someone");
   EXPECT_EQ(mySensorsFolder(), "/home/someone/.local/share/lio-sam-offline/sensors");
   EXPECT_EQ(lastSettingsPath(), "/home/someone/.local/state/lio-sam-offline/last-settings.yaml");
+#endif
 }
 
 TEST(MySensorsCommandLine, ListsAndUsesMine) {
@@ -128,10 +127,12 @@ TEST(MySensorsCommandLine, ListsAndUsesMine) {
   saveMySensor(rig(), "My rig", folder);
   const auto tmp = std::filesystem::temp_directory_path();
   const std::string said = (tmp / "lio_my_sensors_said.txt").string(), out = (tmp / "lio_my_sensors_out.yaml").string();
-  const std::string env = "LIO_SAM_SENSORS=\"" + folder + "\" \"" LIO_SAM_PROGRAM "\" ";
-  ASSERT_EQ(std::system((env + "sensors > \"" + said + "\"").c_str()), 0);
+  const Restore keep("LIO_SAM_SENSORS");
+  setVariable("LIO_SAM_SENSORS", folder);
+  const std::string program = "\"" LIO_SAM_PROGRAM "\" ";
+  ASSERT_EQ(run(program + "sensors > \"" + said + "\""), 0);
   EXPECT_NE(contents(said).find("mine/my-rig"), std::string::npos) << contents(said);
   EXPECT_NE(contents(said).find("My rig"), std::string::npos);
-  ASSERT_EQ(std::system((env + "settings mine/my-rig --out \"" + out + "\" > /dev/null").c_str()), 0);
+  ASSERT_EQ(run(program + "settings mine/my-rig --out \"" + out + "\" > \"" + said + "\""), 0);
   EXPECT_EQ(loadConfig(out).extrinsicRPY, rig().extrinsicRPY);
 }

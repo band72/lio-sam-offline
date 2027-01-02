@@ -16,7 +16,7 @@ the settings file.
 - **Restore** goes back to the settings the bag was imported with.
 - **Load…** and **Save as…** read and write a settings file, such as LIO-SAM's `params.yaml`.
 - Your sensor models are in `~/.local/share/lio-sam-offline/sensors`, one `.yaml` each; the settings last used are
-  `~/.local/state/lio-sam-offline/last-settings.yaml`. Updates of the program never change them.
+  `~/.local/state/lio-sam-offline/last-settings.yaml`. On Windows both are in `%LOCALAPPDATA%\lio-sam-offline`. Updates of the program never change them.
 - A value that cannot work is named at the bottom, and **OK** stays off until it is fixed.
 
 ## Presets

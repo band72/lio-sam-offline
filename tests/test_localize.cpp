@@ -13,6 +13,7 @@
 #include "lio_sam_offline/path_edit.hpp"
 #include "lio_sam_offline/report.hpp"
 #include "map_maker.hpp"
+#include "shell.hpp"
 
 using namespace lio_sam_offline;
 using Eigen::Vector2d, Eigen::Vector3d;
@@ -462,11 +463,8 @@ class LocalizeFiles : public ::testing::Test {
   }
   // The program's exit status; its output goes to `said`.
   int run(const std::string& arguments) {
-    std::string command = std::string("\"") + LIO_SAM_PROGRAM + "\" " + arguments + " > \"" + at("said") + "\" 2>&1";
-#ifdef _WIN32
-    command = '"' + command + '"';  // cmd.exe takes the first and the last quote away
-#endif
-    const int status = std::system(command.c_str());
+    const std::string command = std::string("\"") + LIO_SAM_PROGRAM + "\" " + arguments + " > \"" + at("said") + "\" 2>&1";
+    const int status = test_shell::run(command);
     std::stringstream text;
     text << std::ifstream(at("said")).rdbuf();
     said = text.str();

@@ -15,6 +15,7 @@ Settings kept for next time, in two ways:
   3DM-GX5-25" is `os1-64-3dm-gx5-25.yaml`, so names that differ only in case or punctuation are the same model.
 - Settings last used: `$XDG_STATE_HOME/lio-sam-offline/last-settings.yaml`, or `~/.local/state/…`. `LIO_SAM_LAST_SETTINGS`
   names another file. Not being able to write it stops nothing; a damaged file is as if there were none.
+- On Windows both are in `%LOCALAPPDATA%\lio-sam-offline`.
 - Both are written whole or not at all. Updates of the program never change them.
 
 How to use it: [docs/guide/settings.md](../../docs/guide/settings.md).

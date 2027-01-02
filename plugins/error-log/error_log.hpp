@@ -15,6 +15,7 @@ struct ErrorEntry {
 inline constexpr int kErrorsKept = 2000;  // the oldest go
 
 // LIO_SAM_ERROR_LOG, or errors.csv in $XDG_STATE_HOME/lio-sam-offline, or in ~/.local/state/lio-sam-offline.
+// Windows: in %LOCALAPPDATA%/lio-sam-offline.
 std::string errorLogPath();
 // Adds `entry` to the log. Never throws: if the log cannot be written, the error is still reported as it was.
 void logError(ErrorEntry entry, const std::string& path = errorLogPath());

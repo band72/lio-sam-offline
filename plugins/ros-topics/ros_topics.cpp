@@ -484,7 +484,7 @@ std::string describePcap(const std::string& path) {
   if (!swapped && magic != 0xa1b2c3d4 && magic != 0xa1b23c4d) throw std::runtime_error(path + ": not a pcap file");
   const auto word = [&](const std::string& b, std::size_t offset) {
     std::uint32_t v = at<std::uint32_t>(b, offset);
-    return swapped ? __builtin_bswap32(v) : v;
+    return swapped ? (v >> 24 | (v >> 8 & 0xff00) | (v << 8 & 0xff0000) | v << 24) : v;
   };
   const std::uint32_t link = word(head, 20);
   std::size_t packets = 0, others = 0;

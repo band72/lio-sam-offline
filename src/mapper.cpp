@@ -11,6 +11,7 @@
 #include "../plugins/sensors/sensors.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
 #include "lio_sam_offline/imu.hpp"
+#include "platform.hpp"
 
 namespace lio_sam_offline {
 
@@ -19,7 +20,8 @@ Mapper::Mapper(const Config& config)
   log_.settings = settingsLine(config), log_.version = LIO_SAM_VERSION " (" LIO_SAM_REVISION ")";
   const std::time_t now = std::time(nullptr);
   char made[32] = "";
-  if (std::strftime(made, sizeof made, "%Y-%m-%d %H:%M UTC", std::gmtime(&now))) log_.made = made;
+  if (std::tm utc{}; platform::utcTime(&now, &utc) && std::strftime(made, sizeof made, "%Y-%m-%d %H:%M UTC", &utc))
+    log_.made = made;
 }
 
 void Mapper::noteScan(SlamEvent::Kind kind, std::int64_t stampNs, std::size_t number, std::string detail) {

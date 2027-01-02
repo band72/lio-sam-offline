@@ -10,6 +10,7 @@
 #include <system_error>
 
 #include "../../src/html.hpp"
+#include "../../src/platform.hpp"
 
 namespace lio_sam_offline {
 namespace fs = std::filesystem;
@@ -56,7 +57,8 @@ std::string lineOf(const ErrorEntry& e) {
 std::string now() {
   const std::time_t t = std::time(nullptr);
   char text[32] = "";
-  std::strftime(text, sizeof text, "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&t));
+  std::tm utc{};
+  if (platform::utcTime(&t, &utc)) std::strftime(text, sizeof text, "%Y-%m-%dT%H:%M:%SZ", &utc);
   return text;
 }
 
@@ -71,29 +73,43 @@ void write(const std::vector<ErrorEntry>& entries, const std::string& path) {
 
 std::string errorLogPath() {
   if (const char* given = std::getenv("LIO_SAM_ERROR_LOG"); given && *given) return given;
-  if (const char* state = std::getenv("XDG_STATE_HOME"); state && *state)
-    return (fs::path(state) / "lio-sam-offline" / "errors.csv").string();
-  const char* home = std::getenv("HOME");
-  return (fs::path(home && *home ? home : ".") / ".local" / "state" / "lio-sam-offline" / "errors.csv").string();
+  return (platform::userFolder(platform::Keep::State) / "errors.csv").string();
 }
 
 // Each path in `text` cut to its file name: the folders before it go when they are on this computer. So the
 // folders of a recording go, and a topic such as /imu/data stays. A folder name may hold spaces.
 namespace {
+#ifdef _WIN32
+constexpr const char* kSlashes = "/\\";
+#else
+constexpr const char* kSlashes = "/";
+#endif
+
+// The length of the root that a path at `i` starts with: "/", or on Windows also "C:\" and "\\". 0 if none starts there.
+std::size_t rootAt(const std::string& text, std::size_t i) {
+#ifdef _WIN32
+  const auto slash = [&](std::size_t k) { return k < text.size() && (text[k] == '/' || text[k] == '\\'); };
+  if (std::isalpha(static_cast<unsigned char>(text[i])) && i + 1 < text.size() && text[i + 1] == ':' && slash(i + 2)) return 3;
+  if (slash(i) && slash(i + 1)) return 2;
+#endif
+  return text[i] == '/' ? 1 : 0;
+}
+
 std::string namesOnly(const std::string& text) {
   std::string out;
   std::size_t i = 0;
   while (i < text.size()) {
-    const bool starts = text[i] == '/' && (i == 0 || std::string(" \t'\"(=").find(text[i - 1]) != std::string::npos);
-    if (!starts) {
+    const std::size_t root = i == 0 || std::string(" \t'\"(=").find(text[i - 1]) != std::string::npos ? rootAt(text, i) : 0;
+    if (root == 0) {
       out += text[i++];
       continue;
     }
-    std::size_t end = i;
+    std::size_t end = i + root;
     while (end < text.size() && std::string(":;,'\"\n)").find(text[end]) == std::string::npos) ++end;
     std::size_t cut = i;  // the folders up to here are dropped
     std::error_code ignored;
-    for (std::size_t slash = text.find('/', i + 1); slash != std::string::npos && slash < end; slash = text.find('/', slash + 1))
+    for (std::size_t slash = text.find_first_of(kSlashes, i + root); slash != std::string::npos && slash < end;
+         slash = text.find_first_of(kSlashes, slash + 1))
       if (fs::is_directory(text.substr(i, slash - i), ignored)) cut = slash + 1;
     out += text.substr(cut, end - cut);
     i = end;
