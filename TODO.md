@@ -157,6 +157,8 @@ Reuse the Python scripts in `upstream/scripts/` first; port them to C++ only if 
       checks (`-DLIO_SAM_SANITIZE=ON`)
 - [ ] Fuzz the readers again, LAS, LAZ and PLY above all. Leaks are not checked
 - [ ] The Ouster + MicroStrain adapter (from `convert_ros1_bag.py`)
+- [x] Every setting of a run by sensor: `RUN-Config.md` and the Config tab ([plugins/report-config/](plugins/report-config/README.md))
+- [ ] `slam-log.csv` writes commas and quotes in its header as `;`. Report config reads it back; keep them in new logs
 
 ## Later
 - [x] Install for one user, with a desktop icon (`install-local.sh`)

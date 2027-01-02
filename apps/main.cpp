@@ -35,6 +35,7 @@
 #include "error_log.hpp"
 #include "my_sensors.hpp"
 #include "ros_topics.hpp"
+#include "report_config.hpp"
 #include "localize.hpp"
 #include "../src/text_file.hpp"
 #include "board_report.hpp"
@@ -192,6 +193,11 @@ int process(const std::string& bag, const Config& config, const std::string& out
     writeRosTopics(bag, &config, out);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "note: ROSTOPICS.md not written: %s\n", e.what());
+  }
+  try {  // the settings it used, by sensor
+    writeRunConfig(map, out);
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "note: RUN-Config.md not written: %s\n", e.what());
   }
   std::printf("scans mapped: %zu\nscans skipped: %zu\nkeyframes: %zu\nloops closed: %zu\ntime: %.1f s\nmap: %s\n",
               mapper.mapped(), mapper.skipped(), mapper.keyframes().size(), mapper.loops().size(), elapsed(), out.c_str());

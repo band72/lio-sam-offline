@@ -36,6 +36,8 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 - **US English** throughout. Maps and settings saved earlier still open. Version 0.4.0 and earlier cannot read a map saved with
   its units written as `meters`.
 - **Help pages** corrected.
+- **Config tab and `RUN-Config.md`**: every setting of a run, by sensor, marking what is not LIO-SAM's default, kept in each
+  map folder and shown beside Topics and Logs: [how](plugins/report-config/README.md).
 
 ## Milestones
 

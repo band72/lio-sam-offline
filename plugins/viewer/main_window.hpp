@@ -427,8 +427,11 @@ class MainWindow : public QMainWindow {
   QString topicsKey_;         // what it shows, or is being read for
   QString openedPath_;        // the file or folder the map on screen was opened from; empty if none
   void updateTopics();        // reads again only if the recording, the file or the settings changed
-  QTableWidget* logsTable_;   // the error log, newest first; plugins/error-log
-  QTextBrowser* slamView_;    // the SLAM warnings of the map on screen
+  QTextBrowser* configView_;  // the settings of the map's run, or of the next; plugins/report-config
+  std::string configKey_;
+  void updateConfig();       // redraws only if the map or the settings changed
+  QTableWidget* logsTable_;  // the error log, newest first; plugins/error-log
+  QTextBrowser* slamView_;   // the SLAM warnings of the map on screen
   void updateLogs();
   Map map_;   // as shown
   Map base_;  // what Adjust starts from: as opened, plus path edits
