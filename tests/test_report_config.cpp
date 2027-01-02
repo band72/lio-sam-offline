@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "../src/platform.hpp"
 #include "lio_sam_offline/config.hpp"
 #include "lio_sam_offline/map_io.hpp"
 #include "lio_sam_offline/slam_log.hpp"
@@ -16,7 +17,7 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Folder {
-  fs::path dir = fs::temp_directory_path() / ("lio_report_config_" + std::to_string(::getpid()));
+  fs::path dir = fs::temp_directory_path() / ("lio_report_config_" + std::to_string(platform::processId()));
   Folder() {
     fs::remove_all(dir);
     fs::create_directories(dir);

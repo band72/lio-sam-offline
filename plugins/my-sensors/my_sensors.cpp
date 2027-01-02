@@ -8,16 +8,13 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "../../src/platform.hpp"
+
 namespace lio_sam_offline {
 
 namespace fs = std::filesystem;
 
 namespace {
-
-fs::path home() {
-  const char* h = std::getenv("HOME");
-  return h && *h ? h : ".";
-}
 
 std::string textOf(const fs::path& path) {
   std::ifstream in(path);
@@ -52,16 +49,12 @@ std::string yamlOf(const Config& config, const fs::path& near) {
 
 std::string mySensorsFolder() {
   if (const char* given = std::getenv("LIO_SAM_SENSORS"); given && *given) return given;
-  if (const char* data = std::getenv("XDG_DATA_HOME"); data && *data)
-    return (fs::path(data) / "lio-sam-offline" / "sensors").string();
-  return (home() / ".local" / "share" / "lio-sam-offline" / "sensors").string();
+  return (platform::userFolder(platform::Keep::Data) / "sensors").string();
 }
 
 std::string lastSettingsPath() {
   if (const char* given = std::getenv("LIO_SAM_LAST_SETTINGS"); given && *given) return given;
-  if (const char* state = std::getenv("XDG_STATE_HOME"); state && *state)
-    return (fs::path(state) / "lio-sam-offline" / "last-settings.yaml").string();
-  return (home() / ".local" / "state" / "lio-sam-offline" / "last-settings.yaml").string();
+  return (platform::userFolder(platform::Keep::State) / "last-settings.yaml").string();
 }
 
 std::string sensorSlug(const std::string& label) {

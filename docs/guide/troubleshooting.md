@@ -54,7 +54,7 @@
 
 ## The error log
 Every error the viewer showed, and every error that ended a command, is kept in `~/.local/state/lio-sam-offline/errors.csv`
-with the time, what was being done, and which map or recording. **Help → Error log…** lists them, newest first;
+(on Windows `%LOCALAPPDATA%\lio-sam-offline\errors.csv`) with the time, what was being done, and which map or recording. **Help → Error log…** lists them, newest first;
 **Export log…** saves them as CSV or a web page. The last 2000 are kept. `LIO_SAM_ERROR_LOG` names another file.
 
 ## Still stuck?

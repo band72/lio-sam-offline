@@ -10,9 +10,10 @@
 
 namespace lio_sam_offline {
 
-// LIO_SAM_SENSORS, or lio-sam-offline/sensors in $XDG_DATA_HOME or ~/.local/share.
+// LIO_SAM_SENSORS, or lio-sam-offline/sensors in $XDG_DATA_HOME or ~/.local/share; on Windows in %LOCALAPPDATA%.
 std::string mySensorsFolder();
-// LIO_SAM_LAST_SETTINGS, or lio-sam-offline/last-settings.yaml in $XDG_STATE_HOME or ~/.local/state.
+// LIO_SAM_LAST_SETTINGS, or lio-sam-offline/last-settings.yaml in $XDG_STATE_HOME or ~/.local/state; on Windows in
+// %LOCALAPPDATA%.
 std::string lastSettingsPath();
 
 // The file name of a model: "OS1-64 + 3DM-GX5-25" is "os1-64-3dm-gx5-25". Throws std::runtime_error if nothing is left.

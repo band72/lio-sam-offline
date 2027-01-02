@@ -9,6 +9,7 @@
 #include "las_file.hpp"
 #include "las_read.hpp"
 #include "localize_las.hpp"
+#include "shell.hpp"
 
 using namespace lio_sam_offline;
 namespace fs = std::filesystem;
@@ -194,7 +195,7 @@ TEST_F(LocalizeLas, RunsFromTheCommandLine) {
   points(5);
   const std::string command = std::string("\"") + LIO_SAM_PROGRAM + "\" localize-las \"" + in + "\" --control \"" + target +
                               "\" --source \"" + source + "\" --out \"" + at("out.las") + "\" > \"" + at("log") + "\"";
-  EXPECT_EQ(std::system(command.c_str()), 0);
+  EXPECT_EQ(test_shell::run(command), 0);
   EXPECT_NE(read(at("log")).find("turned +90"), std::string::npos) << read(at("log"));
 }
 

@@ -38,6 +38,11 @@ double availableMemory();
 // Who is logged in, and on which computer: name@computer.
 std::string loginName();
 
+// Where a program keeps its own files for this user, in the folder lio-sam-offline: what they saved (Data), or what it notes
+// itself (State). Linux: $XDG_DATA_HOME or ~/.local/share, and $XDG_STATE_HOME or ~/.local/state. Windows: %LOCALAPPDATA%.
+enum class Keep { Data, State };
+std::filesystem::path userFolder(Keep what);
+
 // Splits `seconds` into a date and time in UTC.
 inline std::tm* utcTime(const std::time_t* seconds, std::tm* out) {
 #ifdef _WIN32

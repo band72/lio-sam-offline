@@ -37,7 +37,7 @@ std::string numbers(const M& m, bool rows) {
 // Roll about x, then pitch about y, then yaw about z, in whole degrees; 180 rather than -180.
 std::string angles(const Eigen::Matrix3d& r) {
   const auto degrees = [](double radians) {
-    double d = std::round(radians * 180 / M_PI * 10) / 10;
+    double d = std::round(radians * 180 / M_PI * 10) / 10 + 0.0;  // never "-0"
     if (d == -180) d = 180;
     return number(d) + "°";
   };

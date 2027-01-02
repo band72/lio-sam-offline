@@ -46,4 +46,20 @@ std::string loginName() {
 #endif
 }
 
+std::filesystem::path userFolder([[maybe_unused]] Keep what) {
+  const auto folder = [](const char* name) {
+    const char* text = std::getenv(name);
+    return std::filesystem::path(text ? text : "");
+  };
+#ifdef _WIN32
+  const auto base = folder("LOCALAPPDATA");
+  return (base.empty() ? std::filesystem::path(".") : base) / "lio-sam-offline";
+#else
+  const bool data = what == Keep::Data;
+  if (const auto base = folder(data ? "XDG_DATA_HOME" : "XDG_STATE_HOME"); !base.empty()) return base / "lio-sam-offline";
+  const auto home = folder("HOME");
+  return (home.empty() ? std::filesystem::path(".") : home) / ".local" / (data ? "share" : "state") / "lio-sam-offline";
+#endif
+}
+
 }  // namespace lio_sam_offline::platform

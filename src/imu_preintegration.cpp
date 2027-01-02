@@ -1,6 +1,7 @@
 #include "lio_sam_offline/imu_preintegration.hpp"
 
 #include <gtsam/inference/Symbol.h>
+#include <gtsam/navigation/GPSFactor.h>  // for Windows: the base class it shares comes from gtsam.dll
 #include <gtsam/navigation/ImuFactor.h>
 #include <gtsam/nonlinear/ISAM2.h>
 #include <gtsam/slam/BetweenFactor.h>

@@ -7,28 +7,19 @@
 #include <sstream>
 
 #include "error_log.hpp"
+#include "shell.hpp"
 
 using namespace lio_sam_offline;
+using namespace test_shell;
 namespace fs = std::filesystem;
 
 namespace {
 
 // For the whole test program and the programs it runs: the tests never write to the real log.
 const bool kAside = [] {
-  ::setenv("LIO_SAM_ERROR_LOG", (std::filesystem::temp_directory_path() / "lio_sam_test_errors.csv").c_str(), 0);
+  setIfUnset("LIO_SAM_ERROR_LOG", (std::filesystem::temp_directory_path() / "lio_sam_test_errors.csv").string());
   return true;
 }();
-
-// Puts an environment variable back as it was.
-struct Restore {
-  explicit Restore(const char* name) : name_(name) {
-    if (const char* v = std::getenv(name)) value_ = v, had_ = true;
-  }
-  ~Restore() { had_ ? ::setenv(name_, value_.c_str(), 1) : ::unsetenv(name_); }
-  const char* name_;
-  std::string value_;
-  bool had_ = false;
-};
 
 std::string fresh(const char* name) {
   const auto path = std::filesystem::temp_directory_path() / name;
@@ -64,8 +55,10 @@ TEST(ErrorLog, CutsPathsButNotTopicsInWhatWentWrong) {
   fs::create_directories(bag.parent_path());
   logError({"", "viewer", "", bag.string() + ": no IMU topic '/imu_correct'; it has /imu/data, /nav/filtered_imu/data"}, log);
   logError({"", "viewer", "", "cannot open " + (fs::temp_directory_path() / "no-such-map").string()}, log);
+  logError({"", "viewer", "", "'" + bag.generic_string() + "' is damaged"}, log);  // on Windows with / too
   const auto all = readErrorLog(log);
-  ASSERT_EQ(all.size(), 2u);
+  ASSERT_EQ(all.size(), 3u);
+  EXPECT_EQ(all[2].message, "'run 1.bag' is damaged");
   EXPECT_EQ(all[0].message, "run 1.bag: no IMU topic '/imu_correct'; it has /imu/data, /nav/filtered_imu/data");
   EXPECT_EQ(all[1].message, "cannot open no-such-map");
   fs::remove_all(bag.parent_path());
@@ -81,20 +74,28 @@ TEST(ErrorLog, KeepsTheLastTwoThousand) {
 }
 
 TEST(ErrorLog, ALogThatCannotBeWrittenIsNoSecondError) {
-  EXPECT_NO_THROW(logError({"", "test", "", "lost"}, "/proc/no/such/errors.csv"));
+  const std::string file = fresh("lio_errors_file");
+  std::ofstream(file) << "not a folder";
+  EXPECT_NO_THROW(logError({"", "test", "", "lost"}, file + "/errors.csv"));
   EXPECT_TRUE(readErrorLog(fresh("lio_errors_none.csv")).empty());
 }
 
 TEST(ErrorLog, IsWhereItIsToldOrInTheStateFolder) {
   const Restore log("LIO_SAM_ERROR_LOG"), state("XDG_STATE_HOME"), home("HOME");
-  ::setenv("LIO_SAM_ERROR_LOG", "/tmp/elsewhere.csv", 1);
+  setVariable("LIO_SAM_ERROR_LOG", "/tmp/elsewhere.csv");
   EXPECT_EQ(errorLogPath(), "/tmp/elsewhere.csv");
-  ::unsetenv("LIO_SAM_ERROR_LOG");
-  ::setenv("XDG_STATE_HOME", "/tmp/state", 1);
+  unsetVariable("LIO_SAM_ERROR_LOG");
+#ifdef _WIN32
+  const Restore local("LOCALAPPDATA");
+  setVariable("LOCALAPPDATA", "C:\\Users\\someone\\AppData\\Local");
+  EXPECT_EQ(errorLogPath(), "C:\\Users\\someone\\AppData\\Local\\lio-sam-offline\\errors.csv");
+#else
+  setVariable("XDG_STATE_HOME", "/tmp/state");
   EXPECT_EQ(errorLogPath(), "/tmp/state/lio-sam-offline/errors.csv");
-  ::unsetenv("XDG_STATE_HOME");
-  ::setenv("HOME", "/home/someone", 1);
+  unsetVariable("XDG_STATE_HOME");
+  setVariable("HOME", "/home/someone");
   EXPECT_EQ(errorLogPath(), "/home/someone/.local/state/lio-sam-offline/errors.csv");
+#endif
 }
 
 TEST(ErrorLog, ExportsAsCsvOrSafeHtml) {
@@ -113,9 +114,9 @@ TEST(ErrorLog, ExportsAsCsvOrSafeHtml) {
 TEST(ErrorLogCommandLine, KeepsTheErrorThatEndsACommand) {
   const std::string log = fresh("lio_errors_cli.csv"), said = fresh("lio_errors_cli.txt");
   const std::string map = (std::filesystem::temp_directory_path() / "lio_no_such_map").string();
-  const int status = std::system(
-      ("LIO_SAM_ERROR_LOG=\"" + log + "\" \"" LIO_SAM_PROGRAM "\" export \"" + map + "\" --out x.ply > \"" + said + "\" 2>&1")
-          .c_str());
+  const Restore keep("LIO_SAM_ERROR_LOG");
+  setVariable("LIO_SAM_ERROR_LOG", log);
+  const int status = run("\"" LIO_SAM_PROGRAM "\" export \"" + map + "\" --out x.ply > \"" + said + "\" 2>&1");
   EXPECT_NE(status, 0);
   const auto all = readErrorLog(log);
   ASSERT_EQ(all.size(), 1u) << contents(said);
@@ -123,11 +124,11 @@ TEST(ErrorLogCommandLine, KeepsTheErrorThatEndsACommand) {
   EXPECT_EQ(all[0].about, "lio_no_such_map");
   // The terminal says where; the log keeps the file name.
   std::string shown = contents(said);
-  const std::string folder = std::filesystem::temp_directory_path().string() + "/";
+  const std::string folder = (std::filesystem::temp_directory_path() / "").string();
   for (std::size_t at; (at = shown.find(folder)) != std::string::npos;) shown.erase(at, folder.size());
   EXPECT_NE(shown.find("error: " + all[0].message), std::string::npos) << contents(said);
   EXPECT_EQ(all[0].message.find(folder), std::string::npos) << all[0].message;
   // A wrong command line is not an error of the work: the usage says what to type.
-  EXPECT_NE(std::system(("LIO_SAM_ERROR_LOG=\"" + log + "\" \"" LIO_SAM_PROGRAM "\" export > /dev/null 2>&1").c_str()), 0);
+  EXPECT_NE(run("\"" LIO_SAM_PROGRAM "\" export > \"" + said + "\" 2>&1"), 0);
   EXPECT_EQ(readErrorLog(log).size(), 1u);
 }

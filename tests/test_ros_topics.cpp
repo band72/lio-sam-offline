@@ -6,6 +6,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "../src/platform.hpp"
 #include "bag_formats.hpp"
 #include "bag_writer.hpp"
 #include "cdr_writer.hpp"
@@ -14,6 +15,7 @@
 #include "lio_sam_offline/map_io.hpp"
 #include "ros_topics.hpp"
 #include "sensors.hpp"
+#include "shell.hpp"
 #include "synthetic.hpp"
 
 using namespace lio_sam_offline;
@@ -22,7 +24,7 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Folder {
-  fs::path dir = fs::temp_directory_path() / ("lio_ros_topics_" + std::to_string(::getpid()));
+  fs::path dir = fs::temp_directory_path() / ("lio_ros_topics_" + std::to_string(platform::processId()));
   Folder() {
     fs::remove_all(dir);
     fs::create_directories(dir);
@@ -324,7 +326,7 @@ TEST(RosTopics, WritesTheFileInTheFolder) {
   Folder f;
   writeDb3(f.at("run.db3"), recording());
   const std::string written = writeRosTopics(f.at("run.db3"), nullptr, f.at("out"));
-  EXPECT_EQ(written, f.at("out/ROSTOPICS.md"));
+  EXPECT_EQ(fs::path(written), fs::path(f.at("out")) / "ROSTOPICS.md");
   std::ifstream in(written);
   std::stringstream text;
   text << in.rdbuf();
@@ -393,7 +395,7 @@ std::string contentsOf(const std::string& path) {
 }
 
 int run(const std::string& arguments, const std::string& said) {
-  return std::system(("\"" LIO_SAM_PROGRAM "\" " + arguments + " > \"" + said + "\" 2>&1").c_str());
+  return test_shell::run("\"" LIO_SAM_PROGRAM "\" " + arguments + " > \"" + said + "\" 2>&1");
 }
 
 }  // namespace
