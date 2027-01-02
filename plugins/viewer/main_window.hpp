@@ -40,6 +40,8 @@ class QSlider;
 class QDialog;
 class QPushButton;
 class QTableWidget;
+class QTabWidget;
+class QTextBrowser;
 
 namespace lio_sam_offline {
 
@@ -419,6 +421,15 @@ class MainWindow : public QMainWindow {
   bool busy_ = false;
   QString doing_;  // what the work that just failed was doing, for the error log
   void logFailure(const QString& message);
+  // The right-hand tabs: Landmarks, Topics and Logs.
+  QTabWidget* rightTabs_;
+  QTextBrowser* topicsView_;  // what the recording or file holds; plugins/ros-topics
+  QString topicsKey_;         // what it shows, or is being read for
+  QString openedPath_;        // the file or folder the map on screen was opened from; empty if none
+  void updateTopics();        // reads again only if the recording, the file or the settings changed
+  QTableWidget* logsTable_;   // the error log, newest first; plugins/error-log
+  QTextBrowser* slamView_;    // the SLAM warnings of the map on screen
+  void updateLogs();
   Map map_;   // as shown
   Map base_;  // what Adjust starts from: as opened, plus path edits
   QLabel* unitSource_;

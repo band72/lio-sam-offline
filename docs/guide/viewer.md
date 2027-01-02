@@ -9,7 +9,9 @@
 | Menus at the top | Everything in order: see [below](#the-menus) |
 | Left: **Display** | What is shown and how; facts about the map and the bag |
 | Middle | The map |
-| Right: **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
+| Right, tab **Landmarks** | [Control points](control-points.md), Adjust map, and recommendations |
+| Right, tab **Topics** | What the imported recording holds and where it disagrees with the settings, or the header of an opened LAS, LAZ, PLY or PCD file: [ROS topics](../../plugins/ros-topics/README.md) |
+| Right, tab **Logs** | The [error log](#error-log), newest first, with **Export log…**, and the [SLAM warnings](#slam-warnings) of the map |
 | Right: **Edit path** | [Moving and deleting](editing.md) parts of the path. In the [trajectory editor](#trajectory-editor), its nodes |
 | Below the map: **Trajectory** | [Graphs, coordinates and checks](trajectory.md) of the path, and [grips to correct its heights](trajectory.md#correct-the-heights). **View → Panels** hides and shows it |
 | Bottom | Messages, the recording time, and progress |
@@ -231,7 +233,7 @@ measure. A `.las` or `.laz` file chosen elsewhere is recognized by its name. LAS
 
 ## Error log
 **Help → Error log…** lists every error the viewer and the command line met, newest first, with what was being done and
-which map or recording. **Export log…** saves it as CSV or a web page. See [the error log](troubleshooting.md#the-error-log).
+which map or recording. The **Logs** tab on the right shows the same as it happens. **Export log…** saves it as CSV or a web page. See [the error log](troubleshooting.md#the-error-log).
 
 ## SLAM warnings
 **Tools → SLAM warnings** lists where the run that made the map had trouble. Those stretches of the path are orange.

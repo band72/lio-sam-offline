@@ -17,6 +17,10 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <QTextBrowser>
+#include <QTabWidget>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -375,9 +379,43 @@ MainWindow::MainWindow() {
   addDockWidget(Qt::LeftDockWidgetArea, dock);
 
   landmarks_ = new LandmarkPanel;
-  auto* right = new QDockWidget("Landmarks");
+  auto* right = new QDockWidget("Landmarks, topics and logs");
+  right->setObjectName("rightDock");
   right->setFeatures(QDockWidget::DockWidgetClosable);
-  right->setWidget(new ScrollPanel(landmarks_));
+  rightTabs_ = new QTabWidget;
+  rightTabs_->setObjectName("rightTabs");
+  rightTabs_->addTab(new ScrollPanel(landmarks_), "Landmarks");
+  topicsView_ = new QTextBrowser;
+  topicsView_->setObjectName("topicsView");
+  topicsView_->setOpenLinks(false);
+  rightTabs_->addTab(topicsView_, "Topics");
+  auto* logs = new QWidget;
+  auto* logsLayout = new QVBoxLayout(logs);
+  logsLayout->setContentsMargins(4, 4, 4, 4);
+  logsLayout->addWidget(new QLabel("Errors, newest first"));
+  logsTable_ = new QTableWidget(0, 4);
+  logsTable_->setObjectName("logsTable");
+  logsTable_->setHorizontalHeaderLabels({"Time (UTC)", "Where", "About", "What went wrong"});
+  logsTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  logsTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  logsTable_->setWordWrap(false);
+  logsTable_->horizontalHeader()->setStretchLastSection(true);
+  logsTable_->verticalHeader()->hide();
+  logsLayout->addWidget(logsTable_, 2);
+  auto* exportLog = new QPushButton("Export log…");
+  exportLog->setObjectName("logsExport");
+  connect(exportLog, &QPushButton::clicked, this, [this] {
+    const auto path =
+        QFileDialog::getSaveFileName(this, "Export error log", "error-log.csv", "Comma-separated (*.csv);;Web page (*.html)");
+    if (!path.isEmpty()) exportErrorLogTo(path);
+  });
+  logsLayout->addWidget(exportLog, 0, Qt::AlignRight);
+  logsLayout->addWidget(new QLabel("SLAM warnings of this map"));
+  slamView_ = new QTextBrowser;
+  slamView_->setObjectName("slamView");
+  logsLayout->addWidget(slamView_, 1);
+  rightTabs_->addTab(logs, "Logs");
+  right->setWidget(rightTabs_);
   addDockWidget(Qt::RightDockWidgetArea, right);
   resizeDocks({right}, {320}, Qt::Horizontal);
   connect(landmarks_, &LandmarkPanel::importRequested, this, &MainWindow::chooseLandmarkImport);
@@ -572,6 +610,7 @@ MainWindow::MainWindow() {
   addToolBar(Qt::BottomToolBarArea, reasons_);
   connect(reasons_, &ReasonBar::given, this, &MainWindow::giveReason);
   makeMenu();  // which takes over what can be used now
+  updateLogs();
   statusBar()->showMessage("Open a map or import a bag in the File menu to begin. Help → Step-by-step guide (F1) shows how.");
 }
 
@@ -649,6 +688,7 @@ void MainWindow::openMapAt(const QString& path) {
       "Opening " + path + " …", [p = path.toStdString(), las] { return las ? openLas(p) : openMap(p); },
       [this, path, lines](Map map) {
         setMap(std::move(map), QFileInfo(path).fileName(), false);
+        openedPath_ = path;
         if (QFileInfo(path).isDir()) folder_ = path;
         if (map_.las) lasPath_ = path;
         const auto steps = trail_.steps();
@@ -690,6 +730,7 @@ void MainWindow::importWith(const QString& bag, std::function<Config()> settings
         if (bag != bagPath_ || !bag_) imported_ = in.config;
         bag_ = std::move(in.summary);
         bagPath_ = bag;
+        openedPath_.clear();  // the recording is what to describe now
         config_ = std::move(in.config);
         const bool asked = unitOf(config_.units, 0).meters != 1;
         config_.units = Units::System;  // a rosbag map is in meters
@@ -784,6 +825,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   unsaved_ = unsaved;
   folder_.clear();
   madeFrom_.clear();
+  openedPath_.clear();
   exports_.clear();
   trail_ = map_.audit;
   if (map_.cloud && !map_.las && trail_.empty())
@@ -799,6 +841,7 @@ void MainWindow::setMap(Map map, const QString& title, bool unsaved) {
   showLas();
   showMap(true);
   followUnit();
+  updateLogs();  // the SLAM warnings of this map
 }
 
 void MainWindow::runOrStop() {
@@ -2322,6 +2365,7 @@ void MainWindow::setBusy(const QString& what) {
 }
 
 void MainWindow::updateControls() {
+  updateTopics();
   for (auto* a : {import_, record_, openFolder_, openFile_, openLas_}) a->setEnabled(!busy_);
   // A LAS or LAZ file is only looked at and measured.
   const bool viewOnly = map_.las != nullptr;

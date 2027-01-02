@@ -5,6 +5,8 @@ settings an import needs before a long run, not after.
 
 - **Command line:** `lio-sam-offline topics FILE [--sensor MODEL | --config PARAMS.yaml] --out FOLDER` writes
   `FOLDER/ROSTOPICS.md`. The settings are taken as given, so a topic they name that is not in the file shows up.
+- **Viewer:** the **Topics** tab on the right shows it for the imported recording and the settings, updated when they
+  change, or for an opened LAS, LAZ, PLY or PCD file, or the ROSTOPICS.md of an opened map folder.
 - **Map folders:** `process`, and **Save map** in the viewer for a map made from a recording, write one beside the map, for
   that recording and the settings the map was made with. Writing it never stops the map being saved.
 
@@ -29,6 +31,7 @@ For a file without topics, its header:
 | File | Purpose |
 |---|---|
 | [ros_topics](ros_topics.hpp) | Reading each kind of file, the conflicts, and writing `ROSTOPICS.md` |
+| [topics_tab](topics_tab.cpp) | The viewer's Topics tab |
 
-Tests: `RosTopics*` in [tests/test_ros_topics.cpp](../../tests/test_ros_topics.cpp) and `savingWritesRosTopics` in the
-viewer's tests.
+Tests: `RosTopics*` in [tests/test_ros_topics.cpp](../../tests/test_ros_topics.cpp) and `savingWritesRosTopics` and
+`rightPanelHasLandmarksTopicsAndLogs` in the viewer's tests.
