@@ -28,7 +28,7 @@ namespace {
 
 constexpr const char* kImu = "sensor_msgs/msg/Imu";
 constexpr const char* kGnss = "sensor_msgs/msg/NavSatFix";
-constexpr double kSlowestImu = 100;        // Hz; LIO-SAM wants this or more
+constexpr double kSlowestImu = 200;        // Hz; slower IMU readings leave too few between scans
 constexpr std::size_t kReadings = 50;      // of each IMU topic, to judge it by
 constexpr std::size_t kMostRead = 200000;  // messages looked at for the first scans and readings
 
@@ -37,7 +37,12 @@ std::string format(const char* pattern, double value) {
   std::snprintf(text, sizeof text, pattern, value);
   return text;
 }
-std::string rateText(double hz) { return hz >= 10 ? format("%.0f Hz", hz) : format("%.1f Hz", hz); }
+// Whole hertz from 9.5 Hz up, as a rate of about 100 Hz is meant; tenths below; rarer than that, not worth a number.
+std::string rateText(double hz) {
+  if (hz < 0.05) return "under 0.1 Hz";
+  return hz >= 9.5 ? format("%.0f Hz", hz) : format("%.1f Hz", hz);
+}
+bool fastEnough(double hz) { return hz >= kSlowestImu - 0.5; }  // what rounds to 200 Hz is 200 Hz
 
 struct Topic {
   std::string type;
@@ -210,13 +215,14 @@ std::vector<std::string> conflicts(const Recording& r, const Config& c) {
 
   if (!missing("imuTopic", c.imuTopic, r.imus, "IMU")) {
     const Topic& t = r.topics.at(c.imuTopic);
-    if (t.hz > 0 && t.hz < kSlowestImu) {
+    if (t.hz > 0 && !fastEnough(t.hz)) {
       std::string faster;
       for (const auto& n : r.imus)
-        if (r.topics.at(n).hz >= kSlowestImu)
+        if (fastEnough(r.topics.at(n).hz))
           faster += (faster.empty() ? "" : ", ") + ("`" + n + "` (" + rateText(r.topics.at(n).hz) + ")");
-      out.push_back("`" + c.imuTopic + "` is at " + rateText(t.hz) + ", and LIO-SAM wants 100 Hz or more" +
-                    (faster.empty() ? "" : "; faster: " + faster));
+      out.push_back(
+          "`" + c.imuTopic + "` is at " + rateText(t.hz) + ", and LIO-SAM wants 200 Hz or more" +
+          (faster.empty() ? "; no IMU topic in the file is that fast: record the IMU at 200 Hz or more" : "; faster: " + faster));
     }
     if (r.imu.count(c.imuTopic)) {
       const FirstReadings& f = r.imu.at(c.imuTopic);

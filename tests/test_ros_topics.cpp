@@ -151,6 +151,40 @@ TEST(RosTopics, NamesEachConflictWithWhatToSet) {
   EXPECT_FALSE(has(said, "N_SCAN is")) << said;
 }
 
+TEST(RosTopics, WantsAnImuOf200HzOrMore) {
+  Folder f;
+  std::vector<RawMessage> messages;
+  constexpr std::int64_t s = 1000000000;
+  for (int i = 0; i < 2000; ++i) {  // 199.8 Hz
+    const std::int64_t t = s + i * s * 1001 / 200000;
+    messages.push_back({"/imu", "sensor_msgs/msg/Imu", t, imuMessage(std::int32_t(t / s), std::uint32_t(t % s))});
+    if (i % 2 == 0)
+      messages.push_back({"/half", "sensor_msgs/msg/Imu", t, imuMessage(std::int32_t(t / s), std::uint32_t(t % s))});
+    if (i == 0) messages.push_back({"/log", "rosgraph_msgs/msg/Log", t, std::vector<std::byte>(8)});
+    if (i % 20 == 0)
+      messages.push_back({"/points", "sensor_msgs/msg/PointCloud2", t, organizedCloud(std::int32_t(t / s), 4, 16)});
+  }
+  writeDb3(f.at("run.db3"), messages);
+  Config half = settingsFor("/half", 4, 16);
+  std::string said = describeDataFile(f.at("run.db3"), &half);
+  EXPECT_TRUE(has(said, "| `/imu` | sensor_msgs/msg/Imu | 2000 | 200 Hz |")) << said;  // what rounds to 200 Hz is 200 Hz
+  EXPECT_TRUE(has(said, "| `/points` | sensor_msgs/msg/PointCloud2 | 100 | 10 Hz |")) << said;
+  EXPECT_TRUE(has(said, "| `/log` | rosgraph_msgs/msg/Log | 1 |  |")) << said;
+  EXPECT_TRUE(has(said, "`/half` is at 100 Hz, and LIO-SAM wants 200 Hz or more; faster: `/imu` (200 Hz)")) << said;
+  Config fast = settingsFor("/imu", 4, 16);
+  EXPECT_FALSE(has(describeDataFile(f.at("run.db3"), &fast), "LIO-SAM wants")) << said;
+
+  // Without a fast enough IMU in the file, the recording itself falls short.
+  messages.erase(std::remove_if(messages.begin(), messages.end(), [](const RawMessage& m) { return m.topic == "/imu"; }),
+                 messages.end());
+  writeDb3(f.at("slow.db3"), messages);
+  said = describeDataFile(f.at("slow.db3"), &half);
+  EXPECT_TRUE(has(said,
+                  "`/half` is at 100 Hz, and LIO-SAM wants 200 Hz or more; no IMU topic in the file is that fast: "
+                  "record the IMU at 200 Hz or more"))
+      << said;
+}
+
 TEST(RosTopics, SaysWhenThereIsNoConflict) {
   Folder f;
   auto only = recording();

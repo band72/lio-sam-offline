@@ -25,7 +25,7 @@ For a recording (`.bag`, `.mcap`, `.db3`, or a folder of one):
 - "Conflicts with the settings", each with what to set:
   - a lidar, IMU or GNSS topic the settings name that the file lacks, with those it has
   - more than one lidar or IMU topic to choose from
-  - an IMU at under 100 Hz
+  - an IMU at under 200 Hz, with the faster ones, or that the IMU must be recorded at 200 Hz or more
   - N_SCAN or Horizon_SCAN unlike the scan
   - a sensor type whose fields the scan lacks (Livox or not)
   - imuHasOrientation true where the IMU has none; imuAccelerationInG unlike the readings

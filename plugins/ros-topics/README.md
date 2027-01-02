@@ -14,7 +14,7 @@ For a recording (`.bag`, `.mcap`, `.db3`, or a folder of one):
 - The first scan of each lidar topic: rows by columns, fields, rings, and how long one scan takes.
 - The first 50 readings of each IMU topic: whether it has an orientation, and whether it reads in m/s² or in g.
 - With settings, **Conflicts with the settings**, each with what to set: a topic that is not in the file, more than one
-  lidar or IMU topic, an IMU under 100 Hz, N_SCAN or Horizon_SCAN unlike the scans, the wrong make, orientation and g
+  lidar or IMU topic, an IMU under 200 Hz (and, if no topic in the file is that fast, that the IMU must be recorded faster), N_SCAN or Horizon_SCAN unlike the scans, the wrong make, orientation and g
   settings unlike the readings. "None found." if there are none.
 
 For a file without topics, its header:
