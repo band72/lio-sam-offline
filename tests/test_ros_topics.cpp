@@ -8,6 +8,8 @@
 #include "bag_formats.hpp"
 #include "cdr_writer.hpp"
 #include "lio_sam_offline/config.hpp"
+#include "lio_sam_offline/las.hpp"
+#include "lio_sam_offline/map_io.hpp"
 #include "ros_topics.hpp"
 
 using namespace lio_sam_offline;
@@ -70,6 +72,37 @@ Config settingsFor(const std::string& imu, int rows, int columns) {
   c.N_SCAN = rows;
   c.Horizon_SCAN = columns;
   return c;
+}
+
+Map tenPoints() {
+  Map map;
+  map.cloud.reset(new MapCloud);
+  for (int i = 0; i < 10; ++i) {
+    pcl::PointXYZI p;
+    p.x = float(i), p.y = float(2 * i), p.z = 1.5f, p.intensity = float(10 * i);
+    map.cloud->push_back(p);
+  }
+  map.origin = Eigen::Vector3d(436500, 3352200, 0);
+  map.epsg = 32617;
+  return map;
+}
+
+// A pcap of UDP packets over Ethernet: each to `port` at `seconds`.
+void writePcap(const std::string& path, const std::vector<std::pair<double, std::uint16_t>>& packets) {
+  std::ofstream out(path, std::ios::binary);
+  const auto put32 = [&](std::uint32_t v) { out.write(reinterpret_cast<const char*>(&v), 4); };
+  const auto put16 = [&](std::uint16_t v) { out.write(reinterpret_cast<const char*>(&v), 2); };
+  put32(0xa1b2c3d4), put16(2), put16(4), put32(0), put32(0), put32(65535), put32(1);
+  for (const auto& [seconds, port] : packets) {
+    std::vector<unsigned char> p(14 + 20 + 8 + 16, 0);
+    p[12] = 0x08, p[13] = 0x00;           // IPv4
+    p[14] = 0x45, p[14 + 9] = 17;         // 20 bytes of header; UDP
+    p[34 + 2] = std::uint8_t(port >> 8);  // destination port, big-endian
+    p[34 + 3] = std::uint8_t(port & 0xff);
+    put32(std::uint32_t(seconds)), put32(std::uint32_t(std::lround((seconds - std::floor(seconds)) * 1e6)));
+    put32(std::uint32_t(p.size())), put32(std::uint32_t(p.size()));
+    out.write(reinterpret_cast<const char*>(p.data()), std::streamsize(p.size()));
+  }
 }
 
 bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
@@ -135,4 +168,56 @@ TEST(RosTopics, WritesTheFileInTheFolder) {
   std::stringstream text;
   text << in.rdbuf();
   EXPECT_EQ(text.str(), describeDataFile(f.at("run.db3")));
+}
+
+TEST(RosTopics, DescribesALasHeader) {
+  Folder f;
+  exportLas(tenPoints(), f.at("map.las"));
+  const std::string said = describeDataFile(f.at("map.las"));
+  EXPECT_TRUE(has(said, "# map.las")) << said;
+  EXPECT_TRUE(has(said, "A LAS file, version 1.")) << said;
+  EXPECT_TRUE(has(said, "| Points | 10 |")) << said;
+  EXPECT_TRUE(has(said, "| Point format |")) << said;
+  EXPECT_TRUE(has(said, "| Compressed (LAZ) | no |")) << said;
+  EXPECT_TRUE(has(said, "| Scale |")) << said;
+  EXPECT_TRUE(has(said, "| Lowest |")) << said;
+  EXPECT_TRUE(has(said, "No topics: a finished cloud, not a recording.")) << said;
+}
+
+TEST(RosTopics, DescribesAPlyAndAPcdHeader) {
+  Folder f;
+  exportMap(tenPoints(), f.at("map.ply"));
+  exportMap(tenPoints(), f.at("map.pcd"));
+  const std::string ply = describeDataFile(f.at("map.ply")), pcd = describeDataFile(f.at("map.pcd"));
+  EXPECT_TRUE(has(ply, "A PLY file, binary_little_endian")) << ply;
+  EXPECT_TRUE(has(ply, "- vertex: 10, with x")) << ply;
+  EXPECT_TRUE(has(ply, "No topics")) << ply;
+  EXPECT_TRUE(has(pcd, "A PCD file")) << pcd;
+  EXPECT_TRUE(has(pcd, "| POINTS | 10 |")) << pcd;
+  EXPECT_TRUE(has(pcd, "| FIELDS | x y z")) << pcd;
+}
+
+TEST(RosTopics, DescribesAPcap) {
+  Folder f;
+  writePcap(f.at("drive.pcap"), {{100.0, 7502}, {100.05, 7502}, {100.1, 7502}, {100.1, 7503}});
+  const std::string said = describeDataFile(f.at("drive.pcap"));
+  EXPECT_TRUE(has(said, "A pcap file: 4 packets over 0.1 s")) << said;
+  EXPECT_TRUE(has(said, "| 7502 | 3 | Ouster lidar |")) << said;
+  EXPECT_TRUE(has(said, "| 7503 | 1 | Ouster IMU |")) << said;
+  EXPECT_TRUE(has(said, "cannot make a map from a pcap")) << said;
+}
+
+TEST(RosTopics, RefusesWhatItCannotRead) {
+  Folder f;
+  std::ofstream(f.at("empty.bag")).close();
+  std::ofstream(f.at("notes.txt")) << "hello";
+  std::ofstream(f.at("short.pcap")) << "ab";
+  EXPECT_THROW(describeDataFile(f.at("empty.bag")), std::runtime_error);
+  EXPECT_THROW(describeDataFile(f.at("short.pcap")), std::runtime_error);
+  try {
+    describeDataFile(f.at("notes.txt"));
+    FAIL() << "no error";
+  } catch (const std::runtime_error& e) {
+    EXPECT_TRUE(has(e.what(), "notes.txt: not a file this reads")) << e.what();
+  }
 }

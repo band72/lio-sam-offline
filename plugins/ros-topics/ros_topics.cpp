@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +18,7 @@
 #include "../../src/bag_source.hpp"
 #include "../../src/cdr.hpp"
 #include "lio_sam_offline/bag_reader.hpp"
+#include "las_read.hpp"
 #include "sensors.hpp"
 
 namespace lio_sam_offline {
@@ -289,11 +292,239 @@ std::string describeRecording(const std::string& path, const Config* settings) {
   return out.str();
 }
 
+// ---- Files without topics
+
+constexpr const char* kNoTopics =
+    "No topics: a finished cloud, not a recording. It is opened as a map; the import settings do not apply to it.\n";
+
+std::string bytesOf(const std::string& path, std::size_t most) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) throw std::runtime_error(path + ": cannot be read");
+  std::string out(most, '\0');
+  in.read(out.data(), std::streamsize(most));
+  out.resize(std::size_t(in.gcount()));
+  return out;
+}
+
+template <class T>
+T at(const std::string& b, std::size_t offset) {
+  T v{};
+  if (offset + sizeof v <= b.size()) std::memcpy(&v, b.data() + offset, sizeof v);
+  return v;
+}
+
+std::string textAt(const std::string& b, std::size_t offset, std::size_t size) {
+  std::string t = b.substr(std::min(offset, b.size()), size);
+  t = t.substr(0, t.find('\0'));
+  while (!t.empty() && t.back() == ' ') t.pop_back();
+  return t;
+}
+
+std::string nameOf(const std::string& path) { return fs::path(path).filename().string(); }
+
+std::string describeLas(const std::string& path) {
+  const std::string b = bytesOf(path, 375);
+  if (b.size() < 227) throw std::runtime_error(path + ": the LAS header is cut short");
+  const int major = at<std::uint8_t>(b, 24), minor = at<std::uint8_t>(b, 25);
+  const std::uint8_t formatByte = at<std::uint8_t>(b, 104);
+  std::uint64_t points = at<std::uint32_t>(b, 107);
+  if (points == 0 && minor >= 4 && b.size() >= 255) points = at<std::uint64_t>(b, 247);
+  const auto triple = [&](std::size_t offset, const char* pattern) {
+    return format(pattern, at<double>(b, offset)) + ", " + format(pattern, at<double>(b, offset + 8)) + ", " +
+           format(pattern, at<double>(b, offset + 16));
+  };
+  std::ostringstream out;
+  out << "# " << nameOf(path) << "\n\nA LAS file, version " << major << "." << minor << ".\n\n";
+  out << "| Header | Value |\n|---|---|\n";
+  out << "| Points | " << points << " |\n";
+  out << "| Point format | " << int(formatByte & 0x3f) << " |\n";
+  out << "| Compressed (LAZ) | " << ((formatByte & 0xc0) ? "yes" : "no") << " |\n";
+  out << "| Bytes per point | " << at<std::uint16_t>(b, 105) << " |\n";
+  out << "| Scale | " << triple(131, "%g") << " |\n";
+  out << "| Offset | " << triple(155, "%.3f") << " |\n";
+  out << "| Lowest | " << format("%.3f", at<double>(b, 187)) << ", " << format("%.3f", at<double>(b, 203)) << ", "
+      << format("%.3f", at<double>(b, 219)) << " |\n";
+  out << "| Highest | " << format("%.3f", at<double>(b, 179)) << ", " << format("%.3f", at<double>(b, 195)) << ", "
+      << format("%.3f", at<double>(b, 211)) << " |\n";
+  out << "| Variable-length records | " << at<std::uint32_t>(b, 100) << " |\n";
+  out << "| Made by | " << textAt(b, 58, 32) << " |\n";
+  out << "| System identifier | " << textAt(b, 26, 32) << " |\n";
+  out << "| Made on (day of year) | " << at<std::uint16_t>(b, 90) << " of " << at<std::uint16_t>(b, 92) << " |\n";
+  try {
+    const LasFrame frame = lasFrame(path);
+    out << "| Coordinate system | " << (frame.system.empty() ? "not stated" : frame.system) << " |\n";
+    out << "| Meters per unit | " << format("%.10g", frame.horizontal) << " across, " << format("%.10g", frame.vertical)
+        << (frame.verticalStated ? " up" : " up (taken to be as across)") << " |\n";
+    if (!frame.note.empty()) out << "| Note | " << frame.note << " |\n";
+  } catch (const std::exception& e) {
+    out << "| Coordinate system | " << e.what() << " |\n";
+  }
+  out << "\n" << kNoTopics;
+  return out.str();
+}
+
+std::string describePly(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::string line, formatName;
+  std::vector<std::string> comments;
+  std::vector<std::pair<std::string, std::vector<std::string>>> elements;
+  std::vector<std::string> counts;
+  bool ended = false;
+  for (int n = 0; n < 10000 && std::getline(in, line); ++n) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::istringstream words(line);
+    std::string first;
+    words >> first;
+    if (first == "end_header") {
+      ended = true;
+      break;
+    }
+    if (first == "format") words >> formatName;
+    if (first == "comment") comments.push_back(line.size() > 8 ? line.substr(8) : "");
+    if (first == "element") {
+      std::string name, count;
+      words >> name >> count;
+      elements.push_back({name, {}});
+      counts.push_back(count);
+    }
+    if (first == "property" && !elements.empty()) {
+      std::string word, last;
+      while (words >> word) last = word;
+      elements.back().second.push_back(last);
+    }
+  }
+  if (!ended) throw std::runtime_error(path + ": the PLY header has no end_header");
+  std::ostringstream out;
+  out << "# " << nameOf(path) << "\n\nA PLY file, " << formatName << ".\n\n";
+  for (std::size_t i = 0; i < elements.size(); ++i) {
+    out << "- " << elements[i].first << ": " << counts[i];
+    for (std::size_t j = 0; j < elements[i].second.size(); ++j) out << (j ? ", " : ", with ") << elements[i].second[j];
+    out << "\n";
+  }
+  for (const auto& c : comments) out << "- comment: " << c << "\n";
+  out << "\n" << kNoTopics;
+  return out.str();
+}
+
+std::string describePcd(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::string line;
+  std::ostringstream rows;
+  bool data = false;
+  for (int n = 0; n < 100 && std::getline(in, line); ++n) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.empty() || line[0] == '#') continue;
+    const auto space = line.find(' ');
+    rows << "| " << line.substr(0, space) << " | " << (space == std::string::npos ? "" : line.substr(space + 1)) << " |\n";
+    if (line.rfind("DATA", 0) == 0) {
+      data = true;
+      break;
+    }
+  }
+  if (!data) throw std::runtime_error(path + ": the PCD header has no DATA line");
+  std::ostringstream out;
+  out << "# " << nameOf(path) << "\n\nA PCD file.\n\n| Header | Value |\n|---|---|\n" << rows.str() << "\n" << kNoTopics;
+  return out.str();
+}
+
+// What sends to a UDP port, for the makes the program knows.
+std::string portOwner(std::uint16_t port) {
+  switch (port) {
+    case 7502: return "Ouster lidar";
+    case 7503: return "Ouster IMU";
+    case 2368: return "Velodyne lidar";
+    case 8308: return "Velodyne position";
+    default: return "";
+  }
+}
+
+std::string describePcap(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::string head(24, '\0');
+  in.read(head.data(), 24);
+  if (in.gcount() < 24) throw std::runtime_error(path + ": the pcap header is cut short");
+  const std::uint32_t magic = at<std::uint32_t>(head, 0);
+  const bool swapped = magic == 0xd4c3b2a1 || magic == 0x4d3cb2a1, nano = magic == 0xa1b23c4d || magic == 0x4d3cb2a1;
+  if (!swapped && magic != 0xa1b2c3d4 && magic != 0xa1b23c4d) throw std::runtime_error(path + ": not a pcap file");
+  const auto word = [&](const std::string& b, std::size_t offset) {
+    std::uint32_t v = at<std::uint32_t>(b, offset);
+    return swapped ? __builtin_bswap32(v) : v;
+  };
+  const std::uint32_t link = word(head, 20);
+  std::size_t packets = 0, others = 0;
+  double first = -1, last = 0;
+  std::map<std::uint16_t, std::size_t> ports;
+  std::string record(16, '\0'), packet;
+  while (in.read(record.data(), 16) && in.gcount() == 16) {
+    const std::uint32_t size = word(record, 8);
+    if (size > (1u << 28)) break;  // damaged
+    const double t = double(word(record, 0)) + double(word(record, 4)) * (nano ? 1e-9 : 1e-6);
+    if (first < 0) first = t;
+    last = std::max(last, t);
+    packet.assign(std::min<std::uint32_t>(size, 128), '\0');
+    in.read(packet.data(), std::streamsize(packet.size()));
+    if (std::size_t(in.gcount()) < packet.size()) break;  // cut short
+    in.seekg(std::streamoff(size) - std::streamoff(packet.size()), std::ios::cur);
+    ++packets;
+    // Where the IP header starts, and which IP, by the link type.
+    std::size_t ip = 0;
+    std::uint16_t type = 0;
+    const auto big16 = [&](std::size_t o) {
+      return std::uint16_t(at<std::uint8_t>(packet, o) << 8 | at<std::uint8_t>(packet, o + 1));
+    };
+    if (link == 1) {  // Ethernet
+      ip = 14, type = big16(12);
+      if (type == 0x8100) ip = 18, type = big16(16);  // VLAN
+    } else if (link == 113) {                         // Linux cooked
+      ip = 16, type = big16(14);
+    } else if (link == 276) {  // Linux cooked v2
+      ip = 20, type = big16(0);
+    } else if (link == 101) {  // raw IP
+      type = (at<std::uint8_t>(packet, 0) >> 4) == 6 ? 0x86dd : 0x0800;
+    }
+    std::size_t udp = 0;
+    if (type == 0x0800 && at<std::uint8_t>(packet, ip + 9) == 17) udp = ip + std::size_t(at<std::uint8_t>(packet, ip) & 0x0f) * 4;
+    if (type == 0x86dd && at<std::uint8_t>(packet, ip + 6) == 17) udp = ip + 40;
+    if (udp && udp + 4 <= packet.size())
+      ++ports[big16(udp + 2)];
+    else
+      ++others;
+  }
+  std::ostringstream out;
+  out << "# " << nameOf(path) << "\n\nA pcap file: " << packets << " packets over "
+      << format("%.1f", packets ? last - first : 0.0) << " s, link type " << link << ".\n\n";
+  if (!ports.empty()) out << "| UDP port | Packets | Sent by |\n|---|---|---|\n";
+  for (const auto& [port, n] : ports) out << "| " << port << " | " << n << " | " << portOwner(port) << " |\n";
+  if (others) out << "\n" << others << " packets are not UDP, or of a link type this does not read.\n";
+  out << "\nNo topics: the scanner's raw packets. The program cannot make a map from a pcap; record the scanner to a ROS "
+         "bag, or turn the pcap into one, first.\n";
+  return out.str();
+}
+
+std::string describePcapng(const std::string& path) {
+  return "# " + nameOf(path) +
+         "\n\nA pcapng file: not read here. `editcap -F pcap` turns it into a pcap, which is.\n\nNo topics: the scanner's raw "
+         "packets. The program cannot make a map from them.\n";
+}
+
 }  // namespace
 
 std::string describeDataFile(const std::string& path, const Config* settings) {
   if (!fs::exists(path)) throw std::runtime_error(path + ": file not found");
-  return describeRecording(path, settings);
+  if (fs::is_directory(path)) return describeRecording(path, settings);
+  std::string ending = fs::path(path).extension().string();
+  std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+  const std::string head = bytesOf(path, 16);
+  const std::uint32_t magic = at<std::uint32_t>(head, 0);
+  if (head.rfind("LASF", 0) == 0) return describeLas(path);
+  if (head.rfind("ply", 0) == 0) return describePly(path);
+  if (head.rfind("# .PCD", 0) == 0 || head.rfind("VERSION", 0) == 0) return describePcd(path);
+  if (magic == 0x0a0d0d0a) return describePcapng(path);
+  if (ending == ".pcap" || magic == 0xa1b2c3d4 || magic == 0xd4c3b2a1 || magic == 0xa1b23c4d || magic == 0x4d3cb2a1)
+    return describePcap(path);
+  for (const char* recording : {".bag", ".mcap", ".db3", ".zstd", ".active", ".yaml"})
+    if (ending == recording) return describeRecording(path, settings);
+  throw std::runtime_error(path + ": not a file this reads; it reads .bag, .mcap, .db3, .las, .laz, .ply, .pcd and .pcap");
 }
 
 std::string writeRosTopics(const std::string& path, const Config* settings, const std::string& folder) {
