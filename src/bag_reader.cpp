@@ -210,6 +210,8 @@ void readBag(const std::string& path, const BagHandlers& handlers) {
     for (const auto& t : there) text += (t == *there.begin() ? "; it has " : ", ") + t;
     if (there.empty() && !topics.packets.empty())
       text += "; " + *topics.packets.begin() + " holds the scanner's raw packets, which must be turned into point clouds first";
+    else if (there.empty())
+      text += std::string("; it has no ") + what + " at all, and a map needs one";
     throw std::runtime_error(text);
   };
   if (handlers.onLidar && !topics.lidar.count(handlers.lidarTopic)) missing("lidar", handlers.lidarTopic, topics.lidar);

@@ -144,6 +144,15 @@ class Formats : public BagReader {
   }
 };
 
+TEST_F(Formats, SaysPlainlyWhenThereIsNoImuAtAll) {
+  auto only = stretch(1, 2, true);
+  only.erase(std::remove_if(only.begin(), only.end(), [](const RawMessage& m) { return m.topic == "/imu"; }), only.end());
+  writeRos1(at("a.bag"), only);
+  const std::string said = errorOf(at("a.bag"));
+  EXPECT_NE(said.find("no IMU topic '/imu'"), std::string::npos) << said;
+  EXPECT_NE(said.find("it has no IMU at all, and a map needs one"), std::string::npos) << said;
+}
+
 TEST_F(Formats, Ros1Values) {
   writeRos1(at("a.bag"), stretch(1, 1, true));
   readBag(at("a.bag"), {"/points",

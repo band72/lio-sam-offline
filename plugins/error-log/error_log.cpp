@@ -77,8 +77,34 @@ std::string errorLogPath() {
   return (fs::path(home && *home ? home : ".") / ".local" / "state" / "lio-sam-offline" / "errors.csv").string();
 }
 
+// Each path in `text` cut to its file name: the folders before it go when they are on this computer. So the
+// folders of a recording go, and a topic such as /imu/data stays. A folder name may hold spaces.
+namespace {
+std::string namesOnly(const std::string& text) {
+  std::string out;
+  std::size_t i = 0;
+  while (i < text.size()) {
+    const bool starts = text[i] == '/' && (i == 0 || std::string(" \t'\"(=").find(text[i - 1]) != std::string::npos);
+    if (!starts) {
+      out += text[i++];
+      continue;
+    }
+    std::size_t end = i;
+    while (end < text.size() && std::string(":;,'\"\n)").find(text[end]) == std::string::npos) ++end;
+    std::size_t cut = i;  // the folders up to here are dropped
+    std::error_code ignored;
+    for (std::size_t slash = text.find('/', i + 1); slash != std::string::npos && slash < end; slash = text.find('/', slash + 1))
+      if (fs::is_directory(text.substr(i, slash - i), ignored)) cut = slash + 1;
+    out += text.substr(cut, end - cut);
+    i = end;
+  }
+  return out;
+}
+}  // namespace
+
 void logError(ErrorEntry entry, const std::string& path) {
   try {
+    entry.message = namesOnly(entry.message);
     if (entry.time.empty()) entry.time = now();
     std::error_code ignored;
     if (const fs::path folder = fs::path(path).parent_path(); !folder.empty()) fs::create_directories(folder, ignored);

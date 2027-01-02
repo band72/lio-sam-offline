@@ -3616,11 +3616,13 @@ class ViewerTest : public QObject {
     qputenv("LIO_SAM_ERROR_LOG", at("errors.csv").toUtf8());
     const auto all = readErrorLog(log.toStdString());
     QCOMPARE(int(all.size()), 2);
-    QCOMPARE(QString::fromStdString(all[0].message), first);
+    const QString here = QFileInfo(at("x")).absolutePath() + "/";  // the log keeps file names, not folders
+    QCOMPARE(QString::fromStdString(all[0].message), QString(first).remove(here));
     QCOMPARE(QString::fromStdString(all[0].where), QString("viewer"));
     QCOMPARE(QString::fromStdString(all[0].about), QFileInfo(folder).fileName());
-    QCOMPARE(QString::fromStdString(all[1].message), second);
+    QCOMPARE(QString::fromStdString(all[1].message), QString(second).remove(here));
     QCOMPARE(QString::fromStdString(all[1].where), QString("viewer: Opening no-such-map"));  // names, not paths
+    QCOMPARE(QString::fromStdString(all[1].about), QString("no-such-map"));  // what was being read, not what was open
 
     // Help, Error log: newest first, and exported.
     qputenv("LIO_SAM_ERROR_LOG", log.toUtf8());
@@ -3633,7 +3635,7 @@ class ViewerTest : public QObject {
       dialog->close();
     });
     w.findChild<QAction*>("errorLog")->trigger();
-    QTRY_COMPARE(firstRow, second);
+    QTRY_COMPARE(firstRow, QString(second).remove(here));
     QCOMPARE(result(w, [&] { w.exportErrorLogTo(at("errors.html")); }), QString());
     QFile html(at("errors.html"));
     QVERIFY(html.open(QIODevice::ReadOnly) && html.readAll().contains("Error log"));

@@ -9,6 +9,7 @@
 #include "error_log.hpp"
 
 using namespace lio_sam_offline;
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -55,6 +56,19 @@ TEST(ErrorLog, KeepsWhatWentWrongAndReadsItBack) {
   EXPECT_EQ(all[0].time.size(), 20u) << all[0].time;  // 2027-01-01T12:00:00Z
   EXPECT_EQ(all[1].message, "second");
   EXPECT_EQ(contents(log).substr(0, 28), "time_utc,where,about,message");
+}
+
+TEST(ErrorLog, CutsPathsButNotTopicsInWhatWentWrong) {
+  const std::string log = fresh("lio_errors_paths.csv");
+  const fs::path bag = fs::temp_directory_path() / "lio_paths_here" / "run 1.bag";
+  fs::create_directories(bag.parent_path());
+  logError({"", "viewer", "", bag.string() + ": no IMU topic '/imu_correct'; it has /imu/data, /nav/filtered_imu/data"}, log);
+  logError({"", "viewer", "", "cannot open " + (fs::temp_directory_path() / "no-such-map").string()}, log);
+  const auto all = readErrorLog(log);
+  ASSERT_EQ(all.size(), 2u);
+  EXPECT_EQ(all[0].message, "run 1.bag: no IMU topic '/imu_correct'; it has /imu/data, /nav/filtered_imu/data");
+  EXPECT_EQ(all[1].message, "cannot open no-such-map");
+  fs::remove_all(bag.parent_path());
 }
 
 TEST(ErrorLog, KeepsTheLastTwoThousand) {
@@ -107,7 +121,12 @@ TEST(ErrorLogCommandLine, KeepsTheErrorThatEndsACommand) {
   ASSERT_EQ(all.size(), 1u) << contents(said);
   EXPECT_EQ(all[0].where, "lio-sam-offline export");
   EXPECT_EQ(all[0].about, "lio_no_such_map");
-  EXPECT_NE(contents(said).find("error: " + all[0].message), std::string::npos) << contents(said);
+  // The terminal says where; the log keeps the file name.
+  std::string shown = contents(said);
+  const std::string folder = std::filesystem::temp_directory_path().string() + "/";
+  for (std::size_t at; (at = shown.find(folder)) != std::string::npos;) shown.erase(at, folder.size());
+  EXPECT_NE(shown.find("error: " + all[0].message), std::string::npos) << contents(said);
+  EXPECT_EQ(all[0].message.find(folder), std::string::npos) << all[0].message;
   // A wrong command line is not an error of the work: the usage says what to type.
   EXPECT_NE(std::system(("LIO_SAM_ERROR_LOG=\"" + log + "\" \"" LIO_SAM_PROGRAM "\" export > /dev/null 2>&1").c_str()), 0);
   EXPECT_EQ(readErrorLog(log).size(), 1u);

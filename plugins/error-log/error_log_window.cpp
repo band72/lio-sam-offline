@@ -5,6 +5,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QStatusBar>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -16,21 +17,27 @@ namespace lio_sam_offline {
 
 namespace {
 
-// What was being done, with each path cut to its file name: the log says what, not where on this computer.
-QString namesOnly(QString doing) {
+// The file that `doing` works on, as "Reading /path/to/run 1.bag …" names it; empty if it names none. A path may hold spaces.
+QString fileIn(QString doing) {
   doing = doing.trimmed();
   if (doing.endsWith("…")) doing.chop(1);
-  QStringList words = doing.trimmed().split(' ', Qt::SkipEmptyParts);
-  for (auto& w : words)
-    if (w.contains('/')) w = QFileInfo(w).fileName();
-  return words.join(' ');
+  const QString rest = doing.section(' ', 1).trimmed();
+  return rest.contains('/') ? rest : QString();
+}
+
+// What was being done, with its path cut to the file name: the log says what, not where on this computer.
+QString namesOnly(const QString& doing) {
+  const QString file = fileIn(doing);
+  if (file.isEmpty()) return doing.trimmed().remove(QRegularExpression("\\s*…$"));
+  return doing.trimmed().section(' ', 0, 0) + ' ' + QFileInfo(file).fileName();
 }
 
 }  // namespace
 
 void MainWindow::logFailure(const QString& message) {
   const QString doing = namesOnly(doing_);
-  QString about;
+  // What was being read or written, else the map or recording that is open.
+  QString about = QFileInfo(fileIn(doing_)).fileName();
   for (const QString& p : {folder_, bagPath_})
     if (about.isEmpty() && !p.isEmpty()) about = QFileInfo(p).fileName();
   if (about.isEmpty()) about = title_;
