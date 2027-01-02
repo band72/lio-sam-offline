@@ -1,6 +1,8 @@
 // See report_config.hpp.
 #include "report_config.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -72,13 +74,31 @@ class Report {
 
 }  // namespace
 
+// The SLAM log keeps the line with every comma and quote turned into ;, so a setting starts only where a name and ": "
+// follow "; ", and a value in [ ] or between ; ; is put back as it was.
 Config configFromSettingsLine(const std::string& line) {
   if (line.find_first_not_of(" ;") == std::string::npos) throw std::runtime_error("the settings line is empty");
+  const auto startsSetting = [&](std::size_t at) {
+    std::size_t end = at;
+    while (end < line.size() && (std::isalnum(static_cast<unsigned char>(line[end])) || line[end] == '_')) ++end;
+    return end > at && line.compare(end, 2, ": ") == 0;
+  };
   std::string yaml = "/**:\n  ros__parameters:\n";
-  for (std::size_t from = 0; from <= line.size();) {
-    std::size_t to = line.find("; ", from);
+  for (std::size_t from = 0; from < line.size();) {
+    std::size_t to = from;
+    while ((to = line.find("; ", to)) != std::string::npos && !startsSetting(to + 2)) ++to;
     if (to == std::string::npos) to = line.size();
-    yaml += "    " + line.substr(from, to - from) + "\n";
+    std::string setting = line.substr(from, to - from);
+    const auto colon = setting.find(": ");
+    if (colon != std::string::npos) {
+      std::string value = setting.substr(colon + 2);
+      if (value.size() >= 2 && value.front() == '[' && value.back() == ']')
+        std::replace(value.begin(), value.end(), ';', ',');
+      else if (value.size() >= 2 && value.front() == ';' && value.back() == ';')
+        value = "\"" + value.substr(1, value.size() - 2) + "\"";
+      setting = setting.substr(0, colon + 2) + value;
+    }
+    yaml += "    " + setting + "\n";
     from = to + 2;
   }
   return parseConfig(yaml, "the settings line");

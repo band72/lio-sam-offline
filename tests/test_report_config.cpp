@@ -150,3 +150,40 @@ TEST(ReportConfig, LeavesNoPartFileWhenWritingFails) {
   EXPECT_THROW(writeRunConfig(mapWithLog(turnedOver()), (f.dir / "map").string()), std::exception);
   EXPECT_FALSE(fs::exists(f.dir / "map" / "RUN-Config.md.part"));
 }
+
+TEST(ReportConfig, ReadsTheSettingsOfASavedSlamLog) {
+  Folder f;
+  const Map made = mapWithLog(turnedOver());
+  writeSlamLog(*made.slam, (f.dir / "slam-log.csv").string());
+  Map opened;
+  opened.slam = readSlamLog((f.dir / "slam-log.csv").string());
+  // The log keeps no commas or quotes in its header: they come back as ;
+  EXPECT_NE(opened.slam->settings, made.slam->settings);
+  EXPECT_EQ(runConfigOfMap(opened), runConfigOfMap(made));
+}
+
+// As a run of the Ouster drive on 2027-01-02 saved it, at 100 m reach.
+TEST(ReportConfig, ReadsTheSettingsOfARealRun) {
+  const Config c = configFromSettingsLine(
+      "pointCloudTopic: /points_raw; imuTopic: /imu_correct; sensor: ouster; units: system; N_SCAN: 64; Horizon_SCAN:"
+      " 1024; downsampleRate: 1; lidarMinRange: 0.5; lidarMaxRange: 100; imuAccNoise: 0.100000001; imuGyrNoise: 0.009"
+      "99999978; imuAccBiasN: 0.00100000005; imuGyrBiasN: 9.99999975e-05; imuGravity: 9.80510998; imuRPYWeight: 0; ex"
+      "trinsicRot: [-1; 0; 0; 0; -1; 0; 0; 0; 1]; extrinsicRPY: [1; 0; 0; 0; 1; 0; 0; 0; 1]; extrinsicTrans: [-0.0060"
+      "000000000000001; 0.012; -0.029000000000000001]; useImuHeadingInitialization: false; imuHasOrientation: false; "
+      "imuAccelerationInG: false; edgeThreshold: 1; surfThreshold: 0.100000001; edgeFeatureMinValidNum: 10; surfFeatu"
+      "reMinValidNum: 100; odometrySurfLeafSize: 0.100000001; mappingCornerLeafSize: 0.0500000007; mappingSurfLeafSiz"
+      "e: 0.100000001; z_tollerance: 1000; rotation_tollerance: 1000; numberOfCores: 4; mappingProcessInterval: 0; su"
+      "rroundingkeyframeAddingDistThreshold: 1; surroundingkeyframeAddingAngleThreshold: 0.200000003; surroundingKeyf"
+      "rameDensity: 2; surroundingKeyframeSearchRadius: 50; misclosureDistribute: false; misclosure: [0; 0; 0]; loopC"
+      "losureEnableFlag: true; loopClosureForce: false; loopClosureFrequency: 1; surroundingKeyframeSize: 50; history"
+      "KeyframeSearchRadius: 15; historyKeyframeSearchTimeDiff: 30; historyKeyframeSearchNum: 25; historyKeyframeFitn"
+      "essScore: 0.300000012; gpsFactors: false; gpsFixTopic: ;;; useGpsElevation: false; gpsCovThreshold: 2; gpsSamp"
+      "leDistance: 5; gpsAntenna: [0; 0; 0]; selfBox: [0; 0; 0; 0; 0; 0]");
+  EXPECT_EQ(c.pointCloudTopic, "/points_raw");
+  EXPECT_EQ(c.imuTopic, "/imu_correct");
+  EXPECT_FLOAT_EQ(c.lidarMaxRange, 100);
+  EXPECT_FLOAT_EQ(c.lidarMinRange, 0.5f);
+  EXPECT_TRUE(c.extrinsicRot.isApprox(Eigen::Vector3d(-1, -1, 1).asDiagonal().toDenseMatrix()));
+  EXPECT_NEAR(c.extrinsicTrans.x(), -0.006, 1e-9);
+  EXPECT_FALSE(c.imuHasOrientation);
+}

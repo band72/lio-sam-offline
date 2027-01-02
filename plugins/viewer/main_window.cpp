@@ -4,6 +4,7 @@
 #include "map_unit.hpp"
 #include "clean.hpp"
 #include "ros_topics.hpp"
+#include "report_config.hpp"
 #include "submittal.hpp"
 #include "measure_overlay.hpp"
 #include "measure_panel.hpp"
@@ -380,7 +381,7 @@ MainWindow::MainWindow() {
   addDockWidget(Qt::LeftDockWidgetArea, dock);
 
   landmarks_ = new LandmarkPanel;
-  auto* right = new QDockWidget("Landmarks, topics and logs");
+  auto* right = new QDockWidget("Landmarks, topics, config and logs");
   right->setObjectName("rightDock");
   right->setFeatures(QDockWidget::DockWidgetClosable);
   rightTabs_ = new QTabWidget;
@@ -390,6 +391,10 @@ MainWindow::MainWindow() {
   topicsView_->setObjectName("topicsView");
   topicsView_->setOpenLinks(false);
   rightTabs_->addTab(topicsView_, "Topics");
+  configView_ = new QTextBrowser;
+  configView_->setObjectName("configView");
+  configView_->setOpenLinks(false);
+  rightTabs_->addTab(configView_, "Config");
   auto* logs = new QWidget;
   auto* logsLayout = new QVBoxLayout(logs);
   logsLayout->setContentsMargins(4, 4, 4, 4);
@@ -1451,6 +1456,13 @@ void keepRosTopics(const std::string& text, const std::string& folder) {
   } catch (const std::exception&) {
   }
 }
+// The settings the map was made with, if it knows them, in the map folder; plugins/report-config. Nor does this stop a save.
+void keepRunConfig(const Map& map, const std::string& folder) {
+  try {
+    writeRunConfig(map, folder);
+  } catch (const std::exception&) {
+  }
+}
 }  // namespace
 
 void MainWindow::saveMapTo(const QString& folder) {
@@ -1460,6 +1472,7 @@ void MainWindow::saveMapTo(const QString& folder) {
       [map = withTrail(), p = folder.toStdString(), topics = madeFrom_.isEmpty() ? std::string() : madeTopics_] {
         AuditTrail trail = saveMap(map, p);
         keepRosTopics(topics, p);
+        keepRunConfig(map, p);
         return trail;
       },
       [this, folder](AuditTrail trail) {
@@ -1476,6 +1489,7 @@ void MainWindow::save() {
       [map = withTrail(), p = folder_.toStdString(), topics = madeFrom_.isEmpty() ? std::string() : madeTopics_] {
         AuditTrail trail = replaceMap(map, p);
         keepRosTopics(topics, p);
+        keepRunConfig(map, p);
         return trail;
       },
       [this, folder = folder_](AuditTrail trail) {
@@ -2371,6 +2385,7 @@ void MainWindow::setBusy(const QString& what) {
 
 void MainWindow::updateControls() {
   updateTopics();
+  updateConfig();
   for (auto* a : {import_, record_, openFolder_, openFile_, openLas_}) a->setEnabled(!busy_);
   // A LAS or LAZ file is only looked at and measured.
   const bool viewOnly = map_.las != nullptr;
