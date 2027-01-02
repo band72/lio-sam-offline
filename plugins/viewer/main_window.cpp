@@ -103,6 +103,7 @@ struct MainWindow::Run {
   std::atomic<std::size_t> read{0}, total{0}, loops{0};
   std::atomic<std::int64_t> stampNs{0};
   ForcedClosure forced;  // read once the run has ended
+  std::string topics;    // ROSTOPICS.md of the recording and settings, read once the map is made
   std::mutex mutex;      // for the preview
   MapCloud::Ptr cloud;
   std::vector<TrajectoryPoint> path;
@@ -871,6 +872,10 @@ void MainWindow::runMapping() {
         mapBag(bag, config, mapper, [&](const RunProgress& p) { return state->update(p); });
         state->loops = mapper.loops().size();
         state->forced = mapper.forcedClosure();
+        try {  // here, once: at each save it could take long for a large or compressed recording
+          state->topics = describeDataFile(bag, &config);
+        } catch (const std::exception&) {
+        }
         Map map = toMap(mapper);
         const std::string details = "Mapped the recording: " + std::to_string(mapper.mapped()) + " scans, " +
                                     std::to_string(map.trajectory.size()) + " positions, " +
@@ -879,7 +884,7 @@ void MainWindow::runMapping() {
         record(map.audit, {"run", details, "", by, files.get(), {}});
         return map;
       },
-      [this, state, name, bag = bagPath_, config = config_](Map map) {
+      [this, state, name, bag = bagPath_](Map map) {
         const bool stopped = state->stop;
         const Map bare = map;
         map.landmarks = carryLandmarks(map_, map);  // from the last run, to try other settings with the same points
@@ -896,7 +901,7 @@ void MainWindow::runMapping() {
                                    : QString();
         const QString gap = QString::fromStdString(gapOf(map, unit()));
         setMap(std::move(map), name + (stopped ? " (stopped early)" : ""), true);
-        madeFrom_ = bag, madeWith_ = config;
+        madeFrom_ = bag, madeTopics_ = state->topics;
         const double seconds = std::chrono::duration<double>(Run::Clock::now() - state->begin).count();
         QString text = QString::fromStdString(describe(closure, unit()));
         if (!gap.isEmpty()) text += " " + gap;
@@ -1439,10 +1444,10 @@ void MainWindow::exportPointErrorsTo(const QString& path) {
 
 namespace {
 // What the recording holds beside the settings, in the map folder. The map is saved without it if it cannot be written.
-void keepRosTopics(const std::string& bag, const Config& config, const std::string& folder) {
-  if (bag.empty()) return;
+void keepRosTopics(const std::string& text, const std::string& folder) {
+  if (text.empty()) return;
   try {
-    writeRosTopics(bag, &config, folder);
+    writeRosTopicsText(text, folder);
   } catch (const std::exception&) {
   }
 }
@@ -1452,9 +1457,9 @@ void MainWindow::saveMapTo(const QString& folder) {
   if (map_.las) return;  // only looked at; and only part of it may be loaded
   inBackground<AuditTrail>(
       "Saving " + folder + " …",
-      [map = withTrail(), p = folder.toStdString(), bag = madeFrom_.toStdString(), config = madeWith_] {
+      [map = withTrail(), p = folder.toStdString(), topics = madeFrom_.isEmpty() ? std::string() : madeTopics_] {
         AuditTrail trail = saveMap(map, p);
-        keepRosTopics(bag, config, p);
+        keepRosTopics(topics, p);
         return trail;
       },
       [this, folder](AuditTrail trail) {
@@ -1468,9 +1473,9 @@ void MainWindow::save() {
   if (folder_.isEmpty()) return chooseSave();
   inBackground<AuditTrail>(
       "Saving " + folder_ + " …",
-      [map = withTrail(), p = folder_.toStdString(), bag = madeFrom_.toStdString(), config = madeWith_] {
+      [map = withTrail(), p = folder_.toStdString(), topics = madeFrom_.isEmpty() ? std::string() : madeTopics_] {
         AuditTrail trail = replaceMap(map, p);
-        keepRosTopics(bag, config, p);
+        keepRosTopics(topics, p);
         return trail;
       },
       [this, folder = folder_](AuditTrail trail) {

@@ -42,7 +42,8 @@ std::string rateText(double hz) {
   if (hz < 0.05) return "under 0.1 Hz";
   return hz >= 9.5 ? format("%.0f Hz", hz) : format("%.1f Hz", hz);
 }
-bool fastEnough(double hz) { return hz >= kSlowestImu - 0.5; }  // what rounds to 200 Hz is 200 Hz
+// A little under is as meant: readings are timed by the IMU's own clock, and a driver may drop one now and then.
+bool fastEnough(double hz) { return hz >= kSlowestImu * 0.98; }
 
 struct Topic {
   std::string type;
@@ -63,27 +64,30 @@ struct FirstScan {
 
 struct FirstReadings {
   std::size_t seen = 0;
-  bool orientation = false;  // any reading has one
-  double magnitude = 0;      // mean length of the acceleration
+  std::vector<std::int64_t> stamps;  // of the readings, by the IMU's clock
+  bool orientation = false;          // any reading has one
+  double magnitude = 0;              // mean length of the acceleration
   std::string problem;
 };
 
 FirstScan firstScan(const BagMessage& m) {
   FirstScan s;
-  try {
-    Cdr in(m.data, m.size, m.encoding);
-    in.headerStamp();
-    s.rows = in.get<std::uint32_t>();
-    s.columns = in.get<std::uint32_t>();
-    const auto n = in.get<std::uint32_t>();
-    for (std::uint32_t i = 0; i < n && i < 1000; ++i) {
-      s.fields.push_back(in.string());
-      in.get<std::uint32_t>();
-      in.get<std::uint8_t>();
-      in.get<std::uint32_t>();
+  // Rows, columns and fields are a PointCloud2's; other types, such as Livox's own, have none of them.
+  if (m.topic->type == "sensor_msgs/msg/PointCloud2") try {
+      Cdr in(m.data, m.size, m.encoding);
+      in.headerStamp();
+      const auto rows = in.get<std::uint32_t>(), columns = in.get<std::uint32_t>();
+      std::vector<std::string> fields;
+      const auto n = in.get<std::uint32_t>();
+      for (std::uint32_t i = 0; i < n && i < 1000; ++i) {
+        fields.push_back(in.string());
+        in.get<std::uint32_t>();
+        in.get<std::uint8_t>();
+        in.get<std::uint32_t>();
+      }
+      s.rows = rows, s.columns = columns, s.fields = std::move(fields);  // only all of it
+    } catch (const std::exception&) {                                    // damaged: reading it below says so
     }
-  } catch (const std::exception&) {  // not a PointCloud2: its own type says what it is
-  }
   try {
     LidarScan scan = decodeLidar(m.topic->type, m.data, m.size, m.encoding);
     s.read = !scan.points.empty();
@@ -110,7 +114,19 @@ struct Recording {
   std::map<std::string, FirstScan> scans;
   std::map<std::string, FirstReadings> imu;
   std::vector<std::string> lidar, imus, gnss;  // topic names of each kind
+  std::vector<std::string> packets;            // of the scanner's raw packets, not yet point clouds
 };
+
+// Whether a reading has an orientation: not if its driver says so (REP 145), nor if it leaves the identity in place.
+bool hasOrientation(const BagMessage& m) {
+  Cdr in(m.data, m.size, m.encoding);
+  in.headerStamp();
+  const double x = in.get<double>(), y = in.get<double>(), z = in.get<double>(), w = in.get<double>();
+  const double covariance = in.get<double>();
+  if (covariance == -1) return false;
+  if (x == 0 && y == 0 && z == 0 && (w == 1 || w == 0)) return false;
+  return std::sqrt(x * x + y * y + z * z + w * w) > 0.5;
+}
 
 Recording readRecording(const std::string& path) {
   Recording r;
@@ -138,6 +154,7 @@ Recording readRecording(const std::string& path) {
     if (isLidarType(t.type)) r.lidar.push_back(name);
     if (t.type == kImu) r.imus.push_back(name);
     if (t.type == kGnss) r.gnss.push_back(name);
+    if (t.type.find("Packet") != std::string::npos || t.type == "velodyne_msgs/msg/VelodyneScan") r.packets.push_back(name);
   }
 
   // The first scan of each lidar topic and the first readings of each IMU topic, from the start of the recording.
@@ -161,7 +178,8 @@ Recording readRecording(const std::string& path) {
         FirstReadings& f = r.imu[name];
         try {
           const ImuSample sample = decodeImu(m.data, m.size, m.encoding);
-          f.orientation = f.orientation || sample.orientation.coeffs().norm() > 0.5;
+          f.orientation = f.orientation || hasOrientation(m);
+          f.stamps.push_back(sample.stampNs);
           sums[name] += sample.linearAcceleration.norm();
           f.magnitude = sums[name] / double(++f.seen);
         } catch (const std::exception& e) {
@@ -173,6 +191,15 @@ Recording readRecording(const std::string& path) {
     } catch (const std::exception&) {  // damaged further on: what was read is enough
     }
     break;  // the first file holds the start
+  }
+  // An IMU's rate by its own readings: the recording's span would make one that starts a moment late look slow.
+  for (auto& [name, f] : r.imu) {
+    std::vector<std::int64_t> steps;
+    for (std::size_t i = 1; i < f.stamps.size(); ++i)
+      if (f.stamps[i] > f.stamps[i - 1]) steps.push_back(f.stamps[i] - f.stamps[i - 1]);
+    if (steps.size() < 2) continue;
+    std::nth_element(steps.begin(), steps.begin() + std::ptrdiff_t(steps.size() / 2), steps.end());
+    r.topics[name].hz = 1e9 / double(steps[steps.size() / 2]);
   }
   return r;
 }
@@ -193,7 +220,14 @@ std::vector<std::string> conflicts(const Recording& r, const Config& c) {
                                  : "it has " + joined(there) + ": set " + key + " to one of them"));
     return true;
   };
-  if (!missing("pointCloudTopic", c.pointCloudTopic, r.lidar, "lidar") && r.scans.count(c.pointCloudTopic)) {
+  const bool packets = std::find(r.packets.begin(), r.packets.end(), c.pointCloudTopic) != r.packets.end();
+  if (packets)
+    out.push_back("pointCloudTopic `" + c.pointCloudTopic +
+                  "` holds the scanner's raw packets, which must be turned into point clouds first");
+  else if (r.lidar.empty() && !r.packets.empty() && std::find(r.lidar.begin(), r.lidar.end(), c.pointCloudTopic) == r.lidar.end())
+    out.push_back("pointCloudTopic `" + c.pointCloudTopic + "` is not in the file; it has no point clouds, only raw packets on " +
+                  joined(r.packets) + ", which must be turned into point clouds first");
+  else if (!missing("pointCloudTopic", c.pointCloudTopic, r.lidar, "lidar") && r.scans.count(c.pointCloudTopic)) {
     const FirstScan& s = r.scans.at(c.pointCloudTopic);
     if (s.rows > 1 && int(s.rows) != c.N_SCAN)
       out.push_back("N_SCAN is " + std::to_string(c.N_SCAN) + ", but the scans have " + std::to_string(s.rows) +
@@ -534,7 +568,10 @@ std::string describeDataFile(const std::string& path, const Config* settings) {
 }
 
 std::string writeRosTopics(const std::string& path, const Config* settings, const std::string& folder) {
-  const std::string text = describeDataFile(path, settings);
+  return writeRosTopicsText(describeDataFile(path, settings), folder);
+}
+
+std::string writeRosTopicsText(const std::string& text, const std::string& folder) {
   std::error_code ignored;
   fs::create_directories(folder, ignored);
   const fs::path file = fs::path(folder) / "ROSTOPICS.md", partial = fs::path(folder) / "ROSTOPICS.md.part";

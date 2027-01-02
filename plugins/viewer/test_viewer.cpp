@@ -3299,7 +3299,10 @@ class ViewerTest : public QObject {
     MainWindow w;
     importBox(w);
     QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    // Read when the map was made, not again at each save: that can take long for a large or compressed recording.
+    QVERIFY(QFile::rename(at("box.mcap"), at("box-away.mcap")));
     QCOMPARE(result(w, [&] { w.saveMapTo(at("with-topics")); }), QString());
+    QVERIFY(QFile::rename(at("box-away.mcap"), at("box.mcap")));
     QFile report(at("with-topics/ROSTOPICS.md"));
     QVERIFY(report.open(QIODevice::ReadOnly));
     const QString text = QString::fromUtf8(report.readAll());

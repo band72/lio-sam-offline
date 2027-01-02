@@ -12,9 +12,12 @@ settings an import needs before a long run, not after.
 
 For a recording (`.bag`, `.mcap`, `.db3`, or a folder of one):
 
-- Every topic, with its type, messages and rate over the whole recording.
-- The first scan of each lidar topic: rows by columns, fields, rings, and how long one scan takes.
-- The first 50 readings of each IMU topic: whether it has an orientation, and whether it reads in m/s² or in g.
+- Every topic, with its type, messages and rate over the whole recording; an IMU's rate by the time between its own readings,
+  so one that starts a moment late is not taken to be slow. Up to 2 % under 200 Hz counts as 200 Hz.
+- The first scan of each lidar topic: rows by columns and fields (of a PointCloud2), rings, and how long one scan takes. Raw
+  scanner packets are named as such.
+- The first 50 readings of each IMU topic: whether it has an orientation (not if the driver says it has none, or leaves the
+  identity in place), and whether it reads in m/s² or in g.
 - With settings, **Conflicts with the settings**, each with what to set: a topic that is not in the file, more than one
   lidar or IMU topic, an IMU under 200 Hz (and, if no topic in the file is that fast, that the IMU must be recorded faster), N_SCAN or Horizon_SCAN unlike the scans, the wrong make, orientation and g
   settings unlike the readings. "None found." if there are none.

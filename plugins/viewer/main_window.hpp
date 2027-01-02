@@ -470,7 +470,7 @@ class MainWindow : public QMainWindow {
   std::optional<BagSummary> bag_;
   QString bagPath_;
   QString madeFrom_;          // the recording the map on screen was made from; empty if it was opened
-  Config madeWith_;           // and the settings it was made with
+  std::string madeTopics_;    // and its ROSTOPICS.md, with the settings it was made with
   Config config_, imported_;  // for the next run, and as read from the settings file
   struct Run;
   std::shared_ptr<Run> run_state_;  // shared with the mapping thread; empty when not mapping

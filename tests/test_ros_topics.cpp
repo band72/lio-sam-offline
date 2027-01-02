@@ -1,6 +1,7 @@
 // What a data file holds, and where it disagrees with the settings: ROSTOPICS.md.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -12,6 +13,7 @@
 #include "lio_sam_offline/las.hpp"
 #include "lio_sam_offline/map_io.hpp"
 #include "ros_topics.hpp"
+#include "sensors.hpp"
 #include "synthetic.hpp"
 
 using namespace lio_sam_offline;
@@ -183,6 +185,117 @@ TEST(RosTopics, WantsAnImuOf200HzOrMore) {
                   "`/half` is at 100 Hz, and LIO-SAM wants 200 Hz or more; no IMU topic in the file is that fast: "
                   "record the IMU at 200 Hz or more"))
       << said;
+}
+
+namespace {
+
+// livox_ros_driver2/msg/CustomMsg with three points, and the driver's own frame name.
+std::vector<std::byte> livoxScan(std::int32_t sec) {
+  CdrWriter w;
+  w.header(sec, 0, "livox_frame").put<std::uint64_t>(std::uint64_t(sec) * 1000000000).put<std::uint32_t>(3);
+  for (int i = 0; i < 4; ++i) w.put<std::uint8_t>(i);
+  w.put<std::uint32_t>(3);
+  for (std::uint32_t i = 0; i < 3; ++i)
+    w.put<std::uint32_t>(i * 1000000)
+        .put(1.f + i)
+        .put(2.f)
+        .put(3.f)
+        .put<std::uint8_t>(77)
+        .put<std::uint8_t>(0)
+        .put<std::uint8_t>(i);
+  return w.bytes;
+}
+
+// An IMU reading with this orientation and first orientation covariance; -1 says it has none (REP 145).
+std::vector<std::byte> imuWith(std::int64_t t, const std::array<double, 4>& xyzw, double covariance) {
+  CdrWriter w;
+  w.header(std::int32_t(t / 1000000000), std::uint32_t(t % 1000000000), "imu");
+  for (double q : xyzw) w.put(q);
+  w.put(covariance);
+  for (int i = 1; i < 9; ++i) w.put(0.0);
+  for (double v : {0.0, 0.0, 0.0}) w.put(v);
+  for (int i = 0; i < 9; ++i) w.put(0.0);
+  for (double v : {0.0, 0.0, 9.8}) w.put(v);
+  for (int i = 0; i < 9; ++i) w.put(0.0);
+  return w.bytes;
+}
+
+std::vector<RawMessage> imuAt200Hz(std::int64_t from, std::int64_t to) {
+  std::vector<RawMessage> out;
+  for (std::int64_t t = from; t < to; t += 5000000)
+    out.push_back({"/imu", "sensor_msgs/msg/Imu", t, imuMessage(std::int32_t(t / 1000000000), std::uint32_t(t % 1000000000))});
+  return out;
+}
+
+}  // namespace
+
+TEST(RosTopics, InventsNoLayoutForALivoxScan) {
+  Folder f;
+  constexpr std::int64_t s = 1000000000;
+  auto messages = imuAt200Hz(s, 4 * s);
+  for (int i = 1; i < 4; ++i) messages.push_back({"/livox/lidar", "livox_ros_driver2/msg/CustomMsg", i * s, livoxScan(i)});
+  writeDb3(f.at("livox.db3"), messages);
+  Config c = presetConfig("livox/mid360");
+  c.pointCloudTopic = "/livox/lidar", c.imuTopic = "/imu";
+  const std::string said = describeDataFile(f.at("livox.db3"), &c);
+  EXPECT_FALSE(has(said, "rows by")) << said;
+  EXPECT_FALSE(has(said, "N_SCAN is")) << said;
+  EXPECT_FALSE(has(said, "Horizon_SCAN is")) << said;
+  EXPECT_FALSE(has(said, "fields")) << said;
+  EXPECT_TRUE(has(said, "rings 0 to 2")) << said;
+}
+
+TEST(RosTopics, JudgesAnImuByItsOwnReadings) {
+  Folder f;
+  constexpr std::int64_t s = 1000000000;
+  auto messages = imuAt200Hz(s + s / 2, 21 * s);  // starts half a second after the rest
+  messages.push_back({"/tf", "tf2_msgs/msg/TFMessage", s, std::vector<std::byte>(8)});
+  for (int i = 0; i < 200; ++i)
+    messages.push_back(
+        {"/points", "sensor_msgs/msg/PointCloud2", s + i * s / 10, organizedCloud(std::int32_t(1 + i / 10), 4, 16)});
+  writeDb3(f.at("late.db3"), messages);
+  Config c = settingsFor("/imu", 4, 16);
+  const std::string said = describeDataFile(f.at("late.db3"), &c);
+  EXPECT_TRUE(has(said, "| `/imu` | sensor_msgs/msg/Imu | 3900 | 200 Hz |")) << said;
+  EXPECT_FALSE(has(said, "LIO-SAM wants")) << said;
+}
+
+TEST(RosTopics, SaysWhenTheLidarIsRawPackets) {
+  Folder f;
+  constexpr std::int64_t s = 1000000000;
+  auto messages = imuAt200Hz(s, 3 * s);
+  for (int i = 1; i < 3; ++i)
+    messages.push_back({"/velodyne_packets", "velodyne_msgs/msg/VelodyneScan", i * s, std::vector<std::byte>(16)});
+  writeDb3(f.at("packets.db3"), messages);
+  Config c = settingsFor("/imu", 16, 1800);
+  c.pointCloudTopic = "/velodyne_packets";
+  std::string said = describeDataFile(f.at("packets.db3"), &c);
+  EXPECT_TRUE(has(said,
+                  "pointCloudTopic `/velodyne_packets` holds the scanner's raw packets, which must be turned into point "
+                  "clouds first"))
+      << said;
+  c.pointCloudTopic = "/points";
+  said = describeDataFile(f.at("packets.db3"), &c);
+  EXPECT_TRUE(has(said,
+                  "it has no point clouds, only raw packets on `/velodyne_packets`, which must be turned into point "
+                  "clouds first"))
+      << said;
+}
+
+TEST(RosTopics, AnImuThatLeavesOrientationEmptyHasNone) {
+  Folder f;
+  constexpr std::int64_t s = 1000000000;
+  for (const double covariance : {-1.0, 0.0}) {  // said so; or just the identity every time
+    std::vector<RawMessage> messages;
+    for (std::int64_t t = s; t < 2 * s; t += 5000000)
+      messages.push_back({"/imu", "sensor_msgs/msg/Imu", t, imuWith(t, {0, 0, 0, 1}, covariance)});
+    writeDb3(f.at("empty.db3"), messages);
+    Config c = settingsFor("/imu", 4, 16);
+    const std::string said = describeDataFile(f.at("empty.db3"), &c);
+    EXPECT_TRUE(has(said, "has no orientation")) << said;
+    EXPECT_TRUE(has(said, "imuHasOrientation is true, but `/imu` has no orientation")) << said;
+    fs::remove(f.at("empty.db3"));
+  }
 }
 
 TEST(RosTopics, SaysWhenThereIsNoConflict) {
