@@ -3326,10 +3326,11 @@ class ViewerTest : public QObject {
     MainWindow w;
     auto* tabs = w.findChild<QTabWidget*>("rightTabs");
     QVERIFY(tabs);
-    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->count(), 4);
     QCOMPARE(tabs->tabText(0), QString("Landmarks"));
     QCOMPARE(tabs->tabText(1), QString("Topics"));
-    QCOMPARE(tabs->tabText(2), QString("Logs"));
+    QCOMPARE(tabs->tabText(2), QString("Config"));
+    QCOMPARE(tabs->tabText(3), QString("Logs"));
     QVERIFY(w.findChild<QPushButton*>("placeLandmark"));  // the landmarks are on the first tab, as before
 
     // Topics: the imported recording, beside the settings.
@@ -3367,6 +3368,25 @@ class ViewerTest : public QObject {
     QCOMPARE(result(w, [&] { w.openMapAt(at("with-topics")); }), QString());
     QCOMPARE(result(w, [&] { w.saveMapTo(at("opened-again")); }), QString());
     QVERIFY(!QFile::exists(at("opened-again/ROSTOPICS.md")));
+    // The settings it was made with go with the map, opened or not (plugins/report-config).
+    for (const char* folder : {"with-topics", "opened-again"}) {
+      QFile settings(at(folder) + "/RUN-Config.md");
+      QVERIFY2(settings.open(QIODevice::ReadOnly), folder);
+      QVERIFY(QString::fromUtf8(settings.readAll()).contains("- Recording: box.mcap"));
+    }
+  }
+
+  void configTabShowsTheSettingsOfTheRun() {
+    MainWindow w;
+    auto* config = w.findChild<QTextBrowser*>("configView");
+    QVERIFY(config);
+    QVERIFY2(config->toPlainText().contains("Settings for the next run"), qPrintable(config->toPlainText()));
+    importBox(w);
+    QTRY_VERIFY2(config->toPlainText().contains("Lidar"), qPrintable(config->toPlainText()));
+    QVERIFY(!config->toPlainText().contains("Recording: box.mcap"));
+    QCOMPARE(result(w, [&] { w.runMapping(); }), QString());
+    QTRY_VERIFY2(config->toPlainText().contains("Recording: box.mcap"), qPrintable(config->toPlainText()));
+    QVERIFY(config->toPlainText().contains("Settings this map was made with"));
   }
 
   void rebuildsAlongTheEditedPath() {
