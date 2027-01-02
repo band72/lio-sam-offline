@@ -192,15 +192,11 @@ Recording readRecording(const std::string& path) {
     }
     break;  // the first file holds the start
   }
-  // An IMU's rate by its own readings: the recording's span would make one that starts a moment late look slow.
-  for (auto& [name, f] : r.imu) {
-    std::vector<std::int64_t> steps;
-    for (std::size_t i = 1; i < f.stamps.size(); ++i)
-      if (f.stamps[i] > f.stamps[i - 1]) steps.push_back(f.stamps[i] - f.stamps[i - 1]);
-    if (steps.size() < 2) continue;
-    std::nth_element(steps.begin(), steps.begin() + std::ptrdiff_t(steps.size() / 2), steps.end());
-    r.topics[name].hz = 1e9 / double(steps[steps.size() / 2]);
-  }
+  // An IMU's rate by its own readings, over their whole span: the recording's span would make one that starts a moment late
+  // look slow, and the middle gap is no good where readings come in pairs.
+  for (auto& [name, f] : r.imu)
+    if (f.stamps.size() >= 3 && f.stamps.back() > f.stamps.front())
+      r.topics[name].hz = double(f.stamps.size() - 1) * 1e9 / double(f.stamps.back() - f.stamps.front());
   return r;
 }
 

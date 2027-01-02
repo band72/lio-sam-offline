@@ -260,6 +260,18 @@ TEST(RosTopics, JudgesAnImuByItsOwnReadings) {
   EXPECT_FALSE(has(said, "LIO-SAM wants")) << said;
 }
 
+TEST(RosTopics, ReadingsThatComeInPairsCountAsTheyCome) {
+  Folder f;  // as a MicroStrain filter sends them: two 0.1 ms apart, every 100 ms, so 20 a second
+  constexpr std::int64_t s = 1000000000;
+  std::vector<RawMessage> messages;
+  for (std::int64_t t = s; t < 11 * s; t += s / 10)
+    for (std::int64_t u : {t, t + 100000})
+      messages.push_back({"/imu", "sensor_msgs/msg/Imu", u, imuMessage(std::int32_t(u / s), std::uint32_t(u % s))});
+  writeDb3(f.at("pairs.db3"), messages);
+  const std::string said = describeDataFile(f.at("pairs.db3"));
+  EXPECT_TRUE(has(said, "| `/imu` | sensor_msgs/msg/Imu | 200 | 20 Hz |")) << said;
+}
+
 TEST(RosTopics, SaysWhenTheLidarIsRawPackets) {
   Folder f;
   constexpr std::int64_t s = 1000000000;

@@ -12,7 +12,7 @@ settings an import needs before a long run, not after.
 
 For a recording (`.bag`, `.mcap`, `.db3`, or a folder of one):
 
-- Every topic, with its type, messages and rate over the whole recording; an IMU's rate by the time between its own readings,
+- Every topic, with its type, messages and rate over the whole recording; an IMU's rate over the span of its own first readings,
   so one that starts a moment late is not taken to be slow. Up to 2 % under 200 Hz counts as 200 Hz.
 - The first scan of each lidar topic: rows by columns and fields (of a PointCloud2), rings, and how long one scan takes. Raw
   scanner packets are named as such.
