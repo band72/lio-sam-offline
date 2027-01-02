@@ -432,4 +432,8 @@ TEST(RosTopicsCommandLine, WritesTheReport) {
   const std::string kept = contentsOf(f.at("map/ROSTOPICS.md"));
   EXPECT_TRUE(has(kept, "# box.mcap")) << kept;
   EXPECT_TRUE(has(kept, "## Conflicts with the settings")) << kept;
+  // And the settings it used, by sensor (plugins/report-config).
+  const std::string settings = contentsOf(f.at("map/RUN-Config.md"));
+  EXPECT_TRUE(has(settings, "## Lidar")) << settings;
+  EXPECT_TRUE(has(settings, "box.mcap")) << settings;
 }
