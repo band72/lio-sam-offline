@@ -24,7 +24,7 @@ namespace lio_sam_offline {
 
 enum class Layer { Map, Path, Gps, Landmarks, Reference };
 constexpr int kLayers = 5;
-enum class ColorBy { Height, Intensity, Class, File };  // the last two need setLooks()
+enum class ColorBy { Height, Intensity, Class, File, Theme1, Theme2, Theme3 };  // Class and File need setLooks()
 enum class View { Perspective, Top, Side, Fpv };
 
 // What the 3D view shows. Knows nothing about files or buttons.

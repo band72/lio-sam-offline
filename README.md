@@ -38,6 +38,8 @@ Open **LIO-SAM Viewer**, choose **Import bag…**, pick your recording (`.mcap`,
 - **Help pages** corrected.
 - **Config tab and `RUN-Config.md`**: every setting of a run, by sensor, marking what is not LIO-SAM's default, kept in each
   map folder and shown beside Topics and Logs: [how](plugins/report-config/README.md).
+- **Color themes**: Theme-1 rainbow elevation, Theme-2 grayscale intensity and Theme-3 elevation shaded by intensity, in
+  **Color by**: [what they show](plugins/color-themes/README.md).
 
 ## Milestones
 
